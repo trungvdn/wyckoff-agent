@@ -29,8 +29,10 @@ const TAB = "relative inline-flex h-11 items-center text-sm font-medium whitespa
 const ON = "text-fg after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-full after:bg-pos in-data-[bar=on]:after:hidden";
 const OFF = "cursor-pointer text-muted hover:text-fg";
 
-export function UnderlineTabs({ label, tabs, trailing, className, tabsClassName = "gap-4 sm:gap-6" }: {
+export function UnderlineTabs({ label, tabs, trailing, className, tabsClassName = "gap-4 sm:gap-6", fadeEdges = false }: {
   label: string; tabs: UnderlineTab[]; trailing?: ReactNode; className?: string;
+  /** Hàng tab cuộn ngang: mép còn tab khuất mờ dần (mask 20px) để báo còn tab bên trái, phải. Mặc định tắt. */
+  fadeEdges?: boolean;
   /** Khoảng cách giữa các tab; trang có nhiều tab và nút bên phải thu hẹp ở màn nhỏ để vừa 375px. */
   tabsClassName?: string;
 }) {
@@ -49,6 +51,24 @@ export function UnderlineTabs({ label, tabs, trailing, className, tabsClassName 
     if (left < w.scrollLeft) w.scrollTo({ left: Math.max(0, left - 16) });
     else if (left + a.offsetWidth > w.scrollLeft + w.clientWidth) w.scrollTo({ left: left + a.offsetWidth - w.clientWidth + 16 });
   }, [activeKey]);
+  // mép còn tab khuất: đo lại khi cuộn, đổi cỡ khung
+  const [edges, setEdges] = useState({ l: false, r: false });
+  useEffect(() => {
+    const w = strip.current;
+    if (!fadeEdges || !w) return;
+    const on = () => setEdges((e) => {
+      const l = w.scrollLeft > 1, r = w.scrollLeft + w.clientWidth < w.scrollWidth - 1;
+      return e.l === l && e.r === r ? e : { l, r };
+    });
+    on();
+    w.addEventListener("scroll", on, { passive: true });
+    const ro = new ResizeObserver(on);
+    ro.observe(w);
+    return () => { w.removeEventListener("scroll", on); ro.disconnect(); };
+  }, [fadeEdges]);
+  const mask = fadeEdges && (edges.l || edges.r)
+    ? `linear-gradient(to right, ${edges.l ? "transparent, black 20px" : "black"}, ${edges.r ? "black calc(100% - 20px), transparent" : "black"})`
+    : undefined;
   const x = bar.box ? bar.box.x - (view?.scroll ?? 0) : 0;
   const inView = !bar.box || !view || (x >= view.left - 1 && x + bar.box.w <= view.left + view.width + 1);
   const buttons = tabs.every((t) => !t.href);
@@ -77,7 +97,9 @@ export function UnderlineTabs({ label, tabs, trailing, className, tabsClassName 
       <div ref={strip} onScroll={(e) => {
         const el = e.currentTarget;
         setView({ scroll: el.scrollLeft, left: el.offsetLeft, width: el.clientWidth });
-      }} className={cx("flex min-w-0 items-center", tabsClassName)}>
+      }} data-edge-l={edges.l || undefined} data-edge-r={edges.r || undefined}
+        style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
+        className={cx("flex min-w-0 items-center", tabsClassName)}>
         {tabs.map((t) => t.href ? (
           <Link key={t.key} href={t.href} onClick={t.onClick} aria-current={t.active ? "page" : undefined} className={cx(TAB, t.active ? ON : OFF)}>
             {t.label}

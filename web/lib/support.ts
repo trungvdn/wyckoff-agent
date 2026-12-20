@@ -27,3 +27,12 @@ export function subscribeSupport(cb: () => void) {
   window.addEventListener(SUPPORT_EVENT, cb);
   return () => window.removeEventListener(SUPPORT_EVENT, cb);
 }
+
+// Trang phân tích mật độ cao (Vĩ mô Thế giới) gắn điểm mở góp ý vào hàng tiện ích của trang (`SupportEntry`) thay cho nút
+// nổi: phần tử có `data-support-docked` trên trang thì nút nổi ẩn (globals.css), bấm điểm mở gửi sự kiện này để
+// SupportWidget mở hộp. Trang khác không gắn nên giữ nút nổi như cũ.
+export const SUPPORT_OPEN_EVENT = "wyckoff:support-open";
+
+export function openSupport() {
+  window.dispatchEvent(new Event(SUPPORT_OPEN_EVENT));
+}

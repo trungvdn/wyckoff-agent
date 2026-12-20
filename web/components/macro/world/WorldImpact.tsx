@@ -9,6 +9,7 @@ import { AlertTriangle, ArrowRight, ChevronDown, Search, X } from "lucide-react"
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { cx } from "@/components/ui/Card";
+import { HelpTip } from "@/components/ui/HelpTip";
 import { fmtDate } from "@/lib/format";
 import { macroValue } from "@/lib/macro";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/lib/macroWorld";
 import type { MacroIndicator } from "@/lib/types";
 import { Drawer, type DrawerNav } from "./Drawer";
+import { FilterGroup, FilterSheet, FilterTrigger } from "./FilterSheet";
 import { WorldSpark } from "./WorldSpark";
 
 type Pick = (k: string, withKey?: string) => void;
@@ -190,6 +192,7 @@ export function WorldImpactTab({ items, byKey, onPick, rid }: { items: WorldImpa
   const [level, setLevel] = useState<0 | 1 | 2 | 3>(0);
   const [sector, setSector] = useState("all");
   const [open, setOpen] = useState<WorldImpact | null>(null);
+  const [sheet, setSheet] = useState(false);
   const channels = useMemo(() => [...new Set(items.map((r) => r.short))], [items]);
   const sectors = useMemo(() => [...new Set(items.flatMap((r) => r.sector_list))].sort((a, b) => a.localeCompare(b, "vi")), [items]);
   const rows = items.filter((r) => (channel === "all" || r.short === channel) && (!level || r.level === level)
@@ -198,20 +201,40 @@ export function WorldImpactTab({ items, byKey, onPick, rid }: { items: WorldImpa
   const filtered = channel !== "all" || level !== 0 || sector !== "all" || q.trim() !== "";
   const reset = () => { setQ(""); setChannel("all"); setLevel(0); setSector("all"); };
   const n = (f: (r: WorldImpact) => boolean) => items.filter(f).length;
+  // điện thoại: Kênh và Ngành vào ngăn bộ lọc; ô tìm và mức theo dõi nằm ngoài
+  const sheetCount = (channel !== "all" ? 1 : 0) + (sector !== "all" ? 1 : 0);
+  const channelSelect = (
+    <label className="flex items-center gap-1.5 text-xs text-muted"><span className="max-md:sr-only">Kênh</span>
+      <select value={channel} onChange={(e) => setChannel(e.target.value)} className={cx(SEL, "max-md:max-w-none max-md:min-w-48")} aria-label="Kênh tác động">
+        <option value="all">Tất cả</option>{channels.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+    </label>
+  );
+  const sectorSelect = (
+    <label className="flex items-center gap-1.5 text-xs text-muted"><span className="max-md:sr-only">Ngành</span>
+      <select value={sector} onChange={(e) => setSector(e.target.value)} className={cx(SEL, "max-md:max-w-none max-md:min-w-48")} aria-label="Nhóm ngành">
+        <option value="all">Tất cả</option>{sectors.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+    </label>
+  );
+  const desc = "Kênh tác động thường gặp của yếu tố quốc tế, không phải quan hệ nhân quả chắc chắn hay khuyến nghị mua bán.";
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4 max-md:gap-3">
       <div className="flex flex-col gap-1">
-        <h2 className="m-0 text-lg font-semibold text-fg">Tác động tới Việt Nam</h2>
-        <p className="m-0 text-[13px] text-muted">Kênh tác động thường gặp của yếu tố quốc tế, không phải quan hệ nhân quả chắc chắn hay khuyến nghị mua bán.</p>
+        <h2 className="m-0 flex items-center gap-1.5 text-lg font-semibold text-fg">
+          Tác động tới Việt Nam
+          <span className="md:hidden"><HelpTip term="Tác động tới Việt Nam" icon align="left">{desc}</HelpTip></span>
+        </h2>
+        <p className="m-0 text-[13px] text-muted max-md:hidden">{desc}</p>
       </div>
       {/* Hai chiều phân loại khác nhau, đặt hai nhóm có vạch ngăn: mức theo dõi (độ lớn biến động) và tác động dự kiến
           (chiều tác động); mỗi nhóm tự cộng đủ {items.length} yếu tố nên không đọc gộp thành một tổng. */}
-      <div className="flex flex-wrap items-stretch gap-x-6 gap-y-3 rounded-lg border border-line bg-surface px-4 py-2.5 text-[13px] tabular-nums">
-        <div role="group" aria-label="Số yếu tố theo mức theo dõi" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-xs font-medium text-muted">Mức theo dõi</span>
+      <div className="flex flex-wrap items-stretch gap-x-6 gap-y-3 rounded-lg border border-line bg-surface px-4 py-2.5 text-[13px] tabular-nums max-md:gap-y-1.5 max-md:px-3 max-md:py-2 max-md:text-xs">
+        <div role="group" aria-label="Số yếu tố theo mức theo dõi" className="flex flex-wrap items-center gap-x-3 gap-y-1 max-md:w-full max-md:flex-nowrap max-md:gap-x-1">
+          <span className="text-xs font-medium text-fg-2 max-md:w-16 max-md:shrink-0"><span className="max-md:hidden">Mức theo dõi</span><span className="md:hidden">Theo dõi</span></span>
           {([3, 2, 1] as const).map((l) => (
             <button key={l} type="button" aria-pressed={level === l} onClick={() => setLevel(level === l ? 0 : l)} title={`Lọc yếu tố có mức theo dõi ${LEVEL_LABEL[l]}`}
-              className={cx("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-macro", level === l && "bg-raised ring-1 ring-line-strong")}>
+              className={cx("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-macro max-md:h-7 max-md:px-1.5", level === l && "bg-raised ring-1 ring-line-strong")}>
               <LevelBars level={l} bare />
               <span className="text-fg-2">{LEVEL_LABEL[l]}</span>
               <span className="font-mono font-semibold text-fg">{n((r) => r.level === l)}</span>
@@ -219,8 +242,8 @@ export function WorldImpactTab({ items, byKey, onPick, rid }: { items: WorldImpa
           ))}
         </div>
         <span aria-hidden="true" className="w-px self-stretch bg-line max-md:hidden" />
-        <div role="group" aria-label="Số yếu tố theo tác động dự kiến" className="flex flex-wrap items-center gap-x-4 gap-y-1 max-md:w-full max-md:border-t max-md:border-line max-md:pt-2">
-          <span className="text-xs font-medium text-muted">Tác động dự kiến</span>
+        <div role="group" aria-label="Số yếu tố theo tác động dự kiến" className="flex flex-wrap items-center gap-x-4 gap-y-1 max-md:w-full max-md:gap-x-2.5 max-md:border-t max-md:border-line max-md:pt-1.5 max-md:pl-16">
+          <span className="text-xs font-medium text-fg-2 max-md:-ml-16 max-md:w-16"><span className="max-md:hidden">Tác động dự kiến</span><span className="md:hidden">Tác động</span></span>
           {([["pressure", "Gây áp lực"], ["support", "Hỗ trợ"], ["mixed", "Phân hóa"], ["neutral", "Trung tính"]] as const).map(([k, l]) => (
             <span key={k} className="inline-flex items-center gap-1.5">
               <span aria-hidden="true" className={cx("size-2 rounded-full", EFFECT_TONE[k].dot)} />
@@ -229,40 +252,38 @@ export function WorldImpactTab({ items, byKey, onPick, rid }: { items: WorldImpa
             </span>
           ))}
         </div>
-        <span className="ml-auto self-center text-xs text-muted">{items.length} yếu tố</span>
+        <span className="ml-auto self-center text-xs text-muted max-md:hidden">{items.length} yếu tố</span>
       </div>
 
+      {/* Màn rộng: tìm, Kênh, Ngành, Mức theo dõi trên một hàng. Điện thoại: ô tìm + Bộ lọc (Kênh, Ngành), mức theo dõi
+          hàng riêng; cùng state nên đóng mở ngăn hay đổi cỡ màn hình không mất lựa chọn. */}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative flex min-w-48 flex-1 items-center sm:max-w-72">
+        <label className="relative flex min-w-48 flex-1 items-center sm:max-w-72 max-md:min-w-0">
           <span className="sr-only">Tìm yếu tố</span>
           <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 size-4 text-muted" />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm yếu tố, kênh, ngành"
             className="h-9 w-full rounded-md border border-line bg-sunken pr-2 pl-8 text-[13px] text-fg placeholder:text-faint focus-visible:outline-2 focus-visible:outline-macro" />
         </label>
-        <label className="flex items-center gap-1.5 text-xs text-muted">Kênh
-          <select value={channel} onChange={(e) => setChannel(e.target.value)} className={SEL}>
-            <option value="all">Tất cả</option>{channels.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-muted">Ngành
-          <select value={sector} onChange={(e) => setSector(e.target.value)} className={SEL}>
-            <option value="all">Tất cả</option>{sectors.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-        <span role="group" aria-label="Mức theo dõi" className="flex gap-0.5 rounded-md border border-line p-0.5">
+        <FilterTrigger count={sheetCount} onOpen={() => setSheet(true)} />
+        <span className="contents max-md:hidden">{channelSelect}{sectorSelect}</span>
+        <span role="group" aria-label="Mức theo dõi" className="flex gap-0.5 rounded-md border border-line p-0.5 max-md:w-full">
           {([0, 3, 2, 1] as const).map((l) => (
             <button key={l} type="button" aria-pressed={level === l} onClick={() => setLevel(l)}
-              className={cx("h-8 cursor-pointer rounded px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro", level === l ? "bg-raised text-fg" : "text-muted hover:text-fg")}>
+              className={cx("h-8 cursor-pointer rounded px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro max-md:flex-1", level === l ? "bg-raised text-fg" : "text-muted hover:text-fg")}>
               {l ? LEVEL_LABEL[l] : "Mọi mức"}
             </button>
           ))}
         </span>
         {filtered && (
-          <button type="button" onClick={reset} className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
+          <button type="button" onClick={reset} className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-macro max-md:hidden">
             <X aria-hidden="true" className="size-3.5" />Bỏ lọc
           </button>
         )}
       </div>
+      <FilterSheet open={sheet} onClose={() => setSheet(false)} count={sheetCount} result={`${rows.length} yếu tố`} onReset={filtered ? reset : null}>
+        <FilterGroup label="Kênh tác động">{channelSelect}</FilterGroup>
+        <FilterGroup label="Nhóm ngành">{sectorSelect}</FilterGroup>
+      </FilterSheet>
 
       {rows.length === 0 ? (
         <div role="status" className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line text-center">
@@ -271,9 +292,32 @@ export function WorldImpactTab({ items, byKey, onPick, rid }: { items: WorldImpa
         </div>
       ) : (
         <div className="scroll-thin overflow-x-auto rounded-lg border border-line bg-surface">
-          <table aria-labelledby={`${rid}-imp-tab`} className="w-full min-w-[880px] border-collapse text-left text-[13px] tabular-nums">
+          {/* Điện thoại: danh sách hàng gọn (tên, mức theo dõi; giá trị, biến động có kỳ; kênh, tác động dự kiến), nhóm ngành
+              và phần còn lại trong ngăn chi tiết. Từ md: bảng đủ cột như cũ. */}
+          <ul aria-label="Yếu tố quốc tế và tác động tới Việt Nam" className="m-0 flex list-none flex-col p-0 md:hidden">
+            {rows.map((r) => (
+              <li key={r.key} data-impact-row className="border-t border-line first:border-t-0">
+                <button type="button" onClick={() => setOpen(r)} aria-label={`${r.factor}: ${r.move}. ${r.effect_label}, mức theo dõi ${LEVEL_LABEL[r.level]}. Xem chi tiết`}
+                  className="flex w-full cursor-pointer flex-col gap-1 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 text-sm font-medium text-fg">{r.factor}</span>
+                    <LevelBars level={r.level} />
+                  </span>
+                  <span className="flex items-baseline justify-between gap-2 tabular-nums">
+                    <span className="font-mono text-[13px] text-fg-2">{worldValue(r.value, r.unit, r.lead)} <span className="text-xs text-muted">· {worldPeriod(r.period, r.freq)}</span></span>
+                    <Move r={r} />
+                  </span>
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate text-xs text-fg-2">{r.short}{r.stale && <span className="text-notice-warn"> · chậm cập nhật</span>}</span>
+                    <EffectBadge effect={r.effect} label={r.effect_label} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <table aria-labelledby={`${rid}-imp-tab`} className="w-full min-w-[880px] border-collapse text-left text-[13px] tabular-nums max-md:hidden">
             <caption id={`${rid}-imp-tab`} className="sr-only">Yếu tố quốc tế và tác động tới Việt Nam</caption>
-            <thead className="bg-sunken text-xs text-muted">
+            <thead className="bg-sunken text-xs text-fg-2">
               <tr>
                 <th scope="col" className="w-[19%] px-4 py-2.5 font-medium">Yếu tố</th>
                 <th scope="col" className="w-[16%] px-3 py-2.5 font-medium">Biến động</th>

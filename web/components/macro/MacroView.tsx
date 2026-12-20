@@ -13,10 +13,10 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { TabStatus } from "@/components/layout/TabStatus";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
-import { PlusIcon } from "@/components/ui/Icons";
+import { AddRow, EditRow, useMacroLayout } from "./MacroLayoutEditor";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
-import { ApiError, getMacroSeries, saveMacroLayout } from "@/lib/api";
+import { ApiError, getMacroSeries } from "@/lib/api";
 import { smoothScrollTo } from "@/lib/scroll";
 import { fmtDate } from "@/lib/format";
 import {
@@ -141,66 +141,6 @@ function subscribeWide(fn: () => void) {
 
 /** Màn rộng: danh sách bên trái, biểu đồ dính bên phải. Server coi là màn rộng. */
 const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => true);
-
-const tool =
-  "grid h-11 min-w-11 cursor-pointer place-items-center rounded-md border border-line-strong px-2 text-sm text-fg-2 " +
-  "transition-colors hover:enabled:border-muted hover:enabled:text-fg disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:min-w-8";
-
-/** Dòng khi tùy chỉnh, sửa ngay trong danh sách: số thứ tự, tên và giá trị, nút đưa lên, đưa xuống, bỏ (giữ ít nhất
- *  một chỉ số). Không chọn biểu đồ trong lúc sửa; biểu đồ đang xem vẫn ở bên phải. */
-function EditRow({ c, index, count, busy, onMove, onRemove }: {
-  c: MacroIndicator; index: number; count: number; busy: boolean; onMove: (by: -1 | 1) => void; onRemove: () => void;
-}) {
-  return (
-    <div role="group" aria-label={`Sửa thẻ ${c.name}`}
-      className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg border border-dashed border-line-strong bg-surface py-2.5 pr-2.5 pl-3">
-      <span className="w-5 text-center font-mono text-xs text-muted tabular-nums">{index + 1}</span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm leading-snug font-semibold text-fg">{c.name}</span>
-        <span className="font-mono text-[11px] text-muted tabular-nums">{c.latest ? macroValue(c.latest.value, c.unit) : "Chưa có số liệu"}</span>
-      </span>
-      <span className="flex gap-1">
-        <button type="button" className={tool} aria-label={`Đưa ${c.name} lên trước`} disabled={busy || index === 0} onClick={() => onMove(-1)}>↑</button>
-        <button type="button" className={tool} aria-label={`Đưa ${c.name} ra sau`} disabled={busy || index === count - 1} onClick={() => onMove(1)}>↓</button>
-        <button type="button" className={cx(tool, "hover:enabled:border-neg/60 hover:enabled:text-neg")} aria-label={`Bỏ thẻ ${c.name}`}
-          disabled={busy || count === 1} onClick={onRemove}>×</button>
-      </span>
-    </div>
-  );
-}
-
-/** Dòng "Thêm chỉ số" cuối danh sách: mở danh sách chỉ số trong danh mục chưa có trên trang. */
-function AddRow({ options, busy, onAdd }: { options: MacroOverview["catalog"]; busy: boolean; onAdd: (key: string) => void }) {
-  const [open, setOpen] = useState(false);
-  if (!options.length) return null;
-  if (!open)
-    return (
-      <button type="button" disabled={busy} onClick={() => setOpen(true)}
-        className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong text-sm text-fg-2 transition-colors hover:border-macro hover:text-fg disabled:cursor-progress">
-        <PlusIcon className="size-4" />
-        Thêm chỉ số
-      </button>
-    );
-  return (
-    <div role="group" aria-label="Chọn chỉ số để thêm" className="flex min-w-0 flex-col gap-2 rounded-lg border border-dashed border-macro/60 bg-surface p-3">
-      <span className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold">Thêm chỉ số</span>
-        <button type="button" className={tool} aria-label="Đóng danh sách" onClick={() => setOpen(false)}>×</button>
-      </span>
-      <ul className="m-0 flex max-h-72 list-none flex-col gap-1 overflow-y-auto p-0">
-        {options.map((o) => (
-          <li key={o.key}>
-            <button type="button" disabled={busy} onClick={() => { onAdd(o.key); setOpen(false); }}
-              className="flex w-full cursor-pointer flex-col gap-0.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-raised disabled:cursor-progress">
-              <span className="text-sm text-fg">{o.name}</span>
-              <span className="text-xs text-muted">{o.desc}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 /** Ô thống kê dưới biểu đồ: nhãn, số lớn đều cột, kỳ của số. */
 function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
@@ -356,16 +296,13 @@ function SeriesPanel({ c, asOf, fill, rid }: { c: MacroIndicator; asOf: string; 
 export function MacroView({ data: initial }: { data: MacroOverview }) {
   const [d, setD] = useState(initial);
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const { busy, saveError, setSaveError, cards, options, save, move } = useMacroLayout(d, setD);
   // Mặc định chỉ số đầu tiên có diễn biến (ít nhất hai kỳ): tỷ giá trung tâm mới đồng bộ vài ngày thì chưa có biểu đồ
   const first = useMemo(() => d.indicators.find((c) => c.spark.length > 1) ?? d.indicators.find((c) => c.latest) ?? d.indicators[0], [d]);
   const [key, setKey] = useState(first?.key);
   const selected = d.indicators.find((c) => c.key === key) ?? first;
   const empty = d.indicators.every((c) => !c.latest);
   const title = d.region === "vn" ? "Vĩ mô Việt Nam" : "Thế giới";
-  const cards = d.layout.cards;
-  const options = d.catalog.filter((o) => !cards.includes(o.key));
   // chip của thẻ tín hiệu, dòng lịch: chỉ các chỉ số đang có thẻ và có số (người dùng có thể đã bỏ thẻ mặc định)
   const byKey = useMemo(() => new Map(d.indicators.filter((c) => c.latest).map((c) => [c.key, c])), [d]);
   const charted = useMemo(() => new Set(byKey.keys()), [byKey]);
@@ -430,24 +367,6 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
       <SeriesPanel c={selected} asOf={d.as_of} fill={wide} rid={rid} />
     </div>
   ) : null;
-
-  async function save(next: string[] | null) {
-    setBusy(true);
-    try {
-      setD(await saveMacroLayout(d.region, next));
-      setSaveError(null);
-    } catch (err) {
-      setSaveError(err instanceof ApiError ? err.message : "Không lưu được bố cục thẻ");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function move(i: number, by: -1 | 1) {
-    const next = [...cards];
-    [next[i], next[i + by]] = [next[i + by], next[i]];
-    void save(next);
-  }
 
   const emptyCard = (
     <Card>

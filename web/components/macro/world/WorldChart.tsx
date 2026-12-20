@@ -92,7 +92,7 @@ export const WorldChart = forwardRef<WorldChartHandle, {
     const bottom = events && box.clientHeight > 0 ? Math.min(0.3, (EVENT_BAND + EVENT_GAP + 8) / box.clientHeight) : 0.08;
     const chart = createChart(box, {
       width: box.clientWidth, height: box.clientHeight,
-      layout: { background: { type: ColorType.Solid, color: color("surface") }, textColor: color("muted"), fontFamily: getComputedStyle(box).fontFamily, fontSize: 11, attributionLogo: false },
+      layout: { background: { type: ColorType.Solid, color: color("surface") }, textColor: color("fg-2"), fontFamily: getComputedStyle(box).fontFamily, fontSize: 12, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: color("grid") } },
       crosshair: { mode: CrosshairMode.Normal, vertLine: { color: color("fg-2"), labelBackgroundColor: color("raised") }, horzLine: { color: color("fg-2"), labelBackgroundColor: color("raised") } },
       rightPriceScale: { borderColor: color("line-strong"), scaleMargins: { top: topMargin, bottom } },
@@ -183,7 +183,7 @@ export const WorldChart = forwardRef<WorldChartHandle, {
   const periodText = (p: WorldPoint, s: WorldSeriesLine) => data.res === "year" ? `Năm ${p.period.slice(0, 4)}`
     : data.res === "week" && p.last_obs ? `tuần đến ${fmtDate(p.last_obs)}` : worldPeriod(p.period, s.freq === "D" ? resFreq : s.freq);
   return (
-    <div className={cx("relative flex min-h-0 flex-col", className)}>
+    <div data-world-chart className={cx("relative flex min-h-0 flex-col", className)}>
       {/* Chú thích theo con trỏ, nổi ở góc trên trái vùng vẽ (lề trên 12% của trục giá chừa chỗ) để biểu đồ được trọn
           chiều cao khung; mỗi chuỗi ghi ngày quan sát thật của nó */}
       <div className="pointer-events-none absolute top-1 left-1 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-start gap-x-5 gap-y-1 rounded-md bg-surface/85 px-2 py-1 text-xs tabular-nums" aria-live="polite">

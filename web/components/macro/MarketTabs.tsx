@@ -42,7 +42,7 @@ export function MarketTabs() {
         <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
       )}
       {/* Thế giới (V1.1): một chip trạng thái dữ liệu duy nhất do trang đưa vào (world/WorldStatus.tsx), không lặp pill chung */}
-      {current.href === MACRO_WORLD_HREF ? <div ref={setWorldStatusSlot} className="flex min-h-8 items-center" /> : <StatusPill />}
+      {current.href === MACRO_WORLD_HREF ? <div ref={setWorldStatusSlot} className="flex min-h-8 items-center max-sm:w-full" /> : <StatusPill />}
     </div>
   );
 }

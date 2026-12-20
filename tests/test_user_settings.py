@@ -78,7 +78,8 @@ def test_api_bo_cuc_the_vi_mo(tmp_path, db_url):
     assert body["layout"]["custom"] is False and len(body["indicators"]) == 8
     assert "vix" in [x["key"] for x in body["catalog"]]
 
-    cards = body["layout"]["cards"] + ["vix", "usd_jpy"]       # thẻ thứ 9, 10 xuống hàng mới
+    assert "vix" in body["layout"]["cards"]
+    cards = body["layout"]["cards"] + ["wti", "usd_jpy"]       # VIX đã có sẵn, thêm hai thẻ khác
     r = c.put("/api/macro/layout", json={"region": "world", "cards": cards})
     assert r.status_code == 200 and [x["key"] for x in r.json()["indicators"]] == cards
     assert c.get("/api/macro?region=world").json()["layout"] == {

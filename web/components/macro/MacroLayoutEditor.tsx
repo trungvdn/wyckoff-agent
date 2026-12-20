@@ -96,10 +96,13 @@ export function useMacroLayout(d: MacroOverview, onLayout: (data: MacroOverview)
 }
 
 /** Sửa toàn bộ danh sách đã lưu, kể cả các thẻ ngoài lưới Tổng quan. */
-export function MacroLayoutEditor({ data: d, onLayout, children, editing: shown, onEditing }: {
+export function MacroLayoutEditor({ data: d, onLayout, children, editing: shown, onEditing, hideHeader = false }: {
   data: MacroOverview; onLayout: (data: MacroOverview) => void; children: ReactNode;
   /** tùy chọn: trang tự giữ trạng thái đang sửa (Thế giới: nút Tùy chỉnh ở Tổng quan mở thẳng chế độ sửa ở tab Chỉ số) */
   editing?: boolean; onEditing?: (v: boolean) => void;
+  /** Ẩn hàng "Thẻ Tổng quan · Tùy chỉnh" khi chưa sửa: trang tự đặt nút mở (Thế giới trên màn hẹp, nút cạnh ô chọn chỉ số);
+   *  đang sửa vẫn hiện hàng này để có nút Xong. */
+  hideHeader?: boolean;
 }) {
   const [own, setOwn] = useState(false);
   const editing = shown ?? own;
@@ -107,13 +110,13 @@ export function MacroLayoutEditor({ data: d, onLayout, children, editing: shown,
   const { busy, saveError, setSaveError, cards, options, save, move } = useMacroLayout(d, onLayout);
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-1">
+      {(!hideHeader || editing) && <div className="flex flex-wrap items-center justify-between gap-1">
         <span className="text-xs font-semibold text-muted">Thẻ Tổng quan</span>
         <Button variant="ghost" className="h-8 px-2 text-xs" disabled={busy}
           onClick={() => { setEditing(!editing); setSaveError(null); }}>
           {editing ? "Xong" : "Tùy chỉnh"}
         </Button>
-      </div>
+      </div>}
       {editing ? (
         <div role="group" aria-label="Danh sách thẻ" aria-busy={busy} className="flex min-w-0 flex-col gap-1">
           <p className="m-0 text-xs text-muted">Tự lưu khi thay đổi. Tổng quan hiện tối đa 8 thẻ, ưu tiên chỉ số đã ghim.</p>

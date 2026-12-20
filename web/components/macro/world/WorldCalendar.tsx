@@ -14,6 +14,7 @@ import {
   Dots, EventDrawer, IMPACT, KIND, KIND_LABEL, WatchStar, actualValue, countdown, eventStatus, dayOf, keyOf, originText, previousText,
   useNow, weekday, type Kind,
 } from "./worldEvents";
+import { FilterGroup, FilterSheet, FilterTrigger } from "./FilterSheet";
 
 type RangeKey = "past" | "today" | "week" | "next" | "custom";
 const RANGES: { key: RangeKey; label: string }[] = [
@@ -48,6 +49,7 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
   const [watchedOnly, setWatchedOnly] = useState(false);
   const [watch, setWatch] = useStoredList(WATCH_KEY, 100);
   const [open, setOpen] = useState<MacroCalendarEntry | null>(null);
+  const [sheet, setSheet] = useState(false);
   const now = useNow();
 
   const all = useMemo(() => {
@@ -117,6 +119,33 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
     return parts.flatMap((x, i) => (i ? [<span key={`d${i}`} aria-hidden="true" className="text-faint">·</span>, x] : [x]));
   };
 
+  const impactWord = { 0: "Mọi mức", 2: "Từ Vừa", 3: "Chỉ Cao" }[impact];
+  const sheetCount = (impact !== 0 ? 1 : 0) + (kind !== "all" ? 1 : 0);
+  const summary = ["Mỹ", impactWord, kind !== "all" ? KIND_LABEL[kind] : null].filter(Boolean).join(" · ");
+  const countrySel = (
+    <label className="flex items-center gap-1.5" title="Hiện chỉ có lịch của Mỹ">
+      <span className="text-fg-2">Quốc gia</span>
+      <select disabled value="us" className={cx(SEL, "cursor-default")}><option value="us">Mỹ</option></select>
+    </label>
+  );
+  const impactSel = (
+    <label className="flex items-center gap-1.5">
+      <span className="text-fg-2">Tác động</span>
+      <select value={impact} onChange={(e) => setImpact(Number(e.target.value) as 0 | 2 | 3)} className={SEL}>
+        <option value={0}>Mọi mức</option><option value={2}>Từ Vừa</option><option value={3}>Chỉ Cao</option>
+      </select>
+    </label>
+  );
+  const kindSel = (
+    <label className="flex items-center gap-1.5">
+      <span className="text-fg-2">Nhóm sự kiện</span>
+      <select value={kind} onChange={(e) => setKind(e.target.value as Kind | "all")} className={SEL}>
+        <option value="all">Tất cả</option>
+        {(Object.keys(KIND_LABEL) as Kind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+      </select>
+    </label>
+  );
+
   const emptyBox = (() => {
     if (!all.length) {
       return { title: "Chưa có lịch công bố", text: "Lịch hiện khi quản trị viên đồng bộ nguồn lịch FRED và lịch họp Fed." };
@@ -129,28 +158,31 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="m-0 text-lg font-semibold text-fg">Lịch kinh tế</h2>
-          <p className="m-0 text-[13px] text-muted tabular-nums">
-            {RANGE_TITLE[range]} · {lo === hi ? fmtDate(lo) : `${fmtDate(lo)} – ${fmtDate(hi)}`} · giờ Việt Nam (GMT+7)
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 max-sm:gap-y-2">
+        <div className="flex flex-col gap-1 max-sm:w-full">
+          <h2 className="m-0 flex items-baseline justify-between gap-2 text-lg font-semibold text-fg">
+            Lịch kinh tế<span className="text-xs font-medium text-fg-2 sm:hidden">GMT+7</span>
+          </h2>
+          <p className="m-0 text-[13px] text-fg-2 tabular-nums">
+            {RANGE_TITLE[range]} · {lo === hi ? fmtDate(lo) : `${fmtDate(lo)} – ${fmtDate(hi)}`}<span className="max-sm:hidden"> · giờ Việt Nam (GMT+7)</span>
           </p>
         </div>
         {nextEvent && (
           <button type="button" onClick={() => setOpen(nextEvent)}
             aria-label={`Sự kiện kế tiếp trong toàn lịch: ${nextEvent.name}, ${weekday(dayOf(nextEvent))} ${fmtDate(dayOf(nextEvent))}${nextEvent.local_time ? ` lúc ${nextEvent.local_time} giờ Việt Nam` : ""}. Xem chi tiết`}
-            className="flex min-w-0 cursor-pointer gap-x-5 gap-y-2 rounded-lg border border-line border-l-2 border-l-macro bg-surface px-4 py-2.5 text-left max-sm:w-full max-sm:flex-col sm:items-center transition-colors duration-150 hover:border-line-strong hover:border-l-macro hover:bg-raised/40 focus-visible:outline-2 focus-visible:outline-macro">
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="flex items-center gap-2 text-xs font-medium text-muted">Sự kiện kế tiếp · toàn lịch <Dots level={IMPACT[nextEvent.item] ?? 1} /></span>
-              <span className="truncate text-[15px] font-semibold text-fg">{nextEvent.name}</span>
+            className="flex min-w-0 cursor-pointer gap-x-5 gap-y-1 rounded-lg border border-line border-l-2 border-l-macro bg-surface px-4 py-2.5 text-left max-sm:grid max-sm:w-full max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:px-3 max-sm:py-2 sm:items-center transition-colors duration-150 hover:border-line-strong hover:border-l-macro hover:bg-raised/40 focus-visible:outline-2 focus-visible:outline-macro">
+            {/* Điện thoại: hai dòng gọn: tên + mức tác động; ngày giờ + "Còn …" cùng hàng (logic đếm ngược giữ nguyên) */}
+            <span className="flex min-w-0 flex-col gap-0.5 max-sm:contents">
+              <span className="flex items-center gap-2 text-xs font-medium text-fg-2 max-sm:col-span-2">Sự kiện kế tiếp · toàn lịch <Dots level={IMPACT[nextEvent.item] ?? 1} /></span>
+              <span className="truncate text-[15px] font-semibold text-fg max-sm:col-span-2 max-sm:text-sm">{nextEvent.name}</span>
               <span className="text-xs text-fg-2 tabular-nums">
-                {weekday(dayOf(nextEvent))}, {fmtDate(dayOf(nextEvent))}{nextEvent.local_time ? ` · ${nextEvent.local_time} GMT+7` : " · cả ngày"}
+                <span className="max-sm:hidden">{weekday(dayOf(nextEvent))}, </span>{fmtDate(dayOf(nextEvent))}{nextEvent.local_time ? ` · ${nextEvent.local_time}` : " · cả ngày"}<span className="max-sm:hidden">{nextEvent.local_time ? " GMT+7" : ""}</span>
                 {nextEvent.estimated && <span className="ml-1.5 rounded border border-dashed border-line-strong px-1 text-muted">Tạm tính</span>}
               </span>
             </span>
-            <span className="flex flex-col sm:items-end">
-              <span className="text-xs text-muted">Còn</span>
-              <span className="font-mono text-xl font-semibold whitespace-nowrap text-fg tabular-nums sm:min-w-[13ch] sm:text-right" aria-live="off">
+            <span className="flex flex-col max-sm:flex-row max-sm:items-baseline max-sm:gap-1.5 sm:items-end">
+              <span className="text-xs text-fg-2">Còn</span>
+              <span className="font-mono text-xl font-semibold whitespace-nowrap text-fg tabular-nums max-sm:text-base sm:min-w-[13ch] sm:text-right" aria-live="off">
                 {now != null && nextEvent.at_local ? countdown(Date.parse(nextEvent.at_local) - now) : nextEvent.days != null ? `${nextEvent.days} ngày` : "—"}
               </span>
             </span>
@@ -158,9 +190,10 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
         )}
       </div>
 
-      <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+      {/* xl: khoảng ngày và bộ lọc chung một hàng (thanh công cụ thấp hơn); hẹp hơn thì hai hàng */}
+      <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3 max-md:p-2 xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:py-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span role="group" aria-label="Khoảng ngày" className="flex flex-wrap gap-0.5">
+          <span role="group" aria-label="Khoảng ngày" className="flex gap-0.5 max-md:-mx-1 max-md:w-[calc(100%+0.5rem)] max-md:overflow-x-auto max-md:px-1 max-md:[scrollbar-width:none] md:flex-wrap">
             {RANGES.map((r) => <button key={r.key} type="button" aria-pressed={range === r.key} className={chip(range === r.key)} onClick={() => setRange(r.key)}>{r.label}</button>)}
           </span>
           {range === "custom" && (
@@ -177,38 +210,31 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-2 text-xs text-fg-2">
-          <label className="flex items-center gap-1.5" title="Hiện chỉ có lịch của Mỹ">
-            <span className="text-muted">Quốc gia</span>
-            <select disabled value="us" className={cx(SEL, "cursor-default")}><option value="us">Mỹ</option></select>
-          </label>
-          <label className="flex items-center gap-1.5">
-            <span className="text-muted">Tác động</span>
-            <select value={impact} onChange={(e) => setImpact(Number(e.target.value) as 0 | 2 | 3)} className={SEL}>
-              <option value={0}>Mọi mức</option><option value={2}>Từ Vừa</option><option value={3}>Chỉ Cao</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-1.5">
-            <span className="text-muted">Nhóm sự kiện</span>
-            <select value={kind} onChange={(e) => setKind(e.target.value as Kind | "all")} className={SEL}>
-              <option value="all">Tất cả</option>
-              {(Object.keys(KIND_LABEL) as Kind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-            </select>
-          </label>
+        {/* Màn rộng: Quốc gia, Tác động, Nhóm sự kiện, Đã theo dõi trên một hàng. Điện thoại: nút Bộ lọc + tóm tắt bộ lọc
+            đang dùng, Đã theo dõi giữ ngoài; ba ô chọn vào ngăn bộ lọc (cùng state). */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-2 text-xs text-fg-2 max-md:flex-nowrap max-md:gap-x-2 xl:border-t-0 xl:border-l xl:pt-0 xl:pl-4">
+          <FilterTrigger count={sheetCount} onOpen={() => setSheet(true)} className="h-8" />
+          <span className="min-w-0 flex-1 truncate text-xs text-fg-2 md:hidden">{summary}</span>
+          <span className="contents max-md:hidden">{countrySel}{impactSel}{kindSel}</span>
           <button type="button" role="switch" aria-checked={watchedOnly} onClick={() => setWatchedOnly(!watchedOnly)}
-            className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-1 text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-1 text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
             <span aria-hidden="true" className={cx("relative inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-150", watchedOnly ? "bg-macro" : "bg-line-strong")}>
               <span className={cx("size-3 rounded-full bg-fg transition-transform duration-150 motion-reduce:transition-none", watchedOnly && "translate-x-3")} />
             </span>
-            Đã theo dõi <span className="font-mono text-faint tabular-nums">{watchCount}</span>
+            Đã theo dõi <span className="font-mono text-muted tabular-nums">{watchCount}</span>
           </button>
           {filtered && (
-            <button type="button" onClick={resetFilters} className="ml-auto inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
+            <button type="button" onClick={resetFilters} className="ml-auto inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-macro max-md:hidden">
               <RotateCcw aria-hidden="true" className="size-3.5" />Bỏ lọc
             </button>
           )}
         </div>
       </div>
+      <FilterSheet open={sheet} onClose={() => setSheet(false)} count={sheetCount} result={`${rows.length} sự kiện`} onReset={filtered ? resetFilters : null}>
+        <FilterGroup label="Quốc gia">{countrySel}</FilterGroup>
+        <FilterGroup label="Mức tác động">{impactSel}</FilterGroup>
+        <FilterGroup label="Nhóm sự kiện">{kindSel}</FilterGroup>
+      </FilterSheet>
 
       {rows.length === 0 ? (
         <div role="status" className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line px-4 text-center">
@@ -232,7 +258,7 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
               <col className="w-[80px]" /><col className="w-[80px]" /><col /><col className="w-[120px]" />
               <col className="w-[200px] max-xl:w-[150px]" /><col className="w-[120px]" /><col className="w-[120px]" /><col className="w-[48px]" />
             </colgroup>
-            <thead className="bg-sunken text-left text-xs text-muted">
+            <thead className="bg-sunken text-left text-xs text-fg-2">
               <tr>
                 <th scope="col" className="py-2 pl-4 font-medium">Giờ VN</th>
                 <th scope="col" className="py-2 font-medium">Quốc gia</th>

@@ -6,6 +6,7 @@
 // chuyển sang mục trước, sau của danh sách đang xem mà không phải đóng ngăn.
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { cx } from "@/components/ui/Card";
 
 /** Điều hướng trong ngăn: vị trí (từ 1) trên tổng số mục, mục trước, mục sau (null khi đã ở đầu, cuối). */
 export interface DrawerNav { index: number; count: number; onPrev: (() => void) | null; onNext: (() => void) | null }
@@ -13,13 +14,15 @@ export interface DrawerNav { index: number; count: number; onPrev: (() => void) 
 const NAV_BTN = "grid size-9 shrink-0 cursor-pointer place-items-center rounded-md text-muted transition-colors duration-150 " +
   "hover:enabled:bg-raised hover:enabled:text-fg focus-visible:outline-2 focus-visible:outline-macro disabled:cursor-default disabled:opacity-35";
 
-export function Drawer({ open, title, subtitle, onClose, children, footer, head, nav }: {
+export function Drawer({ open, title, subtitle, onClose, children, footer, head, nav, sheet = false }: {
   open: boolean; title: string; subtitle?: ReactNode; onClose: () => void; children: ReactNode;
   /** hàng nút cố định cuối ngăn */
   footer?: ReactNode;
   /** khối số chính dưới tiêu đề (giá trị, biến động, trạng thái) */
   head?: ReactNode;
   nav?: DrawerNav;
+  /** Màn hẹp (dưới md) mở từ đáy lên, cao theo nội dung (bộ lọc của FilterSheet); màn rộng vẫn là ngăn bên phải. */
+  sheet?: boolean;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLElement>(null);
@@ -63,11 +66,12 @@ export function Drawer({ open, title, subtitle, onClose, children, footer, head,
   }, [open]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className={cx("fixed inset-0 z-50 flex justify-end", sheet && "max-md:items-end")}>
       <button type="button" aria-label="Đóng ngăn chi tiết" tabIndex={-1} onClick={onClose}
         className="absolute inset-0 cursor-default bg-bg/45 motion-safe:animate-drawer-fade" />
       <aside ref={boxRef} role="dialog" aria-modal="true" aria-label={title}
-        className="relative flex h-full w-full flex-col border-l border-line-strong bg-surface shadow-2xl motion-safe:animate-macro-panel-in sm:max-w-[min(620px,calc(100vw-48px))] min-[1800px]:max-w-[640px]">
+        className={cx("relative flex h-full w-full flex-col border-l border-line-strong bg-surface shadow-2xl motion-safe:animate-macro-panel-in sm:max-w-[min(620px,calc(100vw-48px))] min-[1800px]:max-w-[640px]",
+          sheet && "md:max-w-[420px] max-md:h-auto max-md:max-h-[85dvh] max-md:max-w-none max-md:rounded-t-xl max-md:border-t max-md:border-l-0 max-md:pb-[env(safe-area-inset-bottom)]")}>
         <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="flex min-w-0 flex-col gap-1">
             <h2 className="m-0 text-lg leading-snug font-semibold text-fg">{title}</h2>
