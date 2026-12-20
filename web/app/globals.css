@@ -557,6 +557,14 @@
   box-shadow: 0 22px 44px -30px color-mix(in srgb, var(--color-pos) 60%, transparent);
 }
 
+/* Thanh cuộn mảnh theo bộ màu (Vĩ mô Thế giới: danh sách chỉ số, khung bảng, ngăn chi tiết): rãnh trong suốt, tay cầm
+   màu viền đậm, rê chuột sáng hơn; không đổi bề rộng nội dung */
+@utility scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+  &:hover { scrollbar-color: var(--color-faint) transparent; }
+}
+
 /* Vùng cuộn không hiện thanh cuộn (đường mòn Hành trình đầu tư, #95); vẫn cuộn bằng chuột, chạm, bàn phím */
 @utility no-scrollbar {
   scrollbar-width: none;

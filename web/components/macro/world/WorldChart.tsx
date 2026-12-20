@@ -13,11 +13,16 @@ import { timeToIso } from "@/components/dashboard/chartTime";
 import { cx } from "@/components/ui/Card";
 import { fmtDate } from "@/lib/format";
 import { macroAxis } from "@/lib/macro";
-import { worldPeriod, worldValue, type WorldPoint, type WorldSeries, type WorldSeriesLine } from "@/lib/macroWorld";
+import { worldPeriod, worldValue, type ChartFocus, type WorldPoint, type WorldSeries, type WorldSeriesLine } from "@/lib/macroWorld";
 import { useTheme } from "@/lib/useTheme";
 
 export const SERIES_COLOR = ["macro", "macro-cmp", "macro-grp-growth", "macro-grp-price"] as const;
-const EVENT_SHORT = { fomc: "F", cpi: "C", nfp: "N", policy: "P" } as const;
+/** Lớp nền của mẫu đường trong chú thích, cùng thứ tự `SERIES_COLOR` (tránh style nội tuyến cho màu). */
+export const SERIES_BG = ["bg-macro", "bg-macro-cmp", "bg-macro-grp-growth", "bg-macro-grp-price"] as const;
+/** Dải mốc sự kiện sát trục thời gian (px): khi bật Mốc sự kiện, các trục giá chừa đáy đủ dải này cộng 20px đệm để chấm
+ *  mốc nằm riêng, không đè lên đường. */
+const EVENT_BAND = 22;
+const EVENT_GAP = 20;
 
 function shiftDays(iso: string, n: number): string {
   const t = new Date(`${iso}T00:00:00Z`);
@@ -41,7 +46,9 @@ export const WorldChart = forwardRef<WorldChartHandle, {
   data: WorldSeries; base100: boolean; hidden: Set<string>; events: boolean; className?: string;
   /** dạng vẽ chuỗi chính: đường, hoặc cột (chuỗi so sánh luôn là đường) */
   kind?: "line" | "column";
-}>(function WorldChart({ data, base100, hidden, events, className, kind = "line" }, ref) {
+  /** mốc làm nổi (mở từ sự kiện ở Lịch kinh tế): chấm lớn màu nhấn có nhãn, chú thích mặc định ở điểm này */
+  focus?: ChartFocus | null;
+}>(function WorldChart({ data, base100, hidden, events, className, kind = "line", focus = null }, ref) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -79,13 +86,17 @@ export const WorldChart = forwardRef<WorldChartHandle, {
       return daily ? fmtDate(iso) : data.res === "year" ? iso.slice(0, 4) : worldPeriod(iso, data.res === "quarter" ? "Q" : "M");
     };
     const leftUsed = [...scales.values()].includes("left");
+    // Mốc sự kiện: chừa đáy cho dải mốc (tính theo chiều cao khung lúc dựng)
+    // lề trên chừa chỗ cho chú thích nổi (khoảng 44px, nhiều chuỗi thì cao hơn)
+    const topMargin = box.clientHeight > 0 ? Math.min(0.25, (lines.length > 2 ? 64 : 48) / box.clientHeight) : 0.12;
+    const bottom = events && box.clientHeight > 0 ? Math.min(0.3, (EVENT_BAND + EVENT_GAP + 8) / box.clientHeight) : 0.08;
     const chart = createChart(box, {
       width: box.clientWidth, height: box.clientHeight,
       layout: { background: { type: ColorType.Solid, color: color("surface") }, textColor: color("muted"), fontFamily: getComputedStyle(box).fontFamily, fontSize: 11, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: color("grid") } },
       crosshair: { mode: CrosshairMode.Normal, vertLine: { color: color("fg-2"), labelBackgroundColor: color("raised") }, horzLine: { color: color("fg-2"), labelBackgroundColor: color("raised") } },
-      rightPriceScale: { borderColor: color("line-strong"), scaleMargins: { top: 0.12, bottom: 0.08 } },
-      leftPriceScale: { visible: leftUsed, borderColor: color("line-strong"), scaleMargins: { top: 0.12, bottom: 0.08 } },
+      rightPriceScale: { borderColor: color("line-strong"), scaleMargins: { top: topMargin, bottom } },
+      leftPriceScale: { visible: leftUsed, borderColor: color("line-strong"), scaleMargins: { top: topMargin, bottom } },
       timeScale: { borderColor: color("line-strong"), fixLeftEdge: true, fixRightEdge: true },
       localization: { locale: "vi-VN", timeFormatter: label },
       handleScroll: { vertTouchDrag: false },
@@ -122,30 +133,44 @@ export const WorldChart = forwardRef<WorldChartHandle, {
       }
     });
     for (const v of new Set(scales.values())) {
-      if (v.startsWith("own-")) chart.priceScale(v).applyOptions({ visible: false, scaleMargins: { top: 0.15, bottom: 0.15 } });
+      if (v.startsWith("own-")) chart.priceScale(v).applyOptions({ visible: false, scaleMargins: { top: 0.15, bottom: Math.max(0.15, bottom) } });
     }
-    if (events && primary && data.events.length) {
+    if (events && primary) {
+      // Dải mốc: một chuỗi ẩn trên thang riêng chiếm đúng phần đáy đã chừa; chấm mốc gắn vào chuỗi này ("inBar") nên
+      // luôn nằm sát trục thời gian, tách khỏi đường giá.
+      const h = box.clientHeight || 420;
+      const band = chart.addSeries(LineSeries, {
+        priceScaleId: "events-band", lineVisible: false, pointMarkersVisible: false, crosshairMarkerVisible: false,
+        lastValueVisible: false, priceLineVisible: false, color: color("surface"),
+      });
+      chart.priceScale("events-band").applyOptions({ visible: false, scaleMargins: { top: 1 - (EVENT_BAND + 2) / h, bottom: 2 / h } });
+      band.setData(main.points.map((p) => ({ time: p.period as Time, value: 0 })));
       const first = main.points[0].period, last = main.points[main.points.length - 1].period;
+      // mốc đặt ở điểm gần nhất có số của chuỗi chính (chuỗi tháng: tháng chứa ngày sự kiện)
+      const pointOf = (iso: string) => (daily ? atOrBefore(main.points, iso) : main.points.find((p) => p.period >= iso) ?? null);
+      const focusAt = focus && focus.date >= first && focus.date <= last ? atOrBefore(main.points, focus.date) ?? pointOf(focus.date) : null;
       const marks: SeriesMarker<Time>[] = data.events
         .filter((e) => e.date >= first && e.date <= last)
         .map((e) => {
-          // mốc đặt ở điểm gần nhất có số của chuỗi chính (chuỗi tháng: tháng chứa ngày sự kiện)
-          const at = daily ? atOrBefore(main.points, e.date) : main.points.find((p) => p.period >= e.date) ?? null;
-          return at ? { time: at.period as Time, position: "aboveBar" as const, shape: "square" as const, color: color(e.kind === "policy" ? "notice-warn" : "muted"), text: EVENT_SHORT[e.kind], size: 0.6 } : null;
+          const at = pointOf(e.date);
+          if (!at || (focusAt && at.period === focusAt.period)) return null;
+          return { time: at.period as Time, position: "inBar" as const, shape: "circle" as const, color: color(e.kind === "policy" ? "notice-warn" : "fg-2"), size: 1 };
         })
-        .filter((m): m is NonNullable<typeof m> => !!m)
-        .sort((a, b) => String(a.time).localeCompare(String(b.time)));
-      createSeriesMarkers(primary, marks);
+        .filter((m): m is NonNullable<typeof m> => !!m);
+      if (focusAt) marks.push({ time: focusAt.period as Time, position: "inBar", shape: "circle", color: color("brand"), size: 1.6 });
+      marks.sort((a, b) => String(a.time).localeCompare(String(b.time)));
+      createSeriesMarkers(band, marks);
     }
     chart.timeScale().fitContent();
     chart.subscribeCrosshairMove((param) => setHover(param.time ? timeToIso(param.time) : null));
     const ro = new ResizeObserver(() => { if (box.clientWidth && box.clientHeight) chart.resize(box.clientWidth, box.clientHeight); });
     ro.observe(box);
     return () => { ro.disconnect(); chart.remove(); chartRef.current = null; };
-  }, [data, lines, main, hidden, events, useIdx, scales, theme, kind]);
+  }, [data, lines, main, hidden, events, useIdx, scales, theme, kind, focus]);
 
   if (!main) return null;
-  const at = hover ?? main.points[main.points.length - 1]?.period ?? null;
+  const focusPoint = focus && events ? atOrBefore(main.points, focus.date) : null;
+  const at = hover ?? focusPoint?.period ?? main.points[main.points.length - 1]?.period ?? null;
   // sự kiện thuộc điểm đang trỏ: đúng phiên; tuần: 7 ngày kết thúc ở điểm; tháng, quý, năm: cùng kỳ
   const evs = at ? data.events.filter((e) => {
     if (data.res === "day") return e.date === at;
@@ -158,25 +183,31 @@ export const WorldChart = forwardRef<WorldChartHandle, {
   const periodText = (p: WorldPoint, s: WorldSeriesLine) => data.res === "year" ? `Năm ${p.period.slice(0, 4)}`
     : data.res === "week" && p.last_obs ? `tuần đến ${fmtDate(p.last_obs)}` : worldPeriod(p.period, s.freq === "D" ? resFreq : s.freq);
   return (
-    <div className={cx("flex min-h-0 flex-col gap-2", className)}>
-      {/* Chú thích theo con trỏ: mỗi chuỗi ghi ngày quan sát thật của nó */}
-      <div className="flex min-h-10 flex-wrap items-start gap-x-5 gap-y-1 text-xs tabular-nums" aria-live="polite">
+    <div className={cx("relative flex min-h-0 flex-col", className)}>
+      {/* Chú thích theo con trỏ, nổi ở góc trên trái vùng vẽ (lề trên 12% của trục giá chừa chỗ) để biểu đồ được trọn
+          chiều cao khung; mỗi chuỗi ghi ngày quan sát thật của nó */}
+      <div className="pointer-events-none absolute top-1 left-1 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-start gap-x-5 gap-y-1 rounded-md bg-surface/85 px-2 py-1 text-xs tabular-nums" aria-live="polite">
         {lines.map((s, i) => {
           if (hidden.has(s.key)) return null;
           const p = at ? atOrBefore(s.points, at) : null;
           return (
             <span key={s.key} className="flex flex-col">
               <span className="flex items-center gap-1.5 text-muted">
-                <span aria-hidden="true" className="h-0.5 w-3 rounded" style={{ background: `var(--color-${SERIES_COLOR[i]})` }} />{s.name}
+                <span aria-hidden="true" className={cx("h-0.5 w-3 rounded", SERIES_BG[i])} />{s.name}
               </span>
               <span className="font-mono text-[13px] text-fg">
                 {p ? (p.idx != null && useIdx ? `${macroAxis(p.idx, "chỉ số")} (${worldValue(p.value, s.unit, s.key)})` : worldValue(p.value, s.unit, s.key)) : "—"}
-                <span className="ml-1.5 font-sans text-[11px] text-muted">{p ? periodText(p, s) : ""}{p?.partial ? " · tạm tính" : ""}</span>
+                <span className="ml-1.5 font-sans text-xs text-muted">{p ? periodText(p, s) : ""}{p?.partial ? " · tạm tính" : ""}</span>
               </span>
             </span>
           );
         })}
-        {evs.length > 0 && events && <span className="self-end text-[11px] text-notice-warn">{evs.map((e) => `${e.label} ${fmtDate(e.date)}`).join(" · ")}</span>}
+        {focusPoint && at === focusPoint.period && (
+          <span className="flex items-center gap-1.5 self-end text-xs font-medium text-brand">
+            <span aria-hidden="true" className="size-2 rounded-full bg-brand" />{focus!.label}
+          </span>
+        )}
+        {evs.length > 0 && events && <span className="self-end text-xs text-notice-warn">{evs.map((e) => `${e.label} ${fmtDate(e.date)}`).join(" · ")}</span>}
       </div>
       {main.points.length ? (
         <div ref={boxRef} role="img" aria-label={`Biểu đồ ${lines.map((s) => s.name).join(", ")}, ${main.points.length} điểm từ ${fmtDate(main.points[0].period)} đến ${fmtDate(main.points[main.points.length - 1].period)}`}

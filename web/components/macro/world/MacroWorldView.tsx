@@ -13,7 +13,7 @@ import { TabStatus } from "@/components/layout/TabStatus";
 import { Card, cx } from "@/components/ui/Card";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { fmtDate } from "@/lib/format";
-import { RECENT_KEY, useStoredList } from "@/lib/macroWorld";
+import { RECENT_KEY, useStoredList, type ChartFocus } from "@/lib/macroWorld";
 import { useWorldStatusSlot } from "@/lib/macroWorldSlot";
 import { smoothScrollTo } from "@/lib/scroll";
 import type { MacroIndicator, MacroOverview } from "@/lib/types";
@@ -143,11 +143,11 @@ export function MacroWorldView({ data }: { data: MacroOverview }) {
   }
 
   /** Chọn chỉ số (thẻ KPI, Bản đồ nhiệt, Lịch, Tác động): sang tab Chỉ số, ghi `?chi-so=`, nhớ "xem gần đây".
-   *  `withKey`: mở kèm một chuỗi so sánh (So sánh với Việt Nam). */
-  function pick(k: string, withKey?: string) {
+   *  `withKey`: mở kèm một chuỗi so sánh (So sánh với Việt Nam); `focus`: bật Mốc sự kiện, làm nổi mốc của sự kiện. */
+  function pick(k: string, withKey?: string, focus?: ChartFocus) {
     setKey(k);
     setRecent([k, ...recent.filter((x) => x !== k)]);
-    setCompareReq(withKey ? { key: k, with: withKey, n: ++compareSeq.current } : null);
+    setCompareReq(withKey || focus ? { key: k, with: withKey, focus, n: ++compareSeq.current } : null);
     if (tab !== "chi-so") {
       writeQuery({ muc: "chi-so", "chi-so": k }, true);
       show("chi-so", false);
@@ -202,7 +202,7 @@ export function MacroWorldView({ data }: { data: MacroOverview }) {
         ))}
       </div>
       <div {...pane("ban-do-nhiet")}>
-        {seen.has("ban-do-nhiet") && (empty || !d.world?.heatmap.rows.length ? emptyCard : <WorldHeatmap d={d} onPick={pick} rid={rid} />)}
+        {seen.has("ban-do-nhiet") && (empty || !d.world?.heatmap.rows.length ? emptyCard : <WorldHeatmap d={d} onPick={pick} onIndicators={() => choose("chi-so")} rid={rid} />)}
       </div>
       <div {...pane("tac-dong")}>
         {seen.has("tac-dong") && (empty || !d.world ? emptyCard : <WorldImpactTab items={d.world.impact} byKey={byKey} onPick={pick} rid={rid} />)}

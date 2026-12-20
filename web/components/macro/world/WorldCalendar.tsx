@@ -8,10 +8,10 @@ import { CalendarX2, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate } from "@/lib/format";
-import { WATCH_KEY, useStoredList, worldPeriod } from "@/lib/macroWorld";
+import { WATCH_KEY, useStoredList, worldPeriod, type WorldPick } from "@/lib/macroWorld";
 import type { MacroCalendar, MacroCalendarEntry, MacroIndicator } from "@/lib/types";
 import {
-  Dots, EventDrawer, IMPACT, KIND, KIND_LABEL, WatchStar, actualText, countdown, dayOf, keyOf, originText, previousText,
+  Dots, EventDrawer, IMPACT, KIND, KIND_LABEL, WatchStar, actualValue, countdown, eventStatus, dayOf, keyOf, originText, previousText,
   useNow, weekday, type Kind,
 } from "./worldEvents";
 
@@ -39,7 +39,7 @@ function monday(day: string): string {
 const SEL = "h-8 cursor-pointer rounded-md border border-line bg-sunken px-2 text-xs text-fg focus-visible:outline-2 focus-visible:outline-macro";
 
 export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
-  cal: MacroCalendar; byKey: Map<string, MacroIndicator>; onPick: (k: string) => void; today: string; rid: string;
+  cal: MacroCalendar; byKey: Map<string, MacroIndicator>; onPick: WorldPick; today: string; rid: string;
 }) {
   const [range, setRange] = useState<RangeKey>("next");
   const [custom, setCustom] = useState({ start: shift(today, -7), end: shift(today, 30) });
@@ -104,7 +104,18 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
   ) : <span className="text-xs text-muted" title="Cơ quan công bố chỉ cho biết ngày">Cả ngày</span>;
 
   const sub = (e: MacroCalendarEntry) =>
-    `${e.period && e.freq !== "E" ? `Kỳ ${worldPeriod(e.period, e.freq)}` : e.item === "fomc" ? `Họp ${fmtDate(e.date).slice(0, 5)} giờ New York, công bố 14:00` : ""}${e.estimated ? " · ngày tạm định" : ""}`;
+    e.period && e.freq !== "E" ? `Kỳ ${worldPeriod(e.period, e.freq)}` : e.item === "fomc" ? `Họp ${fmtDate(e.date).slice(0, 5)} giờ New York, công bố 14:00` : "";
+  /** Dòng phụ dưới tên sự kiện: kỳ · tạm tính · kế tiếp · trạng thái, ngăn bằng dấu chấm giữa. */
+  const subLine = (e: MacroCalendarEntry, isNext: boolean) => {
+    const st = eventStatus(e);
+    const parts: React.ReactNode[] = [
+      sub(e) || null,
+      e.estimated ? <span key="est" className="rounded border border-dashed border-line-strong px-1 leading-4">Tạm tính</span> : null,
+      isNext ? <span key="next" className="font-medium text-macro">Kế tiếp</span> : null,
+      st ? <span key="st" title={st.note} className={cx(st.note && "underline decoration-line-strong decoration-dotted underline-offset-2", st.label === "Chưa có số" ? "text-notice-warn" : "text-fg-2")}>{st.label}</span> : null,
+    ].filter(Boolean);
+    return parts.flatMap((x, i) => (i ? [<span key={`d${i}`} aria-hidden="true" className="text-faint">·</span>, x] : [x]));
+  };
 
   const emptyBox = (() => {
     if (!all.length) {
@@ -127,20 +138,27 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
         </div>
         {nextEvent && (
           <button type="button" onClick={() => setOpen(nextEvent)}
-            className="flex min-w-0 cursor-pointer gap-x-4 gap-y-1 rounded-lg bg-surface px-4 py-2 text-left ring-1 max-sm:w-full max-sm:flex-col sm:items-center ring-line transition-colors duration-150 hover:ring-line-strong focus-visible:outline-2 focus-visible:outline-macro">
-            <span className="flex min-w-0 flex-col">
-              <span className="text-[11px] font-medium text-muted">Sự kiện kế tiếp</span>
-              <span className="truncate text-sm font-semibold text-fg">{nextEvent.name}</span>
-              <span className="text-xs text-muted tabular-nums">{weekday(dayOf(nextEvent))}, {fmtDate(dayOf(nextEvent))}{nextEvent.local_time ? ` · ${nextEvent.local_time}` : ""}</span>
+            aria-label={`Sự kiện kế tiếp trong toàn lịch: ${nextEvent.name}, ${weekday(dayOf(nextEvent))} ${fmtDate(dayOf(nextEvent))}${nextEvent.local_time ? ` lúc ${nextEvent.local_time} giờ Việt Nam` : ""}. Xem chi tiết`}
+            className="flex min-w-0 cursor-pointer gap-x-5 gap-y-2 rounded-lg border border-line border-l-2 border-l-macro bg-surface px-4 py-2.5 text-left max-sm:w-full max-sm:flex-col sm:items-center transition-colors duration-150 hover:border-line-strong hover:border-l-macro hover:bg-raised/40 focus-visible:outline-2 focus-visible:outline-macro">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="flex items-center gap-2 text-xs font-medium text-muted">Sự kiện kế tiếp · toàn lịch <Dots level={IMPACT[nextEvent.item] ?? 1} /></span>
+              <span className="truncate text-[15px] font-semibold text-fg">{nextEvent.name}</span>
+              <span className="text-xs text-fg-2 tabular-nums">
+                {weekday(dayOf(nextEvent))}, {fmtDate(dayOf(nextEvent))}{nextEvent.local_time ? ` · ${nextEvent.local_time} GMT+7` : " · cả ngày"}
+                {nextEvent.estimated && <span className="ml-1.5 rounded border border-dashed border-line-strong px-1 text-muted">Tạm tính</span>}
+              </span>
             </span>
-            <span className="font-mono text-lg font-semibold whitespace-nowrap text-fg tabular-nums sm:min-w-[10ch] sm:text-right" aria-live="off">
-              {now != null && nextEvent.at_local ? countdown(Date.parse(nextEvent.at_local) - now) : nextEvent.days != null ? `${nextEvent.days} ngày` : "—"}
+            <span className="flex flex-col sm:items-end">
+              <span className="text-xs text-muted">Còn</span>
+              <span className="font-mono text-xl font-semibold whitespace-nowrap text-fg tabular-nums sm:min-w-[13ch] sm:text-right" aria-live="off">
+                {now != null && nextEvent.at_local ? countdown(Date.parse(nextEvent.at_local) - now) : nextEvent.days != null ? `${nextEvent.days} ngày` : "—"}
+              </span>
             </span>
           </button>
         )}
       </div>
 
-      <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
+      <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
         <div className="flex flex-wrap items-center gap-2">
           <span role="group" aria-label="Khoảng ngày" className="flex flex-wrap gap-0.5">
             {RANGES.map((r) => <button key={r.key} type="button" aria-pressed={range === r.key} className={chip(range === r.key)} onClick={() => setRange(r.key)}>{r.label}</button>)}
@@ -193,7 +211,7 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
       </div>
 
       {rows.length === 0 ? (
-        <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line px-4 text-center">
+        <div role="status" className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line px-4 text-center">
           <CalendarX2 aria-hidden="true" className="size-6 text-faint" />
           <p className="m-0 text-sm font-medium text-fg">{emptyBox.title}</p>
           <p className="m-0 text-[13px] text-muted">{emptyBox.text}</p>
@@ -206,88 +224,107 @@ export function WorldCalendar({ cal, byKey, onPick, today, rid }: {
           </span>
         </div>
       ) : (
-        <div className="flex flex-col gap-5">
-          {days.map((day, di) => {
-            const items = ordered.filter((e) => dayOf(e) === day);
-            const when = day < today ? "past" : day === today ? "today" : "future";
-            return (
-              <section key={day} aria-label={`${weekday(day)}, ${fmtDate(day)}`} className="flex flex-col gap-1">
-                <h3 className={cx("m-0 flex items-baseline gap-2 text-sm font-semibold tabular-nums", when === "past" ? "text-muted" : "text-fg")}>
-                  {weekday(day)}, {fmtDate(day)}
-                  {when === "today" && <span className="rounded bg-macro/15 px-1.5 py-0.5 text-[11px] font-semibold text-macro">Hôm nay</span>}
-                </h3>
-                <div className="hidden md:block">
-                  <table className="w-full table-fixed border-collapse text-sm tabular-nums">
-                    <colgroup>
-                      <col className="w-[84px]" /><col /><col className="w-[96px]" />
-                      <col className="w-[132px]" /><col className="w-[132px]" /><col className="w-[56px]" />
-                    </colgroup>
-                    {di === 0 && (
-                      <thead>
-                        <tr className="text-left text-xs font-medium text-muted">
-                          <th scope="col" className="py-1.5 font-medium">Giờ VN</th>
-                          <th scope="col" className="py-1.5 font-medium">Sự kiện</th>
-                          <th scope="col" className="py-1.5 font-medium">Tác động</th>
-                          <th scope="col" className="py-1.5 text-right font-medium">Thực tế</th>
-                          <th scope="col" className="py-1.5 text-right font-medium">Kỳ trước</th>
-                          <th scope="col" className="py-1.5 text-center font-medium"><span className="sr-only">Theo dõi</span></th>
-                        </tr>
-                      </thead>
-                    )}
-                    <tbody>
-                      {items.map((e) => {
-                        const a = actualText(e);
-                        const isNext = nextEvent && keyOf(nextEvent) === keyOf(e);
-                        return (
-                          <tr key={keyOf(e)} onClick={() => setOpen(e)}
-                            className={cx("cursor-pointer border-t border-line transition-colors duration-150 hover:bg-raised/60", isNext && "bg-macro/10")}>
-                            <td className="py-2 pr-2">{timeCell(e)}</td>
-                            <td className="py-2 pr-2">
-                              <button type="button" onClick={(ev) => { ev.stopPropagation(); setOpen(e); }}
-                                className="flex w-full cursor-pointer flex-col items-start text-left focus-visible:outline-2 focus-visible:outline-macro">
-                                <span className={cx("max-w-full truncate font-medium", when === "past" ? "text-fg-2" : "text-fg")}>{e.name}</span>
-                                <span className="text-xs text-muted">{sub(e)}{isNext ? " · kế tiếp" : ""}</span>
-                              </button>
-                            </td>
-                            <td className="py-2 pr-2"><Dots level={IMPACT[e.item] ?? 1} /></td>
-                            <td className="py-2 pr-2 text-right font-mono" title={a.note}>
-                              <span className={a.muted ? "text-muted" : "text-fg"}>{a.text}</span>
-                            </td>
-                            <td className="py-2 pr-2 text-right font-mono text-fg-2">{previousText(e)}</td>
-                            <td className="py-2 text-center"><WatchStar on={watch.includes(keyOf(e))} name={e.name} onToggle={() => toggleWatch(e)} /></td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <ul className="m-0 flex list-none flex-col p-0 md:hidden">
+        <div className="scroll-thin overflow-x-auto rounded-lg border border-line bg-surface">
+          <table className="hidden w-full min-w-[760px] table-fixed border-collapse text-sm tabular-nums md:table">
+            <caption className="sr-only">Lịch kinh tế Mỹ theo giờ Việt Nam</caption>
+            <colgroup>
+              {/* cột Sự kiện co giãn; cột số rộng cố định, sát nhau để không có khoảng trống lớn giữa Thực tế và Kỳ trước */}
+              <col className="w-[80px]" /><col className="w-[80px]" /><col /><col className="w-[120px]" />
+              <col className="w-[200px] max-xl:w-[150px]" /><col className="w-[120px]" /><col className="w-[120px]" /><col className="w-[48px]" />
+            </colgroup>
+            <thead className="bg-sunken text-left text-xs text-muted">
+              <tr>
+                <th scope="col" className="py-2 pl-4 font-medium">Giờ VN</th>
+                <th scope="col" className="py-2 font-medium">Quốc gia</th>
+                <th scope="col" className="py-2 font-medium">Sự kiện</th>
+                <th scope="col" className="py-2 font-medium">Tác động</th>
+                <th scope="col" className="py-2 font-medium">Nhóm</th>
+                <th scope="col" className="py-2 pr-4 text-right font-medium">Thực tế</th>
+                <th scope="col" className="py-2 pr-4 text-right font-medium">Kỳ trước</th>
+                <th scope="col" className="py-2 pr-3 text-center font-medium"><span className="sr-only">Theo dõi</span></th>
+              </tr>
+            </thead>
+            {days.map((day) => {
+              const items = ordered.filter((e) => dayOf(e) === day);
+              const when = day < today ? "past" : day === today ? "today" : "future";
+              return (
+                <tbody key={day} aria-label={`${weekday(day)}, ${fmtDate(day)}`}>
+                  <tr className="border-t border-line">
+                    <th colSpan={8} scope="colgroup" className={cx("bg-sunken/60 py-1.5 pl-4 text-left text-xs font-semibold tabular-nums", when === "past" ? "text-muted" : "text-fg")}>
+                      {weekday(day)}, {fmtDate(day)}
+                      {when === "today" && <span className="ml-2 rounded bg-macro/15 px-1.5 py-0.5 text-xs font-semibold text-macro">Hôm nay</span>}
+                    </th>
+                  </tr>
                   {items.map((e) => {
-                    const a = actualText(e);
+                    const a = actualValue(e);
+                    const isNext = nextEvent && keyOf(nextEvent) === keyOf(e);
                     return (
-                      <li key={keyOf(e)} className="flex items-center gap-2 border-t border-line py-2">
-                        <button type="button" onClick={() => setOpen(e)} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left">
-                          <span className="w-12 shrink-0 pt-0.5">{timeCell(e)}</span>
-                          <span className="flex min-w-0 flex-1 flex-col gap-1">
-                            <span className="text-sm font-medium text-fg">{e.name}</span>
-                            <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted tabular-nums">
-                              <Dots level={IMPACT[e.item] ?? 1} />
-                              {e.status && <span>Thực tế <span className="font-mono text-fg-2">{a.text}</span></span>}
-                              <span>Kỳ trước <span className="font-mono text-fg-2">{previousText(e)}</span></span>
+                      <tr key={keyOf(e)} onClick={() => setOpen(e)}
+                        className={cx("cursor-pointer border-t border-line transition-colors duration-150 hover:bg-raised/60", isNext && "bg-macro/8 shadow-[inset_2px_0_0_var(--color-macro)]")}>
+                        <td className="py-2.5 pl-4">{timeCell(e)}</td>
+                        <td className="py-2.5 text-xs text-fg-2">Mỹ</td>
+                        <td className="py-2.5 pr-3">
+                          <button type="button" onClick={(ev) => { ev.stopPropagation(); setOpen(e); }}
+                            className="flex w-full cursor-pointer flex-col items-start text-left focus-visible:outline-2 focus-visible:outline-macro">
+                            <span className={cx("max-w-full truncate font-medium", when === "past" ? "text-fg-2" : "text-fg")}>{e.name}</span>
+                            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
+                              {subLine(e, !!isNext)}
                             </span>
-                          </span>
-                        </button>
-                        <WatchStar on={watch.includes(keyOf(e))} name={e.name} onToggle={() => toggleWatch(e)} />
-                      </li>
+                          </button>
+                        </td>
+                        <td className="py-2.5"><Dots level={IMPACT[e.item] ?? 1} /></td>
+                        <td className="py-2.5 text-xs text-fg-2">{KIND_LABEL[KIND[e.item]] ?? "—"}</td>
+                        <td className="py-2.5 pr-4 text-right font-mono" title={a.note}>
+                          <span className={a.text === "—" ? "text-faint" : "font-medium text-fg"}>{a.text}</span>
+                        </td>
+                        <td className="py-2.5 pr-4 text-right font-mono text-fg-2">{previousText(e)}</td>
+                        <td className="py-2.5 pr-3 text-center"><WatchStar on={watch.includes(keyOf(e))} name={e.name} onToggle={() => toggleWatch(e)} /></td>
+                      </tr>
                     );
                   })}
-                </ul>
-              </section>
-            );
-          })}
+                </tbody>
+              );
+            })}
+          </table>
+          <div className="md:hidden">
+            {days.map((day) => {
+              const items = ordered.filter((e) => dayOf(e) === day);
+              return (
+                <section key={day} aria-label={`${weekday(day)}, ${fmtDate(day)}`}>
+                  <h3 className="m-0 border-t border-line bg-sunken/60 px-3 py-1.5 text-xs font-semibold text-fg tabular-nums first:border-t-0">
+                    {weekday(day)}, {fmtDate(day)}{day === today && <span className="ml-2 rounded bg-macro/15 px-1.5 py-0.5 font-semibold text-macro">Hôm nay</span>}
+                  </h3>
+                  <ul className="m-0 flex list-none flex-col p-0">
+                    {items.map((e) => {
+                      const a = actualValue(e);
+                      const st = eventStatus(e);
+                      return (
+                        <li key={keyOf(e)} className="flex items-center gap-2 border-t border-line px-3 py-2.5">
+                          <button type="button" onClick={() => setOpen(e)} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left">
+                            <span className="w-12 shrink-0 pt-0.5">{timeCell(e)}</span>
+                            <span className="flex min-w-0 flex-1 flex-col gap-1">
+                              <span className="text-sm font-medium text-fg">{e.name}</span>
+                              <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted tabular-nums">
+                                <Dots level={IMPACT[e.item] ?? 1} />
+                                {e.estimated && <span className="rounded border border-dashed border-line-strong px-1">Tạm tính</span>}
+                                {st && <span className="text-fg-2">{st.label}</span>}
+                                {a.text !== "—" && <span>Thực tế <span className="font-mono text-fg-2">{a.text}</span></span>}
+                                <span>Kỳ trước <span className="font-mono text-fg-2">{previousText(e)}</span></span>
+                              </span>
+                            </span>
+                          </button>
+                          <WatchStar on={watch.includes(keyOf(e))} name={e.name} onToggle={() => toggleWatch(e)} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
-      <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-faint">
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-muted">
         <li>Giờ theo lịch cơ quan Mỹ (CPI, việc làm, PCE, GDP 08:30; quyết định FOMC 14:00 giờ New York), đổi sang giờ Việt Nam theo giờ mùa hè, mùa đông của Mỹ. Rê chuột lên giờ để xem giờ gốc.</li>
         <li>Lịch phát hành FRED hiện có tới {lastFrom ? fmtDate(lastFrom) : "—"}. Chưa có nguồn dự báo đáng tin cậy nên không hiện cột Dự báo. Theo dõi chỉ lưu trên trình duyệt này, không gửi nhắc nhở.</li>
       </ul>

@@ -1,6 +1,6 @@
 "use client";
 
-// Chip trạng thái dữ liệu duy nhất của Vĩ mô Thế giới V1.1: "● Cập nhật 18/12/2026 · 22/22 chỉ số ⓘ" trên hàng tiêu đề
+// Chip trạng thái dữ liệu duy nhất của Vĩ mô Thế giới V1.1: "● Đồng bộ 18/12/2026 · 22/22 đúng lịch ⓘ" trên hàng tiêu đề
 // trang (gộp hai dòng "Số liệu công bố đến…" và "Cập nhật đến… · X/Y chỉ số khả dụng" của V1.0). Bấm mở bảng từng chỉ
 // số: ngày quan sát, ngày công bố, nguồn, tần suất và một trong năm trạng thái. Dữ liệu chậm không dùng màu xanh.
 // Trạng thái do server tính (wyckoff/macro_view.py `data_status`); ở đây chỉ gộp lý do thành nhóm hiển thị.
@@ -50,17 +50,23 @@ export function WorldStatus({ status, updated, onPick }: {
   const count = (h: Health) => rows.filter((r) => r.health === h).length;
   const bad = count("broken") + count("late");
   const total = status.total + status.empty;
+  // Kỳ quan sát mới nhất theo từng tần suất: "22/22" là độ phủ, không có nghĩa mọi chỉ số cùng một ngày số liệu.
+  const latest = (["D", "M", "Q"] as const).flatMap((f) => {
+    const ps = rows.filter((r) => r.freq === f && r.period).map((r) => r.period!).sort();
+    return ps.length ? [{ f, period: ps[ps.length - 1], n: ps.length }] : [];
+  });
 
   return (
     <div ref={box} className="relative">
       <button ref={btn} type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((v) => !v)}
-        aria-label={`Cập nhật ${updated ? fmtDate(updated) : "—"}, ${status.total}/${total} chỉ số có số liệu${bad ? `, ${bad} chỉ số chậm hoặc gián đoạn` : ""}. Xem tình trạng dữ liệu`}
+        aria-label={`Đồng bộ ${updated ? fmtDate(updated) : "—"}, ${count("ok")}/${total} chỉ số đúng lịch công bố${bad ? `, ${bad} chỉ số chậm hoặc gián đoạn` : ""}. Xem ngày quan sát từng chỉ số`}
+        title="Ngày hệ thống đồng bộ và số chỉ số có kỳ mới nhất đúng lịch công bố. Mỗi chỉ số có ngày quan sát riêng."
         className={cx("inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px] whitespace-nowrap tabular-nums transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
           bad ? "border-notice-warn/40 text-notice-warn hover:bg-notice-warn/10" : "border-line-strong text-fg-2 hover:bg-raised")}>
         <span aria-hidden="true" className={cx("size-2 rounded-full", bad ? "bg-notice-warn" : "bg-macro")} />
-        <span>Cập nhật {updated ? fmtDate(updated) : "—"}</span>
+        <span><span className="text-muted max-sm:hidden">Đồng bộ </span>{updated ? fmtDate(updated) : "—"}</span>
         <span aria-hidden="true" className="text-faint">·</span>
-        <span>{status.total}/{total} chỉ số</span>
+        <span>{count("ok")}/{total} <span className="text-muted">đúng lịch</span></span>
         <Info aria-hidden="true" className="size-3.5 opacity-70" />
       </button>
       {open && (
@@ -69,6 +75,10 @@ export function WorldStatus({ status, updated, onPick }: {
           <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
             <div className="flex flex-col gap-1">
               <span className="text-sm font-semibold text-fg">Tình trạng dữ liệu</span>
+              <span className="text-xs text-fg-2 tabular-nums">
+                Đồng bộ {updated ? fmtDate(updated) : "—"} · kỳ quan sát mới nhất:{" "}
+                {latest.length ? latest.map((x) => `${worldPeriod(x.period, x.f)} (${FREQ_LABEL[x.f].toLowerCase()}, ${x.n} chỉ số)`).join(", ") : "—"}
+              </span>
               <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
                 {ORDER.slice().reverse().map((h) => count(h) > 0 && (
                   <span key={h} className="inline-flex items-center gap-1">
@@ -82,7 +92,7 @@ export function WorldStatus({ status, updated, onPick }: {
               <X className="size-4" aria-hidden="true" />
             </button>
           </div>
-          <div className="overflow-auto">
+          <div className="scroll-thin overflow-auto">
             <table className="w-full border-collapse text-left text-xs tabular-nums">
               <thead className="sticky top-0 bg-sunken text-muted">
                 <tr>
@@ -119,7 +129,7 @@ export function WorldStatus({ status, updated, onPick }: {
               </tbody>
             </table>
           </div>
-          <p className="m-0 border-t border-line px-4 py-2 text-[11px] text-muted">
+          <p className="m-0 border-t border-line px-4 py-2 text-xs text-muted">
             Ngày lưu số là ngày hệ thống đồng bộ từ FRED, có thể muộn hơn giờ công bố gốc. Chỉ số chậm vẫn hiện số kỳ gần nhất kèm nhãn.
           </p>
         </div>

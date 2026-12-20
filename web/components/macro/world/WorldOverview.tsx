@@ -13,17 +13,18 @@ import { useCallback, useMemo, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate } from "@/lib/format";
 import {
-  ARROW, EFFECT_TONE, FAV_KEY, REGIME_TONE, STATE_TONE, WORLD_CODE, dirOf, dirTone, useStoredList, worldChange,
-  worldParts, worldPeriod, worldValue, type PulseGroup, type PulseState, type WorldImpact,
+  EFFECT_TONE, FAV_KEY, REGIME_TONE, STATE_TONE, WORLD_CODE, dirTone, useStoredList,
+  horizonWord, worldParts, worldPeriod, worldValue, type PulseGroup, type PulseState, type WorldImpact, type WorldPick,
 } from "@/lib/macroWorld";
 import type { MacroCalendarEntry, MacroIndicator, MacroOverview } from "@/lib/types";
 import { Drawer, DrawerSection } from "./Drawer";
+import { DirChange } from "./DirChange";
 import { ImpactDrawer, Move } from "./WorldImpact";
 import { WorldSpark } from "./WorldSpark";
 import { Dots, EventDrawer, IMPACT, daysLeft, dayOf, keyOf, weekday } from "./worldEvents";
 import type { WorldTab } from "./MacroWorldView";
 
-type Pick = (k: string, withKey?: string) => void;
+type Pick = WorldPick;
 const MAX_CARDS = 8;
 
 const LINK = "inline-flex min-h-8 cursor-pointer items-center gap-1 rounded text-[13px] font-medium text-macro transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-macro";
@@ -57,18 +58,18 @@ function Hero({ d, byKey, onPick, rid }: { d: MacroOverview; byKey: Map<string, 
   const total = groups.length || 1;
   const periods = groups.map((x) => x.period).filter(Boolean).sort() as string[];
   return (
-    <section aria-labelledby={`${rid}-hero-h`} className="flex min-h-[236px] min-w-0 flex-col gap-4 rounded-xl border border-line bg-surface p-5 sm:p-6">
+    <section aria-labelledby={`${rid}-hero-h`} className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-col gap-2">
-        <span className="text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">Bức tranh vĩ mô toàn cầu</span>
+        <span className="text-xs font-semibold text-muted">Bức tranh vĩ mô toàn cầu</span>
         <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-          <h2 id={`${rid}-hero-h`} className="m-0 min-w-0 flex-1 text-2xl leading-tight font-semibold text-balance text-fg sm:text-[26px]">{pulse.headline}</h2>
+          <h2 id={`${rid}-hero-h`} className="m-0 min-w-0 flex-1 text-xl leading-tight font-semibold text-balance text-fg sm:text-[22px]">{pulse.headline}</h2>
           {overall && (
             <span className={cx("inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold", tone.bg, tone.text)}>
               <span aria-hidden="true" className={cx("size-1.5 rounded-full", tone.dot)} />{overall.label}
             </span>
           )}
         </div>
-        <p className="m-0 line-clamp-2 text-sm text-fg-2">
+        <p className="m-0 line-clamp-2 text-sm leading-relaxed text-fg-2">
           {overall
             ? <>{counts.support} nhóm hỗ trợ, {counts.pressure} nhóm gây áp lực, {counts.neutral} nhóm trung tính với điều kiện tài chính của thị trường mới nổi như Việt Nam.</>
             : "Chưa đủ nhóm có số liệu còn mới để nêu trạng thái chung."}
@@ -83,27 +84,30 @@ function Hero({ d, byKey, onPick, rid }: { d: MacroOverview; byKey: Map<string, 
               title={`${x.label}: ${groups.filter((g) => g.state === x.s).map((g) => g.label).join(", ")}`} />
           ))}
         </div>
-        <span className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
           {SEG.map((x) => (
             <span key={x.s} className="inline-flex items-center gap-1.5" title={groups.filter((g) => g.state === x.s).map((g) => g.label).join(", ") || "Không có nhóm nào"}>
-              <span aria-hidden="true" className={cx("size-2 rounded-sm", x.bar)} />{x.label} {counts[x.s]}
+              <span aria-hidden="true" className={cx("size-2 rounded-sm", x.bar)} />{x.label}
+              <span className="font-mono font-semibold text-fg">{counts[x.s]}</span>
             </span>
           ))}
+          <span className="text-faint">số nhóm trên {groups.length}, không phải xác suất</span>
         </span>
       </div>
 
-      <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-3">
+      <ul aria-label="Biến động chính" className="m-0 grid list-none grid-cols-1 border-y border-line p-0 sm:grid-cols-3 sm:divide-x sm:divide-line max-sm:divide-y max-sm:divide-line">
         {moves.map((g) => {
           const dir = g.delta.dir;
           const lead = byKey.get(g.lead);
           return (
-            <li key={g.key}>
+            <li key={g.key} className="sm:first:*:pl-0">
               <button type="button" onClick={() => lead?.latest && onPick(g.lead)} disabled={!lead?.latest}
-                className="flex w-full cursor-pointer flex-col gap-1 rounded-lg bg-sunken px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-macro disabled:cursor-default">
+                className="flex w-full cursor-pointer flex-col gap-1 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro disabled:cursor-default sm:pl-4">
                 <span className="truncate text-xs text-muted">{g.lead_name}</span>
-                <span className="flex items-baseline gap-1.5 font-mono text-sm font-semibold text-fg tabular-nums">
-                  {dir && dir !== "flat" && <span aria-hidden="true" className="text-[10px] text-fg-2">{ARROW[dir]}</span>}
-                  {g.delta.text}<span className="font-sans text-xs font-normal text-muted">/ {g.delta.h}</span>
+                <span className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold tabular-nums">
+                  {/* số do server viết sẵn có dấu (+25 bps): giữ nguyên, không thêm mũi tên để khỏi lặp chiều */}
+                  <span className={dirTone(dir)}>{g.delta.text}</span>
+                  <span className="font-sans text-xs font-normal text-muted">{/^\d/.test(g.delta.h) ? `trong ${horizonWord(g.delta.h)}` : `theo ${g.delta.h}`}</span>
                 </span>
                 <span className={cx("text-xs font-medium", STATE_TONE[g.state].text)}>{g.state_label}</span>
               </button>
@@ -164,28 +168,29 @@ function Upcoming({ d, byKey, onPick, onTab, rid }: { d: MacroOverview; byKey: M
   const [open, setOpen] = useState<MacroCalendarEntry | null>(null);
   const items = (d.calendar?.upcoming ?? []).slice(0, 3);
   return (
-    <section aria-labelledby={`${rid}-up-h`} className="flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-surface p-5">
+    <section aria-labelledby={`${rid}-up-h`} className="flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-surface p-4 sm:p-5">
       <Head id={`${rid}-up-h`} title="Sự kiện sắp tới"
         right={<button type="button" onClick={() => onTab("lich")} className={LINK}>Xem lịch <ChevronRight aria-hidden="true" className="size-3.5" /></button>} />
       {items.length ? (
         <ul className="m-0 flex list-none flex-col p-0">
-          {items.map((e) => (
+          {items.map((e, i) => (
             <li key={keyOf(e)} className="border-t border-line first:border-t-0">
               <button type="button" onClick={() => setOpen(e)}
                 aria-label={`${e.name}, ${weekday(dayOf(e))} ${fmtDate(dayOf(e))}${e.local_time ? ` lúc ${e.local_time}` : ""}. Xem chi tiết`}
-                className="-mx-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-3 rounded-md px-2 py-2.5 text-left transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-macro">
-                <span className="flex w-12 shrink-0 flex-col items-center rounded-md bg-sunken py-1 tabular-nums">
-                  <span className="text-[11px] text-muted">{fmtDate(dayOf(e)).slice(0, 5)}</span>
-                  <span className="font-mono text-[13px] font-semibold text-fg">{e.local_time ?? "—"}</span>
+                className={cx("-mx-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-3 rounded-md px-2 py-2.5 text-left transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-macro",
+                  i === 0 && "bg-raised/40")}>
+                <span className="flex w-[3.25rem] shrink-0 flex-col tabular-nums">
+                  <span className="text-xs text-muted">{fmtDate(dayOf(e)).slice(0, 5)}</span>
+                  <span className="font-mono text-sm font-semibold text-fg">{e.local_time ?? "—"}</span>
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate text-sm font-medium text-fg">{e.name}</span>
                   <span className="flex items-center gap-2 text-xs text-muted tabular-nums">
                     <Dots level={IMPACT[e.item] ?? 1} />
-                    {e.estimated && <span>· tạm định</span>}
+                    {e.estimated && <span className="rounded border border-dashed border-line-strong px-1 leading-4 text-muted">Tạm tính</span>}
                   </span>
                 </span>
-                <span className={cx("shrink-0 text-xs tabular-nums", e.days === 0 ? "font-semibold text-macro" : "text-muted")}>{daysLeft(e)}</span>
+                <span className={cx("shrink-0 text-xs tabular-nums", e.days === 0 ? "font-semibold text-macro" : i === 0 ? "font-medium text-fg-2" : "text-muted")}>{daysLeft(e)}</span>
               </button>
             </li>
           ))}
@@ -193,7 +198,7 @@ function Upcoming({ d, byKey, onPick, onTab, rid }: { d: MacroOverview; byKey: M
       ) : (
         <p className="m-0 py-2 text-sm text-muted">Chưa có lịch chính thức cho {d.calendar?.ahead ?? 90} ngày tới.</p>
       )}
-      {items.length > 0 && <p className="m-0 mt-auto text-[11px] text-faint">Giờ Việt Nam (GMT+7)</p>}
+      {items.length > 0 && <p className="m-0 mt-auto pt-1 text-xs text-muted">Giờ Việt Nam (GMT+7) · lịch tạm tính có nhãn riêng</p>}
       <EventDrawer e={open} byKey={byKey} onClose={() => setOpen(null)} onPick={onPick} />
     </section>
   );
@@ -201,40 +206,62 @@ function Upcoming({ d, byKey, onPick, onTab, rid }: { d: MacroOverview; byKey: M
 
 // ---------------------------------------------------------------- C. Chỉ số chính
 
-function secondary(c: MacroIndicator): string {
-  const w = c.world;
-  const when = c.latest ? (c.freq === "D" ? fmtDate(c.latest.period).slice(0, 5) : worldPeriod(c.latest.period, c.freq)) : "";
-  const pct = w?.pct5y ? `P${Math.round(w.pct5y.pct)} trong 5 năm` : null;
-  return [pct, when].filter(Boolean).join(" · ");
-}
+/** Nhãn kỳ so sánh hiện thẳng trên thẻ: "so phiên liền trước", "so tháng liền trước" (server gửi `change_basis`). */
+const basisText = (c: MacroIndicator) => c.world?.change_basis ? `so ${c.world.change_basis}` : "";
 
 function KpiCard({ c, pinned, onPin, onPick }: { c: MacroIndicator; pinned: boolean; onPin: () => void; onPick: () => void }) {
   const w = c.world;
   const parts = worldParts(c.latest?.value, c.unit, c.key);
-  const d = dirOf(w?.change);
+  const when = c.latest ? worldPeriod(c.latest.period, c.freq) : "";
+  const pct = w?.pct5y ? Math.round(w.pct5y.pct) : null;
   return (
-    <div className="group relative flex h-[156px] min-w-0 flex-col rounded-lg border border-line bg-surface transition-colors duration-150 hover:border-line-strong hover:bg-raised/40 has-[:focus-visible]:border-macro">
+    <div className="group relative flex h-[192px] min-w-0 flex-col rounded-lg border border-line bg-surface transition-colors duration-150 hover:border-line-strong hover:bg-raised/40 has-[:focus-visible]:border-macro">
       <button type="button" onClick={onPick} disabled={!c.latest}
-        aria-label={c.latest ? `${c.name}: ${worldValue(c.latest.value, c.unit, c.key)}. Mở biểu đồ` : `${c.name}: chưa có số liệu`}
-        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 p-3.5 text-left focus-visible:outline-none disabled:cursor-not-allowed">
-        <span className="truncate pr-7 text-[13px] font-medium text-fg-2 group-hover:text-fg" title={`${c.name}${WORLD_CODE[c.key] ? ` (${WORLD_CODE[c.key]})` : ""} · nguồn ${w?.source ?? "FRED"}`}>{c.name}</span>
-        <span className="flex items-baseline justify-between gap-2">
+        aria-label={c.latest ? `${c.name}: ${worldValue(c.latest.value, c.unit, c.key)}, ngày quan sát ${when}. Mở biểu đồ` : `${c.name}: chưa có số liệu`}
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 p-3.5 text-left focus-visible:outline-none disabled:cursor-not-allowed">
+        {/* hàng 1: tên trái, ngày quan sát phải (chừa chỗ nút ghim ở góc) */}
+        <span className="flex min-w-0 items-baseline justify-between gap-2 pr-6">
+          <span className="truncate text-[13px] font-medium text-fg-2 group-hover:text-fg" title={`${c.name}${WORLD_CODE[c.key] ? ` (${WORLD_CODE[c.key]})` : ""} · nguồn ${w?.source ?? "FRED"}`}>{c.name}</span>
+          {when && <span className="shrink-0 text-xs text-muted tabular-nums" title="Ngày quan sát của số mới nhất">{when}</span>}
+        </span>
+        <span className="flex items-end justify-between gap-2">
           <span className="flex min-w-0 items-baseline gap-1">
-            <span className="font-mono text-[26px] leading-8 font-semibold tracking-tight text-fg tabular-nums">{parts.num}</span>
+            <span className="font-mono text-[26px] leading-none font-semibold tracking-tight text-fg tabular-nums">{parts.num}</span>
             {parts.unit && <span className="text-xs text-muted">{parts.unit}</span>}
           </span>
           {w && (
-            <span title={`So ${w.change_basis}`} className={cx("inline-flex shrink-0 items-center gap-1 font-mono text-xs font-medium tabular-nums", dirTone(d))}>
-              {d && d !== "flat" && <span aria-hidden="true" className="text-[9px]">{ARROW[d]}</span>}
-              {d === "flat" ? <span className="font-sans">Không đổi</span> : worldChange(w.change, c.change_kind, c.unit, w.rate)}
+            <span className="flex shrink-0 flex-col items-end gap-1 leading-none">
+              <DirChange c={w.change} kind={c.change_kind} unit={c.unit} rate={w.rate} className="font-mono text-[13px] font-medium" />
+              <span className="text-xs text-muted">{basisText(c)}</span>
             </span>
           )}
         </span>
-        {w && <WorldSpark points={w.spark} label={`Diễn biến ${w.spark_basis} của ${c.name}`} freq={c.freq} unit={c.unit} ckey={c.key} className="mt-auto h-10 w-full" axis={false} />}
-        <span className="truncate text-xs text-muted tabular-nums">{c.latest ? secondary(c) : "Chưa có số"}</span>
+        {w && (
+          <span className="mt-auto flex flex-col gap-0.5">
+            {/* khoảng của đường nhỏ lấy từ API (`spark_basis`), dòng riêng để không đè lên đường và tách khỏi phân vị 5 năm */}
+            <span data-spark-basis className="text-[11px] leading-4 font-medium text-muted">{w.spark_basis}</span>
+            <WorldSpark points={w.spark} label={`Diễn biến ${w.spark_basis} của ${c.name}`} freq={c.freq} unit={c.unit} ckey={c.key} className="h-9 w-full" axis={false} />
+          </span>
+        )}
+        {c.latest ? (
+          pct != null ? (
+            <span className="flex items-center gap-2 border-t border-line pt-2 text-xs tabular-nums"
+              title={`Phân vị 5 năm P${pct}: số mới nhất cao hơn ${pct}% quan sát từ ${fmtDate(w!.pct5y!.first)} tới ${fmtDate(w!.pct5y!.last)} (${w!.pct5y!.n} quan sát)`}>
+              <span className="shrink-0 text-fg-2">Phân vị 5 năm</span>
+              <span aria-hidden="true" className="relative h-1 min-w-6 flex-1 rounded-full bg-line-strong">
+                <span className="absolute top-1/2 size-2 -translate-1/2 rounded-full bg-macro ring-2 ring-surface" style={{ left: `${pct}%` }} />
+              </span>
+              <span className="w-8 shrink-0 text-right font-mono font-medium text-fg">P{pct}</span>
+            </span>
+          ) : (
+            <span className="flex items-center justify-between gap-2 border-t border-line pt-2 text-xs text-muted">
+              <span className="text-fg-2">Phân vị 5 năm</span><span title="Chưa đủ 5 năm số liệu">—</span>
+            </span>
+          )
+        ) : <span className="border-t border-line pt-2 text-xs text-muted">Chưa có số</span>}
       </button>
       <button type="button" onClick={onPin} aria-pressed={pinned} aria-label={pinned ? `Bỏ ghim ${c.name}` : `Ghim ${c.name} lên đầu`}
-        className={cx("absolute top-2.5 right-2.5 grid size-7 cursor-pointer place-items-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
+        className={cx("absolute top-2.5 right-2 grid size-6 cursor-pointer place-items-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
           pinned ? "text-macro hover:bg-raised" : "text-faint opacity-0 group-hover:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100 max-wide:opacity-100")}>
         <Pin className={cx("size-3.5", !pinned && "rotate-45")} aria-hidden="true" fill={pinned ? "currentColor" : "none"} />
       </button>
@@ -278,7 +305,7 @@ function ImpactPreview({ items, byKey, onPick, onTab, rid }: { items: WorldImpac
     <section aria-labelledby={`${rid}-imp-h`} className="flex min-w-0 flex-col gap-3">
       <Head id={`${rid}-imp-h`} title="Tác động tới Việt Nam"
         right={<button type="button" onClick={() => onTab("tac-dong")} className={LINK}>Xem phân tích <ChevronRight aria-hidden="true" className="size-3.5" /></button>} />
-      <ul className="m-0 flex list-none flex-col overflow-hidden rounded-xl border border-line bg-surface p-0">
+      <ul className="m-0 flex list-none flex-col overflow-hidden rounded-lg border border-line bg-surface p-0">
         {rows.map((r) => {
           const t = EFFECT_TONE[r.effect];
           return (

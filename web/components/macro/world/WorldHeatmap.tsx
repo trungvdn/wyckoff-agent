@@ -5,9 +5,10 @@
 // ngưỡng 0,5 / 1 / 2 do server tính ở `z`), không so cường độ giữa chỉ số khác đơn vị; lãi suất viết bps, giá tài sản %.
 // Bộ lọc nhanh, nhóm, tìm kiếm, sắp xếp, đầu bảng dính dưới hàng tab, cột tên dính khi cuộn ngang, sáng dòng và cột khi
 // rê chuột, mũi tên lên xuống chuyển dòng. Bấm dòng mở biểu đồ ở tab Chỉ số.
-import { RotateCcw, Search } from "lucide-react";
+import { ArrowRight, ChartNoAxesColumn, RotateCcw, Search } from "lucide-react";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { cx } from "@/components/ui/Card";
+import { HelpTip } from "@/components/ui/HelpTip";
 import { fmtDate, fmtDec1 } from "@/lib/format";
 import {
   DIR_WORD, FAV_KEY, HORIZON_SHORT, WORLD_GROUPS, dirOf, useStoredList, worldChange, worldPeriod, worldValue,
@@ -31,10 +32,13 @@ function level(z: number | null | undefined): number {
   const l = a >= 2 ? 3 : a >= 1 ? 2 : a >= 0.5 ? 1 : 0;
   return z < 0 ? -l : l;
 }
+// Sắc độ 7 mức chỉ nói chiều và cường độ biến động (tăng xanh, giảm đỏ), không nói tốt hay xấu với Việt Nam; mức 0 giữ
+// nền trung tính nhạt (khác ô thiếu số "—" không nền). Bước độ đậm 18 / 32 / 50% để ba mức mỗi phía phân biệt được trên
+// nền tối mà bảng không sáng chói; chữ vẫn đạt tương phản AA.
 const HEAT: Record<string, string> = {
-  "-3": "bg-neg/40 text-fg", "-2": "bg-neg/24 text-fg", "-1": "bg-neg/10 text-fg",
-  "0": "text-fg-2",
-  "1": "bg-pos/10 text-fg", "2": "bg-pos/24 text-fg", "3": "bg-pos/40 text-fg",
+  "-3": "bg-neg/50 text-fg font-semibold", "-2": "bg-neg/32 text-fg", "-1": "bg-neg/18 text-fg",
+  "0": "bg-raised/35 text-fg-2",
+  "1": "bg-pos/18 text-fg", "2": "bg-pos/32 text-fg", "3": "bg-pos/50 text-fg font-semibold",
 };
 const LEVEL_WORD: Record<string, string> = {
   "-3": "giảm rất mạnh", "-2": "giảm mạnh", "-1": "giảm nhẹ", "0": "trong biên độ thường lệ",
@@ -49,7 +53,11 @@ function tip(r: WorldHeatRow, h: Horizon, label: string, c: WorldHeatCell): stri
     `Thay đổi ${ch}${r.rate ? " (bps)" : ""}` + (c.z != null ? ` · ${fmtDec1(Math.abs(c.z))} lần độ lệch chuẩn thường lệ, ${LEVEL_WORD[String(l)]}` : "");
 }
 
-export function WorldHeatmap({ d, onPick, rid }: { d: MacroOverview; onPick: Pick; rid: string }) {
+export function WorldHeatmap({ d, onPick, onIndicators, rid }: {
+  d: MacroOverview; onPick: Pick; rid: string;
+  /** sang tab Chỉ số (danh sách đầy đủ, kể cả chỉ số chưa đủ số để vào bản đồ nhiệt) */
+  onIndicators: () => void;
+}) {
   const hm = d.world!.heatmap;
   const [fav] = useStoredList(FAV_KEY, 12);
   const [quick, setQuick] = useState<Quick>("all");
@@ -107,8 +115,8 @@ export function WorldHeatmap({ d, onPick, rid }: { d: MacroOverview; onPick: Pic
       <th key={k} scope="col" aria-sort={on ? (sort!.desc ? "descending" : "ascending") : "none"} onMouseEnter={() => setCol(k)} onMouseLeave={() => setCol(null)}
         className={cx("px-2 py-2.5 font-medium", stick, k === "name" ? "left-0 z-20 pl-4 text-left" : "text-right", k !== "name" && hi(k))}>
         <button type="button" title={title} onClick={() => setSort(on && sort!.desc ? { key: k, desc: false } : on ? null : { key: k, desc: k !== "name" })}
-          className="inline-flex cursor-pointer items-center gap-1 rounded hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
-          {label}<span aria-hidden="true" className="w-2 text-[9px]">{on ? (sort!.desc ? "▼" : "▲") : ""}</span>
+          className={cx("group/th inline-flex cursor-pointer items-center gap-1 rounded hover:text-fg focus-visible:outline-2 focus-visible:outline-macro", on && "text-fg")}>
+          {label}<span aria-hidden="true" className={cx("w-2 text-[10px]", on ? "text-fg" : "text-faint opacity-0 group-hover/th:opacity-100")}>{on ? (sort!.desc ? "▼" : "▲") : "↕"}</span>
         </button>
       </th>
     );
@@ -120,7 +128,7 @@ export function WorldHeatmap({ d, onPick, rid }: { d: MacroOverview; onPick: Pic
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h2 className="m-0 text-lg font-semibold text-fg">Bản đồ nhiệt</h2>
-        <p className="m-0 text-[13px] text-muted">Thay đổi theo từng khoảng; màu theo cường độ so với biến động thường lệ của chính chỉ số. Bấm dòng để mở biểu đồ.</p>
+        <p className="m-0 text-[13px] text-muted">Thay đổi theo từng khoảng của mỗi chỉ số. Bấm dòng để mở biểu đồ.</p>
       </div>
 
       <ul aria-label="Điểm đáng chú ý" className="m-0 flex list-none flex-wrap gap-2 p-0 text-[13px]">
@@ -150,7 +158,7 @@ export function WorldHeatmap({ d, onPick, rid }: { d: MacroOverview; onPick: Pic
             <span className="sr-only">Tìm chỉ số</span>
             <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 size-4 text-muted" />
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm chỉ số"
-              className="h-9 w-full rounded-md border border-line bg-sunken pr-2 pl-8 sm:w-44 text-[13px] text-fg placeholder:text-faint focus-visible:outline-2 focus-visible:outline-macro" />
+              className="h-9 w-full rounded-md border border-line bg-sunken pr-2 pl-8 sm:w-48 text-[13px] text-fg placeholder:text-faint focus-visible:outline-2 focus-visible:outline-macro" />
           </label>
           <label className="flex items-center gap-1.5 text-xs text-muted">
             <span className="sr-only">Nhóm chỉ số</span>
@@ -173,13 +181,37 @@ export function WorldHeatmap({ d, onPick, rid }: { d: MacroOverview; onPick: Pic
         </span>
       </div>
 
+      <div id={`${rid}-heat-legend`} hidden={rows.length === 0} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs">
+        <span className="flex items-center gap-1.5" aria-label="Chú giải màu: 7 mức từ giảm mạnh tới tăng mạnh, giữa là trong biên độ thường lệ">
+          <span className="text-fg-2">Giảm mạnh</span>
+          {[-3, -2, -1, 0, 1, 2, 3].map((t) => (
+            <span key={t} aria-hidden="true" title={LEVEL_WORD[String(t)]} className={cx("h-3.5 w-6 rounded-sm ring-1 ring-line ring-inset", HEAT[String(t)])} />
+          ))}
+          <span className="text-fg-2">Tăng mạnh</span>
+          <span className="ml-2 text-muted"><span className="font-mono text-faint">—</span> chưa có số</span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-muted">
+          Cách đọc
+          <HelpTip term="Cách đọc bản đồ nhiệt" icon align="right">
+            Màu theo cường độ so với biến động thường lệ của chính chỉ số: thay đổi chia độ lệch chuẩn các thay đổi cùng khoảng
+            trong 5 năm, ngưỡng 0,5 / 1 / 2 lần cho ba mức mỗi phía. Màu chỉ nói chiều biến động (tăng xanh, giảm đỏ), không nói
+            tốt hay xấu với Việt Nam. Lãi suất, lợi suất đổi bằng bps; giá, chỉ số đổi bằng %. Ô “—”: chưa đủ số để so, hoặc chỉ
+            số theo tháng, quý không có kỳ 1D, 1W. Phân vị 5N: vị trí của số mới nhất trong các quan sát 5 năm (P0 thấp nhất, P100 cao nhất).
+          </HelpTip>
+        </span>
+      </div>
+
       {rows.length === 0 ? (
-        <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line text-center">
-          <p className="m-0 text-sm text-fg-2">{quick === "pinned" && !fav.length ? "Chưa ghim chỉ số nào. Ghim ở thẻ Chỉ số chính của Tổng quan." : "Không có chỉ số nào khớp bộ lọc."}</p>
-          <button type="button" onClick={reset} className="cursor-pointer text-[13px] font-medium text-macro hover:underline">Đặt lại bộ lọc</button>
-        </div>
+        <EmptyHeat
+          title={quick === "pinned" && !fav.length ? "Chưa ghim chỉ số nào"
+            : q.trim() ? `Không có chỉ số khớp “${q.trim()}”`
+            : group !== "all" ? `Nhóm ${WORLD_GROUPS.find((g) => g.key === group)?.label ?? ""} chưa có chỉ số trên bản đồ nhiệt`
+            : "Không có chỉ số nào khớp bộ lọc"}
+          desc={quick === "pinned" && !fav.length ? "Ghim chỉ số bằng ngôi sao ở thẻ Chỉ số chính của Tổng quan hoặc ở tab Chỉ số."
+            : "Bản đồ nhiệt chỉ gồm chỉ số đủ số liệu để tính thay đổi theo khoảng. Danh sách đầy đủ ở tab Chỉ số."}
+          onIndicators={onIndicators} onReset={filtered ? reset : null} />
       ) : (
-        <div className="relative overflow-x-auto rounded-xl border border-line bg-surface lg:overflow-x-visible">
+        <div className="scroll-thin relative overflow-x-auto rounded-lg border border-line bg-surface lg:overflow-x-visible">
           <table className="w-full min-w-[920px] table-fixed border-collapse text-[13px] tabular-nums" aria-describedby={`${rid}-heat-legend`}>
             <colgroup>
               <col className="w-[22%]" /><col className="w-[13%]" />
@@ -197,7 +229,7 @@ export function WorldHeatmap({ d, onPick, rid }: { d: MacroOverview; onPick: Pic
             <tbody ref={body}>
               {list.map((r) => "head" in r ? (
                 <tr key={`h-${r.head}`} className="border-t border-line">
-                  <th colSpan={hm.horizons.length + 3} scope="colgroup" className="sticky left-0 bg-surface px-4 pt-3 pb-1 text-left text-xs font-semibold text-muted">
+                  <th colSpan={hm.horizons.length + 3} scope="colgroup" className="sticky left-0 bg-sunken/70 px-4 py-1.5 text-left text-xs font-semibold text-fg-2">
                     {hm.groups[r.head]}
                   </th>
                 </tr>
@@ -207,7 +239,7 @@ export function WorldHeatmap({ d, onPick, rid }: { d: MacroOverview; onPick: Pic
                   className="group cursor-pointer border-t border-line transition-colors duration-150 hover:bg-raised/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro">
                   <th scope="row" className="sticky left-0 z-[5] bg-surface py-2 pr-2 pl-4 text-left font-medium group-hover:bg-raised">
                     <span className="block truncate text-fg" title={r.name}>{r.name}</span>
-                    <span className="block text-[11px] font-normal text-muted">{worldPeriod(r.date, r.freq)}{r.stale ? " · chậm cập nhật" : ""}</span>
+                    <span className="block text-xs font-normal text-muted tabular-nums">{worldPeriod(r.date, r.freq)}{r.stale ? " · chậm cập nhật" : ""}</span>
                   </th>
                   <td className="px-2 py-2 text-right font-mono font-semibold whitespace-nowrap text-fg">{worldValue(r.value, r.unit, r.key)}</td>
                   {hm.horizons.map((h) => {
@@ -222,7 +254,7 @@ export function WorldHeatmap({ d, onPick, rid }: { d: MacroOverview; onPick: Pic
                     const d2 = dirOf(c.change);
                     return (
                       <td key={h} title={tip(r, h, hm.labels[h], c)} onMouseEnter={() => setCol(h)} onMouseLeave={() => setCol(null)}
-                        className={cx("px-2 py-2 text-right font-mono text-xs whitespace-nowrap", HEAT[String(level(c.z))], col === h && "ring-1 ring-line-strong ring-inset")}>
+                        className={cx("px-2 py-2 text-right font-mono text-xs whitespace-nowrap", HEAT[String(level(c.z))], col === h && "ring-1 ring-line-strong ring-inset group-hover:ring-2 group-hover:ring-fg-2/70")}>
                         <span className="sr-only">{d2 ? DIR_WORD[d2] : ""} </span>{worldChange(c.change, r.change_kind, r.unit, r.rate)}
                       </td>
                     );
@@ -245,13 +277,31 @@ export function WorldHeatmap({ d, onPick, rid }: { d: MacroOverview; onPick: Pic
           </table>
         </div>
       )}
-      <div id={`${rid}-heat-legend`} className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
-        <span className="flex items-center gap-1.5">
-          <span>Giảm mạnh</span>
-          {[-3, -2, -1, 0, 1, 2, 3].map((t) => <span key={t} aria-hidden="true" className={cx("h-3 w-5 rounded-sm ring-1 ring-line", HEAT[String(t)])} title={LEVEL_WORD[String(t)]} />)}
-          <span>Tăng mạnh</span>
-        </span>
-        <span>Mức: 0,5 / 1 / 2 lần độ lệch chuẩn thường lệ · lãi suất, lợi suất bằng bps; giá, chỉ số bằng %.</span>
+    </div>
+  );
+}
+
+/** Trạng thái trống của bảng: biểu tượng biểu đồ, một dòng nói rõ vì sao trống, nút sang tab Chỉ số và đặt lại bộ lọc. */
+function EmptyHeat({ title, desc, onIndicators, onReset }: { title: string; desc: string; onIndicators: () => void; onReset: (() => void) | null }) {
+  const pill = "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro";
+  return (
+    <div role="status" className="flex min-h-56 flex-col items-center justify-center gap-3 rounded-xl border border-line bg-surface px-6 py-10 text-center">
+      <span aria-hidden="true" className="grid size-11 place-items-center rounded-full bg-raised/60 text-muted ring-1 ring-line">
+        <ChartNoAxesColumn className="size-5" />
+      </span>
+      <div className="flex max-w-md flex-col gap-1">
+        <p className="m-0 text-sm font-semibold text-fg">{title}</p>
+        <p className="m-0 text-[13px] leading-relaxed text-muted">{desc}</p>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <button type="button" onClick={onIndicators} className={cx(pill, "bg-raised/60 text-fg hover:bg-raised")}>
+          Chuyển sang tab Chỉ số<ArrowRight className="size-3.5" aria-hidden="true" />
+        </button>
+        {onReset && (
+          <button type="button" onClick={onReset} className={cx(pill, "text-muted hover:text-fg")}>
+            <RotateCcw className="size-3.5" aria-hidden="true" />Đặt lại bộ lọc
+          </button>
+        )}
       </div>
     </div>
   );

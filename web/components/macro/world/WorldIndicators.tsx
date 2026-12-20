@@ -14,28 +14,35 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { getMacroWorldSeries } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
 import {
-  ARROW, DIR_WORD, FAV_KEY, WORLD_CODE, WORLD_GROUPS, dirOf, dirTone, pctText, trendText, useStoredList, worldChange,
+  DIR_WORD, FAV_KEY, WORLD_CODE, WORLD_GROUPS, dirOf, dirTone, pctText, trendText, useStoredList, worldChange,
   worldGroup, worldMatch, worldPeriod, worldValue, type WorldRes, type WorldSeries, type WorldSeriesLine,
-} from "@/lib/macroWorld";
+type ChartFocus, } from "@/lib/macroWorld";
 import type { MacroCalendar, MacroFreq, MacroIndicator, MacroOverview } from "@/lib/types";
-import { SERIES_COLOR, WorldChart, type WorldChartHandle } from "./WorldChart";
+import { DirChange } from "./DirChange";
+import { SERIES_BG, WorldChart, type WorldChartHandle } from "./WorldChart";
 
 type Range = { key: string; label: string; months: number | "ytd" | null };
 const RANGES: Record<"D" | "M" | "Q", Range[]> = {
   D: [
-    { key: "1t", label: "1T", months: 1 }, { key: "3t", label: "3T", months: 3 }, { key: "6t", label: "6T", months: 6 },
-    { key: "ytd", label: "YTD", months: "ytd" }, { key: "1n", label: "1N", months: 12 }, { key: "3n", label: "3N", months: 36 },
-    { key: "5n", label: "5N", months: 60 }, { key: "10n", label: "10N", months: 120 }, { key: "all", label: "Tất cả", months: null },
+    { key: "1t", label: "1M", months: 1 }, { key: "3t", label: "3M", months: 3 }, { key: "6t", label: "6M", months: 6 },
+    { key: "ytd", label: "YTD", months: "ytd" }, { key: "1n", label: "1Y", months: 12 }, { key: "3n", label: "3Y", months: 36 },
+    { key: "5n", label: "5Y", months: 60 }, { key: "10n", label: "10Y", months: 120 }, { key: "all", label: "Tất cả", months: null },
   ],
   M: [
-    { key: "1n", label: "1N", months: 12 }, { key: "3n", label: "3N", months: 36 }, { key: "5n", label: "5N", months: 60 },
-    { key: "10n", label: "10N", months: 120 }, { key: "all", label: "Tất cả", months: null },
+    { key: "1n", label: "1Y", months: 12 }, { key: "3n", label: "3Y", months: 36 }, { key: "5n", label: "5Y", months: 60 },
+    { key: "10n", label: "10Y", months: 120 }, { key: "all", label: "Tất cả", months: null },
   ],
   Q: [
-    { key: "3n", label: "3N", months: 36 }, { key: "5n", label: "5N", months: 60 }, { key: "10n", label: "10N", months: 120 },
-    { key: "20n", label: "20N", months: 240 }, { key: "all", label: "Tất cả", months: null },
+    { key: "3n", label: "3Y", months: 36 }, { key: "5n", label: "5Y", months: 60 }, { key: "10n", label: "10Y", months: 120 },
+    { key: "20n", label: "20Y", months: 240 }, { key: "all", label: "Tất cả", months: null },
   ],
 };
+/** Nhãn tiếng Việt của khoảng (tooltip, trình đọc màn hình) cho nhãn quốc tế 1M, 3M, 1Y... */
+function rangeTitle(r: Range): string {
+  if (r.months === "ytd") return "Từ đầu năm";
+  if (r.months == null) return "Toàn bộ lịch sử";
+  return r.months % 12 === 0 ? `${r.months / 12} năm` : `${r.months} tháng`;
+}
 const DEFAULT_RANGE: Record<"D" | "M" | "Q", string> = { D: "1n", M: "5n", Q: "10n" };
 const RES_LABEL: Record<WorldRes, string> = { day: "Ngày", week: "Tuần", month: "Tháng", quarter: "Quý", year: "Năm" };
 const RES_OF: Record<"D" | "M" | "Q", WorldRes[]> = {
@@ -58,7 +65,9 @@ const PRESETS: [string, string][] = [
 const MAX_COMPARE = 3;
 
 /** Yêu cầu mở chỉ số kèm một chuỗi so sánh (ngăn Tác động: So sánh với Việt Nam); `n` tăng mỗi lần bấm. */
-export interface CompareRequest { key: string; with: string; n: number }
+/** Yêu cầu mở từ tab khác, áp đúng một lần cho mỗi lần bấm (`n`): `with` thêm chuỗi so sánh (So sánh với Việt Nam),
+ *  `focus` bật Mốc sự kiện và làm nổi mốc của sự kiện vừa bấm (Lịch kinh tế). */
+export interface CompareRequest { key: string; with?: string; focus?: ChartFocus; n: number }
 
 /** Công tắc gọn trên thanh công cụ (thay hộp kiểm): `role="switch"`, cả nhãn bấm được. */
 function Switch({ label, on, onChange, disabled, title }: { label: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean; title?: string }) {
@@ -87,6 +96,7 @@ function Segment<T extends string>({ label, value, items, onChange }: { label: s
 }
 
 const freqOf = (f: MacroFreq): "D" | "M" | "Q" => (f === "D" ? "D" : f === "Q" ? "Q" : "M");
+const FREQ_WORD: Record<"D" | "M" | "Q", string> = { D: "số theo phiên", M: "số theo tháng", Q: "số theo quý" };
 
 function addMonths(iso: string, n: number): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -148,18 +158,20 @@ function IndicatorList({ all, selected, onSelect, recent }: {
     return (
       <li key={`${scope}-${c.key}`}>
         <button type="button" data-item onClick={() => onSelect(c.key)} aria-current={on ? "true" : undefined}
+          title={w?.change_basis ? `${c.name} · thay đổi so ${w.change_basis}` : c.name}
           className={cx(
-            "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
-            on ? "bg-macro/15 text-fg" : "text-fg-2 hover:bg-raised hover:text-fg",
+            "relative flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-md py-1.5 pr-2.5 pl-3 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
+            "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
+            on ? "bg-raised text-fg before:bg-macro" : "text-fg-2 hover:bg-raised/60 hover:text-fg before:bg-transparent",
           )}>
-          <span className="flex min-w-0 flex-col">
-            <span className="line-clamp-2 leading-snug" title={c.name}>{c.name}</span>
-            <span className="font-mono text-[10px] text-faint">{WORLD_CODE[c.key] ?? c.key}</span>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className={cx("line-clamp-2 leading-snug", on ? "font-semibold" : "font-medium")}>{c.name}</span>
+            <span className="font-mono text-xs text-faint">{WORLD_CODE[c.key] ?? c.key}</span>
           </span>
-          <span className="flex shrink-0 flex-col items-end font-mono text-xs tabular-nums">
+          <span className="flex shrink-0 flex-col items-end gap-0.5 font-mono text-[13px] tabular-nums">
             <span className="text-fg">{worldValue(c.latest?.value, c.unit, c.key)}</span>
-            <span className={cx("text-[10px]", dirTone(d))}>
-              {w ? worldChange(w.change, c.change_kind, c.unit, w.rate) : "—"}
+            <span className={cx("text-xs", dirTone(d))}>
+              {w ? (d === "flat" ? <span className="font-sans">Không đổi</span> : worldChange(w.change, c.change_kind, c.unit, w.rate)) : "—"}
             </span>
           </span>
         </button>
@@ -169,10 +181,12 @@ function IndicatorList({ all, selected, onSelect, recent }: {
 
   const searching = q.trim().length > 0;
   return (
-    <div className="flex flex-col gap-3" onKeyDown={onKey} ref={listRef}>
-      <label className="sticky top-0 z-10 -mx-1 -mt-1 block bg-surface px-1 pt-1 pb-1">
+    // Hai vùng tách biệt: ô tìm cố định (shrink-0) và danh sách tự cuộn (flex-1, min-h-0); thanh cuộn chỉ thuộc danh sách
+    // nên không dòng nào trượt qua phía trên ô tìm (trước đây ô tìm dính trong một khung cuộn có padding trên).
+    <div className="flex min-h-0 flex-1 flex-col gap-2" onKeyDown={onKey} ref={listRef}>
+      <label className="relative block shrink-0">
         <span className="sr-only">Tìm chỉ số</span>
-        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-faint" aria-hidden="true" />
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-faint" aria-hidden="true" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm: lợi suất, CPI, DGS10…"
           className="h-9 w-full rounded-md border border-line bg-sunken pr-8 pl-8 text-sm text-fg placeholder:text-faint focus:border-macro focus:outline-none" />
         {searching && (
@@ -183,21 +197,22 @@ function IndicatorList({ all, selected, onSelect, recent }: {
         )}
       </label>
 
+      <div data-world-list className="scroll-thin -mr-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-auto pr-2 pb-1">
       {searching ? (
         hits.length ? <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{hits.map((c) => row(c, "q"))}</ul>
           : <p className="m-0 px-1 text-sm text-muted">Không có chỉ số khớp “{q}”. Thử tên tiếng Anh hoặc mã FRED.</p>
       ) : (
         <>
           <section aria-label="Đã ghim" className="flex flex-col gap-1">
-            <h3 className="m-0 px-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Đã ghim</h3>
+            <h3 className="m-0 px-1 text-xs font-semibold text-muted">Đã ghim</h3>
             {favs.length ? <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{favs.map((c) => row(c, "fav"))}</ul>
-              : <p className="m-0 px-1 text-xs text-faint">Bấm ☆ cạnh tên chỉ số để ghim lên đầu danh sách.</p>}
+              : <p className="m-0 px-1 text-xs text-muted">Bấm ☆ cạnh tên chỉ số để ghim lên đầu danh sách.</p>}
           </section>
           {recents.length > 0 && (
             <section aria-label="Xem gần đây" className="flex flex-col gap-1">
               <button type="button" aria-expanded={!closed.has("__recent")}
                 onClick={() => setClosed((s) => { const n = new Set(s); if (n.has("__recent")) n.delete("__recent"); else n.add("__recent"); return n; })}
-                className="flex cursor-pointer items-center justify-between rounded px-1 py-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
+                className="flex min-h-7 cursor-pointer items-center justify-between rounded px-1 py-0.5 text-xs font-semibold text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
                 <span>Xem gần đây</span>
                 <ChevronDown className={cx("size-3.5 transition-transform duration-150", closed.has("__recent") && "-rotate-90")} aria-hidden="true" />
               </button>
@@ -212,7 +227,7 @@ function IndicatorList({ all, selected, onSelect, recent }: {
               <section key={g.key} className="flex flex-col gap-1">
                 <button type="button" aria-expanded={open}
                   onClick={() => setClosed((s) => { const n = new Set(s); if (open) n.add(g.key); else n.delete(g.key); return n; })}
-                  className="flex cursor-pointer items-center justify-between rounded px-1 py-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
+                  className="flex min-h-7 cursor-pointer items-center justify-between rounded px-1 py-0.5 text-xs font-semibold text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
                   <span>{g.label} <span className="font-mono font-normal text-faint tabular-nums">{items.length}</span></span>
                   <ChevronDown className={cx("size-3.5 transition-transform duration-150", !open && "-rotate-90")} aria-hidden="true" />
                 </button>
@@ -222,6 +237,7 @@ function IndicatorList({ all, selected, onSelect, recent }: {
           })}
         </>
       )}
+      </div>
       <span className="sr-only" aria-live="polite">{searching ? `${hits.length} chỉ số khớp` : ""}</span>
     </div>
   );
@@ -271,7 +287,7 @@ function CompareMenu({ all, selected, compare, setCompare, onSelect }: {
           {full && <p className="m-0 text-xs text-notice-warn">Đã đủ {MAX_COMPARE} chuỗi so sánh. Bỏ một chuỗi để thêm chuỗi khác.</p>}
           {mine.length > 0 && (
             <div className="flex flex-col gap-1">
-              <h4 className="m-0 text-[11px] font-semibold tracking-wide text-muted uppercase">Cặp thường xem</h4>
+              <h4 className="m-0 text-xs font-semibold text-muted">Cặp thường xem</h4>
               {mine.map((p) => {
                 const other = p[0] === selected.key ? p[1] : p[0];
                 return (
@@ -285,7 +301,7 @@ function CompareMenu({ all, selected, compare, setCompare, onSelect }: {
           )}
           {others.length > 0 && (
             <div className="flex flex-col gap-1">
-              <h4 className="m-0 text-[11px] font-semibold tracking-wide text-muted uppercase">Cặp khác (đổi chỉ số chính)</h4>
+              <h4 className="m-0 text-xs font-semibold text-muted">Cặp khác (đổi chỉ số chính)</h4>
               {others.map((p) => (
                 <button key={p.join()} type="button" onClick={() => { onSelect(p[0]); setCompare([p[1]]); setOpen(false); }}
                   className="cursor-pointer rounded px-2 py-1.5 text-left text-sm text-fg-2 hover:bg-raised hover:text-fg">
@@ -295,7 +311,7 @@ function CompareMenu({ all, selected, compare, setCompare, onSelect }: {
             </div>
           )}
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Thêm chỉ số bất kỳ</span>
+            <span className="text-xs font-semibold text-muted">Thêm chỉ số bất kỳ</span>
             <select value="" disabled={full} onChange={(e) => { if (e.target.value) { add(e.target.value); setOpen(false); } }}
               className="h-9 rounded-md border border-line bg-sunken px-2 text-sm text-fg focus:border-macro focus:outline-none disabled:opacity-50">
               <option value="">Chọn chỉ số…</option>
@@ -325,17 +341,17 @@ function StatsGrid({ line, card, res }: { line: WorldSeriesLine; card: MacroIndi
   const w = card.world;
   const rate = w?.rate ?? false;
   const p = (pt: { period: string; last_obs?: string }) => (res === "week" && pt.last_obs ? `tuần đến ${fmtDate(pt.last_obs)}` : res === "year" ? `Năm ${pt.period.slice(0, 4)}` : worldPeriod(pt.period, res === "day" || res === "week" ? "D" : res === "quarter" ? "Q" : freqOf(line.freq)));
-  const d = dirOf(st.change);
+  const CELL = "flex min-w-0 flex-col gap-0.5 bg-surface px-3 py-2.5";
   const cell = (label: string, value: string, sub?: string, tone?: string) => (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-sunken px-3 py-2.5">
-      <dt className="text-[11px] text-muted">{label}</dt>
-      <dd className={cx("m-0 font-mono text-[15px] text-fg tabular-nums", tone)}>{value}</dd>
-      {sub && <dd className="m-0 text-[11px] text-faint tabular-nums">{sub}</dd>}
+    <div className={CELL}>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className={cx("m-0 text-right font-mono text-[15px] font-medium text-fg tabular-nums", tone)}>{value}</dd>
+      {sub && <dd className="m-0 text-right text-xs text-muted tabular-nums">{sub}</dd>}
     </div>
   );
   const bar = (v: number) => (
     <dd className="m-0 mt-1" aria-hidden="true">
-      <span className="relative block h-1.5 rounded-full bg-line">
+      <span className="relative block h-1 rounded-full bg-line-strong">
         <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-macro ring-2 ring-surface" style={{ left: `${v}%` }} />
       </span>
     </dd>
@@ -346,25 +362,29 @@ function StatsGrid({ line, card, res }: { line: WorldSeriesLine; card: MacroIndi
       <h3 id="world-stats" className="m-0 text-sm font-semibold text-fg">
         Thống kê trong khoảng đang xem <span className="font-normal text-muted tabular-nums">· {fmtInt(st.n)} điểm theo {RES_LABEL[res].toLowerCase()}</span>
       </h3>
-      <dl className="m-0 grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <dl className="m-0 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-4 xl:grid-cols-8">
         {cell("Hiện tại", worldValue(st.last.value, line.unit, line.key), p(st.last) + (st.partial_last ? " · tạm tính" : ""))}
         {cell("Cao nhất", worldValue(st.max.value, line.unit, line.key), p(st.max))}
         {cell("Thấp nhất", worldValue(st.min.value, line.unit, line.key), p(st.min))}
-        {cell("Thay đổi", d ? `${ARROW[d]} ${worldChange(st.change, line.change_kind, line.unit, rate)}` : "—", `từ ${p(st.first)}`, dirTone(d))}
+        <div className={CELL}>
+          <dt className="text-xs text-muted">Thay đổi</dt>
+          <dd className="m-0 text-right font-mono text-[15px] font-medium"><DirChange c={st.change} kind={line.change_kind} unit={line.unit} rate={rate} /></dd>
+          <dd className="m-0 text-right text-xs text-muted tabular-nums">từ {p(st.first)}</dd>
+        </div>
         {cell("Trung bình", worldValue(st.avg, line.unit, line.key))}
         {cell("Trung vị", worldValue(st.median, line.unit, line.key))}
-        <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-sunken px-3 py-2.5">
-          <dt className="text-[11px] text-muted">Phân vị trong khoảng</dt>
-          <dd className="m-0 font-mono text-[15px] text-fg tabular-nums">{st.pct != null ? `P${fmtInt(st.pct)}` : "—"}</dd>
+        <div className={CELL}>
+          <dt className="text-xs text-muted">Phân vị trong khoảng</dt>
+          <dd className="m-0 text-right font-mono text-[15px] font-medium text-fg tabular-nums">{st.pct != null ? `P${fmtInt(st.pct)}` : "—"}</dd>
           {st.pct != null && bar(st.pct)}
         </div>
-        <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-sunken px-3 py-2.5" title={w?.pct5y ? pctText(w.pct5y) ?? undefined : "Chưa đủ 5 năm số liệu"}>
-          <dt className="text-[11px] text-muted">Phân vị 5 năm</dt>
-          <dd className="m-0 font-mono text-[15px] text-fg tabular-nums">{w?.pct5y ? `P${Math.round(w.pct5y.pct)}` : "—"}</dd>
+        <div className={CELL} title={w?.pct5y ? pctText(w.pct5y) ?? undefined : "Chưa đủ 5 năm số liệu"}>
+          <dt className="text-xs text-muted">Phân vị 5 năm</dt>
+          <dd className="m-0 text-right font-mono text-[15px] font-medium text-fg tabular-nums">{w?.pct5y ? `P${Math.round(w.pct5y.pct)}` : "—"}</dd>
           {w?.pct5y && bar(w.pct5y.pct)}
         </div>
       </dl>
-      <p className="m-0 text-[11px] text-faint">
+      <p className="m-0 text-xs text-muted">
         {streak !== "—" ? `${streak} (tính trên các điểm đang vẽ). ` : ""}
         Phân vị là tỷ lệ số điểm thấp hơn số cuối (P0 thấp nhất, P100 cao nhất). Điểm chưa hết kỳ ghi “tạm tính”.
       </p>
@@ -436,15 +456,18 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
   // mở từ ngăn Tác động "So sánh với Việt Nam": thêm chuỗi Việt Nam đúng một lần cho mỗi lần bấm
   if (editLayout && !listOpen) setListOpen(true);
   const [reqSeen, setReqSeen] = useState(0);
+  const [focus, setFocus] = useState<{ key: string; at: ChartFocus } | null>(null);
   if (compareReq && compareReq.n !== reqSeen && compareReq.key === selected.key) {
     setReqSeen(compareReq.n);
-    setCompare([compareReq.with]);
-    setHidden(new Set());
+    if (compareReq.with) { setCompare([compareReq.with]); setHidden(new Set()); }
+    if (compareReq.focus) { setEvents(true); setFocus({ key: selected.key, at: compareReq.focus }); }
   }
+  // mốc làm nổi chỉ thuộc chỉ số đã mở từ sự kiện; đổi chỉ số chính hoặc tắt Mốc sự kiện thì thôi
+  const chartFocus = focus && focus.key === selected.key && events ? focus.at : null;
 
   function resetAll() {
     setRangeKey(DEFAULT_RANGE[f]); setCustom(null); setResPick("auto"); setCompare([]); setBase100(false);
-    setEvents(false); setHidden(new Set()); setKind("line");
+    setEvents(false); setHidden(new Set()); setKind("line"); setFocus(null);
   }
   const ranges = RANGES[f];
   const range = ranges.find((r) => r.key === rangeKey);
@@ -477,7 +500,6 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
   const data = state.data;
   const fresh = data && data.series[0]?.key === selected.key ? data : null;
   const w = selected.world;
-  const d = dirOf(w?.change);
   const next = calendar?.upcoming.find((e) => e.card === selected.key);
   const trend = w ? trendText(w.trend) : null;
   const invalid = fresh?.series.filter((s) => s.base_invalid).map((s) => s.name) ?? [];
@@ -489,7 +511,7 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex items-center gap-1">
           <h2 className="m-0 text-lg font-semibold text-fg">{selected.name}</h2>
-          <span className="ml-1 rounded bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-muted">{WORLD_CODE[selected.key] ?? selected.key}</span>
+          <span className="ml-1 rounded bg-sunken px-1.5 py-0.5 font-mono text-xs text-muted">{WORLD_CODE[selected.key] ?? selected.key}</span>
           <FavButton k={selected.key} />
           {selected.desc && (
             <HelpTip term={selected.name} icon align="left">
@@ -499,19 +521,19 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
           )}
         </div>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
-          <span className="font-mono text-2xl font-semibold text-fg">{worldValue(selected.latest?.value, selected.unit, selected.key)}</span>
-          <span className={cx("font-mono text-sm", dirTone(d))}>
-            {d ? `${ARROW[d]} ${worldChange(w?.change, selected.change_kind, selected.unit, w?.rate ?? false)}` : "—"}
-            {w?.change_basis && <span className="ml-1 font-sans text-xs text-muted">so với {w.change_basis}</span>}
-          </span>
-        </div>
-        <p className="m-0 text-xs text-muted tabular-nums">
-          {worldPeriod(selected.latest?.period, selected.freq)}
+          <span className="font-mono text-[26px] leading-none font-semibold text-fg">{worldValue(selected.latest?.value, selected.unit, selected.key)}</span>
+          <DirChange c={w?.change} kind={selected.change_kind} unit={selected.unit} rate={w?.rate ?? false} className="font-mono text-sm font-medium" />
+          {w?.change_basis && <span className="text-xs text-muted">so {w.change_basis}</span>}
+          <span aria-hidden="true" className="text-faint">·</span>
+          <span className="text-xs text-muted">
+          <span className="text-fg-2">{worldPeriod(selected.latest?.period, selected.freq)}</span>
+          {` · ${FREQ_WORD[f]}`}
           {w?.release_date && selected.freq !== "D" ? ` · công bố ${fmtDate(w.release_date)}${w.release_estimated ? " (ước tính)" : ""}` : ""}
           {selected.source ? ` · ${selected.source}` : ""}
           {trend ? ` · ${trend}` : ""}
           {next ? ` · kỳ tới ${fmtDate(next.local_date ?? next.date)}${next.local_time ? ` ${next.local_time} giờ VN` : ""}` : ""}
-        </p>
+          </span>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {wide && !listOpen && (
@@ -549,10 +571,11 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
   );
 
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2">
       <div role="group" aria-label="Khoảng thời gian" className="flex flex-wrap items-center gap-0.5">
         {ranges.map((r) => (
           <button key={r.key} type="button" aria-pressed={!custom && rangeKey === r.key} className={chip(!custom && rangeKey === r.key)}
+            title={rangeTitle(r)} aria-label={`${r.label}: ${rangeTitle(r)}`}
             onClick={() => { setCustom(null); setRangeKey(r.key); }}>{r.label}</button>
         ))}
         <button type="button" aria-pressed={!!custom} className={chip(!!custom)}
@@ -572,7 +595,7 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
         </span>
       )}
       <span aria-hidden="true" className="h-5 w-px bg-line max-sm:hidden" />
-      <label className="flex items-center gap-1.5 text-xs">
+      <label className="flex items-center gap-1.5 text-xs" title="Độ phân giải của các điểm vẽ">
         <span className="sr-only">Độ phân giải</span>
         <select value={resPick} onChange={(e) => setResPick(e.target.value as WorldRes | "auto")}
           className="h-8 cursor-pointer rounded-md border border-line bg-sunken px-2 text-xs text-fg focus-visible:outline-2 focus-visible:outline-macro">
@@ -580,7 +603,9 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
           {resOptions.map((r) => <option key={r} value={r}>{RES_LABEL[r]}</option>)}
         </select>
       </label>
+      <span aria-hidden="true" className="h-5 w-px bg-line max-sm:hidden" />
       <Segment label="Kiểu biểu đồ" value={kind} onChange={setKind} items={[{ key: "line", label: "Đường" }, { key: "column", label: "Cột" }]} />
+      <span aria-hidden="true" className="h-5 w-px bg-line max-sm:hidden" />
       <Switch label="Mốc sự kiện" on={events} onChange={setEvents} title="FOMC, CPI, báo cáo việc làm, Fed đổi lãi suất" />
       {compare.length > 0 && <Switch label="Base 100" on={base100} onChange={setBase100} title="Đưa mọi chuỗi về 100 tại điểm đầu khoảng" />}
       <button type="button" className={cx(iconBtn, "ml-auto border-transparent")} onClick={() => chartRef.current?.reset()} title="Về khung đầy đủ của khoảng đang chọn">
@@ -597,7 +622,7 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
         const off = hidden.has(k);
         return (
           <li key={k} className={cx("flex items-center gap-1 rounded-md border border-line py-0.5 pr-1 pl-2", off && "opacity-50")}>
-            <span aria-hidden="true" className="h-0.5 w-3 rounded" style={{ background: `var(--color-${SERIES_COLOR[i]})` }} />
+            <span aria-hidden="true" className={cx("h-0.5 w-3 rounded", SERIES_BG[i])} />
             <span className="text-fg-2">{name}{line && i > 0 && line.unit !== fresh?.series[0]?.unit && !useBase ? <span className="text-faint"> · trục trái</span> : null}</span>
             {i > 0 && (
               <>
@@ -625,7 +650,7 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
   const body = !fresh && state.status === "loading" ? (
     <div className="flex flex-col gap-2" aria-busy="true">
       <Skeleton className="h-10 w-2/3" />
-      <Skeleton className={cx("w-full", full ? "h-[70vh]" : "h-[380px]")} />
+      <Skeleton className={cx("w-full", full ? "h-[70vh]" : "h-[clamp(340px,calc(100vh-340px),620px)]")} />
     </div>
   ) : !fresh && state.status === "error" ? (
     <div role="alert" className="flex min-h-[380px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line text-center">
@@ -641,27 +666,27 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
           <button type="button" className="cursor-pointer underline" onClick={() => setAttempt((n) => n + 1)}>Thử lại</button>
         </p>
       )}
-      <WorldChart ref={chartRef} data={fresh} base100={useBase} hidden={hidden} events={events} kind={kind}
-        className={full ? "h-[calc(100vh-220px)]" : "h-[420px]"} />
+      <WorldChart ref={chartRef} data={fresh} base100={useBase} hidden={hidden} events={events} kind={kind} focus={chartFocus}
+        className={full ? "h-[calc(100vh-180px)]" : "h-[clamp(340px,calc(100vh-340px),620px)]"} />
     </div>
   ) : null;
 
   const notes = fresh && (
-    <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] text-faint">
+    <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-muted">
       {selected.freq === "D" && res !== "day" && w?.chart_aggregation && <li>Xem theo {RES_LABEL[res].toLowerCase()}: {res === "week" ? "phiên cuối tuần" : w.chart_aggregation.toLowerCase()} của số theo phiên.</li>}
       {partial && <li>Điểm cuối thuộc kỳ chưa kết thúc tới {fmtDate(asOf)} là tạm tính.</li>}
       {useBase && fresh.base && <li>Base 100: mọi chuỗi đưa về 100 tại điểm đầu không trước {fmtDate(fresh.base)}.</li>}
       {useBase && invalid.length > 0 && <li>{invalid.join(", ")} là tỷ lệ %, không đưa về Base 100: vẽ theo giá trị ở trục trái.</li>}
-      {events && <li>Mốc: F quyết định FOMC (ngày theo giờ New York), C công bố CPI, N báo cáo việc làm, P Fed đổi lãi suất (ngày chính thức, không có mốc ước tính).</li>}
+      {events && <li>Mốc ở dải sát trục thời gian: chấm xám là quyết định FOMC (ngày theo giờ New York), công bố CPI, báo cáo việc làm; chấm vàng là Fed đổi lãi suất{chartFocus ? "; chấm xanh lớn là sự kiện vừa mở từ Lịch kinh tế" : ""} (ngày chính thức, không có mốc ước tính). Rê chuột lên biểu đồ để xem tên mốc.</li>}
       <li>Kéo để dời, cuộn chuột để phóng to; mỗi chuỗi giữ ngày quan sát thật, không nội suy.</li>
     </ul>
   );
 
   return (
-    <div className={cx("grid min-w-0 gap-5", wide && listOpen && "grid-cols-[296px_minmax(0,1fr)]")}>
+    <div className={cx("grid min-w-0 gap-5", wide && listOpen && "grid-cols-[clamp(280px,21vw,320px)_minmax(0,1fr)]")}>
       {wide ? listOpen && (
-        <Card className="sticky top-14 max-h-[calc(100vh-80px)] gap-2 self-start overflow-y-auto pt-3 menu-top:top-40">
-          <div className="flex items-center justify-between">
+        <Card className="sticky top-14 flex max-h-[calc(100vh-80px)] flex-col gap-2 self-start overflow-hidden px-3 pt-3 menu-top:top-40 menu-top:max-h-[calc(100vh-176px)] [&>[role=group]]:scroll-thin [&>[role=group]]:min-h-0 [&>[role=group]]:overflow-y-auto">
+          <div className="flex shrink-0 items-center justify-between">
             <span className="text-xs font-semibold text-muted">Chỉ số <span className="font-mono font-normal tabular-nums">{all.filter((c) => c.latest).length}</span></span>
             <button type="button" onClick={() => setListOpen(false)} aria-label="Thu gọn danh sách chỉ số" title="Thu gọn danh sách"
               className="grid size-7 cursor-pointer place-items-center rounded text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
@@ -691,7 +716,7 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
       )}
       <div className="flex min-w-0 flex-col gap-5">
         <Card>
-          <div ref={frameRef} className={cx("flex flex-col gap-3", full && "h-screen overflow-y-auto bg-surface p-5")}>
+          <div ref={frameRef} className={cx("flex flex-col gap-2.5", full && "h-screen overflow-y-auto bg-surface p-5")}>
             {header}
             {toolbar}
             {legend}
@@ -703,7 +728,7 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
           <Card className={cx("transition-opacity duration-150", state.status === "loading" && "opacity-60")}><StatsGrid line={fresh.series[0]} card={selected} res={fresh.res} /></Card>
         )}
         {!fresh && state.status === "loading" && (
-          <Card><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div></Card>
+          <Card><div className="grid grid-cols-2 gap-px sm:grid-cols-4 xl:grid-cols-8">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div></Card>
         )}
       </div>
     </div>

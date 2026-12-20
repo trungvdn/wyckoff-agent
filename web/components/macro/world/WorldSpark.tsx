@@ -60,7 +60,7 @@ export function WorldSpark({ points, label, freq, unit, ckey, className, axis = 
         )}
       </div>
       {axis && (
-        <span aria-hidden="true" className="flex justify-between font-mono text-[10px] text-faint tabular-nums">
+        <span aria-hidden="true" className="flex justify-between font-mono text-[11px] text-muted tabular-nums">
           <span>{worldPeriod(points[0].p, freq)}</span><span>{worldPeriod(points[points.length - 1].p, freq)}</span>
         </span>
       )}

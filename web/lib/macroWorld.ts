@@ -104,6 +104,12 @@ export interface WorldSeriesLine {
   available: { first: string | null; last: string | null }; stats: WorldStats | null;
   base_invalid?: boolean; base_period?: string;
 }
+/** Mốc cần làm nổi trên biểu đồ tab Chỉ số khi mở từ một sự kiện (ngăn Lịch kinh tế): ngày, hoặc kỳ số liệu của lần
+ *  công bố (cùng dạng `period` của điểm), và nhãn ngắn. */
+export interface ChartFocus { date: string; label: string }
+/** Chọn chỉ số từ tab khác: `withKey` thêm chuỗi so sánh, `focus` bật Mốc sự kiện và làm nổi một mốc. */
+export type WorldPick = (k: string, withKey?: string, focus?: ChartFocus) => void;
+
 export interface WorldSeries {
   res: WorldRes; start: string | null; end: string | null; series: WorldSeriesLine[]; base: string | null;
   events: { date: string; kind: "fomc" | "cpi" | "nfp" | "policy"; label: string }[];
@@ -183,9 +189,10 @@ export function worldParts(v: number | null | undefined, unit: string, key?: str
 }
 
 /** Thay đổi: lãi suất, lợi suất (%, điểm %) viết bps (1 điểm % = 100 bps); % thay đổi; chênh lệch tuyệt đối. */
-export function worldChange(c: number | null | undefined, kind: MacroChangeKind, unit: string, rate: boolean): string {
+export function worldChange(c: number | null | undefined, kind: MacroChangeKind, unit: string, rate: boolean, unsigned = false): string {
   if (c == null) return "—";
-  const sign = c > 0 ? "+" : c < 0 ? "−" : "";
+  // `unsigned`: chỉ độ lớn, dùng khi đã có mũi tên ▲ ▼ chỉ chiều (thẻ KPI, đầu biểu đồ); bảng giữ dấu + −
+  const sign = unsigned ? "" : c > 0 ? "+" : c < 0 ? "−" : "";
   const a = Math.abs(c);
   if (kind === "pt" && rate) return `${sign}${fmtInt(Math.round(a * 100))} bps`;
   if (kind === "pt") return `${sign}${fmtDec2(a)} điểm %`;
@@ -200,6 +207,15 @@ export const dirOf = (c: number | null | undefined): "up" | "down" | "flat" | nu
 export const ARROW = { up: "▲", down: "▼", flat: "■" } as const;
 export const DIR_WORD = { up: "Tăng", down: "Giảm", flat: "Đi ngang" } as const;
 export const dirTone = (d: "up" | "down" | "flat" | null) => (d === "up" ? "text-pos" : d === "down" ? "text-neg" : "text-muted");
+
+/** Khoảng so sánh viết đủ chữ cho nhãn ngắn của server ("1T" -> "1 tháng", "3T", "1N", "1D"); nhãn khác giữ nguyên
+ *  (ví dụ "kỳ họp"). Chỉ đổi cách viết, không suy ra kỳ so sánh. */
+export function horizonWord(h: string): string {
+  const m = /^(\d+)\s*([DWTNQ])$/i.exec(h.trim());
+  if (!m) return h;
+  const unit = { D: "phiên", W: "tuần", T: "tháng", N: "năm", Q: "quý" }[m[2].toUpperCase() as "D" | "W" | "T" | "N" | "Q"];
+  return `${m[1]} ${unit}`;
+}
 
 /** Ngày quan sát: chuỗi ngày dd/mm/yyyy, tháng T11/2026, quý Q3/2026. */
 export function worldPeriod(p: string | null | undefined, freq: MacroFreq): string {

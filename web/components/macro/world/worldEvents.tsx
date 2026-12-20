@@ -9,7 +9,7 @@ import { ChevronRight, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate } from "@/lib/format";
-import { worldChange, worldPeriod, worldValue } from "@/lib/macroWorld";
+import { worldChange, worldPeriod, worldValue, type ChartFocus, type WorldPick } from "@/lib/macroWorld";
 import type { MacroCalendarEntry, MacroIndicator, MacroReleaseMetric } from "@/lib/types";
 import { Drawer, DrawerSection } from "./Drawer";
 import { WorldSpark } from "./WorldSpark";
@@ -94,6 +94,26 @@ export function actualText(e: MacroCalendarEntry): { text: string; muted: boolea
   if (e.status === "released") return { text: "Đã công bố", muted: true, note: "Trang chưa lưu số của báo cáo này" };
   return { text: "Chưa có số", muted: true, note: "Đã qua ngày công bố, nguồn chưa có số của kỳ này" };
 }
+/** Cột Thực tế của bảng lịch: chỉ số định lượng do API gửi, thiếu thì "—" (không đổi thành 0). Trạng thái sự kiện
+ *  (Đã họp, Đã công bố, Chưa có số) tách sang `eventStatus` để cột số chỉ có số. */
+export function actualValue(e: MacroCalendarEntry): { text: string; note?: string } {
+  const m = e.item === "fomc" || !e.status ? null : headlineMetric(e);
+  if (m && m.value != null) return { text: metricValue(m), note: m.revised ? "Số đã được sửa sau lần công bố đầu" : undefined };
+  return { text: "—" };
+}
+/** Trạng thái của sự kiện theo `status` của API, hiện ở dòng phụ dưới tên sự kiện; chưa tới ngày thì không có nhãn. */
+export function eventStatus(e: MacroCalendarEntry): { label: string; note?: string } | null {
+  if (e.item === "fomc") {
+    return e.status === "held"
+      ? { label: "Đã họp", note: "Trang chưa có nguồn cho biên lãi suất mục tiêu sau họp; lãi suất hiệu dụng (EFFR) không thay cho quyết định." }
+      : null;
+  }
+  if (!e.status) return null;
+  const m = headlineMetric(e);
+  if (m && m.value != null) return { label: "Đã công bố" };
+  if (e.status === "released") return { label: "Đã công bố", note: "Trang chưa lưu số của báo cáo này" };
+  return { label: "Chưa có số", note: "Đã qua ngày công bố, nguồn chưa có số của kỳ này" };
+}
 export function previousText(e: MacroCalendarEntry): string {
   const m = headlineMetric(e);
   if (m?.prev) return metricValue(m, m.prev.value);
@@ -118,14 +138,14 @@ function MetricRow({ m }: { m: MacroReleaseMetric }) {
     <div className="flex flex-col gap-1.5 rounded-lg bg-sunken px-3 py-2.5">
       <span className="flex items-center justify-between gap-2 text-xs font-medium text-fg-2">
         {m.label}
-        {m.revised && <span className="rounded bg-notice-warn/10 px-1.5 py-0.5 text-[11px] font-medium text-notice-warn">Đã sửa</span>}
+        {m.revised && <span className="rounded bg-notice-warn/10 px-1.5 py-0.5 text-xs font-medium text-notice-warn">Đã sửa</span>}
       </span>
       <dl className="m-0 grid grid-cols-3 gap-2 tabular-nums">
-        <div className="flex flex-col"><dt className="text-[11px] text-muted">Thực tế</dt><dd className="m-0 font-mono text-sm font-semibold text-fg">{metricValue(m)}</dd></div>
-        <div className="flex flex-col"><dt className="text-[11px] text-muted">Kỳ trước</dt><dd className="m-0 font-mono text-sm text-fg-2">{metricValue(m, m.prev?.value ?? null)}</dd></div>
-        <div className="flex flex-col"><dt className="text-[11px] text-muted">Thay đổi</dt><dd className="m-0 font-mono text-sm text-fg-2">{m.change == null ? "—" : worldChange(m.change, kind, m.unit, false)}</dd></div>
+        <div className="flex flex-col"><dt className="text-xs text-muted">Thực tế</dt><dd className="m-0 font-mono text-sm font-semibold text-fg">{metricValue(m)}</dd></div>
+        <div className="flex flex-col"><dt className="text-xs text-muted">Kỳ trước</dt><dd className="m-0 font-mono text-sm text-fg-2">{metricValue(m, m.prev?.value ?? null)}</dd></div>
+        <div className="flex flex-col"><dt className="text-xs text-muted">Thay đổi</dt><dd className="m-0 font-mono text-sm text-fg-2">{m.change == null ? "—" : worldChange(m.change, kind, m.unit, false)}</dd></div>
       </dl>
-      <span className="text-[11px] text-muted tabular-nums">
+      <span className="text-xs text-muted tabular-nums">
         {m.period ? `Kỳ ${worldPeriod(m.period, m.freq)}` : ""}{m.prev ? ` · kỳ trước ${worldPeriod(m.prev.period, m.freq)}` : ""}
         {m.value == null && m.period ? " · chưa có số của kỳ này" : ""}
       </span>
@@ -134,8 +154,14 @@ function MetricRow({ m }: { m: MacroReleaseMetric }) {
 }
 
 /** Ngăn chi tiết một sự kiện: số theo từng chỉ số, lịch sử, ý nghĩa, nguồn. */
+/** Mốc của sự kiện trên biểu đồ chỉ số: lần công bố có kỳ số liệu thì đánh dấu kỳ đó (điểm có số), họp FOMC đánh dấu
+ *  ngày ra quyết định. */
+export function eventFocus(e: MacroCalendarEntry): ChartFocus {
+  return { date: e.period && e.freq !== "E" ? e.period : e.date, label: `${e.name} · ${fmtDate(dayOf(e))}` };
+}
+
 export function EventDrawer({ e, byKey, onClose, onPick }: {
-  e: MacroCalendarEntry | null; byKey: Map<string, MacroIndicator>; onClose: () => void; onPick: (k: string) => void;
+  e: MacroCalendarEntry | null; byKey: Map<string, MacroIndicator>; onClose: () => void; onPick: WorldPick;
 }) {
   const card = e?.card ? byKey.get(e.card) : undefined;
   const origin = e ? originText(e) : null;
@@ -151,7 +177,7 @@ export function EventDrawer({ e, byKey, onClose, onPick }: {
         </span>
       )}
       footer={card?.latest && (
-        <button type="button" onClick={() => { onClose(); onPick(card.key); }}
+        <button type="button" onClick={() => { onClose(); onPick(card.key, undefined, eventFocus(e!)); }}
           className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-md border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors duration-150 hover:border-macro/60 hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
           Xem biểu đồ {card.name}<ChevronRight className="size-4" aria-hidden="true" />
         </button>
@@ -172,7 +198,7 @@ export function EventDrawer({ e, byKey, onClose, onPick }: {
           ) : e.metrics && e.metrics.length > 0 ? (
             <DrawerSection title={e.status ? "Số liệu công bố" : "Số liệu kỳ trước"}>
               <div className="flex flex-col gap-2">{e.metrics.map((m) => <MetricRow key={m.key} m={m} />)}</div>
-              <p className="m-0 mt-2 text-[11px] text-muted">
+              <p className="m-0 mt-2 text-xs text-muted">
                 Chưa có nguồn dự báo đáng tin cậy nên không hiện Dự báo. Ngày lưu số là ngày đồng bộ, không phải giờ công bố gốc.
               </p>
             </DrawerSection>
@@ -184,7 +210,7 @@ export function EventDrawer({ e, byKey, onClose, onPick }: {
           {card?.world?.spark && card.world.spark.length > 1 && (
             <DrawerSection title={`Lịch sử: ${card.name}`}>
               <WorldSpark points={card.world.spark} label={card.name} freq={card.freq} unit={card.unit} ckey={card.key} className="h-28 w-full" />
-              <p className="m-0 mt-1 text-[11px] text-faint">{card.world.spark_basis}</p>
+              <p className="m-0 mt-1 text-xs text-muted">{card.world.spark_basis}</p>
             </DrawerSection>
           )}
           <DrawerSection title="Ý nghĩa">{e.meaning ?? e.note}</DrawerSection>
