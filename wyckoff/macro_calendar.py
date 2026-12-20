@@ -16,9 +16,10 @@ chỉ nói khi nào có số, không nói số sẽ là bao nhiêu.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from wyckoff.macro import MacroStore, period_end
 from wyckoff.macro_sources import pmi_release_day
@@ -26,10 +27,13 @@ from wyckoff.macro_view import card
 
 AHEAD = 60          # số ngày tới của phần Sắp công bố
 BACK = 30           # số ngày qua của phần Vừa công bố
+WORLD_AHEAD, WORLD_BACK = 90, 45   # trang Thế giới: bộ lọc Tuần này, Tuần tới, Tùy chỉnh cần khoảng dài hơn
 
 # Lịch phát hành FRED -> chỉ số (docs/macro.md#lịch-công-bố). Chuỗi ngày (lãi suất, lợi suất, tỷ giá, dầu, VIX) có số
 # mỗi ngày làm việc nên không đưa vào lịch.
-FRED_RELEASES = {10: "us_cpi_yoy", 50: "us_unrate"}
+FRED_RELEASES = {10: "us_cpi_yoy", 50: "us_unrate", 54: "us_pce", 53: "us_gdp", 9: "us_retail", 46: "us_ppi"}
+VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+TZ_LABEL = {"America/New_York": "giờ New York"}
 
 # Họp FOMC: (ngày thứ hai của cuộc họp, ngày ra tuyên bố, giờ Washington; có Tóm tắt dự phóng kinh tế SEP). Chép từ
 # federalreserve.gov/monetarypolicy/fomccalendars.htm ngày 22/11/2026 (trang cập nhật 18/11/2026). 2026 đối chiếu
@@ -57,6 +61,10 @@ class Item:
     rule: str               # nso, pmi: quy tắc ước tính; fred, fomc: lịch chính thức; none: chỉ ở phần vừa công bố
     source: str
     note: str = ""
+    # Giờ công bố theo lịch của cơ quan công bố (BLS, BEA 08:30, FOMC 14:00 giờ Washington) và múi giờ gốc; None khi
+    # chỉ biết ngày (không tự tạo giờ). Giờ Việt Nam đổi bằng zoneinfo nên đúng cả khi Mỹ đổi giờ mùa hè (DST).
+    time: str | None = None
+    tz: str | None = None
 
 
 ITEMS: dict[str, Item] = {i.key: i for i in [
@@ -70,11 +78,38 @@ ITEMS: dict[str, Item] = {i.key: i for i in [
          "Ngày làm việc đầu tiên của tháng sau"),
     Item("vn_refi_rate", "Lãi suất điều hành NHNN", "vn", "vn_refi_rate", None, "E", "none", "NHNN",
          "Không có lịch, đổi theo quyết định của Thống đốc"),
-    Item("fomc", "Họp FOMC", "world", "us_fed_rate", None, "E", "fomc", "Fed", FOMC_NOTE),
-    Item("us_cpi_yoy", "CPI Mỹ", "world", "us_cpi_yoy", None, "M", "fred", "BLS, lịch FRED"),
-    Item("us_unrate", "Thất nghiệp Mỹ", "world", "us_unrate", None, "M", "fred", "BLS, lịch FRED",
-         "Cùng báo cáo việc làm (Employment Situation)"),
+    Item("fomc", "Họp FOMC", "world", "us_fed_rate", None, "E", "fomc", "Fed", FOMC_NOTE, "14:00", "America/New_York"),
+    Item("us_cpi_yoy", "CPI Mỹ", "world", "us_cpi_yoy", None, "M", "fred", "BLS, lịch FRED",
+         "Kèm CPI lõi (trừ lương thực, năng lượng)", "08:30", "America/New_York"),
+    Item("us_unrate", "Báo cáo việc làm Mỹ (NFP, thất nghiệp)", "world", "us_unrate", None, "M", "fred",
+         "BLS, lịch FRED", "Employment Situation: việc làm phi nông nghiệp và tỷ lệ thất nghiệp", "08:30",
+         "America/New_York"),
+    Item("us_pce", "Thu nhập, chi tiêu cá nhân Mỹ (PCE)", "world", "us_core_pce_yoy", None, "M", "fred",
+         "BEA, lịch FRED", "Kèm PCE lõi, thước đo lạm phát Fed theo dõi", "08:30", "America/New_York"),
+    Item("us_gdp", "GDP Mỹ", "world", "us_gdp_qoq", None, "Q", "fred", "BEA, lịch FRED",
+         "Mỗi quý ba lần ước tính (sơ bộ, lần hai, lần ba); lịch chỉ hiện lần chưa có số", "08:30", "America/New_York"),
+    # chỉ có lịch, chưa lưu số: cột Thực tế để trống, không tự tạo
+    Item("us_retail", "Doanh số bán lẻ Mỹ", "world", None, None, "M", "fred", "Census, lịch FRED",
+         "Trang chưa lưu số liệu của báo cáo này", "08:30", "America/New_York"),
+    Item("us_ppi", "Chỉ số giá sản xuất Mỹ (PPI)", "world", None, None, "M", "fred", "BLS, lịch FRED",
+         "Trang chưa lưu số liệu của báo cáo này", "08:30", "America/New_York"),
 ]}
+# Cơ quan công bố, ý nghĩa và thị trường liên quan của dòng lịch (ngăn chi tiết ở trang Thế giới)
+ABOUT = {
+    "fomc": ("Ủy ban Thị trường Mở Liên bang (Fed)", "Quyết định biên lãi suất quỹ liên bang mục tiêu; cuộc họp có SEP kèm "
+             "dự phóng lãi suất, tăng trưởng, lạm phát của các thành viên.", "Lợi suất TP Mỹ, USD, vàng, chứng khoán toàn cầu"),
+    "us_cpi_yoy": ("Cục Thống kê Lao động Mỹ (BLS)", "Giá hàng hóa, dịch vụ tiêu dùng; là đầu vào chính để thị trường đoán "
+                   "hướng lãi suất của Fed.", "Lợi suất TP Mỹ, USD, chứng khoán"),
+    "us_unrate": ("Cục Thống kê Lao động Mỹ (BLS)", "Số việc làm phi nông nghiệp tăng thêm và tỷ lệ thất nghiệp: sức khỏe thị "
+                  "trường lao động Mỹ.", "USD, lợi suất TP Mỹ, chứng khoán"),
+    "us_pce": ("Cục Phân tích Kinh tế Mỹ (BEA)", "Chi tiêu tiêu dùng và chỉ số giá PCE; PCE lõi là thước đo lạm phát mục tiêu "
+               "2% của Fed.", "Lợi suất TP Mỹ, USD"),
+    "us_gdp": ("Cục Phân tích Kinh tế Mỹ (BEA)", "Tăng trưởng kinh tế Mỹ so quý trước, năm hóa.", "USD, chứng khoán, giá hàng hóa"),
+    "us_retail": ("Cục Điều tra Dân số Mỹ (Census)", "Doanh số bán lẻ và dịch vụ ăn uống: sức chi tiêu của người tiêu dùng Mỹ.",
+                  "USD, lợi suất TP Mỹ, chứng khoán"),
+    "us_ppi": ("Cục Thống kê Lao động Mỹ (BLS)", "Giá bán của nhà sản xuất: áp lực chi phí có thể truyền sang giá tiêu dùng.",
+               "Lợi suất TP Mỹ, USD"),
+}
 
 
 def _iso(d: date) -> str:
@@ -99,8 +134,17 @@ def rule_release_day(item: Item, period: str) -> str:
     return nso_release_day(period) if item.rule == "nso" else pmi_release_day(period[:7])
 
 
-def release_period(release_date: str) -> str:
-    """Kỳ của một lần phát hành FRED theo tháng (CPI, việc làm): tháng trước tháng phát hành."""
+def release_period(release_date: str, freq: str = "M") -> str:
+    """Kỳ của một lần phát hành FRED: theo tháng (CPI, việc làm, PCE) là tháng trước tháng phát hành; theo quý (GDP) là
+    quý gần nhất kết thúc trước ngày phát hành ít nhất 25 ngày (ước tính sơ bộ cuối tháng đầu quý sau).
+
+    >>> release_period("2026-12-10"), release_period("2027-01-28", "Q"), release_period("2027-03-25", "Q"), release_period("2027-04-29", "Q")
+    ('2026-11-30', '2026-12-31', '2026-12-31', '2027-03-31')
+    """
+    if freq == "Q":
+        d = date.fromisoformat(release_date) - timedelta(days=25)
+        q = (d.month - 1) // 3 * 3      # tháng cuối của quý đã kết thúc gần nhất
+        return period_end(d.year, q) if q else period_end(d.year - 1, 12)
     d = date.fromisoformat(release_date).replace(day=1) - timedelta(days=1)
     return _iso(d)
 
@@ -136,8 +180,35 @@ def _entry(item: Item, when: str, period: str | None, *, estimated: bool, note: 
     off = off_day(when) if estimated else None
     if off:
         note += f"; ngày ước tính rơi vào {off}, nguồn có thể công bố sớm hoặc muộn hơn"
+    timing = release_time(item, when)
     return {"item": item.key, "name": item.name, "card": item.card, "date": when, "period": period,
-            "freq": item.freq, "estimated": estimated, "source": item.source, "note": note, "off_day": off, **extra}
+            "freq": item.freq, "estimated": estimated, "source": item.source, "note": note, "off_day": off,
+            **timing, **about(item.key), **extra}
+
+
+def about(key: str) -> dict[str, str]:
+    """Cơ quan công bố, ý nghĩa, thị trường liên quan (`ABOUT`); rỗng với dòng lịch Việt Nam."""
+    if key not in ABOUT:
+        return {}
+    agency, meaning, markets = ABOUT[key]
+    return {"agency": agency, "meaning": meaning, "markets": markets, "country": "Mỹ"}
+
+
+def release_time(item: Item, when: str) -> dict[str, Any]:
+    """Giờ công bố đổi sang giờ Việt Nam (zoneinfo, đúng DST): {at_local, local_date, local_time, origin_time, origin_tz}.
+    Dòng chỉ biết ngày thì rỗng.
+
+    >>> release_time(ITEMS["us_cpi_yoy"], "2027-01-13")["local_time"], release_time(ITEMS["us_cpi_yoy"], "2027-07-14")["local_time"]
+    ('20:30', '19:30')
+    >>> release_time(ITEMS["fomc"], "2027-01-27")["local_date"]
+    '2027-01-28'
+    """
+    if not item.time or not item.tz:
+        return {}
+    hh, mm = (int(x) for x in item.time.split(":"))
+    at = datetime.combine(date.fromisoformat(when), time(hh, mm), ZoneInfo(item.tz)).astimezone(VN_TZ)
+    return {"at_local": at.isoformat(), "local_date": at.date().isoformat(), "local_time": at.strftime("%H:%M"),
+            "origin_time": item.time, "origin_tz": TZ_LABEL.get(item.tz, item.tz)}
 
 
 def _fomc(day: str, lo: str, hi: str) -> tuple[list[dict], list[dict]]:
@@ -177,8 +248,15 @@ def calendar(store: MacroStore, region: str, day: str, *, ahead: int = AHEAD, ba
         c = card(store, item.card, day) if item.card else None
         latest = c["latest"] if c else None
 
-        # vừa công bố: kỳ mới nhất có ngày công bố trong khoảng (lãi suất điều hành: kỳ là ngày áp dụng)
-        if latest and lo <= latest["published"] <= day and item.rule != "fomc":
+        # vừa công bố: kỳ mới nhất có ngày công bố trong khoảng (lãi suất điều hành: kỳ là ngày áp dụng). Lịch FRED có
+        # ngày phát hành chính thức của kỳ đó thì dùng ngày chính thức (ngày lưu là ngày đồng bộ lấy về)
+        official = next((w for w in fred.get(item.key, []) if latest and w <= day
+                         and release_period(w, item.freq) == latest["period"]), None) if item.rule == "fred" else None
+        if latest and official and lo <= official:
+            recent.append(_entry(item, official, latest["period"], estimated=False,
+                                 status="published", value=latest["value"], unit=c["unit"], change=c["change"],
+                                 change_kind=c["change_kind"], prev=c["prev"]))
+        elif latest and lo <= latest["published"] <= day and item.rule != "fomc":
             recent.append(_entry(item, latest["published"], latest["period"], estimated=latest["published_est"],
                                  status="published", value=latest["value"], unit=c["unit"], change=c["change"],
                                  change_kind=c["change_kind"], prev=c["prev"]))
@@ -197,11 +275,13 @@ def calendar(store: MacroStore, region: str, day: str, *, ahead: int = AHEAD, ba
         elif item.rule == "fred":
             last = latest["period"] if latest else ""
             for when in fred.get(item.key, []):
-                period = release_period(when)
+                period = release_period(when, item.freq)
                 if period <= last:
                     continue
                 if when >= day:
                     upcoming.append(_entry(item, when, period, estimated=False))
+                elif not item.card:
+                    recent.append(_entry(item, when, period, estimated=False, status="released"))
                 else:
                     # đã qua ngày phát hành mà kho chưa có kỳ đó (FRED chưa cập nhật, đồng bộ lỗi)
                     recent.append(_entry(item, when, period, estimated=False, status="missing"))
@@ -222,7 +302,9 @@ def calendar(store: MacroStore, region: str, day: str, *, ahead: int = AHEAD, ba
                 e.update(known)
 
     for e in upcoming:
-        e["days"] = (date.fromisoformat(e["date"]) - d).days     # 0: hôm nay
+        # số ngày theo ngày Việt Nam của mốc công bố (FOMC 14:00 New York là 02:00 hôm sau giờ Việt Nam), cùng mốc với
+        # đồng hồ đếm ngược; dòng chỉ biết ngày thì theo ngày đó
+        e["days"] = (date.fromisoformat(e.get("local_date") or e["date"]) - d).days     # 0: hôm nay
 
     def order(e: dict) -> tuple:
         return e["date"], e["item"]

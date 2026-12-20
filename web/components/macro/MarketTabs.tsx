@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 import { StatusPill } from "@/components/layout/Header";
 import { MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF } from "@/lib/market";
 import { onMarketTabClick } from "@/lib/marketTabNav";
+import { setWorldStatusSlot } from "@/lib/macroWorldSlot";
 import { Segmented } from "./Segmented";
 
 const TABS = [
@@ -40,7 +41,8 @@ export function MarketTabs() {
       ) : (
         <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
       )}
-      <StatusPill />
+      {/* Thế giới (V1.1): một chip trạng thái dữ liệu duy nhất do trang đưa vào (world/WorldStatus.tsx), không lặp pill chung */}
+      {current.href === MACRO_WORLD_HREF ? <div ref={setWorldStatusSlot} className="flex min-h-8 items-center" /> : <StatusPill />}
     </div>
   );
 }

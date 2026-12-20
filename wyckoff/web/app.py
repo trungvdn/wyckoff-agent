@@ -43,7 +43,7 @@ from wyckoff.access import COURSE, FEATURES, FREE, FREE_COURSES, PLAN_REQUIRED, 
 from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, with_unsynced
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
-from wyckoff import macro_calendar, macro_insights, macro_view
+from wyckoff import macro_calendar, macro_insights, macro_view, macro_world
 from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
 from wyckoff.fin_practice import valuation as practice_valuation
 from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, demo_fundamental, financial_view
@@ -2140,12 +2140,22 @@ def create_app(settings: Settings | None = None,
         """Thẻ, tóm tắt và lịch công bố (docs/macro.md#lịch-công-bố) của một vùng tại hôm nay."""
         day = macro_day()
         page = macro_view.overview(macro_store, region, day, cards)
-        cal = macro_calendar.calendar(macro_store, region, day)
+        # Thế giới: lịch dài hơn (90 ngày tới, 45 ngày qua) cho bộ lọc Tuần này, Tuần tới, Tùy chỉnh
+        cal = (macro_calendar.calendar(macro_store, region, day, ahead=macro_calendar.WORLD_AHEAD,
+                                        back=macro_calendar.WORLD_BACK) if region == "world"
+               else macro_calendar.calendar(macro_store, region, day))
         every = page["indicators"] + page["extra"]
         macro_calendar.mark_late(every, cal)
         # Bức tranh vĩ mô, Điểm nhấn, Kênh tác động (wyckoff/macro_insights.py): hiện chỉ trang Việt Nam
         insights = macro_insights.build(every, day, page["summary"]) if region == "vn" else None
-        return {**page, "calendar": cal, "insights": insights}
+        world = None
+        if region == "world":
+            # Thế giới V1.0 (wyckoff/macro_world.py): mô hình thống nhất của từng chỉ số, Bức tranh vĩ mô toàn cầu, Tác
+            # động tới Việt Nam, Heatmap; thẻ Việt Nam đối chiếu đọc cùng ngày
+            vn_cards = {k: macro_view.card(macro_store, k, day) for k in macro_world.VN_REFS}
+            macro_world.enrich_calendar(macro_store, cal, day)   # số từng chỉ số của mỗi lần công bố
+            world = {**macro_world.page(macro_store, page, day, vn_cards, cal), "sources": macro_world.sources()}
+        return {**page, "calendar": cal, "insights": insights, "world": world}
 
     def vnindex_monthly() -> list[dict]:
         """VN-Index đóng cửa cuối tháng từ cache/ (phiên đã đóng), để đặt cạnh chỉ số vĩ mô."""
@@ -2155,6 +2165,36 @@ def create_app(settings: Settings | None = None,
         import pandas as pd
         df = pd.read_csv(path, usecols=["date", "close"])
         return macro_view.monthly_close([(str(d)[:10], float(v)) for d, v in zip(df["date"], df["close"])])
+
+    def vnindex_daily() -> list[dict]:
+        """VN-Index đóng cửa từng phiên từ cache/ (phiên đã đóng), cho so sánh ở trang Thế giới."""
+        path = cache_path(settings.cache_dir, "VNINDEX")
+        if not path.exists():
+            return []
+        import pandas as pd
+        df = pd.read_csv(path, usecols=["date", "close"])
+        return [{"period": str(d)[:10], "value": round(float(v), 2)} for d, v in zip(df["date"], df["close"])]
+
+    @app.get("/api/macro/world/series")
+    def macro_world_series(keys: str, start: str | None = None, end: str | None = None, res: str = "day",
+                           base100: bool = False) -> dict[str, Any]:
+        """Chuỗi cho tab Chỉ số trang Thế giới (wyckoff/macro_world.py `series`): tối đa 4 chuỗi, chuỗi đầu là chính;
+        `vnindex` là VN-Index theo phiên; mỗi chuỗi giữ ngày quan sát thật, không nội suy."""
+        wanted = [k for k in keys.split(",") if k][:4]
+        if not wanted:
+            raise HTTPException(422, "Cần ít nhất một chỉ số.")
+        for k in wanted:
+            if k != "vnindex" and k not in macro_view.INDICATORS:
+                raise HTTPException(404, f"Không có chỉ số {k}.")
+        for v in (start, end):
+            if v is not None and not macro_world.valid_day(v):
+                raise HTTPException(422, "Ngày có dạng YYYY-MM-DD, ví dụ 2026-10-31.")
+        day = macro_day()
+        try:
+            return macro_world.series(macro_store, wanted, day, start=start, end=end, res=res, base100=base100,
+                                      extra=lambda k: vnindex_daily() if k == "vnindex" else None)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.get("/api/macro")
     def macro(region: str = "vn") -> dict[str, Any]:
