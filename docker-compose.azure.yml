@@ -93,6 +93,9 @@ services:
       - {source: wyckoff_dnse_md_api_secret, target: WYCKOFF_DNSE_MD_API_SECRET}
       - {source: wyckoff_fred_api_key, target: WYCKOFF_FRED_API_KEY}
       - {source: wyckoff_gemini_api_key, target: WYCKOFF_GEMINI_API_KEY}
+      # Video bài học trên R2 (docs/course.md#video-trên-r2): file trống thì trả mp4 từ đĩa như cũ
+      - {source: wyckoff_r2_access_key_id, target: WYCKOFF_R2_ACCESS_KEY_ID}
+      - {source: wyckoff_r2_secret_access_key, target: WYCKOFF_R2_SECRET_ACCESS_KEY}
       # Application Insights (docs/monitoring.md): file trống thì không bật giám sát
       - {source: applicationinsights_connection_string, target: APPLICATIONINSIGHTS_CONNECTION_STRING}
     volumes:
@@ -169,6 +172,10 @@ secrets:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_FRED_API_KEY
   wyckoff_gemini_api_key:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_GEMINI_API_KEY
+  wyckoff_r2_access_key_id:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_R2_ACCESS_KEY_ID
+  wyckoff_r2_secret_access_key:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_R2_SECRET_ACCESS_KEY
   applicationinsights_connection_string:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/APPLICATIONINSIGHTS_CONNECTION_STRING
   tunnel_token:

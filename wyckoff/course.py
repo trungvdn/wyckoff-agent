@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from wyckoff.agent.llm import LLMClient, LLMError
-from wyckoff.course_video import load_video, video_paths
+from wyckoff.course_video import load_video, remote_mp4_key, video_paths
 
 SLIDES_VERSION = 1      # tăng khi đổi schema slide: file cũ bị bỏ qua, bài quay về slide theo mẫu
 PROMPT_VERSION = 1      # tăng khi đổi prompt hoặc OUTPUT_SCHEMA
@@ -773,9 +773,12 @@ def save_slides(slides_dir: str | Path, lesson: Lesson, result: BuildResult) -> 
 class CourseStore:
     """Đọc tài liệu và slide cho API; nạp lại khi file `.md` thay đổi."""
 
-    def __init__(self, course_dir: str | Path, slides_dir: str | Path, course_id: str = "wyckoff") -> None:
+    def __init__(self, course_dir: str | Path, slides_dir: str | Path, course_id: str = "wyckoff",
+                 remote_video: bool = False) -> None:
+        """`remote_video`: app đã cấu hình R2, mp4 của bài có trong `video/r2.json` không cần nằm trên đĩa."""
         self.course_dir, self.slides_dir = Path(course_dir), Path(slides_dir)
         self.id = course_id
+        self.remote_video = remote_video
         self.meta = {"id": course_id, **COURSES[course_id]}
         self._signature: tuple[Any, ...] | None = None
         self._chapters: list[Chapter] = []
@@ -809,7 +812,7 @@ class CourseStore:
                 for x in p.lessons:
                     slides, source = self._slides(x, ch)
                     quiz = load_quiz(self.slides_dir, x)
-                    video = load_video(self.slides_dir, x.id, slides, scenes_only=source != "llm")
+                    video = load_video(self.slides_dir, x.id, slides, scenes_only=source != "llm", remote=self.remote_video)
                     lessons.append({"id": x.id, "number": x.number, "title": x.title,
                                     "slides": len(slides), "source": source, "quiz": len(quiz) if quiz else 0,
                                     "minutes": reading_minutes(x.markdown), "video": video is not None})
@@ -890,7 +893,7 @@ class CourseStore:
                 "part": {"number": part.number, "title": part.title},
                 "siblings": [{"id": y.id, "number": y.number, "title": y.title} for y in part.lessons],
                 "slides": slides, "source": source, "summary": lesson_summary(x), "markdown": x.markdown, "quiz": len(quiz) if quiz else 0,
-                "video": load_video(self.slides_dir, x.id, slides, scenes_only=source != "llm"),
+                "video": load_video(self.slides_dir, x.id, slides, scenes_only=source != "llm", remote=self.remote_video),
                 "prev": link(idx - 1), "next": link(idx + 1)}
 
     def video_file(self, lesson_id: str, kind: Literal["mp4", "vtt"]) -> Path:
@@ -900,3 +903,7 @@ class CourseStore:
             raise CourseNotFound(lesson_id)
         p = video_paths(self.slides_dir, lesson_id)
         return p.mp4 if kind == "mp4" else p.vtt
+
+    def video_key(self, lesson_id: str) -> str | None:
+        """Key trên R2 của mp4 (chỉ khi app bật R2 và bài đã tải lên); None thì trả file trên đĩa như cũ."""
+        return remote_mp4_key(self.slides_dir, lesson_id) if self.remote_video else None

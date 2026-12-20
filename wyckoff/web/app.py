@@ -87,6 +87,7 @@ from wyckoff.data.cache import cache_path, load_cache
 from wyckoff.data.fetcher import drop_incomplete_today
 from wyckoff import fundamentals
 from wyckoff import telemetry
+from wyckoff import r2
 from wyckoff.paper.calendar import load_holidays, previous_trading_day
 from wyckoff.paper.live import LeaderLock, PaperLive
 from wyckoff.ticks import TickRecorder, TickStore
@@ -648,9 +649,14 @@ def create_app(settings: Settings | None = None,
     app.state.store = store
     telemetry.setup(app)   # Application Insights khi có APPLICATIONINSIGHTS_CONNECTION_STRING (docs/monitoring.md)
     # Thứ tự là thứ tự thẻ ở /khoa-hoc: Nhập môn trước, Wyckoff sau
-    courses = {"nhap-mon": CourseStore(settings.intro_dir, Path(settings.course_slides_dir) / "nhap-mon", "nhap-mon"),
-               "co-ban": CourseStore(settings.fundamental_dir, Path(settings.course_slides_dir) / "co-ban", "co-ban"),
-               "wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff")}
+    # Video trên R2 (docs/course.md#video-trên-r2): None khi chưa đủ cấu hình, mp4 trả từ đĩa như cũ
+    r2_config = settings.r2()
+    remote = r2_config is not None
+    courses = {"nhap-mon": CourseStore(settings.intro_dir, Path(settings.course_slides_dir) / "nhap-mon", "nhap-mon",
+                                       remote_video=remote),
+               "co-ban": CourseStore(settings.fundamental_dir, Path(settings.course_slides_dir) / "co-ban", "co-ban",
+                                     remote_video=remote),
+               "wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff", remote_video=remote)}
     db = database(settings)   # Postgres (#49); thiếu WYCKOFF_DATABASE_URL thì không dựng app
     auth = Auth(settings.auth_user, settings.auth_password_hash, db,
                 session_days=settings.auth_session_days, required=settings.auth_required)
@@ -4042,17 +4048,26 @@ def create_app(settings: Settings | None = None,
             graded["passed"])
         return {**graded, "result": result}
 
-    def video_response(course_id: str, lesson_id: str, kind: Literal["mp4", "vtt"]) -> FileResponse:
+    def video_response(course_id: str, lesson_id: str, kind: Literal["mp4", "vtt"]) -> Response:
+        store = course_store(course_id)
         try:
-            path = course_store(course_id).video_file(lesson_id, kind)
+            path = store.video_file(lesson_id, kind)
         except CourseNotFound:
             raise HTTPException(404, "Bài này chưa có video.") from None
+        key = store.video_key(lesson_id) if kind == "mp4" and r2_config is not None else None
+        if key:
+            # mp4 trên R2: chuyển hướng tới URL có chữ ký, hết hạn sau r2.URL_TTL_S; không cache để lần mở sau ký mới
+            return RedirectResponse(r2.presign_get(r2_config, key), status_code=302,
+                                    headers={"Cache-Control": "private, no-store"})
+        if not path.is_file():
+            raise HTTPException(404, "Bài này chưa có video.")
         media = "video/mp4" if kind == "mp4" else "text/vtt; charset=utf-8"
         return FileResponse(path, media_type=media, headers={"Cache-Control": "private, max-age=300"})
 
     @app.get("/api/courses/{course_id}/{lesson_id}/video.mp4")
-    def course_video(course_id: str, lesson_id: str) -> FileResponse:
-        """Video bài giảng (#37), hỗ trợ tải từng đoạn (Range) để tua. Chỉ trả khi video còn khớp slide hiện tại."""
+    def course_video(course_id: str, lesson_id: str) -> Response:
+        """Video bài giảng (#37), hỗ trợ tải từng đoạn (Range) để tua. Chỉ trả khi video còn khớp slide hiện tại.
+        Bật R2 và bài đã tải lên thì chuyển hướng 302 tới URL có chữ ký trên R2 (docs/course.md#video-trên-r2)."""
         return video_response(course_id, lesson_id, "mp4")
 
     @app.get("/api/courses/{course_id}/{lesson_id}/video.vtt")

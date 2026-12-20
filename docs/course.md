@@ -218,6 +218,32 @@ Cùng ngày đã dựng 17 bài chương 1, 2 theo bảng, sau đó dựng lại
 
 **Giao diện.** Bài có video hợp lệ thêm tab Video cạnh Slide: thẻ `<video>` có phụ đề tiếng Việt bật sẵn, dưới là danh sách slide kèm thời điểm, bấm để nhảy tới; slide đang chiếu được tô. Xem hết video ghi bài đã học như xem tới slide cuối.
 
+### Video trên R2
+
+Từ 20/12/2026 file `.mp4` của cả ba khóa có thể nằm trên Cloudflare R2 thay vì ổ đĩa VM. R2 không tính phí băng thông ra, còn Azure tính phí theo GB băng thông ra của VM. Cả khóa Phân tích cơ bản đã khoảng 1,4 GB, và mỗi lần đồng bộ trước đây gửi lại khoảng 2 GB video.
+
+- **Chỉ mp4 lên R2.** Phụ đề `.vtt` và manifest `.json` vẫn nằm trên VM, đồng bộ bằng `scripts/sync_course.py`. Phụ đề cùng tên miền với trang nên bucket không cần CORS, và `load_video` vẫn đọc manifest để biết video còn khớp slide hay không.
+- **Quyền xem giữ nguyên.** Bucket để private, không bật public hay custom domain. Trình phát vẫn gọi `/api/courses/<khóa>/<bài>/video.mp4`. Route này đi sau middleware đăng nhập và kiểm tra bài có video hợp lệ. Khi app bật R2 và bài có trong chỉ mục, route trả 302 tới URL có chữ ký (presigned GET, SigV4, hết hạn sau 6 giờ, `r2.URL_TTL_S`) kèm `Cache-Control: private, no-store`, nên mỗi lần mở bài app ký một URL mới. Trình duyệt tải và tua (`Range`) thẳng từ R2. Thẻ `<video>` không đặt `crossorigin` nên không cần CORS.
+- **Chỉ mục `video/r2.json`.** `scripts/upload_course_video.py` ghi chỉ mục cạnh manifest, mỗi bài một dòng: key, sha256, kích thước, thời điểm sửa. Server dựa vào file này để biết bài nào có mp4 trên R2 (`remote_mp4_key` ở `wyckoff/course_video.py`).
+- **Đường lùi.** Thiếu một trong bốn biến `WYCKOFF_R2_ACCOUNT_ID`, `WYCKOFF_R2_BUCKET`, `WYCKOFF_R2_ACCESS_KEY_ID`, `WYCKOFF_R2_SECRET_ACCESS_KEY` thì app không bật R2 và trả mp4 từ đĩa như cũ (máy cá nhân, `docker-compose.local.yml`). Lúc đó bài chỉ có mp4 trên R2 coi như chưa có video. Khi đã bật R2, bài chưa có trong chỉ mục vẫn trả file trên đĩa.
+- **Code.** Chữ ký viết bằng thư viện chuẩn ở `wyckoff/r2.py`, không thêm boto3. Test so với ví dụ chuẩn của AWS (`tests/test_r2.py`).
+
+**Tải lên** (máy cá nhân, `.env` có token R2 quyền đọc ghi). Mặc định chỉ liệt kê:
+
+```bash
+python scripts/upload_course_video.py                        # liệt kê file sẽ tải, không ghi gì
+python scripts/upload_course_video.py --apply                # tải thật cả ba khóa
+python scripts/upload_course_video.py --course co-ban --apply
+```
+
+- Chỉ tải file mới hoặc đã đổi: so sha256 của file trên máy với metadata `x-amz-meta-sha256` của object (HEAD). Kích thước và thời điểm sửa không đổi so với chỉ mục thì dùng lại sha256 đã ghi, khỏi băm lại.
+- Key có dạng `<prefix>/<mã khóa>/<mã bài>.mp4`, prefix mặc định `course` (`WYCKOFF_R2_PREFIX` hoặc `--prefix`). Ví dụ: `course/co-ban/1-1.mp4`, `course/wyckoff/2-p1.mp4`. File thử giọng (`1-1.edge.mp4`) không lên R2.
+- Ghi chỉ mục sau từng file, nên dừng giữa chừng vẫn giữ phần đã tải. Script không xóa object trên R2. mp4 xóa trên máy thì chỉ bỏ khỏi chỉ mục.
+
+**Đồng bộ sau khi tải lên.** `sync_course.py` không gửi mp4 đã có trong chỉ mục, chỉ gửi `vtt`, `json` và `r2.json`. Trên server, thư mục `video/` được thay cả thư mục nên mp4 cũ trên đĩa VM cũng mất. Vì vậy phải bật R2 trên server **trước** lần đồng bộ này ([deploy.md](deploy.md#khóa-học)). mp4 trên máy đã đổi sau lần tải lên thì `sync_course.py` dừng và báo tên file, để server không trả video cũ trên R2 kèm phụ đề mới. Khi đó chạy lại `upload_course_video.py --apply`. `--with-mp4` gửi cả mp4 đã lên R2, dùng khi server chưa bật R2.
+
+**Khi dựng lại video.** Dựng xong (`build_video.py` hoặc repo Studio), chạy `upload_course_video.py --apply` rồi `sync_course.py`.
+
 **Nội dung hiện có.** Ngày 12/11/2026: 12 bài chương 1 (`1-1` đến `1-12`, 85 slide, tổng 16 phút 12 giây, 18,6 MB), giọng Azure `vi-VN-NamMinhNeural`. Azure không lỗi lần nào; dùng khoảng 12.800 ký tự, trong hạn mức miễn phí của gói F0. Ngày 13/11/2026: thêm cả 29 bài chương 2 (`2-p1` đến `2-p5`, `2-1` đến `2-24`; 188 slide, tổng 37 phút 41 giây, 39,3 MB), cùng giọng, lệnh `python scripts/build_video.py --chapter 2` qua skill `/dung-video`; khoảng 29.900 ký tự lời giảng. Lần chạy đầu 3 bài (`2-p3`, `2-10`, `2-13`) lỗi mạng `IncompleteRead` khi tải âm thanh từ Azure; chạy lại lệnh thì bỏ qua bài đã xong, dùng lại âm thanh đã đọc và dựng đủ.
 
 **Chương 1 gom còn 7 bài (02/12/2026).** Bài 1.2 đến 1.12 gom theo ý gần nhau: 1.2 Vì sao nhận diện mô hình là chưa đủ (bài cũ 2, 3), 1.3 Giá, khối lượng và thời gian là bằng chứng (4), 1.4 Phía sau giá: cung cầu và dòng vốn lớn (9, 8), 1.5 Tư duy theo bằng chứng và xác suất (5, 6, 7), 1.6 Khung ra quyết định đầu tư (10), 1.7 Phạm vi và lộ trình khóa học (11, 12). Toàn khóa đổi "giáo trình" thành "khóa học"; chương 1 bỏ "AI Investment", gọi Hệ thống phân tích cổ phiếu theo phương pháp Wyckoff (chương 2 đến 5 còn nhắc "AI Investment System", chưa sửa). Kiểm tra cuối chương 1 đổi mã bài theo bảng trên, trích dẫn `evidence` sửa theo câu mới. Slide và video cũ của bài 1-2 đến 1-12 chuyển sang `output/chuong1-backup/` (cùng bản chương 1 cũ) nên các bài 1-2 đến 1-7 tạm dùng slide theo mẫu, chưa có video, tới khi soạn lại bằng `/soan-slide` và `/dung-video`. Tiến độ học đã ghi ở bài 1-8 đến 1-12 không còn bài tương ứng.
@@ -494,7 +520,7 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 | POST | `/api/courses/{course_id}/{lesson_id}/quiz/attempts` | Thân `{answers: [chỉ số lựa chọn theo thứ tự câu]}`, đủ mọi câu. Trả `{score, total, results: [{chosen, answer, correct, explain, evidence}], result}`. Thiếu câu hoặc chỉ số sai: 422 |
 | POST | `/api/courses/{course_id}/{lesson_id}/quiz/check`, `/api/courses/{course_id}/chapters/{number}/quiz/check` | Thân `{question, choice}` (chỉ số). Chấm một câu, không lưu lượt làm: `{chosen, answer, correct, explain, evidence}`, kiểm tra cuối chương thêm `lesson`. Chỉ số sai: 422 |
 | GET, PUT | `/api/account/course-waitlist` | Khóa sắp ra mắt đã bật nhận thông báo `{courses}`; PUT `{course, on}`. Mã không có: 404 |
-| GET | `/api/courses/{course_id}/{lesson_id}/video.mp4` | Video bài giảng, hỗ trợ `Range` để tua. Chưa dựng hoặc lỗi thời so với slide: 404 |
+| GET | `/api/courses/{course_id}/{lesson_id}/video.mp4` | Video bài giảng, hỗ trợ `Range` để tua. Bật R2 và bài đã tải lên: 302 tới URL có chữ ký trên R2 ([mục trên](#video-trên-r2)). Chưa dựng hoặc lỗi thời so với slide: 404 |
 | GET | `/api/courses/{course_id}/{lesson_id}/video.vtt` | Phụ đề của video. Chưa dựng hoặc lỗi thời: 404 |
 | GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, quiz, video, prev, next}`; `source` là `llm` hoặc `template`; `chapter` là `{number, title, quiz, last}` (`quiz`: số câu kiểm tra cuối chương, `last`: bài cuối chương); `video` là `{duration, voice, slides: [giây bắt đầu từng slide]}` hoặc null; video theo cảnh (khóa Nhập môn) thêm `scenes: [tên từng cảnh]` và `slides` là giây bắt đầu từng cảnh. Mã khóa hoặc mã bài không có: 404 |
 
@@ -505,6 +531,9 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 | `WYCKOFF_COURSE_DIR` | `docs/wyckoff` | Thư mục tài liệu `chapter-NN-*.md` |
 | `WYCKOFF_COURSE_SLIDES_DIR` | `data/course` | Thư mục file slide đã sinh, `quiz/`, `video/` và `exercises.json` |
 | `WYCKOFF_FUNDAMENTAL_DIR` | `docs/fundamental` | Tài liệu khóa Phân tích cơ bản doanh nghiệp |
+| `WYCKOFF_R2_ACCOUNT_ID`, `WYCKOFF_R2_BUCKET` | trống | Tài khoản Cloudflare và bucket chứa mp4 ([Video trên R2](#video-trên-r2)); không bí mật |
+| `WYCKOFF_R2_ACCESS_KEY_ID`, `WYCKOFF_R2_SECRET_ACCESS_KEY` | trống | Token R2. Trên Azure nằm trong Key Vault (token chỉ đọc); máy cá nhân dùng token đọc ghi để tải lên. Thiếu một trong bốn biến thì trả mp4 từ đĩa |
+| `WYCKOFF_R2_PREFIX` | `course` | Thư mục gốc trên bucket, chỉ `upload_course_video.py` dùng (key ghi sẵn trong `r2.json`) |
 
 Bản Docker đặt hai biến thành `/data/course/docs` và `/data/course/slides`, nội dung đẩy lên bằng `scripts/sync_course.py` ([deploy.md](deploy.md#khóa-học)). `docker-compose.local.yml` mount thẳng `docs/wyckoff` và `data/course` của máy phát triển.
 

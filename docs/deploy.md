@@ -120,8 +120,9 @@ Tài liệu (`docs/wyckoff/chapter-*.md`) và slide, quiz, bài tập, video (`d
 
 ```bash
 python scripts/sync_course.py --dry-run                        # liệt kê file và dung lượng, không gửi
-python scripts/sync_course.py --host user@server               # gửi tất cả, kể cả video
+python scripts/sync_course.py --host user@server               # gửi tất cả; mp4 đã lên R2 thì không gửi
 python scripts/sync_course.py --host user@server --no-video    # chỉ sửa slide, quiz: giữ video đang có trên server
+python scripts/sync_course.py --host user@server --with-mp4    # gửi cả mp4 đã lên R2 (server chưa bật R2)
 ```
 
 - Trên server, nội dung nằm ở `/opt/wyckoff-agent/data/course/docs` và `.../slides` (`--remote-dir` để đổi). Container `api` mount `data/course` chỉ đọc và đặt `WYCKOFF_COURSE_DIR`, `WYCKOFF_COURSE_SLIDES_DIR` trỏ vào hai thư mục con.
@@ -130,7 +131,37 @@ python scripts/sync_course.py --host user@server --no-video    # chỉ sửa sli
 - Server giải nén vào thư mục tạm rồi thay `docs/` và `slides/` bằng `mv`, nên không cần khởi động lại container. File đã xóa trên máy cá nhân cũng mất trên server.
 - Chỉ gửi đúng file khóa học dùng: `chapter-*.md`, slide `*.json`, `quiz/*.json`, `exercises.json`, `replay_bank.json` (kịch bản biểu đồ thật của Bắt Nhịp Sóng Wyckoff, docs/games.md), video `<mã bài>.mp4|vtt|json`. File thử giọng (`1-1.edge.mp4`) và thư mục làm việc `video/.work` ở lại máy cá nhân.
 - Chạy lần đầu **trước** `docker compose up`. Nếu Docker khởi động trước, nó tự tạo `data/course` với chủ sở hữu root và script không ghi được: chạy `sudo rm -rf /opt/wyckoff-agent/data/course` rồi đồng bộ lại.
-- Đo ngày 14/11/2026 bằng `--dry-run`: 216 file, 57,5 MB (video 55,3 MB); bỏ video còn 2,2 MB.
+- Đo ngày 14/11/2026 bằng `--dry-run`: 216 file, 57,5 MB (video 55,3 MB); bỏ video còn 2,2 MB. Ngày 20/12/2026, sau khi khóa Phân tích cơ bản có đủ 24 video: 685 file, 2.058,5 MB, trong đó mp4 là 2.048,9 MB. Đưa mp4 lên R2 thì mỗi lần đồng bộ còn khoảng 10 MB.
+
+### Video trên R2
+
+mp4 bài học nằm trên Cloudflare R2, học viên tải thẳng từ R2 qua URL có chữ ký nên VM không tốn băng thông ra cho video ([course.md](course.md#video-trên-r2)). Chưa cấu hình thì app trả mp4 từ đĩa như trước.
+
+**1. Tạo bucket và token** (Cloudflare dashboard, **R2**):
+
+- Tạo bucket riêng cho app, ví dụ `paper2pro-course`, không dùng chung với bucket `paper2pro-studio` của repo Studio. Không bật Public access, không gắn custom domain, không cần CORS.
+- **Manage R2 API Tokens > Create API token**, tạo 2 token, giới hạn ở bucket trên:
+  - Token **Object Read only** cho VM: đặt vào Key Vault.
+  - Token **Object Read & Write** cho máy cá nhân: đặt vào `.env` máy này để tải lên.
+- Mỗi token cho một cặp Access Key ID và Secret Access Key. Account ID nằm ở trang tổng quan R2.
+
+**2. Tải video lên** (máy cá nhân). `.env` có `WYCKOFF_R2_ACCOUNT_ID`, `WYCKOFF_R2_BUCKET` và token đọc ghi:
+
+```bash
+python scripts/upload_course_video.py            # liệt kê
+python scripts/upload_course_video.py --apply    # tải lên, ghi data/course/**/video/r2.json
+```
+
+**3. Bật R2 trên VM**, theo [Thêm khóa mới](#thêm-khóa-mới):
+
+- Đặt `wyckoff-r2-access-key-id`, `wyckoff-r2-secret-access-key` (token chỉ đọc) vào vault.
+- Thêm `WYCKOFF_R2_ACCOUNT_ID=<account>` và `WYCKOFF_R2_BUCKET=paper2pro-course` vào `.env` trên VM.
+- Chạy `git pull`, `sudo systemctl restart wyckoff-secrets`, rồi `dc pull && dc up -d`.
+- Kiểm tra bằng `dc exec -T api python -c "from wyckoff.web.store import Settings; print(Settings().r2() is not None)"`, lệnh in `True` (không in khóa).
+
+**4. Đồng bộ** bằng `python scripts/sync_course.py --host azureuser@<ip-VM>`. Lần này mp4 không gửi nữa, và mp4 cũ trong `data/course/slides/**/video/` trên VM bị thay cùng thư mục, giải phóng khoảng 2 GB. Phải làm bước 3 trước bước 4: server chưa bật R2 mà mp4 đã rời đĩa thì các bài đó mất tab Video. Lỡ làm ngược thì chạy lại với `--with-mp4`.
+
+**Kiểm tra.** Đăng nhập, mở một bài có video. Trong DevTools, tab Network, `video.mp4` trả 302 tới `<account>.r2.cloudflarestorage.com/...?X-Amz-...`, rồi 206 từ R2. Mở thẳng URL `video.mp4` khi chưa đăng nhập thì nhận 401.
 
 ## Cập nhật phiên bản
 
@@ -315,6 +346,7 @@ getent group docker                         # chỉ tài khoản quản trị
 | `WYCKOFF_GEMINI_API_KEY` | `wyckoff-gemini-api-key` | Khóa Gemini cho Tóm tắt kỳ này của trang Vĩ mô ([macro.md](macro.md#tóm-tắt-kỳ-này)). Thiếu khóa thì dùng `ANTHROPIC_API_KEY` như trước |
 | `WYCKOFF_FACEBOOK_APP_SECRET` | `wyckoff-facebook-app-secret` | Meta for Developers, **App settings > Basic > App secret**: đặt lại (Reset), ghi vào vault. `WYCKOFF_FACEBOOK_APP_ID` không bí mật, để ở `.env` ([accounts.md](accounts.md#đăng-nhập-bằng-facebook)) |
 | `WYCKOFF_GEMINI_BASE_URL` | (không phải khóa, đặt ở `.env` của container api) | Địa chỉ điểm trung chuyển tới Gemini khi vùng của VM bị từ chối ([macro.md](macro.md#gemini-theo-vùng)); bỏ trống thì gọi thẳng Google |
+| `WYCKOFF_R2_ACCESS_KEY_ID`, `WYCKOFF_R2_SECRET_ACCESS_KEY` | `wyckoff-r2-access-key-id`, `wyckoff-r2-secret-access-key` | Token R2 **chỉ đọc** của bucket video ([Video trên R2](#video-trên-r2)). Cloudflare, **R2 > Manage R2 API Tokens**: tạo token mới, đặt vào vault, `restart wyckoff-secrets`, `up -d`, rồi xóa token cũ. Account ID và bucket không bí mật, để ở `.env`. Thiếu thì trả mp4 từ đĩa VM |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | `applicationinsights-connection-string` | Connection string của Application Insights `appi-mamola` ([monitoring.md](monitoring.md#triển-khai)). Lấy lại bằng `az monitor app-insights component show`; muốn vô hiệu khóa cũ thì tạo lại tài nguyên. Thiếu thì không bật giám sát |
 
 ### Khóa trong Key Vault
@@ -337,7 +369,7 @@ az role assignment create --assignee "$(az ad signed-in-user show --query id -o 
 
 VM chỉ có quyền đọc, và chỉ trên vault này. Purge protection giữ khóa đã xóa trong 90 ngày, không xóa vĩnh viễn được. Quyền vừa cấp có thể mất vài phút mới có hiệu lực.
 
-**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`, `telegram-bot-token`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log, thiếu token Telegram thì không có cảnh báo Telegram. `wyckoff-data-key-old` chỉ đặt khi [đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu). `wyckoff-dnse-md-api-key`, `wyckoff-dnse-md-api-secret` chỉ cần khi bật nến realtime ([broker-dnse.md](broker-dnse.md#bật-trên-azure)). `wyckoff-fred-api-key` cần cho số liệu vĩ mô thế giới ([macro.md](macro.md#đồng-bộ)).
+**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`, `telegram-bot-token`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log, thiếu token Telegram thì không có cảnh báo Telegram. `wyckoff-data-key-old` chỉ đặt khi [đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu). `wyckoff-dnse-md-api-key`, `wyckoff-dnse-md-api-secret` chỉ cần khi bật nến realtime ([broker-dnse.md](broker-dnse.md#bật-trên-azure)). `wyckoff-fred-api-key` cần cho số liệu vĩ mô thế giới ([macro.md](macro.md#đồng-bộ)). `wyckoff-r2-access-key-id`, `wyckoff-r2-secret-access-key` chỉ cần khi để video trên R2 ([Video trên R2](#video-trên-r2)).
 
 ```bash
 read -rs V && az keyvault secret set --vault-name <tên-vault> -n anthropic-api-key --value "$V" -o none; unset V

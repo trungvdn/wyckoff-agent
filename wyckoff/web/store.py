@@ -19,6 +19,8 @@ from wyckoff.config import Config, load_config
 from wyckoff.db import Database, open_database
 from wyckoff.market import relative_strength
 from wyckoff.pipeline import analyze
+from wyckoff.r2 import R2Config
+from wyckoff.r2 import make_config as make_r2_config
 from wyckoff.forward_test import ForwardTester, bars_for
 from wyckoff.indicators.core import add_indicators
 from wyckoff.portfolio import Holding, PortfolioStore, Rule, RuleSet, error_row, holding_row, portfolio_view, rule_catalog
@@ -71,6 +73,12 @@ class Settings:
     intro_dir: str = field(default_factory=lambda: os.environ.get("WYCKOFF_INTRO_DIR", "docs/intro"))
     # Khóa Phân tích cơ bản doanh nghiệp (micro-learning): tài liệu commit được; quiz ở <course_slides_dir>/co-ban
     fundamental_dir: str = field(default_factory=lambda: os.environ.get("WYCKOFF_FUNDAMENTAL_DIR", "docs/fundamental"))
+    # Video bài học trên Cloudflare R2 (wyckoff/r2.py, docs/course.md#video-trên-r2). Thiếu một trong bốn giá trị thì
+    # trả mp4 từ đĩa như cũ. Account ID, bucket không bí mật (.env); hai khóa ở Key Vault trên Azure
+    r2_account_id: str = field(default_factory=lambda: _auth_env("WYCKOFF_R2_ACCOUNT_ID").strip())
+    r2_bucket: str = field(default_factory=lambda: _auth_env("WYCKOFF_R2_BUCKET").strip())
+    r2_access_key_id: str = field(default_factory=lambda: _auth_env("WYCKOFF_R2_ACCESS_KEY_ID").strip(), repr=False)
+    r2_secret_access_key: str = field(default_factory=lambda: _auth_env("WYCKOFF_R2_SECRET_ACCESS_KEY").strip(), repr=False)
     ttl_s: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_TTL_S", "300")))
     default_symbol: str = field(default_factory=lambda: os.environ.get("WYCKOFF_DEFAULT_SYMBOL", "HPG"))
     # Đăng nhập (wyckoff/web/auth.py). Để trống cả hai: không bật đăng nhập, chỉ dùng khi lắng nghe 127.0.0.1
@@ -170,6 +178,10 @@ class Settings:
                                 or "wss://ws-openapi.dnse.com.vn/v1/stream?encoding=json")
     dnse_md_base_url: str = field(default_factory=lambda: (_auth_env("WYCKOFF_DNSE_MD_BASE_URL").strip()
                                                            or "https://openapi.dnse.com.vn").rstrip("/"))
+
+    def r2(self) -> R2Config | None:
+        """Cấu hình R2 cho video bài học; None khi thiếu một giá trị (trả mp4 từ đĩa như cũ)."""
+        return make_r2_config(self.r2_account_id, self.r2_bucket, self.r2_access_key_id, self.r2_secret_access_key)
 
 
 def database(settings: Settings) -> Database:
