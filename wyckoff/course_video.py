@@ -3,6 +3,7 @@
 Mỗi slide thành một đoạn: ảnh slide 1920×1080 (chụp trang `/khung-slide` của web) và giọng đọc lời giảng (`notes`).
 Đoạn dài bằng giọng đọc cộng khoảng nghỉ đầu và cuối; slide không có lời giảng đứng yên `SILENT` giây.
 Các đoạn ghép thành `<WYCKOFF_COURSE_SLIDES_DIR>/video/<mã bài>.mp4`, kèm phụ đề `.vtt` và manifest `.json`.
+Trên server, mp4 có thể nằm trên Cloudflare R2 thay vì đĩa (`wyckoff/r2.py`, chỉ mục `video/r2.json`).
 Manifest ghi mã băm của slide: sửa slide hay lời giảng thì video coi như lỗi thời và không hiện trên web.
 Bảng phát âm thuật ngữ tiếng Anh `config/pronunciation.yaml` (#56) là tùy chọn (`--lexicon`), mặc định không dùng;
 phụ đề giữ chữ gốc. Đổi cách đọc thì video vẫn hiện, nhưng `--check` báo "phát âm cũ" và lần dựng sau dựng lại bài đó.
@@ -38,6 +39,11 @@ class VideoPaths:
     vtt: Path
     manifest: Path
     work: Path          # ảnh slide, âm thanh từng slide, đoạn video tạm
+
+
+# Tên file video, phụ đề, manifest của một bài: `<mã bài>.mp4|vtt|json`, mã bài như 1-1, 2-p1. File thử giọng
+# (`1-1.edge.mp4`) và chỉ mục `r2.json` không khớp
+VIDEO_NAME = re.compile(r"^\d+-[0-9a-z]+\.(mp4|vtt|json)$")
 
 
 def video_paths(slides_dir: str | Path, lesson_id: str) -> VideoPaths:
@@ -107,15 +113,25 @@ def make_manifest(lesson_id: str, slides: list[dict[str, Any]], spans: list[tupl
             "slides": [{"start": a, "end": b} for a, b in spans]}
 
 
+def remote_mp4_key(slides_dir: str | Path, lesson_id: str) -> str | None:
+    """Key trên R2 của file mp4 của bài theo chỉ mục `video/r2.json` (scripts/upload_course_video.py), None khi chưa tải lên."""
+    from wyckoff.r2 import read_index
+    entry = read_index(Path(slides_dir) / "video").get(lesson_id)
+    return str(entry["key"]) if entry else None
+
+
 def load_video(slides_dir: str | Path, lesson_id: str, slides: list[dict[str, Any]],
-               scenes_only: bool = False) -> dict[str, Any] | None:
+               scenes_only: bool = False, remote: bool = False) -> dict[str, Any] | None:
     """Thông tin video cho API nếu đủ file, đúng phiên bản và khớp slide hiện tại; không thì None.
 
     Video theo cảnh (Remotion, khóa Nhập môn) không gắn với slide nên không so mã băm; `scenes` là tên từng cảnh để
     web liệt kê thay cho slide. `scenes_only`: bài dùng slide theo mẫu chỉ nhận loại video này.
+    `remote`: app đã cấu hình R2, nên mp4 không cần có trên đĩa nếu bài có trong chỉ mục `video/r2.json`
+    (phụ đề và manifest vẫn nằm trên đĩa, docs/course.md#video-trên-r2).
     """
     p = video_paths(slides_dir, lesson_id)
-    if not (p.manifest.is_file() and p.mp4.is_file() and p.vtt.is_file()):
+    has_mp4 = p.mp4.is_file() or (remote and remote_mp4_key(slides_dir, lesson_id) is not None)
+    if not (p.manifest.is_file() and has_mp4 and p.vtt.is_file()):
         return None
     try:
         doc = json.loads(p.manifest.read_text(encoding="utf-8"))

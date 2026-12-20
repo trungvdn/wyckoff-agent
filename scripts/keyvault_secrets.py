@@ -70,6 +70,10 @@ SECRETS = (
     Secret("WYCKOFF_DNSE_MD_API_SECRET", API_UID, False),
     # Số liệu vĩ mô thế giới (#83, docs/macro.md#đồng-bộ). Thiếu thì scripts/sync_macro.py báo lỗi nguồn fred, nguồn khác vẫn chạy
     Secret("WYCKOFF_FRED_API_KEY", API_UID, False),
+    # Video bài học trên Cloudflare R2 (docs/course.md#video-trên-r2): token chỉ đọc của bucket video. Thiếu thì trả mp4
+    # từ đĩa VM như cũ; account ID, bucket không bí mật, để ở .env
+    Secret("WYCKOFF_R2_ACCESS_KEY_ID", API_UID, False),
+    Secret("WYCKOFF_R2_SECRET_ACCESS_KEY", API_UID, False),
 )
 
 # fetch(url, headers) -> (mã HTTP, thân). Thay bằng bản giả trong test.
