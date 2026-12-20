@@ -63,7 +63,7 @@ Bản quyền từng chuỗi (ghi chú `notes` của FRED API, đọc ngày 22/1
 |---|---|
 | Tóm tắt kỳ này | 4 ý do LLM viết từ số của các thẻ mặc định (Lãi suất & Thanh khoản, Tiền tệ & Tỷ giá, Tăng trưởng & Thương mại, Lạm phát & Sự kiện sắp tới), mỗi ý nêu 1–2 con số đắt giá rồi giải thích ý nghĩa bằng lời đời thường, kèm nhãn Tích cực, Thận trọng, Ổn định hoặc Sự kiện. Mọi con số đã kiểm tra; không dùng được LLM thì hiện bản theo mẫu. Chưa có bản nào thì không hiện khối (xem [Tóm tắt kỳ này](#tóm-tắt-kỳ-này)) |
 | Thẻ chỉ số | Giá trị, kỳ số liệu, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, một dòng mô tả do code tính ("Tăng 4 tháng liên tiếp", "Cao nhất 3 tháng"), nguồn. Bấm thẻ để chọn chỉ số cho biểu đồ. Nhãn **Mới** cạnh tên khi số mới nhất vừa công bố trong 10 ngày (ngày công bố và 9 ngày sau, `NEW_DAYS`, cờ `fresh` của `/api/macro` do `is_new` ở `wyckoff/macro_view.py` tính, cũng hiện ở tiêu đề biểu đồ). Chuỗi theo ngày (tỷ giá, liên ngân hàng, thị trường Mỹ) không có nhãn vì đổi mỗi ngày; số bị sửa công bố lại thì thẻ có nhãn lại |
-| Bố cục thẻ | Việt Nam mặc định 10 chỉ số (từ 05/12/2026, thêm PMI sản xuất và Nhập khẩu), Thế giới 8. Ở tab con Chỉ số, danh sách bên trái và khung biểu đồ bên phải cao bằng nhau, 10 dòng vừa một màn hình 1440 × 900. Nút **Tùy chỉnh** ở đầu danh sách: thêm chỉ số từ danh mục của tab, bỏ (giữ ít nhất một), đổi chỗ bằng ↑ ↓, **Khôi phục mặc định**. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)) |
+| Bố cục thẻ | Việt Nam mặc định 10 chỉ số (từ 05/12/2026, thêm PMI sản xuất và Nhập khẩu), Thế giới 8. Ở tab con Chỉ số, danh sách bên trái và khung biểu đồ bên phải cao bằng nhau, 10 dòng vừa một màn hình 1440 × 900. Nút **Tùy chỉnh** ở đầu danh sách: thêm chỉ số từ danh mục của tab, bỏ (giữ ít nhất một), đổi chỗ bằng ↑ ↓, **Khôi phục mặc định**. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)). Trên trang Thế giới, Tổng quan hiện tối đa 8 thẻ, ưu tiên chỉ số ghim. Nút Tùy chỉnh ở Tổng quan mở trình sửa chung trong tab Chỉ số, cho phép sửa cả những thẻ ngoài lưới. Khôi phục mặc định áp dụng cho cả danh sách. |
 | Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột, gộp theo `year_agg` của chỉ số; năm chưa đủ kỳ trong khoảng tô màu nhạt, giá trị hiện khi rê chuột; GDP theo năm là cột quy mô tỷ USD ở trục trái cùng đường % ở trục phải, xem [Quy mô GDP](#quy-mô-gdp-tỷ-usd)) |
 | Bốn ô số | Trong khoảng đã chọn: kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi từ đầu đến cuối khoảng. Theo năm chỉ tính năm đủ kỳ |
 | Lịch công bố | Sắp công bố trong 60 ngày tới (ngày chính thức hoặc ước tính theo lịch quen thuộc của cơ quan công bố) và số vừa công bố trong 30 ngày qua; không có số dự báo (xem [Lịch công bố](#lịch-công-bố)) |
@@ -363,6 +363,33 @@ không đổi.
 - Thay đổi của lãi suất ghi bps, của tỷ lệ khác (thất nghiệp, CPI) ghi "điểm %" (`RATE_KEYS`).
 
 Giới hạn còn lại: không có số dự báo, ngày lưu số của FRED là ngày đồng bộ, lịch FRED chỉ tới hết lịch đã tải.
+
+### Vòng 4: màn hẹp và khung biểu đồ (20/12/2026)
+
+Không đổi số liệu, API hay cách tính; chỉ bố cục để dữ liệu lên sớm hơn.
+
+- **Nút góp ý nổi**: trang Thế giới gắn điểm mở `SupportEntry` cạnh chip trạng thái dữ liệu trên hàng tiêu đề, nút nổi
+  góc dưới phải ẩn trên trang này (không che trục giá, phân vị, nút theo dõi). Chi tiết ở `docs/feedback.md#giao-diện`.
+- **Hàng tab**: mép còn tab khuất mờ dần (`UnderlineTabs` `fadeEdges`, mặc định tắt cho trang khác); tab đang chọn tự
+  cuộn vào khung khi mở bằng liên kết hoặc Back, Forward. Điện thoại: chip trạng thái gọn "22/22 đúng lịch · 18/12".
+- **Chỉ số**: tiêu đề và nút hành động (So sánh, toàn màn hình, CSV, thêm) chung một hàng; giá trị, kỳ so sánh, thông tin
+  chính hàng dưới. Chiều cao biểu đồ `clamp(320px, 100dvh − 330px, 640px)`. Điện thoại: ô chọn chỉ số và nút Tùy chỉnh
+  thẻ một hàng (`MacroLayoutEditor` `hideHeader`), tên chỉ số không lặp trong khung, xu hướng và kỳ tới sau nút Chi tiết,
+  khoảng thời gian một hàng cuộn ngang, độ phân giải, Đường / Cột, Mốc sự kiện, Base 100, Đặt lại sau nút Thiết lập, CSV
+  trong menu Thêm. Trục biểu đồ chữ 12px màu `fg-2`.
+- **Bộ lọc thu gọn** (`world/FilterSheet.tsx`, ngăn mở từ đáy dùng `Drawer` `sheet`): dưới md, Bản đồ nhiệt (nhóm, cách
+  xếp), Tác động (kênh, ngành), Lịch (quốc gia, mức tác động, nhóm sự kiện) dồn vào ngăn; nút Bộ lọc ghi số bộ lọc đang
+  dùng. State vẫn thuộc từng tab nên đóng mở ngăn, đổi cỡ màn hình không mất lựa chọn.
+- **Bản đồ nhiệt** điện thoại: điểm đáng chú ý cuộn ngang ("≥ P90", "≤ P10", nhãn đầy đủ cho trình đọc màn hình), cột tên
+  dính rộng 132px để thấy ngay giá trị và ít nhất một kỳ biến động, dải mờ báo còn cột (`lib/useScrollEdges.ts`). Nhãn
+  "Phân vị 5 năm ≥ P90", "≤ P10" đúng điều kiện lọc cũ (`pct ≥ 90`, `pct ≤ 10`).
+- **Tác động** điện thoại: danh sách hàng gọn (tên, mức theo dõi; giá trị, kỳ, biến động; kênh, tác động dự kiến), bảng đủ
+  cột từ md; nhóm ngành và phần còn lại trong ngăn chi tiết.
+- **Lịch** điện thoại: thẻ sự kiện kế tiếp hai dòng, bộ lọc một hàng (Bộ lọc, tóm tắt, Đã theo dõi). Từ xl khoảng ngày và
+  bộ lọc chung một hàng.
+- **Tổng quan**: thanh phân bổ có tiêu đề "Phân bổ 6 nhóm chỉ báo" và ⓘ giải thích (không phải xác suất); điện thoại: biến
+  động chính thành hàng dữ liệu, thẻ KPI 2 cột từ 340px (tên và ngày hai dòng, phân vị chỉ chữ).
+- Test: `tests_ui/test_macro_world_responsive_ui.py`.
 
 ### Bố cục thẻ
 

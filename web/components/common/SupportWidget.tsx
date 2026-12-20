@@ -13,7 +13,7 @@ import {
 } from "@/lib/feedback";
 import { fmtInt } from "@/lib/format";
 import { isBarePage } from "@/lib/market";
-import { setSupportHidden } from "@/lib/support";
+import { SUPPORT_OPEN_EVENT, setSupportHidden } from "@/lib/support";
 import { MamMascot } from "./MamMascot";
 
 const CLOSE_AFTER_MS = 3000;
@@ -25,6 +25,14 @@ function MascotAvatar({ className }: { className?: string }) {
       <MamMascot size="xs" />
     </span>
   );
+}
+
+/** Đóng hộp: con trỏ về nút đã mở (điểm mở trên trang còn hiện), không thì về nút nổi. */
+function refocusAfterClose(opener: { current: HTMLElement | null }, fab: { current: HTMLButtonElement | null }) {
+  const back = opener.current;
+  opener.current = null;
+  if (back && back.isConnected && back.offsetParent !== null) back.focus();
+  else fab.current?.focus();
 }
 
 export function SupportWidget() {
@@ -40,7 +48,16 @@ export function SupportWidget() {
   const prefilled = useRef(false);
   const fab = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // Mở từ điểm mở trên trang (SupportEntry, trang ẩn nút nổi): đóng thì trả con trỏ về đúng nút đã bấm
+  const opener = useRef<HTMLElement | null>(null);
   const ids = useId();
+
+  useEffect(() => {
+    const onOpen = () => { opener.current = document.activeElement as HTMLElement | null; setOpen(true); };
+    window.addEventListener(SUPPORT_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(SUPPORT_OPEN_EVENT, onOpen);
+  }, []);
+  const refocus = () => refocusAfterClose(opener, fab);
 
   // Lần mở đầu: điền sẵn email của tài khoản (chơi thử và admin trong .env không có email thì để trống)
   useEffect(() => {
@@ -58,7 +75,7 @@ export function SupportWidget() {
     if (!open) return;
     panel.current?.querySelector<HTMLElement>("[aria-checked='true']")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setOpen(false); fab.current?.focus(); }
+      if (e.key === "Escape") { setOpen(false); refocusAfterClose(opener, fab); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -101,7 +118,7 @@ export function SupportWidget() {
     }
   }
 
-  const close = () => { setOpen(false); fab.current?.focus(); };
+  const close = () => { setOpen(false); refocus(); };
   // Ẩn nút: đóng hộp rồi ẩn; bật lại ở Cài đặt > Hỗ trợ
   const hide = () => { setOpen(false); setSupportHidden(true); };
   const field = "w-full rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-white placeholder:text-white/40 focus:border-brand/60 focus:outline-none";
@@ -112,7 +129,7 @@ export function SupportWidget() {
         <div ref={panel} role="dialog" aria-labelledby={`${ids}-h`} aria-describedby={`${ids}-d`}
           className={cx("fixed right-6 bottom-[5.5rem] z-40 flex max-h-[calc(100dvh-7.5rem)] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto",
             "rounded-2xl border border-brand/30 bg-brand-bg/95 text-white shadow-2xl shadow-black/50 backdrop-blur-xl max-sm:right-4",
-            "[body:has([data-floating-bottom])_&]:bottom-36")}>
+            "[body:has([data-floating-bottom])_&]:bottom-36 [body:has([data-support-docked])_&]:bottom-6 max-sm:[body:has([data-support-docked])_&]:bottom-4")}>
           {sent ? (
             <div role="status" className="flex flex-col items-center gap-3 px-6 py-8 text-center">
               <MamMascot size="lg" animate />

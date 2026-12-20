@@ -5,7 +5,7 @@
 // cụ hai hàng (hàng 1: tên, giá trị, thay đổi, So sánh, Toàn màn hình, Xuất, Thêm; hàng 2: khoảng, ngày tùy chọn, độ
 // phân giải, Đường / Cột, mốc sự kiện, Base 100 khi có chuỗi so sánh, Đặt lại) và thống kê 4 × 2 trong khoảng đang xem. Mọi số do
 // `/api/macro/world/series` tính (wyckoff/macro_world.py); ở đây chỉ chọn tham số và định dạng.
-import { ChevronDown, Download, Eye, EyeOff, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, Search, Star, X } from "lucide-react";
+import { ChevronDown, Download, Eye, EyeOff, LayoutGrid, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { MacroLayoutEditor } from "../MacroLayoutEditor";
 import { HelpTip } from "@/components/ui/HelpTip";
@@ -94,6 +94,11 @@ function Segment<T extends string>({ label, value, items, onChange }: { label: s
     </span>
   );
 }
+
+// Chiều cao biểu đồ theo khung nhìn: phần đầu khung (tiêu đề, thanh công cụ) gọn lại nên vùng vẽ lấp tới gần đáy màn hình
+// ở laptop (1366 × 768: 438px), không thấp hơn 320px, không cao quá 640px ở màn lớn; dvh để thanh địa chỉ điện thoại
+// co giãn không làm biểu đồ nhảy.
+const CHART_H = "h-[clamp(320px,calc(100dvh-330px),640px)]";
 
 const freqOf = (f: MacroFreq): "D" | "M" | "Q" => (f === "D" ? "D" : f === "Q" ? "Q" : "M");
 const FREQ_WORD: Record<"D" | "M" | "Q", string> = { D: "số theo phiên", M: "số theo tháng", Q: "số theo quý" };
@@ -432,6 +437,9 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
   const [listOpen, setListOpen] = useState(true);
   const [more, setMore] = useState(false);
   const [copied, setCopied] = useState(false);
+  // Điện thoại: hàng Thiết lập (độ phân giải, Đường / Cột, Mốc sự kiện, Base 100, Đặt lại) và dòng thông tin phụ thu gọn
+  const [opts, setOpts] = useState(false);
+  const [metaOpen, setMetaOpen] = useState(false);
   const chartRef = useRef<WorldChartHandle>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -506,12 +514,21 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
   const partial = fresh?.series.some((s) => s.points.some((p) => p.partial));
   const resOptions = RES_OF[f];
 
+  // Thông tin chính (kỳ, tần suất, ngày công bố, nguồn) luôn hiện; thông tin phụ (xu hướng, kỳ tới) trên điện thoại nằm sau
+  // nút Chi tiết để thanh công cụ và biểu đồ lên sớm.
+  const metaMain = `${worldPeriod(selected.latest?.period, selected.freq)}` + ` · ${FREQ_WORD[f]}`
+    + (w?.release_date && selected.freq !== "D" ? ` · công bố ${fmtDate(w.release_date)}${w.release_estimated ? " (ước tính)" : ""}` : "")
+    + (selected.source ? ` · ${selected.source}` : "");
+  const metaMore = [trend, next ? `kỳ tới ${fmtDate(next.local_date ?? next.date)}${next.local_time ? ` ${next.local_time} giờ VN` : ""}` : null].filter(Boolean).join(" · ");
   const header = (
-    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex items-center gap-1">
-          <h2 className="m-0 text-lg font-semibold text-fg">{selected.name}</h2>
-          <span className="ml-1 rounded bg-sunken px-1.5 py-0.5 font-mono text-xs text-muted">{WORLD_CODE[selected.key] ?? selected.key}</span>
+    // Hàng 1: tên, mã, ghim, giải thích bên trái, nút hành động bên phải (không xuống hàng riêng); hàng 2: giá trị, thay
+    // đổi, kỳ so sánh, thông tin. Tên dài thì cắt bằng dấu … (đủ tên ở title và ô chọn chỉ số).
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-1">
+          {/* điện thoại: tên đã ở ô chọn chỉ số ngay trên khung nên chỉ đọc cho trình đọc màn hình (toàn màn hình vẫn hiện) */}
+          <h2 title={selected.name} className={cx("m-0 min-w-0 truncate text-lg font-semibold text-fg", !full && "max-md:sr-only")}>{selected.name}</h2>
+          <span className="ml-1 shrink-0 rounded bg-sunken px-1.5 py-0.5 font-mono text-xs text-fg-2 max-md:ml-0">{WORLD_CODE[selected.key] ?? selected.key}</span>
           <FavButton k={selected.key} />
           {selected.desc && (
             <HelpTip term={selected.name} icon align="left">
@@ -520,69 +537,85 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
             </HelpTip>
           )}
         </div>
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
-          <span className="font-mono text-[26px] leading-none font-semibold text-fg">{worldValue(selected.latest?.value, selected.unit, selected.key)}</span>
-          <DirChange c={w?.change} kind={selected.change_kind} unit={selected.unit} rate={w?.rate ?? false} className="font-mono text-sm font-medium" />
-          {w?.change_basis && <span className="text-xs text-muted">so {w.change_basis}</span>}
-          <span aria-hidden="true" className="text-faint">·</span>
-          <span className="text-xs text-muted">
-          <span className="text-fg-2">{worldPeriod(selected.latest?.period, selected.freq)}</span>
-          {` · ${FREQ_WORD[f]}`}
-          {w?.release_date && selected.freq !== "D" ? ` · công bố ${fmtDate(w.release_date)}${w.release_estimated ? " (ước tính)" : ""}` : ""}
-          {selected.source ? ` · ${selected.source}` : ""}
-          {trend ? ` · ${trend}` : ""}
-          {next ? ` · kỳ tới ${fmtDate(next.local_date ?? next.date)}${next.local_time ? ` ${next.local_time} giờ VN` : ""}` : ""}
-          </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {wide && !listOpen && (
+            <button type="button" className={iconBtn} onClick={() => setListOpen(true)} aria-label="Hiện danh sách chỉ số">
+              <PanelLeftOpen className="size-3.5" aria-hidden="true" />Danh sách
+            </button>
+          )}
+          <CompareMenu all={all} selected={selected} compare={compare} setCompare={(k) => { setCompare(k); setHidden(new Set()); }} onSelect={onSelect} />
+          <button type="button" className={iconBtn} onClick={toggleFull} aria-pressed={full} aria-label={full ? "Thoát toàn màn hình" : "Toàn màn hình"} title={full ? "Thoát toàn màn hình" : "Toàn màn hình"}>
+            {full ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
+          </button>
+          <button type="button" className={cx(iconBtn, "max-md:hidden")} disabled={!fresh} onClick={() => fresh && exportCsv(fresh)} title="Xuất CSV các chuỗi đang vẽ">
+            <Download className="size-3.5" aria-hidden="true" />CSV
+          </button>
+          <div className="relative" ref={moreRef}>
+            <button type="button" className={iconBtn} aria-label="Thêm" aria-expanded={more} aria-haspopup="menu" onClick={() => setMore((v) => !v)}>
+              <MoreHorizontal className="size-4" aria-hidden="true" />
+            </button>
+            {more && (
+              <div role="menu" className="absolute top-full right-0 z-30 mt-1 flex w-56 flex-col rounded-lg border border-line-strong bg-surface p-1 shadow-xl motion-safe:animate-dialog-in">
+                <button type="button" role="menuitem" disabled={!fresh} onClick={() => { if (fresh) exportCsv(fresh); setMore(false); }}
+                  className="flex h-9 cursor-pointer items-center gap-2 rounded px-2 text-left text-[13px] text-fg-2 hover:bg-raised hover:text-fg disabled:opacity-50 md:hidden">
+                  <Download className="size-4" aria-hidden="true" />Xuất CSV
+                </button>
+                <button type="button" role="menuitem" onClick={() => { void navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); setMore(false); }}
+                  className="flex h-9 cursor-pointer items-center gap-2 rounded px-2 text-left text-[13px] text-fg-2 hover:bg-raised hover:text-fg">
+                  <Link2 className="size-4" aria-hidden="true" />Sao chép liên kết
+                </button>
+                <button type="button" role="menuitem" onClick={() => { resetAll(); setMore(false); }}
+                  className="flex h-9 cursor-pointer items-center gap-2 rounded px-2 text-left text-[13px] text-fg-2 hover:bg-raised hover:text-fg">
+                  <RotateCcw className="size-4" aria-hidden="true" />Về thiết lập mặc định
+                </button>
+              </div>
+            )}
+            <span role="status" className={cx("pointer-events-none absolute top-full right-0 mt-1 rounded bg-raised px-2 py-1 text-xs whitespace-nowrap text-fg shadow", !copied && "hidden")}>Đã sao chép liên kết</span>
+          </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {wide && !listOpen && (
-          <button type="button" className={iconBtn} onClick={() => setListOpen(true)} aria-label="Hiện danh sách chỉ số">
-            <PanelLeftOpen className="size-3.5" aria-hidden="true" />Danh sách
-          </button>
-        )}
-        <CompareMenu all={all} selected={selected} compare={compare} setCompare={(k) => { setCompare(k); setHidden(new Set()); }} onSelect={onSelect} />
-        <button type="button" className={iconBtn} onClick={toggleFull} aria-pressed={full} aria-label={full ? "Thoát toàn màn hình" : "Toàn màn hình"} title={full ? "Thoát toàn màn hình" : "Toàn màn hình"}>
-          {full ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
-        </button>
-        <button type="button" className={iconBtn} disabled={!fresh} onClick={() => fresh && exportCsv(fresh)} title="Xuất CSV các chuỗi đang vẽ">
-          <Download className="size-3.5" aria-hidden="true" />CSV
-        </button>
-        <div className="relative" ref={moreRef}>
-          <button type="button" className={iconBtn} aria-label="Thêm" aria-expanded={more} aria-haspopup="menu" onClick={() => setMore((v) => !v)}>
-            <MoreHorizontal className="size-4" aria-hidden="true" />
-          </button>
-          {more && (
-            <div role="menu" className="absolute top-full right-0 z-30 mt-1 flex w-56 flex-col rounded-lg border border-line-strong bg-surface p-1 shadow-xl motion-safe:animate-dialog-in">
-              <button type="button" role="menuitem" onClick={() => { void navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); setMore(false); }}
-                className="flex h-9 cursor-pointer items-center gap-2 rounded px-2 text-left text-[13px] text-fg-2 hover:bg-raised hover:text-fg">
-                <Link2 className="size-4" aria-hidden="true" />Sao chép liên kết
-              </button>
-              <button type="button" role="menuitem" onClick={() => { resetAll(); setMore(false); }}
-                className="flex h-9 cursor-pointer items-center gap-2 rounded px-2 text-left text-[13px] text-fg-2 hover:bg-raised hover:text-fg">
-                <RotateCcw className="size-4" aria-hidden="true" />Về thiết lập mặc định
-              </button>
-            </div>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
+        <span className="font-mono text-[26px] leading-none font-semibold text-fg max-md:text-2xl">{worldValue(selected.latest?.value, selected.unit, selected.key)}</span>
+        <DirChange c={w?.change} kind={selected.change_kind} unit={selected.unit} rate={w?.rate ?? false} className="font-mono text-sm font-medium" />
+        {w?.change_basis && <span className="text-xs text-fg-2">so {w.change_basis}</span>}
+        <span aria-hidden="true" className="text-faint max-xl:hidden">·</span>
+        <span className="text-[13px] text-fg-2 max-xl:basis-full max-md:text-xs">
+          {metaMain}
+          {metaMore && <span className="max-md:hidden"> · {metaMore}</span>}
+          {metaMore && (
+            <button type="button" aria-expanded={metaOpen} onClick={() => setMetaOpen((v) => !v)}
+              className="ml-1.5 cursor-pointer rounded text-macro underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-macro md:hidden">
+              {metaOpen ? "Thu gọn" : "Chi tiết"}
+            </button>
           )}
-          <span role="status" className={cx("pointer-events-none absolute top-full right-0 mt-1 rounded bg-raised px-2 py-1 text-xs whitespace-nowrap text-fg shadow", !copied && "hidden")}>Đã sao chép liên kết</span>
-        </div>
+          {metaMore && metaOpen && <span className="mt-0.5 block md:hidden">{metaMore}</span>}
+        </span>
       </div>
     </div>
   );
 
+  const optCount = (resPick !== "auto" ? 1 : 0) + (kind !== "line" ? 1 : 0) + (events ? 1 : 0) + (useBase ? 1 : 0);
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2">
-      <div role="group" aria-label="Khoảng thời gian" className="flex flex-wrap items-center gap-0.5">
+    // Màn rộng: một hàng (khoảng, độ phân giải, kiểu, Mốc sự kiện, Base 100, Đặt lại). Điện thoại: khoảng thời gian một
+    // hàng cuộn ngang + nút Thiết lập; phần còn lại mở dưới hàng đó khi bấm (không tự xuống 4–5 hàng).
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-1 max-xl:gap-x-2">
+      <div role="group" aria-label="Khoảng thời gian" className="flex items-center gap-0.5 max-md:-ml-1 max-md:min-w-0 max-md:flex-1 max-md:overflow-x-auto max-md:pl-1 max-md:[scrollbar-width:none] md:flex-wrap">
         {ranges.map((r) => (
-          <button key={r.key} type="button" aria-pressed={!custom && rangeKey === r.key} className={chip(!custom && rangeKey === r.key)}
+          <button key={r.key} type="button" aria-pressed={!custom && rangeKey === r.key} className={cx(chip(!custom && rangeKey === r.key), "shrink-0")}
             title={rangeTitle(r)} aria-label={`${r.label}: ${rangeTitle(r)}`}
             onClick={() => { setCustom(null); setRangeKey(r.key); }}>{r.label}</button>
         ))}
-        <button type="button" aria-pressed={!!custom} className={chip(!!custom)}
+        <button type="button" aria-pressed={!!custom} className={cx(chip(!!custom), "shrink-0")}
           onClick={() => setCustom(custom ?? { start: start ?? addMonths(asOf, 12), end: asOf })}>Tùy chọn</button>
       </div>
+      <button type="button" aria-expanded={opts} aria-controls={`${rid}-chart-opts`} onClick={() => setOpts((v) => !v)}
+        aria-label={optCount ? `Thiết lập biểu đồ, ${optCount} khác mặc định` : "Thiết lập biểu đồ"}
+        className={cx(iconBtn, "shrink-0 md:hidden", (opts || optCount > 0) && "border-macro/60 text-fg")}>
+        <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+        {optCount > 0 && <span className="font-mono tabular-nums">{optCount}</span>}
+      </button>
       {custom && (
-        <span className="flex items-center gap-1 text-xs text-muted">
+        <span className="flex items-center gap-1 text-xs text-muted max-md:w-full">
           <label className="sr-only" htmlFor={`${rid}-from`}>Từ ngày</label>
           <input id={`${rid}-from`} type="date" value={custom.start} max={custom.end}
             onChange={(e) => e.target.value && setCustom({ ...custom, start: e.target.value })}
@@ -594,23 +627,26 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
             className="h-8 rounded-md border border-line bg-sunken px-2 font-mono text-xs text-fg tabular-nums" />
         </span>
       )}
-      <span aria-hidden="true" className="h-5 w-px bg-line max-sm:hidden" />
-      <label className="flex items-center gap-1.5 text-xs" title="Độ phân giải của các điểm vẽ">
-        <span className="sr-only">Độ phân giải</span>
-        <select value={resPick} onChange={(e) => setResPick(e.target.value as WorldRes | "auto")}
-          className="h-8 cursor-pointer rounded-md border border-line bg-sunken px-2 text-xs text-fg focus-visible:outline-2 focus-visible:outline-macro">
-          <option value="auto">Tự động ({RES_LABEL[res]})</option>
-          {resOptions.map((r) => <option key={r} value={r}>{RES_LABEL[r]}</option>)}
-        </select>
-      </label>
-      <span aria-hidden="true" className="h-5 w-px bg-line max-sm:hidden" />
-      <Segment label="Kiểu biểu đồ" value={kind} onChange={setKind} items={[{ key: "line", label: "Đường" }, { key: "column", label: "Cột" }]} />
-      <span aria-hidden="true" className="h-5 w-px bg-line max-sm:hidden" />
-      <Switch label="Mốc sự kiện" on={events} onChange={setEvents} title="FOMC, CPI, báo cáo việc làm, Fed đổi lãi suất" />
-      {compare.length > 0 && <Switch label="Base 100" on={base100} onChange={setBase100} title="Đưa mọi chuỗi về 100 tại điểm đầu khoảng" />}
-      <button type="button" className={cx(iconBtn, "ml-auto border-transparent")} onClick={() => chartRef.current?.reset()} title="Về khung đầy đủ của khoảng đang chọn">
-        <RotateCcw className="size-3.5" aria-hidden="true" />Đặt lại
-      </button>
+      <div id={`${rid}-chart-opts`} className={cx("flex flex-wrap items-center gap-x-3 gap-y-2 max-md:w-full max-md:border-t max-md:border-line max-md:pt-2 md:contents", !opts && "max-md:hidden")}>
+        <span aria-hidden="true" className="h-5 w-px bg-line max-md:hidden" />
+        <label className="flex items-center gap-1.5 text-xs" title="Độ phân giải của các điểm vẽ">
+          <span className="sr-only">Độ phân giải</span>
+          <select value={resPick} onChange={(e) => setResPick(e.target.value as WorldRes | "auto")}
+            className="h-8 cursor-pointer rounded-md border border-line bg-sunken px-2 text-xs text-fg focus-visible:outline-2 focus-visible:outline-macro">
+            <option value="auto">Tự động ({RES_LABEL[res]})</option>
+            {resOptions.map((r) => <option key={r} value={r}>{RES_LABEL[r]}</option>)}
+          </select>
+        </label>
+        <span aria-hidden="true" className="h-5 w-px bg-line max-md:hidden" />
+        <Segment label="Kiểu biểu đồ" value={kind} onChange={setKind} items={[{ key: "line", label: "Đường" }, { key: "column", label: "Cột" }]} />
+        <span aria-hidden="true" className="h-5 w-px bg-line max-md:hidden" />
+        <Switch label="Mốc sự kiện" on={events} onChange={setEvents} title="FOMC, CPI, báo cáo việc làm, Fed đổi lãi suất" />
+        {compare.length > 0 && <Switch label="Base 100" on={base100} onChange={setBase100} title="Đưa mọi chuỗi về 100 tại điểm đầu khoảng" />}
+        {/* md–xl: chỉ biểu tượng để thanh công cụ không tự xuống hàng chỉ vì nút này */}
+        <button type="button" className={cx(iconBtn, "ml-auto border-transparent")} onClick={() => chartRef.current?.reset()} title="Về khung đầy đủ của khoảng đang chọn" aria-label="Đặt lại khung biểu đồ">
+          <RotateCcw className="size-3.5" aria-hidden="true" /><span className="md:max-xl:hidden">Đặt lại</span>
+        </button>
+      </div>
     </div>
   );
 
@@ -650,7 +686,7 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
   const body = !fresh && state.status === "loading" ? (
     <div className="flex flex-col gap-2" aria-busy="true">
       <Skeleton className="h-10 w-2/3" />
-      <Skeleton className={cx("w-full", full ? "h-[70vh]" : "h-[clamp(340px,calc(100vh-340px),620px)]")} />
+      <Skeleton className={cx("w-full", full ? "h-[70vh]" : CHART_H)} />
     </div>
   ) : !fresh && state.status === "error" ? (
     <div role="alert" className="flex min-h-[380px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line text-center">
@@ -667,7 +703,7 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
         </p>
       )}
       <WorldChart ref={chartRef} data={fresh} base100={useBase} hidden={hidden} events={events} kind={kind} focus={chartFocus}
-        className={full ? "h-[calc(100vh-180px)]" : "h-[clamp(340px,calc(100vh-340px),620px)]"} />
+        className={full ? "h-[calc(100dvh-160px)]" : CHART_H} />
     </div>
   ) : null;
 
@@ -683,7 +719,7 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
   );
 
   return (
-    <div className={cx("grid min-w-0 gap-5", wide && listOpen && "grid-cols-[clamp(280px,21vw,320px)_minmax(0,1fr)]")}>
+    <div className={cx("grid min-w-0 gap-5 max-md:gap-3", wide && listOpen && "grid-cols-[clamp(280px,21vw,320px)_minmax(0,1fr)]")}>
       {wide ? listOpen && (
         <Card className="sticky top-14 flex max-h-[calc(100vh-80px)] flex-col gap-2 self-start overflow-hidden px-3 pt-3 menu-top:top-40 menu-top:max-h-[calc(100vh-176px)] [&>[role=group]]:scroll-thin [&>[role=group]]:min-h-0 [&>[role=group]]:overflow-y-auto">
           <div className="flex shrink-0 items-center justify-between">
@@ -699,24 +735,31 @@ export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, r
         </Card>
       ) : (
         <div className="flex min-w-0 flex-col gap-2">
-          <MacroLayoutEditor data={overview} onLayout={onLayout} editing={editLayout} onEditing={onEditLayout}>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted">Chỉ số</span>
-              <select value={selected.key} onChange={(e) => onSelect(e.target.value)}
-                className="h-10 rounded-md border border-line bg-sunken px-2 text-sm text-fg focus:border-macro focus:outline-none">
-                {WORLD_GROUPS.map((g) => (
-                  <optgroup key={g.key} label={g.label}>
-                    {all.filter((c) => c.latest && worldGroup(c.key) === g.key).map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+          {/* Màn hẹp: ô chọn chỉ số và nút Tùy chỉnh thẻ Tổng quan trên một hàng (không thêm hàng "Thẻ Tổng quan") */}
+          <MacroLayoutEditor data={overview} onLayout={onLayout} editing={editLayout} onEditing={onEditLayout} hideHeader>
+            <div className="flex items-center gap-2">
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">Chỉ số</span>
+                <select value={selected.key} onChange={(e) => onSelect(e.target.value)}
+                  className="h-10 w-full rounded-md border border-line bg-sunken px-2 text-sm font-medium text-fg focus:border-macro focus:outline-none">
+                  {WORLD_GROUPS.map((g) => (
+                    <optgroup key={g.key} label={g.label}>
+                      {all.filter((c) => c.latest && worldGroup(c.key) === g.key).map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              <button type="button" onClick={() => onEditLayout?.(true)} aria-label="Tùy chỉnh thẻ Tổng quan" title="Tùy chỉnh thẻ Tổng quan"
+                className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-line px-3 text-xs font-medium text-fg-2 transition-colors duration-150 hover:border-line-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
+                <LayoutGrid className="size-4" aria-hidden="true" /><span className="max-sm:hidden">Tùy chỉnh thẻ</span>
+              </button>
+            </div>
           </MacroLayoutEditor>
         </div>
       )}
       <div className="flex min-w-0 flex-col gap-5">
-        <Card>
-          <div ref={frameRef} className={cx("flex flex-col gap-2.5", full && "h-screen overflow-y-auto bg-surface p-5")}>
+        <Card className="max-md:p-3 sm:pt-4">
+          <div ref={frameRef} className={cx("flex flex-col gap-2", full && "h-screen overflow-y-auto bg-surface p-5 max-md:p-3")}>
             {header}
             {toolbar}
             {legend}

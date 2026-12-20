@@ -11,6 +11,7 @@
 import { ChevronRight, Info, Pin, Settings2, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { cx } from "@/components/ui/Card";
+import { HelpTip } from "@/components/ui/HelpTip";
 import { fmtDate } from "@/lib/format";
 import {
   EFFECT_TONE, FAV_KEY, REGIME_TONE, STATE_TONE, WORLD_CODE, dirTone, useStoredList,
@@ -69,7 +70,8 @@ function Hero({ d, byKey, onPick, rid }: { d: MacroOverview; byKey: Map<string, 
             </span>
           )}
         </div>
-        <p className="m-0 line-clamp-2 text-sm leading-relaxed text-fg-2">
+        {/* điện thoại: số nhóm đã có ở chú giải thanh phân bổ ngay dưới, câu này chỉ hiện từ sm để nhận định chính lên gọn */}
+        <p className="m-0 line-clamp-2 text-sm leading-relaxed text-fg-2 max-sm:hidden">
           {overall
             ? <>{counts.support} nhóm hỗ trợ, {counts.pressure} nhóm gây áp lực, {counts.neutral} nhóm trung tính với điều kiện tài chính của thị trường mới nổi như Việt Nam.</>
             : "Chưa đủ nhóm có số liệu còn mới để nêu trạng thái chung."}
@@ -77,6 +79,13 @@ function Hero({ d, byKey, onPick, rid }: { d: MacroOverview; byKey: Map<string, 
       </div>
 
       <div className="flex flex-col gap-1.5">
+        <span className="flex items-center gap-1 text-xs font-medium text-fg-2">
+          Phân bổ {groups.length} nhóm chỉ báo
+          <HelpTip term="Thanh phân bổ" icon align="left">
+            Thanh thể hiện số lượng nhóm chỉ báo theo tác động dự kiến với điều kiện tài chính của thị trường mới nổi như Việt
+            Nam, không biểu thị xác suất. Mỗi nhóm một nhận định từ số liệu thật; xem từng nhóm ở “Xem phân tích {groups.length} nhóm”.
+          </HelpTip>
+        </span>
         <div role="img" aria-label={`Phân bổ 6 nhóm: ${SEG.map((x) => `${counts[x.s]} ${x.label.toLowerCase()}`).join(", ")}`}
           className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-sunken">
           {SEG.map((x) => counts[x.s] > 0 && (
@@ -84,14 +93,13 @@ function Hero({ d, byKey, onPick, rid }: { d: MacroOverview; byKey: Map<string, 
               title={`${x.label}: ${groups.filter((g) => g.state === x.s).map((g) => g.label).join(", ")}`} />
           ))}
         </div>
-        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-2 tabular-nums">
           {SEG.map((x) => (
             <span key={x.s} className="inline-flex items-center gap-1.5" title={groups.filter((g) => g.state === x.s).map((g) => g.label).join(", ") || "Không có nhóm nào"}>
               <span aria-hidden="true" className={cx("size-2 rounded-sm", x.bar)} />{x.label}
               <span className="font-mono font-semibold text-fg">{counts[x.s]}</span>
             </span>
           ))}
-          <span className="text-faint">số nhóm trên {groups.length}, không phải xác suất</span>
         </span>
       </div>
 
@@ -102,14 +110,17 @@ function Hero({ d, byKey, onPick, rid }: { d: MacroOverview; byKey: Map<string, 
           return (
             <li key={g.key} className="sm:first:*:pl-0">
               <button type="button" onClick={() => lead?.latest && onPick(g.lead)} disabled={!lead?.latest}
-                className="flex w-full cursor-pointer flex-col gap-1 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro disabled:cursor-default sm:pl-4">
-                <span className="truncate text-xs text-muted">{g.lead_name}</span>
-                <span className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold tabular-nums">
+                className="flex w-full cursor-pointer flex-col gap-1 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro disabled:cursor-default sm:pl-4 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:px-1 max-sm:py-2">
+                {/* điện thoại: một hàng dữ liệu: tên, biến động (có kỳ so sánh) bên phải; nhận định dòng dưới, có chữ chứ không chỉ màu */}
+                <span className="truncate text-xs text-fg-2 max-sm:text-[13px] max-sm:text-fg">{g.lead_name}</span>
+                <span className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold tabular-nums max-sm:justify-end max-sm:row-span-2 max-sm:flex-col max-sm:items-end max-sm:gap-0">
                   {/* số do server viết sẵn có dấu (+25 bps): giữ nguyên, không thêm mũi tên để khỏi lặp chiều */}
                   <span className={dirTone(dir)}>{g.delta.text}</span>
                   <span className="font-sans text-xs font-normal text-muted">{/^\d/.test(g.delta.h) ? `trong ${horizonWord(g.delta.h)}` : `theo ${g.delta.h}`}</span>
                 </span>
-                <span className={cx("text-xs font-medium", STATE_TONE[g.state].text)}>{g.state_label}</span>
+                <span className={cx("inline-flex items-center gap-1.5 text-xs font-medium", STATE_TONE[g.state].text)}>
+                  <span aria-hidden="true" className={cx("size-1.5 rounded-full sm:hidden", STATE_TONE[g.state].dot)} />{g.state_label}
+                </span>
               </button>
             </li>
           );
@@ -119,7 +130,7 @@ function Hero({ d, byKey, onPick, rid }: { d: MacroOverview; byKey: Map<string, 
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
         {periods.length > 0 ? <span>Số liệu {fmtDate(periods[0])} – {fmtDate(periods[periods.length - 1])}</span> : <span />}
         <button type="button" onClick={() => setOpen(true)} className={LINK}>
-          Xem phân tích 6 nhóm <ChevronRight aria-hidden="true" className="size-3.5" />
+          Xem phân tích {groups.length} nhóm <ChevronRight aria-hidden="true" className="size-3.5" />
         </button>
       </div>
 
@@ -215,31 +226,32 @@ function KpiCard({ c, pinned, onPin, onPick }: { c: MacroIndicator; pinned: bool
   const when = c.latest ? worldPeriod(c.latest.period, c.freq) : "";
   const pct = w?.pct5y ? Math.round(w.pct5y.pct) : null;
   return (
-    <div className="group relative flex h-[192px] min-w-0 flex-col rounded-lg border border-line bg-surface transition-colors duration-150 hover:border-line-strong hover:bg-raised/40 has-[:focus-visible]:border-macro">
+    // Điện thoại 2 cột (dưới 480px): tên, ngày quan sát hai dòng; giá trị trên, thay đổi + kỳ so sánh dưới; phân vị chỉ chữ
+    <div className="group relative flex min-h-[192px] min-w-0 flex-col rounded-lg border min-[480px]:h-[192px] border-line bg-surface transition-colors duration-150 hover:border-line-strong hover:bg-raised/40 has-[:focus-visible]:border-macro">
       <button type="button" onClick={onPick} disabled={!c.latest}
         aria-label={c.latest ? `${c.name}: ${worldValue(c.latest.value, c.unit, c.key)}, ngày quan sát ${when}. Mở biểu đồ` : `${c.name}: chưa có số liệu`}
-        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 p-3.5 text-left focus-visible:outline-none disabled:cursor-not-allowed">
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 p-3.5 text-left focus-visible:outline-none disabled:cursor-not-allowed max-[479px]:p-3">
         {/* hàng 1: tên trái, ngày quan sát phải (chừa chỗ nút ghim ở góc) */}
-        <span className="flex min-w-0 items-baseline justify-between gap-2 pr-6">
+        <span className="flex min-w-0 items-baseline justify-between gap-2 pr-6 max-[479px]:flex-col max-[479px]:gap-0">
           <span className="truncate text-[13px] font-medium text-fg-2 group-hover:text-fg" title={`${c.name}${WORLD_CODE[c.key] ? ` (${WORLD_CODE[c.key]})` : ""} · nguồn ${w?.source ?? "FRED"}`}>{c.name}</span>
-          {when && <span className="shrink-0 text-xs text-muted tabular-nums" title="Ngày quan sát của số mới nhất">{when}</span>}
+          {when && <span className="shrink-0 text-xs text-fg-2 tabular-nums" title="Ngày quan sát của số mới nhất">{when}</span>}
         </span>
-        <span className="flex items-end justify-between gap-2">
+        <span className="flex items-end justify-between gap-2 max-[479px]:flex-col max-[479px]:items-start max-[479px]:gap-1">
           <span className="flex min-w-0 items-baseline gap-1">
-            <span className="font-mono text-[26px] leading-none font-semibold tracking-tight text-fg tabular-nums">{parts.num}</span>
+            <span className="font-mono text-[26px] leading-none font-semibold tracking-tight text-fg tabular-nums max-[479px]:text-[22px]">{parts.num}</span>
             {parts.unit && <span className="text-xs text-muted">{parts.unit}</span>}
           </span>
           {w && (
-            <span className="flex shrink-0 flex-col items-end gap-1 leading-none">
+            <span className="flex shrink-0 flex-col items-end gap-1 leading-none max-[479px]:flex-row max-[479px]:flex-wrap max-[479px]:items-baseline max-[479px]:gap-x-1.5">
               <DirChange c={w.change} kind={c.change_kind} unit={c.unit} rate={w.rate} className="font-mono text-[13px] font-medium" />
-              <span className="text-xs text-muted">{basisText(c)}</span>
+              <span className="text-xs text-fg-2">{basisText(c)}</span>
             </span>
           )}
         </span>
         {w && (
           <span className="mt-auto flex flex-col gap-0.5">
             {/* khoảng của đường nhỏ lấy từ API (`spark_basis`), dòng riêng để không đè lên đường và tách khỏi phân vị 5 năm */}
-            <span data-spark-basis className="text-[11px] leading-4 font-medium text-muted">{w.spark_basis}</span>
+            <span data-spark-basis className="text-[11px] leading-4 font-medium text-fg-2">{w.spark_basis}</span>
             <WorldSpark points={w.spark} label={`Diễn biến ${w.spark_basis} của ${c.name}`} freq={c.freq} unit={c.unit} ckey={c.key} className="h-9 w-full" axis={false} />
           </span>
         )}
@@ -248,10 +260,10 @@ function KpiCard({ c, pinned, onPin, onPick }: { c: MacroIndicator; pinned: bool
             <span className="flex items-center gap-2 border-t border-line pt-2 text-xs tabular-nums"
               title={`Phân vị 5 năm P${pct}: số mới nhất cao hơn ${pct}% quan sát từ ${fmtDate(w!.pct5y!.first)} tới ${fmtDate(w!.pct5y!.last)} (${w!.pct5y!.n} quan sát)`}>
               <span className="shrink-0 text-fg-2">Phân vị 5 năm</span>
-              <span aria-hidden="true" className="relative h-1 min-w-6 flex-1 rounded-full bg-line-strong">
+              <span aria-hidden="true" className="relative h-1 min-w-6 flex-1 rounded-full bg-line-strong max-[479px]:hidden">
                 <span className="absolute top-1/2 size-2 -translate-1/2 rounded-full bg-macro ring-2 ring-surface" style={{ left: `${pct}%` }} />
               </span>
-              <span className="w-8 shrink-0 text-right font-mono font-medium text-fg">P{pct}</span>
+              <span className="w-8 shrink-0 text-right font-mono font-medium text-fg max-[479px]:ml-auto">P{pct}</span>
             </span>
           ) : (
             <span className="flex items-center justify-between gap-2 border-t border-line pt-2 text-xs text-muted">
@@ -289,7 +301,7 @@ function Kpis({ d, byKey, onPick, onTab, onCustomize, rid }: {
           <button type="button" onClick={() => onTab("chi-so")} className={LINK}>Xem tất cả <ChevronRight aria-hidden="true" className="size-3.5" /></button>
         </span>
       )} />
-      <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 max-[479px]:gap-2 lg:grid-cols-4">
         {cards.map((c) => <KpiCard key={c.key} c={c} pinned={fav.includes(c.key)} onPin={() => toggle(c.key)} onPick={() => onPick(c.key)} />)}
       </div>
     </section>

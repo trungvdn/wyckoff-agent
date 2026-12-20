@@ -6,6 +6,10 @@ Roadmap #99. Nút tròn có hình Cáo Mầm ở góc dưới bên phải mọi 
 
 - Component `web/components/common/SupportWidget.tsx`, gắn một lần trong `web/app/layout.tsx`. Loại góp ý, gợi ý nhập, thang cảm xúc ở `web/lib/feedback.ts`.
 - Nút `fixed` `z-40`: hộp thoại và bottom sheet (`z-50`) che lên nút. Khi có thông báo nổi cùng góc (phần tử có `data-floating-bottom`: `Toast`, lỗi của `PaperRuleDialog`) thì nút và hộp dịch lên trên bằng CSS `body:has(...)`. Phần tử nổi mới ở góc dưới bên phải cũng gắn thuộc tính này.
+- Trang phân tích mật độ cao gắn điểm mở `web/components/common/SupportEntry.tsx` vào hàng tiện ích của trang thay cho nút
+  nổi (hiện chỉ Vĩ mô Thế giới, cạnh chip trạng thái dữ liệu): phần tử có `data-support-docked` thì nút nổi ẩn bằng CSS
+  `body:has(...)`, bấm điểm mở gửi sự kiện `openSupport()` (`web/lib/support.ts`) để mở đúng hộp; đóng hộp thì con trỏ về
+  điểm mở. Người dùng đã ẩn nút ở Cài đặt thì điểm mở cũng ẩn (`.support-entry`). Trang khác giữ nút nổi.
 - Hộp thoại luôn nền tối (`brand-bg`, như trang Hành trình), rộng 360px, tối đa bề rộng màn hình trừ 2rem.
 - Ba loại (chọn một): Hỏi đáp kiến thức / Sử dụng, Đề xuất tính năng mới, Báo lỗi giao diện / Dữ liệu. Gợi ý trong ô nội dung đổi theo loại.
 - Nội dung bắt buộc, 5–2.000 ký tự. Điểm trải nghiệm 1–5 (tùy chọn, bấm lại để bỏ). Email nhận phản hồi tùy chọn, điền sẵn email của tài khoản khi mở hộp lần đầu (`/api/auth/session`); chơi thử và admin trong `.env` không có email nên để trống.

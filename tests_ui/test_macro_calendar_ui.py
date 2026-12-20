@@ -32,21 +32,22 @@ def test_lich_cong_bo_va_bam_dong_xem_bieu_do(page: Page, cpi_data) -> None:
     page.goto("/thi-truong/vi-mo")
     chi_so = page.get_by_role("tab", name="Chỉ số")
     chi_so.click()
-    cards = page.locator("button[aria-pressed]")                               # dòng chỉ số ở tab Chỉ số
+    cards = page.locator("button[aria-pressed][aria-controls]")                               # dòng chỉ số ở tab Chỉ số
     cards.filter(has_text="Lãi suất tái cấp vốn").click()                      # đổi sang chỉ số khác trước
     cpi = cards.filter(has_text="CPI so cùng kỳ")
     expect(cpi).to_have_attribute("aria-pressed", "false")
 
     page.get_by_role("tab", name="Lịch công bố").click()
-    expect(page).to_have_url(re.compile(r"\?muc=lich$"))
+    expect(page).to_have_url(re.compile(r"\?muc=lich&chi-so=vn_refi_rate$"))
     block = page.get_by_role("region", name="Lịch công bố")
     expect(block).to_be_visible()
-    upcoming = block.get_by_role("region", name=re.compile(r"^Sắp công bố"))
-    recent = block.get_by_role("region", name=re.compile(r"^Vừa công bố"))
-    expect(upcoming.get_by_text("Dự kiến khoảng").first).to_be_visible()
-    expect(recent.get_by_text("3,30%")).to_be_visible()
+    upcoming = block.locator("tbody").filter(has_text="Sắp công bố")
+    recent = block.locator("tbody").filter(has_text="Đã công bố")
+    expect(upcoming.get_by_text("Ngày ước tính", exact=True).first).to_be_visible()
+    expect(recent.get_by_text("3,30%", exact=True)).to_be_visible()
 
-    # bấm dòng lịch: sang tab Chỉ số, chọn sẵn chỉ số đó
-    recent.get_by_role("button", name=re.compile(r"^CPI tháng .*xem biểu đồ$")).click()
+    # Lịch V3 mở chi tiết trước khi chuyển sang biểu đồ của kỳ công bố.
+    recent.get_by_role("row").filter(has_text="3,30%").get_by_role("button", name="CPI").click()
+    page.get_by_role("dialog").get_by_role("button", name="Xem phân tích CPI so cùng kỳ").click()
     expect(chi_so).to_have_attribute("aria-selected", "true")
     expect(cpi).to_have_attribute("aria-pressed", "true")

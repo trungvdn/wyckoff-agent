@@ -588,6 +588,10 @@
 
 /* Nút Paper2Pro Lắng Nghe đã ẩn (lib/support.ts): `<html data-support="hidden">`, bật lại ở Cài đặt */
 :root[data-support="hidden"] .support-fab { display: none; }
+/* Trang gắn điểm mở góp ý vào hàng tiện ích (`SupportEntry`, `data-support-docked`): nút nổi không che dữ liệu; người dùng
+   đã ẩn nút thì điểm mở trên trang cũng ẩn theo */
+body:has([data-support-docked]) .support-fab { display: none; }
+:root[data-support="hidden"] .support-entry { display: none; }
 
 /* Font do next/font tự host (biến gắn ở <html> trong app/layout.tsx) */
 @theme inline {

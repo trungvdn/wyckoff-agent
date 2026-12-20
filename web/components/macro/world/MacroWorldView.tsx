@@ -8,6 +8,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { SupportEntry } from "@/components/common/SupportEntry";
 import { PulseBanner } from "@/components/games/pulse/PulseBanner";
 import { TabStatus } from "@/components/layout/TabStatus";
 import { Card, cx } from "@/components/ui/Card";
@@ -171,14 +172,15 @@ export function MacroWorldView({ data }: { data: MacroOverview }) {
   const status = d.data_status && <WorldStatus status={d.data_status} updated={d.updated ?? null} onPick={pick} />;
 
   return (
-    <main className="flex flex-col gap-4 pb-6">
+    <main className="flex flex-col gap-3 pb-6">
       <TabStatus kind="ok" text={d.updated ? `Cập nhật ${fmtDate(d.updated)}` : "Chưa có số liệu vĩ mô"} />
       <h1 className="sr-only">Vĩ mô Thế giới</h1>
-      {slot && status ? createPortal(status, slot) : null}
-      <div id={`${rid}-tabs-top`} aria-hidden="true" className="-mb-4 h-0 scroll-mt-0 menu-top:scroll-mt-26" />
+      {/* Hàng tiện ích trên tiêu đề trang: chip trạng thái và điểm mở góp ý (thay nút nổi góc dưới phải, không che dữ liệu) */}
+      {slot ? createPortal(<div className="flex min-w-0 items-center gap-2 max-sm:w-full max-sm:justify-between">{status}<SupportEntry /></div>, slot) : null}
+      <div id={`${rid}-tabs-top`} aria-hidden="true" className="-mb-3 h-0 scroll-mt-0 menu-top:scroll-mt-26" />
       <div id={`${rid}-tabbar`} className="sticky top-0 z-20 -mx-1 bg-bg px-1 menu-top:top-26">
         <UnderlineTabs
-          label="Mục Vĩ mô Thế giới"
+          label="Mục Vĩ mô Thế giới" fadeEdges
           tabsClassName="gap-5 overflow-x-auto [scrollbar-width:none] sm:gap-7"
           tabs={WORLD_TABS.map((t) => ({
             key: t.key, label: t.label, active: tab === t.key, id: `${rid}-tab-${t.key}`, controls: `${rid}-panel-${t.key}`,
