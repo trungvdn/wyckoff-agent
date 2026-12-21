@@ -7,8 +7,9 @@
 // 2. `IntelligencePanel` (tab Tổng quan): pha, xu hướng, chất lượng cấu trúc, sự kiện mới nhất; độ tin cậy, rủi ro cấu
 //    trúc và Kết luận nhanh (trạng thái, ủng hộ, phản biện, cần theo dõi, vô hiệu). Mọi kết luận đọc từ `modelOf` (insight.ts).
 // Mọi con số lấy từ API (`Analysis`, giá realtime qua QuoteContext); ô thiếu dữ liệu ghi "Chưa có dữ liệu", không điền số.
-import { MoreHorizontal, RefreshCw } from "lucide-react";
+import { MessageCircleQuestion, MoreHorizontal, RefreshCw } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { SupportEntry } from "@/components/common/SupportEntry";
 import { StatusPill, TickerForm, TimeframeNav } from "@/components/layout/Header";
 import { useHeaderQuote, type HeaderQuote } from "@/components/layout/QuoteContext";
 import { TradeButtons } from "@/components/portfolio/TradeButtons";
@@ -16,7 +17,8 @@ import { WatchToggle } from "@/components/watchlist/WatchButton";
 import { loadSymbols } from "@/components/search/SymbolSearch";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
-import { fmtDate, fmtPct2, fmtPrice } from "@/lib/format";
+import { fmtDate, fmtDateShort, fmtPct2, fmtPrice } from "@/lib/format";
+import { openSupport } from "@/lib/support";
 import type { Analysis, Level, SymbolItem } from "@/lib/types";
 import { useFlash } from "@/lib/useFlash";
 import {
@@ -30,15 +32,17 @@ import { useReanalyze } from "./useReanalyze";
 /** Trạng thái dữ liệu, một chip duy nhất ở thanh mã (21/12/2026, gộp nhãn "Trực tiếp" của giá và pill trạng thái trước đây):
  *  Trực tiếp khi có giá khớp realtime; Mất kết nối khi realtime lỗi (giữ số cuối); câu của realtime khi chờ khớp, chờ đồng
  *  bộ; còn lại Cuối phiên (dữ liệu tới phiên gần nhất), Lịch sử (quá 4 ngày) hoặc Tổng hợp (DEMO), kèm ngày dữ liệu. */
-function dataChip(d: Analysis, badge: HeaderQuote["badge"]): { text: string; title: string; cls: string; pulse: boolean } {
-  if (badge.kind === "live") return { text: badge.text, title: badge.title ?? "", cls: "border-live/50 text-live", pulse: true };
-  if (badge.kind === "stale") return { text: badge.text, title: badge.title ?? "", cls: "border-neg/50 text-neg", pulse: false };
-  if (badge.kind === "note") return { text: badge.text, title: badge.title ?? badge.text, cls: "border-line-strong text-muted", pulse: false };
+/** `short`: bản cho màn dưới 400px (năm 2 chữ số), để chip không bị cắt mất ngày. */
+function dataChip(d: Analysis, badge: HeaderQuote["badge"]): { text: string; short: string; title: string; cls: string; pulse: boolean } {
+  if (badge.kind === "live") return { text: badge.text, short: badge.text, title: badge.title ?? "", cls: "border-live/50 text-live", pulse: true };
+  if (badge.kind === "stale") return { text: badge.text, short: badge.text, title: badge.title ?? "", cls: "border-neg/50 text-neg", pulse: false };
+  if (badge.kind === "note") return { text: badge.text, short: badge.text, title: badge.title ?? badge.text, cls: "border-line-strong text-muted", pulse: false };
   const date = fmtDate(d.as_of);
-  if (d.symbol === "DEMO") return { text: `Tổng hợp · ${date}`, title: "Mã DEMO dùng dữ liệu tổng hợp, không phải giá thật", cls: "border-line-strong text-muted", pulse: false };
+  const short = fmtDateShort(d.as_of, "1W");
+  if (d.symbol === "DEMO") return { text: `Tổng hợp · ${date}`, short: `Tổng hợp · ${short}`, title: `Mã DEMO dùng dữ liệu tổng hợp, không phải giá thật; tới phiên ${date}`, cls: "border-line-strong text-muted", pulse: false };
   const days = (Date.now() - new Date(`${d.as_of}T15:00:00+07:00`).getTime()) / 86_400_000;
-  if (days <= 4) return { text: `Cuối phiên · ${date}`, title: `Dữ liệu tới phiên ${date}, cập nhật sau giờ đóng cửa`, cls: "border-pos/40 text-pos", pulse: false };
-  return { text: `Lịch sử · ${date}`, title: `Dữ liệu dừng ở ${date}, chưa có phiên mới hơn`, cls: "border-event/50 text-event", pulse: false };
+  if (days <= 4) return { text: `Cuối phiên · ${date}`, short: `Cuối phiên · ${short}`, title: `Dữ liệu tới phiên ${date}, cập nhật sau giờ đóng cửa`, cls: "border-pos/40 text-pos", pulse: false };
+  return { text: `Lịch sử · ${date}`, short: `Lịch sử · ${short}`, title: `Dữ liệu dừng ở ${date}, chưa có phiên mới hơn`, cls: "border-event/50 text-event", pulse: false };
 }
 
 function MetricHelp({ k }: { k: MetricKey }) {
@@ -126,7 +130,8 @@ function LevelLine({ inv, confirm }: { inv: Invalidation | null; confirm: Level 
   );
 }
 
-/** Menu Thêm của thanh mã ở điện thoại: Chế độ Giải thích và Phân tích lại, để thanh mã còn hai hàng. */
+/** Menu Thêm của thanh mã ở điện thoại: Chế độ Giải thích, Phân tích lại, Góp ý (thay nút nổi Lắng Nghe), để thanh mã còn
+ *  hai hàng. */
 function MoreMenu({ refreshing, onReanalyze }: { refreshing: boolean; onReanalyze: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -167,6 +172,14 @@ function MoreMenu({ refreshing, onReanalyze }: { refreshing: boolean; onReanalyz
             <RefreshCw aria-hidden="true" className={cx("size-3.5", refreshing && "motion-safe:animate-spin")} strokeWidth={2} />
             {refreshing ? "Đang phân tích…" : "Phân tích lại"}
           </button>
+          <button
+            type="button"
+            onClick={() => { setOpen(false); openSupport(); }}
+            className="support-entry flex h-11 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left text-[13px] font-medium text-fg-2 transition-colors hover:bg-surface"
+          >
+            <MessageCircleQuestion aria-hidden="true" className="size-3.5" strokeWidth={2} />
+            Góp ý &amp; Hỏi đáp
+          </button>
         </div>
       )}
     </div>
@@ -199,20 +212,22 @@ export function StockHeader({ data: d }: { data: Analysis }) {
     <section aria-labelledby="overview-h" className="rounded-[10px] border border-line bg-surface">
       <div className="flex flex-col gap-2 px-3 py-2 wide:flex-row wide:items-center wide:gap-4 wide:py-1.5">
         {/* Trái: Theo dõi, mã, giá, trạng thái dữ liệu */}
-        <div className="flex min-w-0 items-center gap-2.5 wide:flex-1 wide:gap-4">
-          <WatchToggle symbol={d.symbol} compact className="-ml-1 size-10 wide:size-8" />
-          <div className="flex min-w-0 flex-col">
+        <div className="flex min-w-0 items-center gap-2.5 max-[400px]:gap-2 wide:flex-1 wide:gap-4">
+          <WatchToggle symbol={d.symbol} compact className="-ml-1 size-10 max-[400px]:size-10 wide:size-8" />
+          {/* Mã không co (màn 320px giá dài thì giá xuống dòng, không đè lên mã) */}
+          <div className="flex flex-none flex-col wide:min-w-0 wide:flex-initial">
             <div className="flex min-w-0 items-center gap-1.5">
               <h1 id="overview-h" className="m-0 font-mono text-lg leading-6 font-bold tracking-tight">{d.symbol}</h1>
-              {/* Sàn tải sau (`/api/symbols`): giữ chỗ cố định để dòng không nhảy */}
-              <span aria-hidden={!info?.exchange} className={cx("h-4 flex-none rounded border border-line-strong px-1 font-mono text-[9px] leading-[14px] font-medium text-fg-2", !info?.exchange && "invisible")}>{info?.exchange ?? "HOSE"}</span>
+              {/* Sàn tải sau (`/api/symbols`): giữ chỗ cố định để dòng không nhảy; điện thoại không giữ chỗ khi mã không có sàn
+                  (DEMO, chưa tải) để chip trạng thái dữ liệu đủ chỗ hiện ngày */}
+              <span aria-hidden={!info?.exchange} className={cx("h-4 flex-none rounded border border-line-strong px-1 font-mono text-[9px] leading-[14px] font-medium text-fg-2", !info?.exchange && "invisible max-sm:hidden")}>{info?.exchange ?? "HOSE"}</span>
             </div>
             {/* Điện thoại bỏ tên công ty để giá và trạng thái dữ liệu không bị cắt */}
             <span title={info?.name ?? undefined} className="hidden h-4 max-w-[11rem] truncate text-[11px] leading-4 text-muted sm:block min-[1500px]:max-w-[16rem]">{name}</span>
           </div>
           {/* Giá và biến động; màn hẹp đẩy sang phải cùng hàng với mã */}
-          <div role="group" aria-label={`Giá ${d.symbol}`} className="ml-auto flex flex-none flex-col items-end wide:ml-0 wide:flex-row wide:items-baseline wide:gap-2.5">
-            <div className="flex items-baseline gap-2">
+          <div role="group" aria-label={`Giá ${d.symbol}`} className="ml-auto flex min-w-0 flex-col items-end wide:ml-0 wide:flex-none wide:flex-row wide:items-baseline wide:gap-2.5">
+            <div className="flex flex-wrap items-baseline justify-end gap-x-2">
               <span key={flash.key} className={cx("rounded-md font-mono text-[22px] leading-6 font-semibold tabular-nums", tone, flash.cls)}>{fmtPrice(q.price)}</span>
               {q.change != null && (
                 <span className={cx("font-mono text-[13px] font-medium whitespace-nowrap tabular-nums", tone)}>
@@ -220,9 +235,10 @@ export function StockHeader({ data: d }: { data: Analysis }) {
                 </span>
               )}
             </div>
-            <span title={chip.title} className={cx("mt-0.5 inline-flex h-5 max-w-full items-center gap-1.5 rounded-full border px-2 text-[11px] font-medium whitespace-nowrap tabular-nums wide:mt-0", chip.cls)}>
+            <span title={chip.title} className={cx("mt-0.5 inline-flex h-5 max-w-full items-center gap-1.5 rounded-full border px-2 text-[11px] font-medium whitespace-nowrap tabular-nums max-[400px]:gap-1 max-[400px]:px-1.5 wide:mt-0", chip.cls)}>
               <span aria-hidden="true" className={cx("size-1.5 flex-none rounded-full bg-current", chip.pulse && "motion-safe:animate-blink")} />
-              <span className="truncate">{chip.text}</span>
+              <span className="truncate max-[400px]:hidden">{chip.text}</span>
+              <span className="truncate min-[401px]:hidden">{chip.short}</span>
             </span>
           </div>
         </div>
@@ -247,6 +263,11 @@ export function StockHeader({ data: d }: { data: Analysis }) {
               <span className="hidden min-[1500px]:inline">{refreshing ? "Đang phân tích…" : "Phân tích lại"}</span>
             </button>
           </div>
+          {/* Góp ý gắn vào thanh mã thay cho nút nổi Lắng Nghe (SupportEntry ẩn nút nổi): nút nổi che nút ⋯, Mở rộng của
+              biểu đồ, trục giá và menu xổ. Điện thoại mở từ menu Thêm; phần tử vẫn nằm trong trang để nút nổi ẩn */}
+          <span className="hidden sm:contents">
+            <SupportEntry className="h-10 w-10 justify-center px-0 wide:h-8 wide:w-8 wide:rounded-lg [&>span]:hidden" />
+          </span>
           <MoreMenu refreshing={refreshing} onReanalyze={reanalyze} />
           <TradeButtons symbol={d.symbol} />
         </div>

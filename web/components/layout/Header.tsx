@@ -99,7 +99,8 @@ export function TimeframeNav({ symbol, tf, terminal = false }: { symbol: string;
             {TF_SHORT[t.id] ?? t.label}
           </Link>
         ) : (
-          <button key={t.id} type="button" disabled aria-label={`Khung ${t.label.toLowerCase()}: ${UNSUPPORTED_TF_HINT}`} title={UNSUPPORTED_TF_HINT} className={cx(seg, "cursor-not-allowed text-faint/70")}>
+          // Thanh mã màn dưới 400px (terminal): bỏ khung chưa hỗ trợ (chỉ là nút mờ) để ô nhập mã còn đủ rộng
+          <button key={t.id} type="button" disabled aria-label={`Khung ${t.label.toLowerCase()}: ${UNSUPPORTED_TF_HINT}`} title={UNSUPPORTED_TF_HINT} className={cx(seg, "cursor-not-allowed text-faint/70", terminal && "max-[400px]:hidden")}>
             {TF_SHORT[t.id] ?? t.label}
           </button>
         ),

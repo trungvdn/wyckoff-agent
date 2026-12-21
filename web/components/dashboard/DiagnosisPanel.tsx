@@ -9,7 +9,9 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
-import { fmtPrice } from "@/lib/format";
+import { useHeaderQuote } from "@/components/layout/QuoteContext";
+import { fmtDate, fmtPrice } from "@/lib/format";
+import { TIMEFRAMES } from "@/lib/market";
 import type { Analysis, LawTone, Target } from "@/lib/types";
 import { CollapseButton, useChartFocus } from "./ChartFocus";
 import { EventDetail } from "./EventDetail";
@@ -215,6 +217,7 @@ export function DiagnosisPanel({ data }: { data: Analysis }) {
   const focus = useChartFocus();
   const { on: learn } = useLearnMode();
   const [tab, setTab] = useState<DiagTab>("progress");
+  const quote = useHeaderQuote();
   const detail = focus?.detail ? data.events.find((e) => e.id === focus.detail) : null;
   if (detail) return <EventDetail key={detail.id} d={data} e={detail} />;
   const shown = TABS.find((t) => t.key === tab) ?? TABS[0];
@@ -235,6 +238,12 @@ export function DiagnosisPanel({ data }: { data: Analysis }) {
         />
       </div>
       <div id="diag-tabpanel" role="tabpanel" aria-labelledby={`diag-tab-${shown.key}`} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
+        {/* Thời điểm của chẩn đoán: theo nến đã đóng của khung đang xem; thanh mã đang Trực tiếp thì nói rõ giá đó chưa
+            vào phân tích (không tính lại ở trình duyệt) */}
+        <p className="m-0 -mb-1 text-[11px] leading-4 text-faint tabular-nums">
+          Khung {TIMEFRAMES.find((t) => t.id === data.timeframe)?.label ?? data.timeframe} · nến đã đóng tới {fmtDate(data.as_of)}
+          {quote?.symbol === data.symbol && quote.badge.kind === "live" && " · giá trực tiếp ở thanh mã chưa vào phân tích"}
+        </p>
         {shown.key === "progress" && <Progress d={data} learn={learn} />}
         {shown.key === "laws" && <Laws d={data} learn={learn} />}
         {shown.key === "levels" && <Levels d={data} />}

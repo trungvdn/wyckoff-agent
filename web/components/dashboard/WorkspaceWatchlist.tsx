@@ -6,12 +6,14 @@
 // badge pha, sự kiện gần nhất ("Spring · 2 phiên trước"), giá, % trong phiên. Mã đang xem có viền trái xanh ngọc; mã
 // "Cấu trúc vô hiệu" mờ đi và xếp cuối. Bấm dòng thì mở trang của mã đó cùng khung. Chỉ đọc view model do server tính, không tự phân tích.
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
+import { ScrollEdges } from "@/components/ui/ScrollEdges";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ApiError, getVn30, getWatchlist } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct2, fmtPrice } from "@/lib/format";
-import { symbolHref } from "@/lib/market";
+import { TIMEFRAMES, symbolHref } from "@/lib/market";
+import { useScrollEdges } from "@/lib/useScrollEdges";
 import { CollapseButton } from "./ChartFocus";
 import type { ListItem, Timeframe, Vn30, Watchlist } from "@/lib/types";
 
@@ -62,6 +64,15 @@ function subline(r: ListItem): string {
   return r.stage ?? "Chưa có cấu trúc";
 }
 
+// Tooltip của dòng: chữ bị cắt (badge pha, sự kiện gần nhất) và nguồn của giá, pha (khung 1D, phiên nào) để đối chiếu
+// với thanh mã, biểu đồ đang xem khung khác hoặc giá trực tiếp
+function rowTitle(r: ListItem): string {
+  if (!isOk(r)) return `${r.symbol}: ${r.error ?? "chưa phân tích được"}`;
+  const parts = [r.symbol, r.phase, r.stage, subline(r)].filter((x): x is string => !!x);
+  const when = r.as_of ? `Giá đóng cửa, pha khung Ngày · phiên ${fmtDate(r.as_of)}` : "Giá đóng cửa, pha khung Ngày";
+  return `${[...new Set(parts)].join(" · ")}\n${when}`;
+}
+
 function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe }) {
   const ok = isOk(r) ? r : null;
   const pctTone = !ok ? "text-muted" : ok.day_pct > 0 ? "text-pos" : ok.day_pct < 0 ? "text-neg" : "text-ref";
@@ -72,6 +83,7 @@ function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe 
       <Link
         href={symbolHref(r.symbol, tf)}
         aria-current={current ? "page" : undefined}
+        title={rowTitle(r)}
         className={cx(
           "grid h-14 grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 border-b border-line px-3 transition-colors last:border-b-0 wide:h-12",
           current ? "bg-row-active/10 shadow-[inset_2px_0_0_var(--color-row-active)]" : "hover:bg-raised",
@@ -81,7 +93,7 @@ function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe 
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="font-mono text-[13px] leading-4 font-semibold text-fg">{r.symbol}</span>
           {ok?.phase && (
-            <span className={cx("truncate rounded px-1 text-[10px] leading-4 font-medium", badgeTone(r))}>{ok.phase}</span>
+            <span title={ok.phase} className={cx("truncate rounded px-1 text-[10px] leading-4 font-medium", badgeTone(r))}>{ok.phase}</span>
           )}
         </div>
         <span className={cx("text-right font-mono text-[13px] leading-4 font-semibold tabular-nums", pctTone)}>{ok ? fmtPrice(ok.price) : ""}</span>
@@ -92,7 +104,8 @@ function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe 
   );
 }
 
-export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timeframe }) {
+/** `asOf`: phiên cuối của phân tích đang xem (biểu đồ, cột Chẩn đoán), để báo khi dòng của mã này khác thời điểm. */
+export function WorkspaceWatchlist({ symbol, tf, asOf }: { symbol: string; tf: Timeframe; asOf: string }) {
   const [source, setSource] = useState<Source>("watch");
   const [data, setData] = useState<Watchlist | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -101,21 +114,8 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
   const [vn30Error, setVn30Error] = useState<string | null>(null);
   const [vn30Seq, setVn30Seq] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
-  // Hàng lọc cuộn ngang: còn pill bị che bên phải thì hiện dải mờ ở mép phải làm gợi ý cuộn
+  // Hàng lọc cuộn ngang: mép còn pill bị che thì hiện dải mờ và nút mũi tên (ScrollEdges)
   const pillsRef = useRef<HTMLDivElement>(null);
-  const [moreRight, setMoreRight] = useState(false);
-  const checkPills = useCallback(() => {
-    const el = pillsRef.current;
-    if (el) setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-  }, []);
-  useEffect(() => {
-    const el = pillsRef.current;
-    if (!el) return;
-    checkPills();
-    const ro = new ResizeObserver(checkPills);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [checkPills]);
 
   useEffect(() => {
     let alive = true;
@@ -148,8 +148,16 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
     .sort((a, b) => Number(isInvalid(a)) - Number(isInvalid(b)));
   const counts = Object.fromEntries(FILTERS.map((f) => [f.id, items.filter((r) => matches(r, f.id)).length])) as Record<Filter, number>;
   const noScanYet = isVn30 && vn30 !== null && vn30.as_of === null;
+  // Đối chiếu với biểu đồ: danh sách luôn là khung Ngày; khung khác hoặc phiên khác (lượt quét VN30 cũ hơn) thì ghi rõ
+  const tfLabel = TIMEFRAMES.find((t) => t.id === tf)?.label ?? tf;
+  const mine = items.find((r) => r.symbol === symbol && isOk(r));
+  const mismatch = tf !== "1D"
+    ? `Biểu đồ đang ở khung ${tfLabel}: pha, giá ở đây theo khung Ngày nên có thể khác.`
+    : mine?.as_of && mine.as_of !== asOf
+      ? `${symbol} ở danh sách tính tới phiên ${fmtDate(mine.as_of)}, biểu đồ tới phiên ${fmtDate(asOf)}.`
+      : null;
   // Số đếm trong pill đổi độ rộng nội dung (ResizeObserver chỉ thấy khung đổi): đo lại khi dữ liệu về
-  useEffect(checkPills, [shown, checkPills]);
+  const pillEdges = useScrollEdges(pillsRef, shown);
 
   return (
     <section aria-labelledby="ws-watch-h" className="flex flex-col overflow-hidden rounded-[10px] border border-line bg-surface wide:h-[calc(var(--chart-h,620px)_+_var(--chart-chrome,150px))]">
@@ -180,7 +188,6 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
       <div className="relative border-t border-line bg-sunken">
       <div
         ref={pillsRef}
-        onScroll={checkPills}
         role="group"
         aria-label="Lọc theo pha"
         className="no-scrollbar flex flex-nowrap gap-1 overflow-x-auto px-3 py-1.5"
@@ -204,13 +211,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
           </button>
         ))}
       </div>
-        <span
-          aria-hidden
-          className={cx(
-            "pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-sunken to-transparent transition-opacity",
-            moreRight ? "opacity-100" : "opacity-0",
-          )}
-        />
+        <ScrollEdges target={pillsRef} edges={pillEdges} bg="sunken" label="bộ lọc pha" />
       </div>
       <div className="flex min-h-0 flex-1 flex-col border-t border-line">
         {shownError ? (
@@ -243,15 +244,24 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
           </ul>
         )}
       </div>
-      {isVn30 ? (
-        <p className="m-0 mt-auto border-t border-line bg-surface px-3 py-2 text-[11px] text-muted">
-          {vn30?.as_of ? `Pha theo lượt quét ngày ${fmtDate(vn30.as_of)}` : "Pha lấy từ lượt quét gần nhất"}
-        </p>
-      ) : (
-        <Link href="/danh-muc/theo-doi" className="mt-auto flex min-h-10 items-center border-t border-line bg-surface px-3 text-[11px] text-muted hover:text-fg wide:min-h-8">
-          Quản lý danh sách theo dõi
-        </Link>
-      )}
+      {/* Chân: nguồn và thời điểm của giá, pha trong danh sách; khác biểu đồ thì thêm một dòng cảnh báo */}
+      <div className="mt-auto flex flex-none flex-col gap-0.5 border-t border-line bg-surface px-3 py-1.5 text-[11px] leading-4">
+        <div className="flex items-center gap-2">
+          {/* Theo dõi: mỗi mã một phiên (mã DEMO, mã ngừng giao dịch có thể cũ hơn), chân ghi phiên mới nhất, phiên từng mã ở
+              tooltip của dòng */}
+          <span className="min-w-0 flex-1 truncate text-faint tabular-nums" title={isVn30 ? undefined : "Giá đóng cửa và pha theo khung Ngày; rê chuột vào từng mã để xem phiên của mã đó"}>
+            {isVn30
+              ? vn30?.as_of ? `Pha theo lượt quét ngày ${fmtDate(vn30.as_of)}` : "Pha lấy từ lượt quét gần nhất"
+              : data?.as_of ? `Giá đóng cửa · khung Ngày · mới nhất ${fmtDate(data.as_of)}` : "Giá đóng cửa · khung Ngày"}
+          </span>
+          {!isVn30 && (
+            <Link href="/danh-muc/theo-doi" className="flex min-h-8 flex-none items-center text-muted hover:text-fg wide:min-h-5">
+              Quản lý
+            </Link>
+          )}
+        </div>
+        {mismatch && <p role="note" className="m-0 text-notice-warn">{mismatch}</p>}
+      </div>
     </section>
   );
 }

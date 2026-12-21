@@ -36,7 +36,7 @@ export function Dashboard({ data }: { data: Analysis }) {
             <Banner notices={data.notices.filter((t) => !(data.symbol === "DEMO" && t.includes("DEMO")))} warnings={[]} />
             <main className="flex flex-col gap-4 pb-16 sm:gap-5">
               <TripleWorkspace
-                left={<WorkspaceWatchlist symbol={data.symbol} tf={data.timeframe} />}
+                left={<WorkspaceWatchlist symbol={data.symbol} tf={data.timeframe} asOf={data.as_of} />}
                 chart={<PriceChart data={data} footer={<EventLog data={data} />} />}
                 side={<DiagnosisPanel data={data} />}
               />

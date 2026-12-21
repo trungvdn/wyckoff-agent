@@ -22,10 +22,12 @@ import { ChevronDown, ChevronLeft, ChevronRight, Eraser, HelpCircle, ListFilter,
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { SetQuote, type HeaderQuote } from "@/components/layout/QuoteContext";
 import { Card, cx } from "@/components/ui/Card";
+import { ScrollEdges } from "@/components/ui/ScrollEdges";
 import { fmtDate, fmtDateShort, fmtPct, fmtPrice, fmtRatio, fmtTime, fmtVolume } from "@/lib/format";
 import { useTheme } from "@/lib/useTheme";
 import type { Analysis, Bar, ChartEvent, RealtimeBar, RealtimeCandle, VolumeNote, VolumeNoteKind } from "@/lib/types";
 import { useRealtime } from "@/lib/useRealtime";
+import { useScrollEdges } from "@/lib/useScrollEdges";
 import { useChartFocus } from "./ChartFocus";
 import { useLearnMode } from "./LearnMode";
 import { StateMark } from "./EventState";
@@ -210,9 +212,14 @@ function LayerPills({ layers, periods, onToggle }: { layers: Layers; periods: [n
   const all = layerList(periods);
   const shown = all.filter((l) => DEFAULT_LAYERS[l.id] || layers[l.id]);
   const more = all.filter((l) => !DEFAULT_LAYERS[l.id] && !layers[l.id]);
+  const row = useRef<HTMLDivElement>(null);
+  const edges = useScrollEdges(row, shown.length);
+  // Hàng lớp là phần duy nhất được co (21/12/2026): màn 320–375px có thêm nút Trực tiếp thì hàng cuộn ngang, có dải mờ
+  // và mũi tên ở mép, thay vì tràn đè lên nút lọc sự kiện, Trực tiếp, Công cụ
   return (
-    <div className="flex max-w-full flex-none items-center gap-1">
-      <div role="group" aria-label="Lớp hiển thị trên biểu đồ" className="flex max-w-full flex-none gap-0.5 overflow-x-auto rounded-lg border border-line-strong bg-sunken p-0.5 [scrollbar-width:none]">
+    <div className="flex min-w-0 max-w-full items-center gap-1">
+      <div className="relative min-w-0 overflow-hidden rounded-lg border border-line-strong bg-sunken">
+      <div ref={row} role="group" aria-label="Lớp hiển thị trên biểu đồ" className="flex min-w-0 gap-0.5 overflow-x-auto p-0.5 [scrollbar-width:none]">
         {shown.map((l) => {
           const on = layers[l.id];
           const off = l.id === "vsa" && !layers.volume;
@@ -232,6 +239,8 @@ function LayerPills({ layers, periods, onToggle }: { layers: Layers; periods: [n
             </button>
           );
         })}
+      </div>
+      <ScrollEdges target={row} edges={edges} bg="sunken" label="lớp biểu đồ" />
       </div>
       {/* Điện thoại: lớp đang ẩn nằm trong menu Công cụ để hàng công cụ vừa một hàng */}
       {more.length > 0 && <div className="hidden sm:block"><MoreLayers items={more} onPick={onToggle} /></div>}
@@ -489,9 +498,10 @@ function EventFilter({ events, hidden, disabled, onChange, rejected, onRejected 
         title={disabled ? "Bật lớp Sự kiện Wyckoff trước" : "Chọn loại sự kiện hiện trên biểu đồ"}
         onClick={() => setOpen((v) => !v)}
         aria-label={`Loại sự kiện: hiện ${shown}/${counts.size}`}
-        className="inline-flex h-10 flex-none cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2 text-xs font-medium whitespace-nowrap text-fg-2 transition-colors hover:border-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 wide:h-8"
+        className="inline-flex h-10 flex-none cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2 text-xs font-medium whitespace-nowrap text-fg-2 transition-colors hover:border-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 max-[400px]:px-1.5 wide:h-8"
       >
-        <ListFilter aria-hidden="true" className="size-3.5" strokeWidth={2} />
+        {/* Màn dưới 400px bỏ biểu tượng, chỉ giữ số đếm để hàng công cụ không tràn */}
+        <ListFilter aria-hidden="true" className="size-3.5 max-[400px]:hidden" strokeWidth={2} />
         <span className="font-mono text-muted tabular-nums">{shown}/{counts.size}</span>
       </button>
       {open && (
@@ -720,7 +730,7 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
         background: { type: ColorType.Solid, color: color("surface") },
         textColor: color("muted"),
         fontFamily,
-        fontSize: 11,
+        fontSize: narrow ? 10 : 11,   // màn hẹp: trục giá hẹp hơn, nhường chỗ cho nến
         panes: { separatorColor: color("line-strong"), separatorHoverColor: color("line") },
       },
       grid: { vertLines: { visible: false }, horzLines: { color: color("grid") } },
@@ -1101,13 +1111,14 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
   ].filter(Boolean).join(". ");
 
   return (
-    <Card labelledBy="chart-h" className="gap-2 p-3 sm:p-3.5 wide:gap-2 wide:px-3 wide:pt-2.5 wide:pb-3">
+    // Điện thoại: thẻ tràn gần sát mép màn hình, lề trong 6px để vùng nến rộng nhất có thể (giữ viền thẻ)
+    <Card labelledBy="chart-h" className="gap-2 px-1.5 py-2 max-sm:-mx-2.5 sm:p-3.5 wide:gap-2 wide:px-3 wide:pt-2.5 wide:pb-3">
       <SetQuote quote={headerQuote(d, realtime.on ? realtime.data : null, realtime.stale)} />
       <h2 id="chart-h" className="sr-only">Biểu đồ giá &amp; khối lượng</h2>
 
       {/* Hàng công cụ một hàng (21/12/2026, kiểu TradingView): trái là lớp hiển thị, lọc sự kiện, khoảng thời gian; phải là
           Trực tiếp, menu Công cụ (phóng to, thu nhỏ, biểu đồ sạch, chú giải), Mở rộng. OHLCV nổi ở góc trái vùng vẽ */}
-      <div className="flex flex-nowrap items-center gap-1.5">
+      <div className="flex flex-nowrap items-center gap-1.5 px-1 sm:px-0">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <LayerPills layers={layers} periods={d.ema_periods} onToggle={toggleLayer} />
           <EventFilter
@@ -1127,7 +1138,7 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
             aria-label="Giá trực tiếp"
             title={`${realtime.on ? "Tắt" : "Bật"} giá trực tiếp. ${LIVE_NOTE}`}
             onClick={realtime.toggle}
-            className={cx("inline-flex h-10 flex-none cursor-pointer items-center gap-1.5 rounded-lg border bg-surface px-2.5 text-xs font-medium transition-colors wide:h-8 wide:px-2", realtime.on ? "border-live/60 text-live" : "border-line-strong text-fg-2 hover:border-muted hover:text-fg")}
+            className={cx("inline-flex h-10 flex-none cursor-pointer items-center gap-1.5 rounded-lg border bg-surface px-2.5 max-[400px]:px-2 text-xs font-medium transition-colors wide:h-8 wide:px-2", realtime.on ? "border-live/60 text-live" : "border-line-strong text-fg-2 hover:border-muted hover:text-fg")}
           >
             <Radio aria-hidden="true" className="size-3.5" strokeWidth={2} />
             <span className="hidden sm:inline">Trực tiếp</span>

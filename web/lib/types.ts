@@ -1171,6 +1171,8 @@ export interface ListItem {
   /** Sự kiện Wyckoff gần nhất trong 60 phiên (bỏ sự kiện bị bác bỏ); `ago` số phiên trước, 0 là phiên cuối. */
   last_event?: { kind: string; ago: number } | null;
   locked?: boolean;
+  /** Phiên của giá và pha (khung 1D: Theo dõi là phân tích trong cache, VN30 là lượt quét); null khi lỗi */
+  as_of?: string | null;
 }
 
 /** GET /api/watchlist/vn30: 30 mã VN30 theo lượt quét mới nhất; `as_of` null khi chưa có lượt quét nào. */

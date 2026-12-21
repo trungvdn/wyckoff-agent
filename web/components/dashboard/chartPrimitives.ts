@@ -256,7 +256,7 @@ export interface EventLabelSpec {
 const REJECTED_EVENT_ALPHA = 0.3;
 const TEXT_H = 15;
 const LABEL_EDGE = 9;   // nửa chiều cao ô chữ nhãn sự kiện + 2px, giữ chữ trong vùng giá
-const MAX_TIERS = 3;   // nhãn phải xếp quá 3 tầng thì chỉ còn tam giác, chi tiết xem ở tooltip
+const MAX_TIERS = 3;   // nhãn phải xếp quá 3 tầng ở cả hai phía nến thì chỉ còn tam giác, chi tiết xem ở tooltip
 
 /** Nhãn sự kiện Wyckoff: tam giác chỉ vào nến + tên trên nền mờ để đọc được trên nến. Nhãn gần nhau được xếp tầng,
  *  không đè nhau và không bị cắt ở mép; quá `MAX_TIERS` tầng thì chỉ còn tam giác.
@@ -317,15 +317,20 @@ export class EventLabels implements ISeriesPrimitive<Time> {
             const text = e.status === "potential" ? `${e.kind}?` : e.kind;
             const w = context.measureText(text).width;
             const tx = Math.min(Math.max(x, w / 2 + 4), mediaSize.width - w / 2 - 4);
-            let ty = tip + dir * (tall + 10);
-            let tier = 0;
-            while (tier < MAX_TIERS && placed.some((p) => Math.abs(p.x - tx) < (p.w + w) / 2 + 6 && Math.abs(p.y - ty) < TEXT_H)) {
-              ty += dir * TEXT_H;
-              tier += 1;
-            }
-            if (tier >= MAX_TIERS) continue;
-            // Không vẽ chữ ra ngoài vùng giá (bị cắt mất): nến sát mép trên / dưới thì kéo nhãn vào trong
-            ty = Math.min(Math.max(ty, LABEL_EDGE), mediaSize.height - LABEL_EDGE);
+            // Chỗ đặt chữ: xếp tầng phía của nhãn, kẹp trong vùng giá rồi mới so chồng (nến sát mép kéo nhãn vào trong
+            // có thể đè nhãn khác). Màn hẹp hết tầng phía mình thì thử phía bên kia nến trước khi chỉ còn tam giác.
+            const clash = (cy: number) => placed.some((p) => Math.abs(p.x - tx) < (p.w + w) / 2 + 4 && Math.abs(p.y - cy) < TEXT_H);
+            const clamp = (cy: number) => Math.min(Math.max(cy, LABEL_EDGE), mediaSize.height - LABEL_EDGE);
+            const slot = (side: number, from: number) => {
+              for (let tier = 0; tier < MAX_TIERS; tier += 1) {
+                const cy = clamp(from + side * (10 + tier * TEXT_H));
+                if (!clash(cy)) return cy;
+              }
+              return null;
+            };
+            const ty = slot(dir, tip + dir * tall)
+              ?? slot(-dir, host.series.priceToCoordinate(e.above ? e.low : e.high) ?? y);
+            if (ty === null) continue;
             placed.push({ x: tx, y: ty, w });
             context.globalAlpha = alpha * 0.85;
             context.fillStyle = labelBg;
