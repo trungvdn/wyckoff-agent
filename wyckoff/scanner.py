@@ -232,16 +232,22 @@ class ScanStore:
         with self._connect() as conn:
             return [r[0] for r in conn.execute("SELECT as_of FROM scans ORDER BY as_of DESC").fetchall()]
 
-    def scan(self, as_of: str | None = None) -> dict[str, Any] | None:
-        """Một lượt quét (mặc định lượt của phiên mới nhất)."""
+    def scan(self, as_of: str | None = None, symbols: Iterable[str] | None = None) -> dict[str, Any] | None:
+        """Một lượt quét (mặc định lượt của phiên mới nhất). `symbols`: chỉ đọc dòng của các mã này (rổ VN30), không đọc
+        và parse cả lượt."""
         with self._connect() as conn:
             q = "SELECT as_of, started, finished, universe, failed FROM scans "
             meta = conn.execute(q + ("WHERE as_of = ?" if as_of else "ORDER BY as_of DESC LIMIT 1"),
                                 (as_of,) if as_of else ()).fetchone()
             if meta is None:
                 return None
+            where, params = "WHERE as_of = ?", [meta[0]]
+            if symbols is not None:
+                wanted = sorted(set(symbols))
+                where += f" AND symbol IN ({', '.join('?' for _ in wanted)})" if wanted else " AND FALSE"
+                params += wanted
             rows = [json.loads(d) for (d,) in
-                    conn.execute("SELECT data FROM scan_rows WHERE as_of = ? ORDER BY symbol", (meta[0],)).fetchall()]
+                    conn.execute(f"SELECT data FROM scan_rows {where} ORDER BY symbol", tuple(params)).fetchall()]
         return {"as_of": meta[0], "started": meta[1], "finished": meta[2], "universe": meta[3],
                 "failed": json.loads(meta[4]), "rows": rows}
 

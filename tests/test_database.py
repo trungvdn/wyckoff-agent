@@ -63,6 +63,9 @@ def test_quet_va_bo_loc(db):
     s.save_scan(rows[:1], [], started="c", finished="d", universe=1)   # quét lại cùng phiên: thay lượt cũ
     data = s.scan()
     assert s.sessions() == ["2026-11-12"] and data["rows"] == rows[:1] and data["universe"] == 1
+    s.save_scan(rows, [], started="e", finished="f", universe=2)
+    assert [r["symbol"] for r in s.scan(symbols=("HPG", "VNM"))["rows"]] == ["HPG"]   # chỉ đọc dòng của các mã hỏi
+    assert s.scan(symbols=())["rows"] == [] and len(s.scan()["rows"]) == 2
     b = s.add_filter("bộ lọc b", {"stage": "Markup"})
     a = s.add_filter("Bộ lọc A", {})
     with pytest.raises(DuplicateFilter):

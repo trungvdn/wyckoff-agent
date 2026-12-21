@@ -110,7 +110,11 @@ def load_ohlcv(symbol: str, tf: str, cfg: Config, *, start: str | None = None, e
 
 def run_analysis(symbol: str, tf: str, cfg: Config, **kw: Any) -> AnalysisResult:
     """Phân tích trên toàn bộ dữ liệu đã tải (vị trí `idx` của sự kiện khớp với `result.df`)."""
-    ohlcv = load_ohlcv(symbol, tf, cfg, **kw)
+    return analyze_loaded(symbol, tf, load_ohlcv(symbol, tf, cfg, **kw), cfg)
+
+
+def analyze_loaded(symbol: str, tf: str, ohlcv: pd.DataFrame, cfg: Config) -> AnalysisResult:
+    """Như `run_analysis` trên OHLCV đã tải sẵn (cache phân tích của API so dữ liệu trước khi phân tích lại)."""
     min_bars = cfg.indicators.sma_period + cfg.swings.left + cfg.swings.right
     if len(ohlcv) < min_bars:
         raise DataUnavailable(f"{symbol}: chỉ có {len(ohlcv)} nến ở khung {tf}, cần ít nhất {min_bars}", status=422)

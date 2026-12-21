@@ -10,12 +10,12 @@ import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { ScrollEdges } from "@/components/ui/ScrollEdges";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ApiError, getVn30, getWatchlist } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct2, fmtPrice } from "@/lib/format";
 import { TIMEFRAMES, symbolHref } from "@/lib/market";
 import { useScrollEdges } from "@/lib/useScrollEdges";
+import { loadList, rememberSource, selectedSource, useListCache } from "@/lib/watchlistCache";
 import { CollapseButton } from "./ChartFocus";
-import type { ListItem, Timeframe, Vn30, Watchlist } from "@/lib/types";
+import type { ListItem, Timeframe } from "@/lib/types";
 
 type Filter = "all" | "C" | "D" | "dist";
 type Source = "watch" | "vn30";
@@ -104,50 +104,58 @@ function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe 
   );
 }
 
-/** `asOf`: phiên cuối của phân tích đang xem (biểu đồ, cột Chẩn đoán), để báo khi dòng của mã này khác thời điểm. */
+/** Tải trước "Theo dõi" ở nền sau khi VN30 đã về (hoặc tối đa chừng này), lúc trình duyệt rảnh. */
+const PRELOAD_FALLBACK_MS = 4_000;
+
+/** `asOf`: phiên cuối của phân tích đang xem (biểu đồ, cột Chẩn đoán), để báo khi dòng của mã này khác thời điểm.
+ *  Tab mặc định VN30 (đọc lượt quét đã lưu, nhanh); "Theo dõi" (phân tích từng mã ở server) tải trước ở nền với ưu tiên
+ *  thấp, không tự chuyển tab. Dữ liệu cả hai qua cache stale-while-revalidate của lib/watchlistCache.ts. */
 export function WorkspaceWatchlist({ symbol, tf, asOf }: { symbol: string; tf: Timeframe; asOf: string }) {
-  const [source, setSource] = useState<Source>("watch");
-  const [data, setData] = useState<Watchlist | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [seq, setSeq] = useState(0);
-  const [vn30, setVn30] = useState<Vn30 | null>(null);
-  const [vn30Error, setVn30Error] = useState<string | null>(null);
-  const [vn30Seq, setVn30Seq] = useState(0);
+  // Tab người dùng đã chọn trong phiên giữ nguyên khi đổi mã; chưa chọn thì VN30, trừ khi chưa có lượt quét nào (máy
+  // chủ mới) thì mở "Theo dõi"
+  const [choice, setChoice] = useState<Source | null>(() => selectedSource());
+  const vn30 = useListCache("vn30", true);
+  const noScan = vn30.data !== null && vn30.data.as_of === null;
+  const source: Source = choice ?? (noScan ? "watch" : "vn30");
+  const watch = useListCache("watch", source === "watch");
   const [filter, setFilter] = useState<Filter>("all");
   // Hàng lọc cuộn ngang: mép còn pill bị che thì hiện dải mờ và nút mũi tên (ScrollEdges)
   const pillsRef = useRef<HTMLDivElement>(null);
+  const data = watch.data;
 
+  const vn30Settled = vn30.data !== null || vn30.error !== null;
+  // Tải trước "Theo dõi": sau khi VN30 xong (không tranh với VN30, biểu đồ đã có từ server), khi trình duyệt rảnh
   useEffect(() => {
-    let alive = true;
-    getWatchlist()
-      .then((d) => { if (alive) { setData(d); setError(null); } })
-      .catch((err: unknown) => { if (alive) setError(err instanceof ApiError ? err.message : "Không tải được danh sách theo dõi."); });
-    return () => { alive = false; };
-  }, [seq]);
+    if (source === "watch") return;   // đang xem thì useListCache đã tải
+    let cancelled = false;
+    let idle: number | null = null;
+    const start = () => {
+      if (cancelled) return;
+      const run = () => { if (!cancelled) void loadList("watch", { background: true }); };
+      if ("requestIdleCallback" in window) idle = window.requestIdleCallback(run, { timeout: 2_000 });
+      else run();
+    };
+    const timer = window.setTimeout(start, vn30Settled ? 0 : PRELOAD_FALLBACK_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (idle !== null && "cancelIdleCallback" in window) window.cancelIdleCallback(idle);
+    };
+  }, [source, vn30Settled]);
 
-  // VN30 chỉ tải khi người dùng mở tab, tải lại khi bấm Thử lại
-  useEffect(() => {
-    if (source !== "vn30") return;
-    let alive = true;
-    getVn30()
-      .then((d) => { if (alive) { setVn30(d); setVn30Error(null); } })
-      .catch((err: unknown) => { if (alive) setVn30Error(err instanceof ApiError ? err.message : "Không tải được danh sách VN30."); });
-    return () => { alive = false; };
-  }, [source, vn30Seq]);
-
+  const pick = (s: Source) => { rememberSource(s); setChoice(s); };
   const isVn30 = source === "vn30";
-  const shown = isVn30 ? vn30 : data;
-  const shownError = isVn30 ? vn30Error : error;
-  const retry = () => {
-    if (isVn30) { setVn30Error(null); setVn30Seq((n) => n + 1); } else { setError(null); setSeq((n) => n + 1); }
-  };
+  const current = isVn30 ? vn30 : watch;
+  const shown = current.data;
+  const shownError = current.error;
+  const retry = current.retry;
   const items: ListItem[] = shown?.rows ?? [];
   // Mã "Cấu trúc vô hiệu" xuống cuối, thứ tự còn lại giữ như server trả (sort ổn định)
   const rows = items
     .filter((r) => matches(r, filter))
     .sort((a, b) => Number(isInvalid(a)) - Number(isInvalid(b)));
   const counts = Object.fromEntries(FILTERS.map((f) => [f.id, items.filter((r) => matches(r, f.id)).length])) as Record<Filter, number>;
-  const noScanYet = isVn30 && vn30 !== null && vn30.as_of === null;
+  const noScanYet = isVn30 && noScan;
   // Đối chiếu với biểu đồ: danh sách luôn là khung Ngày; khung khác hoặc phiên khác (lượt quét VN30 cũ hơn) thì ghi rõ
   const tfLabel = TIMEFRAMES.find((t) => t.id === tf)?.label ?? tf;
   const mine = items.find((r) => r.symbol === symbol && isOk(r));
@@ -172,7 +180,7 @@ export function WorkspaceWatchlist({ symbol, tf, asOf }: { symbol: string; tf: T
               key={s.id}
               type="button"
               aria-pressed={source === s.id}
-              onClick={() => setSource(s.id)}
+              onClick={() => pick(s.id)}
               className={cx(
                 "h-9 cursor-pointer rounded-[5px] px-3 text-[12px] font-semibold transition-colors wide:h-6 wide:px-2 wide:text-[11px]",
                 source === s.id ? "bg-pos text-on-pos shadow-sm" : "text-muted hover:text-fg",
@@ -251,7 +259,7 @@ export function WorkspaceWatchlist({ symbol, tf, asOf }: { symbol: string; tf: T
               tooltip của dòng */}
           <span className="min-w-0 flex-1 truncate text-faint tabular-nums" title={isVn30 ? undefined : "Giá đóng cửa và pha theo khung Ngày; rê chuột vào từng mã để xem phiên của mã đó"}>
             {isVn30
-              ? vn30?.as_of ? `Pha theo lượt quét ngày ${fmtDate(vn30.as_of)}` : "Pha lấy từ lượt quét gần nhất"
+              ? vn30.data?.as_of ? `Pha theo lượt quét ngày ${fmtDate(vn30.data.as_of)}` : "Pha lấy từ lượt quét gần nhất"
               : data?.as_of ? `Giá đóng cửa · khung Ngày · mới nhất ${fmtDate(data.as_of)}` : "Giá đóng cửa · khung Ngày"}
           </span>
           {!isVn30 && (
@@ -261,6 +269,13 @@ export function WorkspaceWatchlist({ symbol, tf, asOf }: { symbol: string; tf: T
           )}
         </div>
         {mismatch && <p role="note" className="m-0 text-notice-warn">{mismatch}</p>}
+        {/* Làm mới ở nền không được: vẫn hiện bản đã tải nhưng ghi rõ, kèm Thử lại */}
+        {current.staleError && shown && (
+          <p role="status" className="m-0 flex items-center gap-2 text-notice-warn">
+            <span className="min-w-0 flex-1 truncate" title={current.staleError}>Chưa làm mới được, đang hiện bản đã tải trước đó.</span>
+            <button type="button" onClick={retry} className="flex-none cursor-pointer text-fg-2 underline underline-offset-2 hover:text-fg">Thử lại</button>
+          </p>
+        )}
       </div>
     </section>
   );
