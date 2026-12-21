@@ -96,7 +96,7 @@ from wyckoff.market_indices import FINAL_AFTER, INDICES, IndexDaily, IndexIntrad
 from wyckoff.paper.minutes import MinuteSource, dnse_minutes
 from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
-from wyckoff.paper.settings import load_paper_config
+from wyckoff.paper.settings import VN30, load_paper_config
 from wyckoff.paper.store import PaperStore
 from wyckoff.partners import BANNER_MIN_FILLED_ORDERS, PartnerCatalog, Placement, ReferralStore
 from wyckoff.contest_awards import ContestAwards
@@ -2459,7 +2459,7 @@ def create_app(settings: Settings | None = None,
         """30 mã VN30 từ lượt quét mới nhất (wyckoff/vn30.py), cùng khóa `analysis_max` như danh sách theo dõi."""
         user = current_user()
         viewed = analysis_today(user)
-        return vn30_view(scans.scan(), None if viewed is None else set(viewed))
+        return vn30_view(scans.scan(symbols=VN30), None if viewed is None else set(viewed))
 
     @app.get("/api/watchlist/symbols")
     def watchlist_symbols() -> dict[str, Any]:

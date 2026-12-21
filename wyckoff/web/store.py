@@ -2,11 +2,13 @@
 Tách khỏi app.py để dùng được mà không phải dựng ứng dụng web."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import threading
 import time
 from dataclasses import asdict, dataclass, field, replace
+from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
@@ -16,6 +18,7 @@ from wyckoff.agent.explain import ExplainResult, explain
 from wyckoff.agent.llm import DEFAULT_MODEL, AnthropicClient, LLMClient, LLMError
 from wyckoff.agent.payload import build_payload
 from wyckoff.config import Config, load_config
+from wyckoff.data.cache import cache_path
 from wyckoff.db import Database, open_database
 from wyckoff.market import relative_strength
 from wyckoff.pipeline import analyze
@@ -26,7 +29,7 @@ from wyckoff.indicators.core import add_indicators
 from wyckoff.portfolio import Holding, PortfolioStore, Rule, RuleSet, error_row, holding_row, portfolio_view, rule_catalog
 from wyckoff.watchlist import Watch, error_watch_row, watch_row
 from wyckoff.scanner import ScanProgress, scan_row
-from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, DataUnavailable, cached_symbols, is_index, load_market,
+from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, DataUnavailable, analyze_loaded, cached_symbols, is_index, load_market,
                              load_market_overview, load_ohlcv, prepare_index, run_analysis, update_symbol)
 from wyckoff.web.viewmodel import build_view
 
@@ -200,16 +203,41 @@ class Entry:
     view: dict[str, Any]
     payload: dict[str, Any]
     explanation: dict[str, Any] | None = None
+    # Dùng lại khi hết `ttl_s` mà dữ liệu nguồn không đổi (AnalysisStore._reuse_or_build)
+    stamp: tuple[Any, ...] | None = None   # ngày và (mtime, cỡ) các file CSV đã đọc; chỉ khi máy chủ offline
+    fingerprint: str | None = None          # băm OHLCV (và chỉ số) đã phân tích
+
+
+def frame_fingerprint(*frames: pd.DataFrame | None) -> str:
+    """Băm nội dung (chỉ mục, cột, giá trị) của các bảng đầu vào: trùng băm thì pipeline cho cùng kết quả (tất định)."""
+    h = hashlib.blake2b(digest_size=16)
+    for df in frames:
+        if df is None:
+            h.update(b"\x00none")
+            continue
+        h.update(",".join(map(str, df.columns)).encode())
+        h.update(pd.util.hash_pandas_object(df, index=True).to_numpy().tobytes())
+    return h.hexdigest()
+
+
+MarketIndex = tuple[pd.DataFrame, Any, str]   # như `prepare_index`: (OHLCV chỉ số, kết quả phân tích, mã chỉ số)
 
 
 class AnalysisStore:
-    """Cache trong bộ nhớ theo (mã, khung), hết hạn sau `ttl_s`; khóa riêng từng khóa để không tải trùng."""
+    """Cache trong bộ nhớ theo (mã, khung), có khóa riêng từng khóa để không tải trùng.
+
+    Bản cũ hơn `ttl_s` không bị phân tích lại nếu dữ liệu nguồn không đổi: máy chủ offline so ngày và (mtime, cỡ) file CSV
+    (không đọc file), còn lại đọc OHLCV rồi so băm nội dung. Pipeline tất định theo OHLCV và cấu hình (cấu hình không đổi
+    trong một tiến trình) nên dùng lại cho đúng kết quả như phân tích lại. Chỉ số so sánh (VN-Index) được phân tích một lần
+    cho mọi mã, phân tích lại khi dữ liệu chỉ số đổi (trước đây `load_market` chạy lại cho từng mã)."""
 
     def __init__(self, settings: Settings, cfg: Config, client_factory: Callable[[], tuple[LLMClient | None, str]]):
         self.settings, self.cfg = settings, cfg
         self._entries: dict[tuple[str, str], Entry] = {}
         self._locks: dict[tuple[str, str], threading.Lock] = {}
         self._guard = threading.Lock()
+        self._index_lock = threading.Lock()
+        self._index: tuple[tuple[str, str], MarketIndex] | None = None   # ((start, băm), chỉ số đã phân tích)
         self._client_factory = client_factory
         self._client: tuple[LLMClient | None, str] | None = None
 
@@ -231,8 +259,83 @@ class AnalysisStore:
             self._entries[key] = e
             return e
 
+    def _stamp(self, symbols: tuple[str, ...]) -> tuple[Any, ...] | None:
+        """Dấu dữ liệu nguồn không cần đọc file: chỉ khi offline (`get_ohlcv` chỉ đọc CSV, cắt tới hôm nay). Mã DEMO
+        hoặc thiếu file -> None (so băm nội dung)."""
+        if not self.cfg.data.offline or DEMO_SYMBOL in symbols:
+            return None
+        parts: list[Any] = [date.today().isoformat()]
+        for s in symbols:
+            try:
+                info = os.stat(cache_path(self.settings.cache_dir, s))
+            except OSError:
+                return None
+            parts.append((s, info.st_mtime_ns, info.st_size))
+        return tuple(parts)
+
+    def _reuse_or_build(self, key: tuple[str, str], refresh: bool, sources: tuple[str, ...],
+                        load: Callable[[], tuple[Any, str | None]], build: Callable[[Any], Entry]) -> Entry:
+        """Còn trong `ttl_s` thì trả ngay; hết hạn mà dấu file (offline) hoặc băm dữ liệu vừa đọc trùng bản cũ thì gia hạn
+        bản cũ (giữ cả diễn giải); khác thì phân tích lại. `load` trả (đầu vào, băm hoặc None khi không so được)."""
+        with self._lock(key):
+            e = self._entries.get(key)
+            now = time.monotonic()
+            if e is not None and not refresh and now - e.created < self.settings.ttl_s:
+                return e
+            stamp = self._stamp(sources)   # lấy trước khi đọc: file đổi giữa chừng thì lần sau thấy dấu khác
+            if e is not None and not refresh and stamp is not None and stamp == e.stamp:
+                e.created = now
+                return e
+            inputs, fp = load()
+            if e is not None and not refresh and fp is not None and fp == e.fingerprint:
+                e.created, e.stamp = now, stamp
+                return e
+            e = build(inputs)
+            e.stamp, e.fingerprint = (stamp, fp) if fp is not None else (None, None)
+            self._entries[key] = e
+            return e
+
+    def _uses_market(self, symbol: str, tf: str) -> bool:
+        return tf == "1D" and not self.settings.no_market and self.cfg.market.enabled
+
+    def _market_index(self, start: str) -> MarketIndex | None:
+        """Chỉ số so sánh đã phân tích, dùng chung cho mọi mã; như `load_market` tự tải (cùng `load_index`, `analyze`).
+        Lỗi -> None, `load_market` tự tải lại và xử lý lỗi như trước."""
+        from wyckoff.market import benchmark_for
+        from wyckoff.service import load_index
+
+        try:
+            with self._index_lock:
+                bench = benchmark_for(self.cfg.data.exchange, self.cfg.market)
+                idx = load_index(bench, self.cfg, start=start, cache_dir=self.settings.cache_dir)
+                key = (start, frame_fingerprint(idx))
+                if self._index is not None and self._index[0] == key:
+                    return self._index[1]
+                value: MarketIndex = (idx, analyze(idx, self.cfg), bench)
+                self._index = (key, value)
+                return value
+        except Exception as exc:  # noqa: BLE001 - để load_market báo lỗi theo cách cũ
+            logger.debug("Không chuẩn bị được chỉ số so sánh: %s", exc)
+            return None
+
     def get(self, symbol: str, tf: str, refresh: bool = False) -> Entry:
-        return self._cached((symbol, tf), refresh, lambda: self._build(symbol, tf))
+        start = DEFAULT_START[tf]
+        uses_market = self._uses_market(symbol, tf)
+        sources = (symbol, self._benchmark()) if uses_market and symbol != DEMO_SYMBOL else (symbol,)
+
+        def load() -> tuple[Any, str | None]:
+            ohlcv = load_ohlcv(symbol, tf, self.cfg, start=start, cache_dir=self.settings.cache_dir)
+            index = self._market_index(start) if uses_market and symbol != DEMO_SYMBOL else None
+            return (ohlcv, index), frame_fingerprint(ohlcv, index[0] if index else None) + f"|{uses_market}"
+
+        return self._reuse_or_build((symbol, tf), refresh, sources, load, lambda inp: self._build(symbol, tf, *inp))
+
+    def _benchmark(self) -> str:
+        from wyckoff.market import benchmark_for
+        try:
+            return benchmark_for(self.cfg.data.exchange, self.cfg.market)
+        except ValueError:
+            return ""
 
     def market(self, refresh: bool = False, tail: Callable[[str], list[dict[str, Any]]] | None = None) -> dict[str, Any]:
         """Số liệu trang thị trường. Khóa cache không trùng mã nào vì mã không chứa dấu gạch dưới. `tail`: nến ngày DNSE
@@ -252,17 +355,17 @@ class AnalysisStore:
                            f"phiên {span} lấy từ nến ngày DNSE để biểu đồ và xu hướng khớp với thanh chỉ số.")
         return Entry(time.monotonic(), {**view, "notices": notices}, {})
 
-    def _build(self, symbol: str, tf: str) -> Entry:
+    def _build(self, symbol: str, tf: str, ohlcv: pd.DataFrame, prepared: MarketIndex | None) -> Entry:
         st = self.settings
         start = DEFAULT_START[tf]
-        result = run_analysis(symbol, tf, self.cfg, start=start, cache_dir=st.cache_dir)
+        result = analyze_loaded(symbol, tf, ohlcv, self.cfg)
         notices: list[str] = []
         market = rs = None
         if tf != "1D":
             notices.append(f"Khung {TF_LABEL[tf].lower()}: ngưỡng detector được hiệu chỉnh cho khung ngày, kết quả chỉ để tham khảo.")
         elif not st.no_market and self.cfg.market.enabled:
             market, index, _ = load_market(result, symbol, self.cfg, start=start, cache_dir=st.cache_dir,
-                                           demo=symbol == DEMO_SYMBOL)
+                                           demo=symbol == DEMO_SYMBOL, index=prepared)
             if market is None:
                 notices.append("Không tải được dữ liệu chỉ số: bỏ qua bối cảnh thị trường.")
             else:   # chuỗi RS cho quy tắc RS yếu; chỉ số sau phiên cuối của mã bị bỏ
@@ -279,16 +382,27 @@ class AnalysisStore:
 
     def previous_view(self, symbol: str) -> dict[str, Any] | None:
         """View model tính đến phiên liền trước, để so sánh. Lỗi hoặc thiếu nến -> None (không so được)."""
-        def build() -> Entry:
+        def load() -> tuple[Any, str | None]:
             try:
                 ohlcv = load_ohlcv(symbol, "1D", self.cfg, start=DEFAULT_START["1D"], cache_dir=self.settings.cache_dir)
+            except Exception as exc:  # noqa: BLE001 - thiếu phần so sánh không được làm hỏng cả danh mục
+                return exc, None
+            return ohlcv, frame_fingerprint(ohlcv)
+
+        def build(ohlcv: Any) -> Entry:
+            try:
+                if isinstance(ohlcv, Exception):
+                    raise ohlcv
                 res = analyze(ohlcv.iloc[:-1], self.cfg)
                 view = build_view(res, build_payload(res, symbol, None), symbol, "1D")
             except Exception as exc:  # noqa: BLE001 - thiếu phần so sánh không được làm hỏng cả danh mục
                 logger.warning("Không so được %s với phiên trước: %s", symbol, exc)
                 view = {}
             return Entry(time.monotonic(), view, {})
-        return self._cached((symbol, "_previous"), False, build).view or None
+        e = self._reuse_or_build((symbol, "_previous"), False, (symbol,), load, build)
+        if not e.view:   # lỗi không giữ dấu: lần sau (hết TTL) thử lại
+            e.stamp = e.fingerprint = None
+        return e.view or None
 
     @property
     def sma_periods(self) -> tuple[int, int]:

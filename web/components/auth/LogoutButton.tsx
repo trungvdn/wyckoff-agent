@@ -5,6 +5,7 @@ import { cx } from "@/components/ui/Card";
 import { clearAskHistory } from "@/lib/askHistory";
 import { logout } from "@/lib/api";
 import { LOGIN_HREF } from "@/lib/market";
+import { clearWatchlistCache } from "@/lib/watchlistCache";
 
 /** Nút Đăng xuất trong menu; chỉ hiện khi máy chủ bật đăng nhập (Sidebar quyết định). */
 export function LogoutButton({ className }: { className?: string }) {
@@ -13,6 +14,7 @@ export function LogoutButton({ className }: { className?: string }) {
   async function onClick() {
     setBusy(true);
     clearAskHistory(); // lịch sử Hỏi Agent nằm trong tab: không để lại cho người đăng nhập sau
+    clearWatchlistCache(); // danh sách Theo dõi trong bộ nhớ tab (lib/watchlistCache.ts)
     try {
       await logout();
     } finally {

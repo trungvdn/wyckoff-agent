@@ -276,7 +276,7 @@ const jsonBody = (method: string, body: unknown): RequestInit => ({
 });
 
 export function addHolding(symbol: string, fields: HoldingFields) {
-  return request<unknown>(`${base()}/api/portfolio`, jsonBody("POST", { symbol, ...fields }));
+  return notifyWatchlist(request<unknown>(`${base()}/api/portfolio`, jsonBody("POST", { symbol, ...fields })));
 }
 
 export function updateHolding(symbol: string, fields: HoldingFields) {
@@ -284,7 +284,7 @@ export function updateHolding(symbol: string, fields: HoldingFields) {
 }
 
 export function deleteHolding(symbol: string) {
-  return request<unknown>(`${base()}/api/portfolio/${enc(symbol)}`, { method: "DELETE" });
+  return notifyWatchlist(request<unknown>(`${base()}/api/portfolio/${enc(symbol)}`, { method: "DELETE" }));
 }
 
 export function getForwardTest() {
@@ -328,10 +328,10 @@ export function undoForwardSale(id: number) {
 /** Chốt lãi hoặc chốt lỗ một mã đang giữ (#61): `quantity` null là bán toàn bộ (mã rời Nắm giữ), nhỏ hơn số đang giữ là
  * bán một phần (#63, mã ở lại với số còn lại). */
 export function closeHolding(symbol: string, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null, quantity: number | null = null, note: string | null = null) {
-  return request<{ id: number; sell_date: string; sell_price: number; quantity: number; remaining: number }>(
+  return notifyWatchlist(request<{ id: number; sell_date: string; sell_price: number; quantity: number; remaining: number }>(
     `${base()}/api/portfolio/${encodeURIComponent(symbol)}/close`,
     jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice, quantity, note }),
-  );
+  ));
 }
 
 /** Sửa hoặc xóa ghi chú lý do chốt của một lệnh chốt ở Nắm giữ (#66). */
@@ -358,16 +358,35 @@ export function getClosedHoldings() {
 
 /** Bỏ lệnh chốt: mã trở lại Nắm giữ cùng quy tắc và bộ quy tắc. */
 export function reopenClosed(id: number) {
-  return request<unknown>(`${base()}/api/portfolio/closed/${id}`, { method: "DELETE" });
+  return notifyWatchlist(request<unknown>(`${base()}/api/portfolio/closed/${id}`, { method: "DELETE" }));
 }
 
-export function getWatchlist() {
-  return request<Watchlist>(`${base()}/api/watchlist`, { cache: "no-store" });
+/** `priority: "low"`: tải trước ở nền (cột trái Wyckoff Workspace), nhường băng thông cho biểu đồ và phân tích. */
+type ListFetch = { signal?: AbortSignal; priority?: "high" | "low" | "auto" };
+
+export function getWatchlist({ signal, priority }: ListFetch = {}) {
+  return request<Watchlist>(`${base()}/api/watchlist`, { cache: "no-store", signal, priority });
 }
 
 /** 30 mã VN30 theo lượt quét mới nhất (cột trái Wyckoff Workspace). */
-export function getVn30() {
-  return request<Vn30>(`${base()}/api/watchlist/vn30`, { cache: "no-store" });
+export function getVn30({ signal, priority }: ListFetch = {}) {
+  return request<Vn30>(`${base()}/api/watchlist/vn30`, { cache: "no-store", signal, priority });
+}
+
+/** Báo khi danh sách theo dõi hoặc Nắm giữ (cờ `held`) vừa đổi, để bỏ bản cache (lib/watchlistCache.ts). Đăng ký
+ *  ở đây thay vì import thẳng để không vòng import giữa hai module. */
+const watchlistListeners = new Set<() => void>();
+
+export function onWatchlistChanged(fn: () => void): () => void {
+  watchlistListeners.add(fn);
+  return () => { watchlistListeners.delete(fn); };
+}
+
+/** Chạy sau khi lời gọi đổi dữ liệu xong (thành công hay lỗi: lỗi 409 vẫn có thể là dữ liệu đã đổi ở tab khác). */
+function notifyWatchlist<T>(p: Promise<T>): Promise<T> {
+  const done = () => { for (const fn of watchlistListeners) fn(); };
+  p.then(done, done);
+  return p;
 }
 
 /** Chỉ danh sách mã, không phân tích: cho nút Theo dõi. */
@@ -376,11 +395,11 @@ export function getWatchedSymbols(signal?: AbortSignal) {
 }
 
 export function addWatch(symbol: string) {
-  return request<{ symbol: string; added: string }>(`${base()}/api/watchlist`, jsonBody("POST", { symbol }));
+  return notifyWatchlist(request<{ symbol: string; added: string }>(`${base()}/api/watchlist`, jsonBody("POST", { symbol })));
 }
 
 export function removeWatch(symbol: string) {
-  return request<unknown>(`${base()}/api/watchlist/${enc(symbol)}`, { method: "DELETE" });
+  return notifyWatchlist(request<unknown>(`${base()}/api/watchlist/${enc(symbol)}`, { method: "DELETE" }));
 }
 
 export function setHoldingAlerts(symbol: string, enabled: boolean) {
