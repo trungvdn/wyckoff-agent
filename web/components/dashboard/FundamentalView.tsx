@@ -5,12 +5,15 @@
 // `?muc=` để mở thẳng một tab. Nối với khóa Cơ bản (#100 giai đoạn 2): nhãn bài học trên mỗi thẻ mở bài ở ngăn bên
 // (`?bai=`, LessonDrawer); nút "Xem trên mã thật" trong bài mở trang với `?hinh=` (cuộn tới thẻ, viền sáng vài giây) và
 // `?tu-bai=` (thanh quay lại bài). Mọi con số do API tính, giao diện chỉ định dạng.
-import { FileBarChart2, Info } from "lucide-react";
+import { FileBarChart2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BalancePanel, CashflowPanel, HealthPanel, IncomePanel } from "@/components/fundamental/FinancialPanels";
-import { FundamentalOverview, StockHeader, useSummary } from "@/components/fundamental/FundamentalOverview";
+import { DataSources, FundamentalOverview, StockHeader, periodText, useSummary } from "@/components/fundamental/FundamentalOverview";
+import { SupportEntry } from "@/components/common/SupportEntry";
+import { TickerForm } from "@/components/layout/Header";
+import { TradeButtons } from "@/components/portfolio/TradeButtons";
 import { LessonDrawer, lessonNumber } from "@/components/fundamental/LessonDrawer";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, cx } from "@/components/ui/Card";
@@ -18,8 +21,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { getFinancials } from "@/lib/api";
 import { FUNDAMENTAL_COURSE, rememberFundamentalSymbol } from "@/lib/course";
-import { fmtDateTime, fmtPct2, fmtPrice } from "@/lib/format";
-import { DEMO_SYMBOL, fundamentalHref, lessonHref } from "@/lib/market";
+import { fmtPct2, fmtPrice } from "@/lib/format";
+import { DEMO_SYMBOL, STOCKS_HREF, fundamentalHref, lessonHref } from "@/lib/market";
+import { WORKSPACE_FONT_CLASS } from "@/lib/workspaceFont";
 import type { FinancialMode, Financials, StockSummary } from "@/lib/types";
 
 const TABS = [
@@ -132,13 +136,38 @@ function PinnedQuote({ summary: s, shown }: { summary: StockSummary | null; show
   );
 }
 
-/** Chọn kỳ báo cáo: nằm cuối hàng tab từ 640px, xuống hàng riêng ở màn hẹp để không cắt tab. */
-function PeriodToggle({ mode, onChange, className }: { mode: FinancialMode; onChange: (m: FinancialMode) => void; className?: string }) {
+/** Chuyển giữa hai mục con của Phân tích cổ phiếu ngay trên thanh mã (cùng mã): Cơ bản (trang này) | Wyckoff. */
+function SectionSwitch({ symbol }: { symbol: string }) {
+  const item = "inline-flex h-full items-center rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors";
   return (
-    <div role="group" aria-label="Kỳ báo cáo" className={cx("h-9 flex-none rounded-lg border border-line-strong bg-sunken p-0.5", className ?? "flex")}>
-      {(["quarter", "year"] as const).map((m) => (
-        <button key={m} type="button" aria-pressed={mode === m} onClick={() => onChange(m)}
-          className={cx("cursor-pointer rounded-md px-3 text-sm font-medium transition-colors",
+    <nav aria-label="Mục phân tích" className="flex h-10 flex-none items-center max-[399px]:w-full max-[399px]:[&>*]:flex-1 max-[399px]:[&>*]:justify-center rounded-lg border border-line-strong bg-sunken p-0.5 min-[1360px]:h-8">
+      <span aria-current="page" className={cx(item, "bg-raised text-fg shadow-sm")}>Cơ bản</span>
+      <Link href={`${STOCKS_HREF}/${symbol}`} className={cx(item, "text-fg-2 hover:text-fg")}>Wyckoff</Link>
+    </nav>
+  );
+}
+
+/** Chọn kỳ báo cáo (nhóm radio): nằm cuối hàng tab từ 640px; màn hẹp là hàng thứ hai của thanh ghim, kéo hết chiều rộng
+ *  (`stretch`) để luôn bấm được khi đang cuộn. Mũi tên trái, phải đổi kỳ như nhóm radio chuẩn. */
+function PeriodToggle({ mode, onChange, className, stretch = false }: {
+  mode: FinancialMode; onChange: (m: FinancialMode) => void; className?: string; stretch?: boolean;
+}) {
+  const modes = ["quarter", "year"] as const;
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const next = mode === "quarter" ? "year" : "quarter";
+    onChange(next);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-mode="${next}"]`)?.focus();
+  };
+  return (
+    <div role="radiogroup" aria-label="Kỳ báo cáo" onKeyDown={onKey}
+      className={cx("h-9 flex-none rounded-lg border border-line-strong bg-sunken p-0.5", className ?? "flex")}>
+      {modes.map((m) => (
+        <button key={m} type="button" role="radio" aria-checked={mode === m} data-mode={m} tabIndex={mode === m ? 0 : -1}
+          onClick={() => onChange(m)}
+          className={cx("cursor-pointer rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-pos",
+            stretch && "flex-1",
             mode === m ? "bg-pos text-on-pos shadow-sm" : "text-fg-2 hover:text-fg")}>
           {m === "quarter" ? "Theo quý" : "Theo năm"}
         </button>
@@ -171,14 +200,33 @@ export function FundamentalView({ symbol }: { symbol: string }) {
   }, [router]);
   useFocusChart(chart, data != null || error != null, clearChart);
 
+  // Đổi tab khi đang cuộn sâu: đưa đầu nội dung tab mới (câu giới thiệu) về ngay dưới thanh tab ghim, thay vì giữ vị trí
+  // cuộn cũ (rơi vào giữa hoặc cuối báo cáo mới). Còn ở đầu trang thì không cuộn.
+  const hint = useRef<HTMLParagraphElement>(null);
+  const jump = useRef(false);
+  useEffect(() => {
+    if (!jump.current) return;
+    jump.current = false;
+    const anchor = hint.current, b = bar.current;
+    if (!anchor || !b) return;
+    const edge = b.getBoundingClientRect().bottom;
+    const top = anchor.getBoundingClientRect().top;
+    if (top < edge) window.scrollTo({ top: window.scrollY + top - edge - 8, behavior: "instant" });
+  }, [tab]);
+
   const choose = (key: TabKey) => {
+    if (key !== tab) jump.current = true;
     const q = new URLSearchParams(params.toString());
     if (key === "tong-quan") q.delete("muc"); else q.set("muc", key);
     router.replace(q.size ? `${pathname}?${q}` : pathname, { scroll: false });
   };
 
+  const report = data?.available && data.periods?.length && !stale ? periodText(data.periods[data.periods.length - 1].period) : null;
+
   return (
-    <>
+    // `.wy-terminal`: cùng bộ màu, font Inter của trang Phương pháp Wyckoff và ẩn hàng tiêu đề lớn (globals.css); ô mã nằm
+    // trong thanh mã. `pb-16`: nút Góp ý nổi góc phải không che nội dung cuối trang.
+    <div className={`wy-terminal ${WORKSPACE_FONT_CLASS} flex flex-col gap-3 pb-16`}>
       <SetStatus kind="ok" text={`Phân tích cơ bản ${symbol}`} />
       {fromLessonId && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pos/30 bg-pos-soft px-3 py-2 text-sm">
@@ -188,38 +236,53 @@ export function FundamentalView({ symbol }: { symbol: string }) {
           </Link>
         </div>
       )}
-      <StockHeader symbol={symbol} summary={summary} error={summaryError} />
-      <div ref={headerEnd} aria-hidden="true" className="-mt-4 h-0" />
+      <StockHeader symbol={symbol} summary={summary} error={summaryError} report={report} aside={(
+        <>
+          <SectionSwitch symbol={symbol} />
+          <div className="min-w-0 flex-1 sm:w-44 sm:flex-none"><TickerForm current={symbol} tf="1D" fundamental terminal inputId="ticker-fa" /></div>
+          <TradeButtons symbol={symbol} />
+          {/* Góp ý gắn vào thanh mã như trang Phương pháp Wyckoff: nút nổi (linh vật) ẩn, không che thẻ KPI, biểu đồ, nhãn bài học */}
+          <SupportEntry className="h-10 w-10 flex-none justify-center rounded-lg px-0 min-[1360px]:h-8 min-[1360px]:w-8 [&>span]:hidden" />
+        </>
+      )} />
+      <div ref={headerEnd} aria-hidden="true" className="-mt-3 h-0" />
       {/* Thanh tab ghim đầu khung khi cuộn xuống xem biểu đồ: mã và giá thu gọn, 5 tab, kỳ báo cáo */}
       {/* top: từ xl thanh điều hướng của site ghim ở đầu trang (cao 104px, như WyckoffReport), thanh tab ghim ngay dưới */}
-      <div ref={bar} className={cx("sticky top-0 z-20 xl:top-26 -my-1 flex min-w-0 items-stretch bg-bg/90 py-1 backdrop-blur-md transition-shadow",
+      {/* overflow-x-clip: thanh trượt dưới tab đang chọn khuất ngoài hàng tab cuộn ngang không làm cả trang tràn ngang.
+          Màn hẹp: hàng thứ hai là bộ chọn kỳ (trong thanh ghim nên cuộn sâu vẫn đổi được kỳ). */}
+      <div ref={bar} className={cx("sticky top-0 z-20 xl:top-26 -my-1 flex min-w-0 flex-col overflow-x-clip bg-bg/90 py-1 backdrop-blur-md transition-shadow",
         pinned && "shadow-[0_8px_16px_-12px_rgb(0_0_0/0.6)]")}>
-        <PinnedQuote summary={summary} shown={pinned} />
-        <UnderlineTabs
-          label="Mục phân tích cơ bản"
-          className="min-w-0 flex-1"
-          tabsClassName="gap-5 overflow-x-auto [scrollbar-width:none] sm:gap-7"
-          tabs={TABS.map((t) => ({ key: t.key, label: t.label, active: tab === t.key, id: `fin-tab-${t.key}`, controls: "fin-panel", onClick: () => choose(t.key) }))}
-          trailing={tab !== "tong-quan" ? <PeriodToggle mode={mode} onChange={setMode} className="my-1 hidden sm:flex" /> : undefined}
-        />
+        <div className="flex min-w-0 items-stretch">
+          <PinnedQuote summary={summary} shown={pinned} />
+          <UnderlineTabs
+            label="Mục phân tích cơ bản"
+            className="min-w-0 flex-1"
+            tabsClassName="gap-5 overflow-x-auto [scrollbar-width:none] sm:gap-7"
+            fadeEdges
+            scrollHint
+            tabs={TABS.map((t) => ({ key: t.key, label: t.label, active: tab === t.key, id: `fin-tab-${t.key}`, controls: "fin-panel", onClick: () => choose(t.key) }))}
+            trailing={tab !== "tong-quan" ? <PeriodToggle mode={mode} onChange={setMode} className="my-1 hidden sm:flex" /> : undefined}
+          />
+        </div>
+        {tab !== "tong-quan" && <PeriodToggle stretch mode={mode} onChange={setMode} className="mt-1.5 flex h-10 w-full sm:hidden" />}
       </div>
-      {tab !== "tong-quan" && <PeriodToggle mode={mode} onChange={setMode} className="flex h-12 w-fit sm:hidden" />}
       {/* Câu giới thiệu tab: một dòng, giữ chỗ cố định để đổi tab không giật layout */}
-      <p className="m-0 -mt-1 min-h-5 text-sm text-fg-2">{TAB_HINT[tab]}</p>
+      <p ref={hint} className="m-0 min-h-5 scroll-mt-28 text-[13px] text-muted">{TAB_HINT[tab]}</p>
       <div id="fin-panel" role="tabpanel" aria-labelledby={`fin-tab-${tab}`} className="flex flex-col gap-4">
         {tab === "tong-quan" ? (
           <FundamentalOverview symbol={symbol} summary={summary} financials={stale ? null : data} error={error} onOpen={choose} />
         ) : (
-          <FinancialBody symbol={symbol} tab={tab} data={data} error={error} stale={stale} />
+          <FinancialBody symbol={symbol} tab={tab} data={data} error={error} stale={stale} summary={summary} />
         )}
       </div>
       <LessonDrawer />
-    </>
+    </div>
   );
 }
 
-function FinancialBody({ symbol, tab, data, error, stale }: {
+function FinancialBody({ symbol, tab, data, error, stale, summary }: {
   symbol: string; tab: Exclude<TabKey, "tong-quan">; data: Financials | null; error: string | null; stale: boolean;
+  summary: StockSummary | null;
 }) {
   if (error) {
     return (
@@ -263,16 +326,13 @@ function FinancialBody({ symbol, tab, data, error, stale }: {
   }
   const d = data as Required<Financials>;
   return (
-    <div aria-busy={stale} className={cx("flex flex-col gap-4 pb-20 transition-opacity duration-150", stale && "opacity-60")}>
+    <div aria-busy={stale} className={cx("flex flex-col gap-4 transition-opacity duration-150", stale && "opacity-60")}>
       {tab === "ket-qua-kinh-doanh" && <IncomePanel d={d} />}
       {tab === "can-doi-ke-toan" && <BalancePanel key={`${symbol}-${d.mode}`} d={d} />}
       {tab === "luu-chuyen-tien-te" && <CashflowPanel d={d} />}
       {tab === "suc-khoe" && <HealthPanel d={d} />}
-      <p className="m-0 flex items-start gap-2 border-t border-line pt-4 text-xs leading-relaxed text-muted">
-        <Info aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
-        <span>Nguồn: báo cáo tài chính chuẩn hóa theo VAS (FHSC), cập nhật lúc {fmtDateTime(d.fetched_at)}. Số quý là số riêng của quý đó;
-        &quot;12 tháng&quot; là tổng 4 quý gần nhất. Đối chiếu báo cáo gốc doanh nghiệp công bố trước khi dùng. Không phải khuyến nghị mua bán.</span>
-      </p>
+      <DataSources symbol={symbol} summary={summary} financials={d}
+        note={<>Số quý là số riêng của quý đó; &quot;12 tháng&quot; là tổng 4 quý gần nhất. Rê chuột hoặc chạm vào biểu đồ để xem số từng kỳ.</>} />
     </div>
   );
 }

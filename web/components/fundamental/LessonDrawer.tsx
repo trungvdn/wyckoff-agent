@@ -53,11 +53,12 @@ function useLessonParam() {
   return { id, open, close };
 }
 
-/** Nhãn bài học: "Bài 2.3" (thêm tên bài khi đủ chỗ), bấm mở ngăn bên. */
+/** Nhãn bài học: "Bài 2.3", bấm mở ngăn bên. Mặc định là liên kết chữ nhỏ, không nền (góc thẻ biểu đồ, giảm nhiễu; tên bài ở
+ *  tooltip); `full` thêm khung nhẹ và tên bài (Nhận xét nhanh, dấu hiệu). */
 export function LessonChip({ id, title, full = false }: {
   id: string;
   title?: string;
-  /** Luôn hiện tên bài (dòng riêng như Nhận xét nhanh); mặc định chỉ hiện từ màn rộng */
+  /** Hiện tên bài (dòng riêng như Nhận xét nhanh); mặc định chỉ số bài, tên ở tooltip */
   full?: boolean;
 }) {
   const { open } = useLessonParam();
@@ -68,11 +69,14 @@ export function LessonChip({ id, title, full = false }: {
       aria-haspopup="dialog"
       aria-label={`Mở ${lessonNumber(id)}${title ? ` ${title}` : ""} trong ngăn bên`}
       title={title ? `Bài học: ${title}` : undefined}
-      className="inline-flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border border-pos/30 bg-pos-soft px-2 text-xs font-medium text-pos transition-colors hover:border-pos/60"
+      className={cx(
+        "inline-flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-pos",
+        full ? "border border-line bg-sunken text-fg-2 hover:border-pos/50 hover:text-fg" : "-mx-1.5 text-muted hover:bg-pos-soft hover:text-pos",
+      )}
     >
-      <BookOpen aria-hidden="true" className="size-3.5 flex-none" />
+      <BookOpen aria-hidden="true" className={cx("size-3.5 flex-none", full && "text-pos")} />
       <span className="flex-none">{lessonNumber(id)}</span>
-      {title && <span className={cx("truncate font-normal text-fg-2", !full && "max-wide:hidden")}>{title}</span>}
+      {title && full && <span className="truncate font-normal text-fg-2">{title}</span>}
     </button>
   );
 }
