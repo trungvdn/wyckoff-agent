@@ -7,7 +7,6 @@ import {
   CalendarDays,
   ChartCandlestick,
   ChartLine,
-  Funnel,
   Gamepad2,
   GraduationCap,
   Wallet,
@@ -23,8 +22,8 @@ import {
   WATCHLIST_HREF,
 } from "@/lib/market";
 
-/** Hôm nay, Danh mục và Lọc cổ phiếu chưa hoàn thiện để ra mắt: ẩn khỏi menu với mọi tài khoản kể cả admin (trang vẫn còn, admin vào bằng
- *  đường dẫn). Đặt false khi hai trang xong. */
+/** Hôm nay và Danh mục chưa hoàn thiện để ra mắt: ẩn khỏi menu với mọi tài khoản kể cả admin (trang vẫn còn, admin vào bằng
+ *  đường dẫn). Đặt false khi hai trang xong. Lọc cổ phiếu đã là mục con của Công cụ. */
 const HIDE_UNFINISHED: boolean = true;
 
 /** Trạng thái tài khoản mà menu cần biết (Sidebar tải từ /api/session, /api/subscription, /api/contests). */
@@ -81,6 +80,7 @@ export function buildNav(c: NavContext): NavGroup[] {
   const inPaper = isPaperPage(p);
   const inStocks = isStocksPage(p);
   const inFundamental = isFundamentalPage(p);
+  const inScreener = p === SCREENER_HREF;
   const inCourse = p.startsWith(COURSE_HREF);
   const inJourney = p === JOURNEY_HREF || p.startsWith(`${JOURNEY_HREF}/`);
   const marketTab = (href: string, label: string): NavSubItem => ({ href, label, active: p === href, onClick: (e) => onMarketTabClick(e, href) });
@@ -128,19 +128,17 @@ export function buildNav(c: NavContext): NavGroup[] {
       label: "Phân tích",
       items: [
         member && {
-          id: "stocks", label: "Công cụ", short: "Công cụ", href: STOCKS_HREF, icon: ChartCandlestick, active: inStocks, priority: 2,
+          id: "stocks", label: "Công cụ", short: "Công cụ", href: STOCKS_HREF, icon: ChartCandlestick, active: inStocks || inScreener, priority: 2,
           status: c.stocksOpen ? "open" : "soon",
           sub: c.stocksOpen ? {
             label: "Mục con Công cụ",
             items: [
               { href: fundamentalHref(c.stockSymbol), label: "Phân tích cơ bản", active: inStocks && inFundamental },
               { href: symbolHref(c.stockSymbol), label: "Phương pháp Wyckoff", active: inStocks && !inFundamental },
+              // Lọc cổ phiếu: mục con của Công cụ; tài khoản còn "Sắp ra mắt" (proxy.ts chuyển hướng) thì không hiện
+              ...(!c.soonPages ? [{ href: SCREENER_HREF, label: "Lọc cổ phiếu", active: inScreener }] : []),
             ],
           } : undefined,
-        },
-        member && !HIDE_UNFINISHED && {
-          id: "screener", label: "Lọc cổ phiếu", short: "Lọc mã", href: SCREENER_HREF, icon: Funnel, active: p === SCREENER_HREF, priority: 3,
-          status: lockStatus(c.locked.screener, c.salesSoon),
         },
       ],
     },
