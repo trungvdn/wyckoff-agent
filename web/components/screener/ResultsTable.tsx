@@ -30,11 +30,14 @@ const STAGE_DOT: Record<StageGroup, string> = {
 /** Độ tin cậy 1 thấp, 2 trung bình, 3 cao: chỉ tô màu chữ */
 const CONF_TONE: Record<number, string> = { 1: "text-muted", 2: "text-event", 3: "text-pos" };
 
+// Màn tablet (đến 1080px) và màn cảm ứng không rê chuột để xem tooltip: tên giai đoạn, dòng pha xuống dòng thay vì cắt bằng …
+const WRAP = "max-wide:whitespace-normal pointer-coarse:whitespace-normal";
+
 function StageBadge({ r }: { r: ScanRow }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 text-[13px] text-fg" title={r.stage}>
-      <span aria-hidden="true" className={cx("size-1.5 flex-none rounded-full", STAGE_DOT[r.stage_group] ?? STAGE_DOT.unclear)} />
-      <span className="truncate">{r.stage}</span>
+    <span className="inline-flex max-w-full items-center gap-1.5 text-[13px] text-fg max-wide:items-start pointer-coarse:items-start" title={r.stage}>
+      <span aria-hidden="true" className={cx("size-1.5 flex-none rounded-full max-wide:mt-[7px] pointer-coarse:mt-[7px]", STAGE_DOT[r.stage_group] ?? STAGE_DOT.unclear)} />
+      <span className={cx("truncate", WRAP)}>{r.stage}</span>
     </span>
   );
 }
@@ -45,12 +48,13 @@ function ConfidenceBadge({ r }: { r: ScanRow }) {
 }
 
 /** Sự kiện gần nhất: tên sự kiện đậm, ngày mờ; sự kiện tiềm năng (chưa xác nhận) chữ nhạt hơn và dấu ?. */
-function EventBadge({ r }: { r: ScanRow }) {
+/** `wrap`: ô hẹp (thẻ điện thoại) cho ngày xuống dòng dưới tên sự kiện thay vì tràn sang ô bên cạnh */
+function EventBadge({ r, wrap }: { r: ScanRow; wrap?: boolean }) {
   const e = r.events[0];
   if (!e) return <span className="text-faint">—</span>;
   const confirmed = e.status === "confirmed";
   return (
-    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap" title={confirmed ? undefined : "Sự kiện tiềm năng, chưa xác nhận"}>
+    <span className={cx("inline-flex items-baseline gap-x-1.5", wrap ? "max-w-full flex-wrap" : "whitespace-nowrap")} title={confirmed ? undefined : "Sự kiện tiềm năng, chưa xác nhận"}>
       <span className={cx("font-mono text-[13px] font-semibold", confirmed ? "text-fg" : "text-fg-2")}>
         {e.kind}{!confirmed && <span className="text-event">?</span>}
       </span>
@@ -192,9 +196,9 @@ export function ResultsTable({ rows, asOf, sort, onSort, smaLabel, star, classNa
               </th>
               <td className={cell(1)}>
                 {/* Giới hạn trên khối trong ô (ô bảng không giữ max-width): chữ dài cắt bằng …, rê chuột xem đủ */}
-                <div className="flex max-w-[200px] flex-col max-[1279px]:max-w-[176px]">
+                <div className="flex max-w-[200px] flex-col max-[1279px]:max-w-[176px] max-wide:min-w-[160px]">
                   <StageBadge r={r} />
-                  <div className="mt-0.5 truncate text-[12.5px] text-muted" title={phaseLine(r)}>{phaseLine(r)}</div>
+                  <div className={cx("mt-0.5 truncate text-[12.5px] text-muted", WRAP)} title={phaseLine(r)}>{phaseLine(r)}</div>
                 </div>
               </td>
               <td className={cx(cell(2), "whitespace-nowrap")}><ConfidenceBadge r={r} /></td>
@@ -250,7 +254,7 @@ export function ResultCards({ rows, asOf, star }: { rows: ScanRow[]; asOf: strin
           <div className="truncate text-xs text-muted">{phaseLine(r)}</div>
           <Stale r={r} asOf={asOf} />
           <div className="grid grid-cols-3 gap-1 text-xs">
-            <div><div className="text-muted">Sự kiện</div><div className="mt-0.5"><EventBadge r={r} /></div></div>
+            <div className="min-w-0"><div className="text-muted">Sự kiện</div><div className="mt-0.5"><EventBadge r={r} wrap /></div></div>
             <div><div className="text-muted">Tới xác nhận</div><div className="font-mono">{fmtPct(r.confirm_pct)}</div></div>
             <div><div className="text-muted">RS 60</div><div className={cx("font-mono", tone(r.rs60))}>{fmtPct(r.rs60)}</div></div>
           </div>

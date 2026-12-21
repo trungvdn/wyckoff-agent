@@ -5,6 +5,7 @@
 // `lib/screener.ts`, giao diện không đổi cách lọc.
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { SupportEntry } from "@/components/common/SupportEntry";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { StarButton, WatchNotice, useWatched } from "@/components/watchlist/WatchButton";
@@ -79,6 +80,14 @@ function setPanelCollapsed(collapsed: boolean) {
   }
   window.dispatchEvent(new Event(PANEL_EVENT));
 }
+// Điện thoại (dưới 640px, danh sách thẻ, cả trang cuộn): mặc định 25 mã mỗi trang thay vì 50
+const NARROW = "(max-width: 639px)";
+function subscribeNarrow(cb: () => void) {
+  const m = window.matchMedia(NARROW);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+}
+const readNarrow = () => window.matchMedia(NARROW).matches;
 const PANEL_ICON = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
@@ -214,7 +223,10 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null }: { 
   const [saving, setSaving] = useState<SaveMode | null>(null);
   const [sheet, setSheet] = useState(false);
   const [allChips, setAllChips] = useState(false);
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[1]);
+  // Số mã mỗi trang: người dùng chọn thì giữ lựa chọn; chưa chọn thì 25 trên điện thoại, 50 từ 640px
+  const [pageSizeChoice, setPageSize] = useState<PageSize | null>(null);
+  const narrow = useSyncExternalStore(subscribeNarrow, readNarrow, () => false);
+  const pageSize = pageSizeChoice ?? (narrow ? PAGE_SIZES[0] : PAGE_SIZES[1]);
   const sectionRef = useRef<HTMLElement>(null);
   const [error, setError] = useState<string | null>(null);
   const onDone = useCallback(() => startTransition(() => router.refresh()), [router]);
@@ -241,13 +253,19 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null }: { 
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   function goPage(p: number) {
     setPaging({ key: viewKey, page: p });
-    // Điện thoại (cuộn cả trang): đưa đầu danh sách vào màn hình
-    const top = sectionRef.current?.getBoundingClientRect().top ?? 0;
-    if (top < 0) sectionRef.current?.scrollIntoView({ block: "start" });
   }
-  // Danh sách đổi (điều kiện, bộ lọc, sắp xếp, số dòng, trang) thì khung bảng về dòng đầu, không giữ vị trí cuộn cũ
+  // Danh sách đổi (điều kiện, bộ lọc, sắp xếp, số dòng, trang) thì về dòng đầu, không giữ vị trí cuộn cũ: từ 640px là khung
+  // bảng; điện thoại (cả trang cuộn) đưa đầu danh sách lên dưới thanh kết quả ghim nếu đã cuộn qua. Lần vẽ đầu không cuộn trang.
+  const firstView = useRef(true);
   useEffect(() => {
     document.getElementById("screener-table")?.scrollTo({ top: 0 });
+    if (firstView.current) {
+      firstView.current = false;
+      return;
+    }
+    if (!window.matchMedia(NARROW).matches) return;
+    const top = sectionRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) sectionRef.current?.scrollIntoView({ block: "start" });
   }, [viewKey, page]);
   const asOf = data.as_of;
   const stale = asOf ? data.rows.filter((r) => r.as_of < asOf).length : 0;
@@ -404,7 +422,11 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null }: { 
               </span>
             )}
           </span>
-          <RescanButton busy={scanning} onStart={() => void job.start()} className="h-9! px-3! text-[13px]" />
+          {/* Góp ý gắn vào toolbar thay cho nút nổi (SupportEntry ẩn nút nổi): nút nổi đè cột GTGD, phân trang, nút theo dõi */}
+          <span className="flex flex-none items-center gap-2">
+            <SupportEntry className="h-9 w-9 justify-center px-0 [&>span]:hidden" />
+            <RescanButton busy={scanning} onStart={() => void job.start()} className="h-9! px-3! text-[13px]" />
+          </span>
         </div>
       </PageBar>
 
@@ -438,9 +460,9 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null }: { 
         <section ref={sectionRef} aria-labelledby="results-title" className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent">
           {/* Thanh kết quả một hàng: số mã khớp và điều kiện đang dùng (bỏ từng cái); "Xóa hết" ở bảng điều kiện.
               Điện thoại: thêm nút Điều kiện, ô sắp xếp; thanh ghim ở đỉnh vì cả trang cuộn. */}
-          <div className="z-10 flex min-h-12 flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2 max-sm:sticky max-sm:top-0 max-sm:-mx-1 max-sm:bg-bg/95 max-sm:px-1 max-sm:backdrop-blur-md sm:px-4">
+          <div className="z-10 flex min-h-12 flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2 max-sm:sticky max-sm:gap-x-2 max-sm:top-0 max-sm:-mx-1 max-sm:bg-bg/95 max-sm:px-1 max-sm:backdrop-blur-md sm:px-4">
             <h2 id="results-title" className="m-0 text-[13px] font-semibold whitespace-nowrap tabular-nums">
-              <span className="font-mono text-[15px]">{rows.length}</span> mã khớp
+              <span className="font-mono text-[15px]">{rows.length}</span> mã<span className="max-sm:sr-only"> khớp</span>
               <span className={cx("font-normal text-muted", !chips.length && "hidden")}> / {data.rows.length}</span>
             </h2>
             <span aria-hidden="true" className="h-4 w-px bg-line max-sm:hidden" />
@@ -461,8 +483,8 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null }: { 
             ) : (
               <span className="flex-1 text-xs text-muted max-sm:hidden">Chưa lọc: đang hiện mọi mã đã quét</span>
             )}
-            <Button variant="ghost" onClick={() => setSheet(true)} className="inline-flex h-9! items-center gap-2 px-3! text-[13px] tabular-nums wide:hidden">
-              {FILTER_ICON}Điều kiện
+            <Button variant="ghost" onClick={() => setSheet(true)} className="inline-flex h-9! items-center gap-2 px-3! text-[13px] tabular-nums wide:hidden max-sm:gap-1.5 max-sm:px-2.5!">
+              {FILTER_ICON}<span className="max-[379px]:sr-only">Điều kiện</span>
               <span className={cx("inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-mono text-2xs", chips.length ? "bg-pos text-on-pos" : "bg-raised text-muted")}>{chips.length}</span>
             </Button>
             <select
@@ -472,7 +494,7 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null }: { 
                 const [key, dir] = e.target.value.split(":");
                 setSort({ key: key as SortKey, dir: Number(dir) as 1 | -1 });
               }}
-              className={cx(SELECT, "ml-auto h-9! text-[13px] sm:hidden")}
+              className={cx(SELECT, "ml-auto h-9! max-w-[128px] px-2! text-[13px] sm:hidden")}
             >
               {SORT_OPTIONS.map((o) => <option key={o.key} value={`${o.key}:${o.dir}`}>{o.label}</option>)}
               {!SORT_OPTIONS.some((o) => o.key === sort.key && o.dir === sort.dir) && <option value={`${sort.key}:${sort.dir}`}>Đang sắp xếp theo cột</option>}
