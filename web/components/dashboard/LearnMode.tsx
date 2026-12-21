@@ -44,19 +44,27 @@ export function useLearnMode(): LearnValue {
   return useContext(Ctx);
 }
 
-export function LearnSwitch() {
+/** `terminal`: bản gọn ở thanh mã (cao 32px ở màn rộng; chữ "Giải thích" chỉ hiện từ 1500px, tên đủ ở aria-label).
+ *  `menu`: một dòng trong menu Thêm của thanh mã ở điện thoại. */
+export function LearnSwitch({ terminal = false, menu = false }: { terminal?: boolean; menu?: boolean }) {
   const { on, toggle } = useLearnMode();
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label="Chế độ Giải thích"
       onClick={toggle}
       title="Hiện lời giải thích thuật ngữ Wyckoff ở cột Chẩn đoán và Nhật ký sự kiện"
-      className="inline-flex h-10 flex-none cursor-pointer items-center gap-2 rounded-lg border border-line px-3 text-[13px] font-medium whitespace-nowrap text-fg-2 transition-colors hover:border-line-strong wide:h-8"
+      className={cx(
+        "inline-flex flex-none cursor-pointer items-center gap-2 rounded-lg text-[13px] font-medium whitespace-nowrap text-fg-2 transition-colors",
+        menu ? "h-11 w-full justify-between px-2.5 hover:bg-surface"
+          : terminal ? "h-10 border border-line px-2.5 hover:border-line-strong wide:h-8 wide:gap-1.5 wide:px-2 wide:text-xs"
+          : "h-10 border border-line px-3 hover:border-line-strong wide:h-8",
+      )}
     >
       <BookOpen aria-hidden="true" className="size-3.5 text-event" strokeWidth={2} />
-      Chế độ Giải thích
+      <span className={cx(terminal && "hidden min-[1500px]:inline", menu && "mr-auto")}>{terminal ? "Giải thích" : "Chế độ Giải thích"}</span>
       <span aria-hidden="true" className={cx("relative h-4.5 w-8 flex-none rounded-full transition-colors", on ? "bg-event" : "bg-line-strong")}>
         <span className={cx("absolute top-0.5 size-3.5 rounded-full bg-fg transition-[left]", on ? "left-4" : "left-0.5")} />
       </span>

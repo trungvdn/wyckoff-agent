@@ -1,14 +1,19 @@
-/** Ghi chú (dữ liệu DEMO, khung tuần...) và cảnh báo tự động của engine. Ẩn khi không có gì. */
+import { Info } from "lucide-react";
+
+/** Ghi chú (khung tuần...) và cảnh báo tự động của engine: một dải mỏng để không chiếm chỗ của biểu đồ. Ẩn khi không có gì. */
 export function Banner({ notices, warnings }: { notices: string[]; warnings: string[] }) {
   if (!notices.length && !warnings.length) return null;
   return (
-    <div className="flex flex-col gap-1 rounded-[10px] border border-line-strong bg-surface px-4 py-3 text-[13px] text-fg-2">
-      {notices.map((t) => (
-        <div key={t}>{t}</div>
-      ))}
-      {warnings.map((t) => (
-        <div key={t} className="text-event">Cảnh báo: {t}</div>
-      ))}
+    <div role="note" className="flex items-start gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs leading-5 text-fg-2">
+      <Info aria-hidden="true" className="mt-0.5 size-3.5 flex-none text-muted" strokeWidth={2} />
+      <div className="flex min-w-0 flex-col">
+        {notices.map((t) => (
+          <span key={t}>{t}</span>
+        ))}
+        {warnings.map((t) => (
+          <span key={t} className="text-event">Cảnh báo: {t}</span>
+        ))}
+      </div>
     </div>
   );
 }

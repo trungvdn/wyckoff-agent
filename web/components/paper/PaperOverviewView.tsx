@@ -475,7 +475,8 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
   const [ruleFor, setRuleFor] = useState<string | null>(initialRule ? initialSymbol : null);
   const [rulesTick, setRulesTick] = useState(0);
   const [tick, setTick] = useState(0);
-  const realtime = useRealtime(symbol, "1D");   // dòng giá trực tiếp (#89), chỉ admin trên máy chủ đã bật
+  // Dòng giá trực tiếp (#89), khi tài khoản và máy chủ cho phép; luôn bật, không theo công tắc của biểu đồ Wyckoff
+  const realtime = useRealtime(symbol, "1D", { always: true });
 
   const reload = useCallback(() => {
     getPaper(undefined, account).then(setData).catch((err: unknown) => setError(errMessage(err, "Không tải lại được tài khoản.").message));

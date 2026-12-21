@@ -62,11 +62,14 @@ def test_bat_dang_nhap_hai_buoc_roi_tat(free_page: Page, anon_page: Page, accoun
         _turn_off(page, codes[0])
 
 
-def test_trang_thai_dat_lenh_khong_day_sang_bat_hai_lop(free_page: Page) -> None:
+def test_trang_thai_dat_lenh_khong_day_sang_bat_hai_lop(free_page: Page, as_admin) -> None:
     """Máy chủ bắt buộc hai lớp (mặc định) trả 403 `mfa_setup_required` cho mọi `/api/broker/*` của tài khoản chưa bật.
     Trang cổ phiếu và Danh mục chỉ hỏi trạng thái đặt lệnh DNSE để ẩn hoặc hiện nút, nên không được đẩy người dùng sang
     trang Tài khoản (máy chủ test tắt bắt buộc, nên giả câu trả lời 403)."""
     page = free_page
+
+    # Bắt buộc hai lớp chỉ áp cho admin, và giao diện chỉ hỏi trạng thái đặt lệnh khi phiên không phải `role` user
+    as_admin(page)
     page.route("**/api/broker/dnse/trading", lambda route: route.fulfill(
         status=403, content_type="application/json",
         body='{"detail": "Cần bật xác thực hai lớp ở trang Tài khoản trước.", "code": "mfa_setup_required"}'))

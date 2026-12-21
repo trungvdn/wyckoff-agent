@@ -161,45 +161,72 @@ export class RangeBoxes implements ISeriesPrimitive<Time> {
   private host: SeriesAttachedParameter<Time> | null = null;
   private readonly views: IPrimitivePaneView[];
 
-  constructor(boxes: RangeBoxSpec[], color: string, font?: string) {
+  /** `bg`: màu nền ô chữ tên range (21/12/2026): tên vẽ ở góc dưới trái trong range, trên lớp nến, có nền để không bị
+   *  nến hay nhãn sự kiện phía trên (AR, SOS...) đè chữ. Nhãn sự kiện dưới nến (SC, Spring) nằm dưới biên range nên không
+   *  chạm ô chữ. */
+  constructor(boxes: RangeBoxSpec[], color: string, font?: string, bg?: string) {
+    const rectOf = (b: RangeBoxSpec, hr: number, vr: number) => {
+      const host = this.host;
+      if (!host) return null;
+      const time = host.chart.timeScale();
+      // logicalToCoordinate chỉ nhận chỉ số nguyên (số lẻ trả về 0) nên mở rộng nửa ô bằng barSpacing
+      const half = time.options().barSpacing / 2;
+      const x0 = time.logicalToCoordinate(b.i0 as Logical);
+      const x1 = time.logicalToCoordinate(b.i1 as Logical);
+      const top = host.series.priceToCoordinate(b.resistance);
+      const bottom = host.series.priceToCoordinate(b.support);
+      if (x0 === null || x1 === null || top === null || bottom === null) return null;
+      return [(x0 - half) * hr, top * vr, (x1 - x0 + 2 * half) * hr, (bottom - top) * vr] as const;
+    };
     const renderer: IPrimitivePaneRenderer = {
       draw: (target) => {
-        const host = this.host;
-        if (!host) return;
-        const time = host.chart.timeScale();
         target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
           context.lineWidth = Math.max(1, Math.floor(hr));
-          if (font) context.font = font.replace(/(\d+)px/, (_, n: string) => `${Math.round(Number(n) * vr)}px`);
-          context.textBaseline = "top";
           for (const b of boxes) {
+            const rect = rectOf(b, hr, vr);
+            if (!rect) continue;
             context.fillStyle = b.color ?? color;
             context.strokeStyle = b.color ?? color;
-            // logicalToCoordinate chỉ nhận chỉ số nguyên (số lẻ trả về 0) nên mở rộng nửa ô bằng barSpacing
-            const half = time.options().barSpacing / 2;
-            const x0 = time.logicalToCoordinate(b.i0 as Logical);
-            const x1 = time.logicalToCoordinate(b.i1 as Logical);
-            const top = host.series.priceToCoordinate(b.resistance);
-            const bottom = host.series.priceToCoordinate(b.support);
-            if (x0 === null || x1 === null || top === null || bottom === null) continue;
             context.globalAlpha = b.opacity;
-            const rect = [(x0 - half) * hr, top * vr, (x1 - x0 + 2 * half) * hr, (bottom - top) * vr] as const;
             context.fillRect(...rect);
             context.globalAlpha = b.borderOpacity;
             context.strokeRect(...rect);
-            if (font && b.label) {
-              const pad = 4 * hr;
-              const w = context.measureText(b.label).width;
-              if (rect[2] > w + 2 * pad && Math.abs(rect[3]) > 14 * vr) {
-                context.globalAlpha = Math.min(1, b.borderOpacity + 0.1);
-                context.fillText(b.label, rect[0] + pad, rect[1] + 3 * vr);
-              }
-            }
           }
           context.globalAlpha = 1;
         });
       },
     };
-    this.views = [{ zOrder: () => "bottom", renderer: () => renderer }];
+    const labels: IPrimitivePaneRenderer = {
+      draw: (target) => {
+        if (!font) return;
+        target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
+          context.font = font.replace(/(\d+)px/, (_, n: string) => `${Math.round(Number(n) * vr)}px`);
+          context.textBaseline = "middle";
+          for (const b of boxes) {
+            const rect = rectOf(b, hr, vr);
+            if (!rect || !b.label) continue;
+            const pad = 4 * hr;
+            const w = context.measureText(b.label).width;
+            const h = 14 * vr;
+            if (rect[2] <= w + 4 * pad || Math.abs(rect[3]) <= h + 6 * vr) continue;
+            const x = rect[0] + pad;
+            const y = rect[1] + rect[3] - h - 3 * vr;
+            if (bg) {
+              context.globalAlpha = 0.85;
+              context.fillStyle = bg;
+              context.beginPath();
+              context.roundRect(x - 3 * hr, y, w + 6 * hr, h, 3 * hr);
+              context.fill();
+            }
+            context.globalAlpha = Math.min(1, b.borderOpacity + 0.2);
+            context.fillStyle = b.color ?? color;
+            context.fillText(b.label, x, y + h / 2 + 0.5 * vr);
+          }
+          context.globalAlpha = 1;
+        });
+      },
+    };
+    this.views = [{ zOrder: () => "bottom", renderer: () => renderer }, { zOrder: () => "normal", renderer: () => labels }];
   }
 
   attached(param: SeriesAttachedParameter<Time>) {
@@ -228,7 +255,8 @@ export interface EventLabelSpec {
 
 const REJECTED_EVENT_ALPHA = 0.3;
 const TEXT_H = 15;
-const MAX_TIERS = 3;   // nhãn phải xếp quá 3 tầng thì chỉ còn tam giác, chi tiết xem ở tooltip
+const LABEL_EDGE = 9;   // nửa chiều cao ô chữ nhãn sự kiện + 2px, giữ chữ trong vùng giá
+const MAX_TIERS = 3;   // nhãn phải xếp quá 3 tầng ở cả hai phía nến thì chỉ còn tam giác, chi tiết xem ở tooltip
 
 /** Nhãn sự kiện Wyckoff: tam giác chỉ vào nến + tên trên nền mờ để đọc được trên nến. Nhãn gần nhau được xếp tầng,
  *  không đè nhau và không bị cắt ở mép; quá `MAX_TIERS` tầng thì chỉ còn tam giác.
@@ -289,13 +317,20 @@ export class EventLabels implements ISeriesPrimitive<Time> {
             const text = e.status === "potential" ? `${e.kind}?` : e.kind;
             const w = context.measureText(text).width;
             const tx = Math.min(Math.max(x, w / 2 + 4), mediaSize.width - w / 2 - 4);
-            let ty = tip + dir * (tall + 10);
-            let tier = 0;
-            while (tier < MAX_TIERS && placed.some((p) => Math.abs(p.x - tx) < (p.w + w) / 2 + 6 && Math.abs(p.y - ty) < TEXT_H)) {
-              ty += dir * TEXT_H;
-              tier += 1;
-            }
-            if (tier >= MAX_TIERS) continue;
+            // Chỗ đặt chữ: xếp tầng phía của nhãn, kẹp trong vùng giá rồi mới so chồng (nến sát mép kéo nhãn vào trong
+            // có thể đè nhãn khác). Màn hẹp hết tầng phía mình thì thử phía bên kia nến trước khi chỉ còn tam giác.
+            const clash = (cy: number) => placed.some((p) => Math.abs(p.x - tx) < (p.w + w) / 2 + 4 && Math.abs(p.y - cy) < TEXT_H);
+            const clamp = (cy: number) => Math.min(Math.max(cy, LABEL_EDGE), mediaSize.height - LABEL_EDGE);
+            const slot = (side: number, from: number) => {
+              for (let tier = 0; tier < MAX_TIERS; tier += 1) {
+                const cy = clamp(from + side * (10 + tier * TEXT_H));
+                if (!clash(cy)) return cy;
+              }
+              return null;
+            };
+            const ty = slot(dir, tip + dir * tall)
+              ?? slot(-dir, host.series.priceToCoordinate(e.above ? e.low : e.high) ?? y);
+            if (ty === null) continue;
             placed.push({ x: tx, y: ty, w });
             context.globalAlpha = alpha * 0.85;
             context.fillStyle = labelBg;

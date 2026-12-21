@@ -62,10 +62,14 @@ export interface Realtime {
 /** Quá mức này không nhận được kết quả mới (lỗi mạng, server treo) thì coi số đang hiện là số cũ */
 export const STALE_MS = 10_000;
 
-export function useRealtime(symbol: string, tf: Timeframe): Realtime {
+/** `always`: không đọc công tắc Trực tiếp đã lưu (`wyckoff_realtime`), luôn hỏi khi tài khoản và máy chủ cho phép. Biểu đồ
+ *  Đầu tư giả lập dùng (người dùng chốt 21/12/2026): trang đó không có nút bật lại, tắt ở biểu đồ Wyckoff từng làm mất nến
+ *  hôm nay ở đây. */
+export function useRealtime(symbol: string, tf: Timeframe, { always = false }: { always?: boolean } = {}): Realtime {
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
-  const on = useSyncExternalStore(subscribeSaved, savedSnapshot, () => true);
+  const saved = useSyncExternalStore(subscribeSaved, savedSnapshot, () => true);
+  const on = always || saved;
   const visible = useSyncExternalStore(subscribeVisibility, visibleSnapshot, () => true);
   const key = `${symbol}|${tf}`;
   const [result, setResult] = useState<{ key: string; bar: RealtimeBar } | null>(null);

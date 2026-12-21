@@ -11,8 +11,12 @@ import type { Timeframe } from "@/lib/types";
 import { useStatus } from "./StatusContext";
 
 /** `fundamental`: đang ở mục con Phân tích cơ bản, đổi mã thì ở lại mục con này.
- *  `compact`: ô gọn (cao 36px) để nằm cùng hàng với tiêu đề trang, không chiếm một hàng riêng. */
-function TickerForm({ current, tf, fundamental = false, compact = false }: { current: string; tf: Timeframe; fundamental?: boolean; compact?: boolean }) {
+ *  `compact`: ô gọn (cao 36px) để nằm cùng hàng với tiêu đề trang, không chiếm một hàng riêng.
+ *  `terminal`: ô hẹp trong thanh mã của Phương pháp Wyckoff (StockHeader), cao 32px ở màn rộng; `inputId` riêng để không
+ *  trùng id với ô ở hàng tiêu đề trang (hàng đó ẩn bằng CSS trên trang này). */
+export function TickerForm({ current, tf, fundamental = false, compact = false, terminal = false, inputId = "ticker" }: {
+  current: string; tf: Timeframe; fundamental?: boolean; compact?: boolean; terminal?: boolean; inputId?: string;
+}) {
   const router = useRouter();
   const { setStatus } = useStatus();
   const [value, setValue] = useState(current);
@@ -43,28 +47,29 @@ function TickerForm({ current, tf, fundamental = false, compact = false }: { cur
       onSubmit={submit}
       className={cx(
         "flex items-center rounded-lg border border-line-strong bg-surface transition-colors focus-within:border-pos",
-        compact ? "h-10 min-w-32 flex-1 gap-2 pr-0.5 pl-3 sm:w-[190px] sm:flex-none" : "h-11 w-full gap-2.5 pr-1 pl-3.5 sm:w-[220px]",
+        terminal ? "h-10 w-full min-w-0 gap-1.5 pr-0.5 pl-2 sm:pl-2.5 wide:h-8 wide:w-[132px] wide:flex-none"
+          : compact ? "h-10 min-w-32 flex-1 gap-2 pr-0.5 pl-3 sm:w-[190px] sm:flex-none" : "h-11 w-full gap-2.5 pr-1 pl-3.5 sm:w-[220px]",
       )}
     >
-      <label htmlFor="ticker" className="text-[13px] text-muted">Mã</label>
+      <label htmlFor={inputId} className={cx("text-muted", terminal ? "sr-only text-xs sm:not-sr-only" : "text-[13px]")}>Mã</label>
       <input
-        id="ticker"
+        id={inputId}
         value={value}
         onChange={(e) => setValue(e.target.value.toUpperCase())}
         maxLength={10}
         spellCheck={false}
         autoCapitalize="characters"
         placeholder="VD: HPG"
-        aria-describedby="ticker-hint"
-        className="h-9 min-w-0 flex-1 border-0 bg-transparent font-mono text-[15px] font-semibold uppercase outline-none placeholder:font-normal placeholder:text-faint"
+        aria-describedby={`${inputId}-hint`}
+        className={cx("min-w-0 flex-1 border-0 bg-transparent font-mono font-semibold uppercase outline-none placeholder:font-normal placeholder:text-faint", terminal ? "h-8 text-sm" : "h-9 text-[15px]")}
       />
-      <button type="submit" aria-label="Phân tích mã" className="grid size-9 cursor-pointer place-items-center rounded-md text-muted hover:bg-raised hover:text-fg">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <button type="submit" aria-label="Phân tích mã" className={cx("grid flex-none cursor-pointer place-items-center rounded-md text-muted hover:bg-raised hover:text-fg", terminal ? "size-9 wide:size-7" : "size-9")}>
+        <svg width={terminal ? 16 : 18} height={terminal ? 16 : 18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <line x1="20" y1="20" x2="16" y2="16" />
         </svg>
       </button>
-      <span id="ticker-hint" className="sr-only">Nhập mã rồi nhấn Enter. Mã DEMO dùng dữ liệu tổng hợp.</span>
+      <span id={`${inputId}-hint`} className="sr-only">Nhập mã rồi nhấn Enter. Mã DEMO dùng dữ liệu tổng hợp.</span>
     </form>
   );
 }
@@ -74,10 +79,13 @@ const TF_SHORT: Record<string, string> = { "15m": "15p", "1H": "1H", "1D": "1D",
 
 /** Chọn khung thời gian dạng segmented control: một khối viền, mục đang chọn nổi lên. Nằm giữa thanh mã của trang
  *  Phương pháp Wyckoff (StockHeader). */
-export function TimeframeNav({ symbol, tf }: { symbol: string; tf: Timeframe }) {
-  const seg = "flex h-10 min-w-0 items-center justify-center rounded-md px-3 font-mono text-[13px] font-semibold transition-colors sm:h-8 sm:min-w-11";
+/** `terminal`: bản gọn trong thanh mã (nút 36px ở màn chạm, 28px ở màn rộng). */
+export function TimeframeNav({ symbol, tf, terminal = false }: { symbol: string; tf: Timeframe; terminal?: boolean }) {
+  const seg = terminal
+    ? "flex h-9 min-w-9 items-center justify-center rounded-md px-2 font-mono text-xs font-semibold transition-colors wide:h-7 wide:min-w-9"
+    : "flex h-10 min-w-0 items-center justify-center rounded-md px-3 font-mono text-[13px] font-semibold transition-colors sm:h-8 sm:min-w-11";
   return (
-    <nav aria-label="Khung thời gian" className="inline-grid grid-cols-4 gap-0.5 rounded-lg border border-line-strong bg-sunken p-0.5 sm:inline-flex">
+    <nav aria-label="Khung thời gian" className={cx("gap-0.5 rounded-lg border border-line-strong bg-sunken p-0.5", terminal ? "inline-flex flex-none" : "inline-grid grid-cols-4 sm:inline-flex")}>
       {TIMEFRAMES.map((t) =>
         t.supported ? (
           <Link
@@ -91,7 +99,8 @@ export function TimeframeNav({ symbol, tf }: { symbol: string; tf: Timeframe }) 
             {TF_SHORT[t.id] ?? t.label}
           </Link>
         ) : (
-          <button key={t.id} type="button" disabled aria-label={`Khung ${t.label.toLowerCase()}: ${UNSUPPORTED_TF_HINT}`} title={UNSUPPORTED_TF_HINT} className={cx(seg, "cursor-not-allowed text-faint/70")}>
+          // Thanh mã màn dưới 400px (terminal): bỏ khung chưa hỗ trợ (chỉ là nút mờ) để ô nhập mã còn đủ rộng
+          <button key={t.id} type="button" disabled aria-label={`Khung ${t.label.toLowerCase()}: ${UNSUPPORTED_TF_HINT}`} title={UNSUPPORTED_TF_HINT} className={cx(seg, "cursor-not-allowed text-faint/70", terminal && "max-[400px]:hidden")}>
             {TF_SHORT[t.id] ?? t.label}
           </button>
         ),

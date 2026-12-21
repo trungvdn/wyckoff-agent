@@ -364,3 +364,18 @@ def anon_page(browser: Browser, web_url: str, api_url: str) -> Iterator[Page]:
     pg = ctx.new_page()
     yield pg
     ctx.close()
+
+
+@pytest.fixture
+def as_admin(web_url: str, api_url: str):
+    """Giả `role` admin trong `/api/auth/session` của một trang: đặt lệnh DNSE chỉ mở cho admin, giao diện chỉ hỏi trạng
+    thái đặt lệnh khi phiên không phải `role` user (web/lib/dnseTrading.ts), mà test không có mật khẩu admin.
+
+    `page.route` chạy trước `context.route` nên `route.fetch()` không qua bước chuyển cổng của `_new_context`: lấy phiên
+    thật thẳng từ API của test (bản build rewrite sang cổng 8000, ở CI không có gì nghe)."""
+    def apply(page: Page) -> None:
+        def session(route) -> None:
+            body = route.fetch(url=api_url + route.request.url[len(web_url):]).json()
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({**body, "role": "admin"}))
+        page.route("**/api/auth/session", session)
+    return apply
