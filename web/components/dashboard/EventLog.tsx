@@ -1,8 +1,10 @@
 "use client";
 
-// Nhật ký sự kiện dưới biểu đồ (Wyckoff Workspace, 10/12/2026): một hàng cuộn ngang các sự kiện còn hiệu lực theo thời
-// gian. Bấm thì mở Chi tiết sự kiện và cuộn biểu đồ tới phiên đó; Chế độ Giải thích bật thì tooltip có lời giải thích.
-import { fmtDate, fmtPrice } from "@/lib/format";
+// Nhật ký sự kiện ở chân thẻ biểu đồ (Wyckoff Workspace; 21/12/2026 gộp vào thẻ biểu đồ cho gọn): một hàng cuộn ngang các
+// sự kiện còn hiệu lực theo thời gian, mở ra đã cuộn tới sự kiện mới nhất (bên phải). Bấm thì mở Chi tiết sự kiện và cuộn
+// biểu đồ tới phiên đó; Chế độ Giải thích bật thì tooltip có lời giải thích.
+import { useEffect, useRef } from "react";
+import { fmtDateShort, fmtInt, fmtPrice } from "@/lib/format";
 import type { Analysis } from "@/lib/types";
 import { useChartFocus } from "./ChartFocus";
 import { glossaryOf } from "./insight";
@@ -13,30 +15,40 @@ export function EventLog({ data }: { data: Analysis }) {
   const focus = useChartFocus();
   const { on: learn } = useLearnMode();
   const events = byDate(data.events.filter((e) => e.status !== "rejected"));
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = list.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [data]);
   return (
-    <section aria-labelledby="ws-log-h" data-event-log className="flex items-center gap-2 overflow-x-auto rounded-[10px] border border-line bg-surface px-3 py-2.5">
-      <h2 id="ws-log-h" className="m-0 mr-1 flex-none text-[11px] font-semibold whitespace-nowrap text-muted">Nhật ký sự kiện</h2>
+    <section aria-labelledby="ws-log-h" data-event-log className="-mx-3 -mb-3 flex items-center gap-2 border-t border-line px-3 py-1.5 sm:-mx-3.5 sm:-mb-3.5 sm:px-3.5">
+      <h2 id="ws-log-h" className="m-0 flex-none text-[11px] font-semibold whitespace-nowrap text-muted">
+        Nhật ký<span className="hidden sm:inline"> sự kiện</span>
+        {events.length > 0 && <span className="ml-1 font-normal text-faint tabular-nums">{fmtInt(events.length)}</span>}
+      </h2>
       {events.length === 0 ? (
         <span className="text-xs text-faint">Engine chưa nhận diện sự kiện nào trong dữ liệu này.</span>
       ) : (
-        events.map((e) => {
-          const help = learn ? glossaryOf(e.kind) : null;
-          return (
-            <button
-              key={e.id}
-              type="button"
-              onClick={() => focus?.openDetail({ id: e.id, kind: e.kind, date: e.date })}
-              onMouseEnter={() => focus?.hover({ id: e.id, kind: e.kind, date: e.date })}
-              onMouseLeave={() => focus?.hover(null)}
-              title={help ? `${e.text}\n${help}` : e.text}
-              aria-pressed={focus?.detail === e.id}
-              className="inline-flex h-9 flex-none cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-sunken px-2 text-[11px] whitespace-nowrap text-muted tabular-nums transition-colors hover:border-line-strong aria-pressed:border-pos/60 wide:h-7"
-            >
-              <KindBadge kind={e.kind} />
-              {fmtDate(e.date)} · {fmtPrice(e.close)}
-            </button>
-          );
-        })
+        <div ref={list} className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,transparent,black_32px,black)] pl-6">
+          {events.map((e) => {
+            const help = learn ? glossaryOf(e.kind) : null;
+            return (
+              <button
+                key={e.id}
+                type="button"
+                onClick={() => focus?.openDetail({ id: e.id, kind: e.kind, date: e.date })}
+                onMouseEnter={() => focus?.hover({ id: e.id, kind: e.kind, date: e.date })}
+                onMouseLeave={() => focus?.hover(null)}
+                title={help ? `${e.text}\n${help}` : e.text}
+                aria-pressed={focus?.detail === e.id}
+                className="inline-flex h-9 flex-none cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-1.5 text-[11px] whitespace-nowrap text-muted tabular-nums transition-colors hover:border-line-strong hover:bg-sunken aria-pressed:border-pos/60 aria-pressed:bg-pos-soft wide:h-7"
+              >
+                <KindBadge kind={e.kind} />
+                {fmtDateShort(e.date, "full")} · {fmtPrice(e.close)}
+              </button>
+            );
+          })}
+        </div>
       )}
     </section>
   );

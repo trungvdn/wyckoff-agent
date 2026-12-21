@@ -41,11 +41,11 @@ function Evidence({ items }: { items: ScenarioEvidence[] }) {
   if (!items.length) return null;
   return (
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
-      {items.map((ev) => {
+      {items.map((ev, i) => {
         const mark = ev.seen === true ? "✓" : ev.seen === false ? "○" : "–";
         const state = ev.seen === true ? "đã thấy" : ev.seen === false ? "chưa thấy" : "engine chưa theo dõi trực tiếp";
         return (
-          <li key={ev.text} className="flex gap-2 text-[13px] leading-snug">
+          <li key={`${i}-${ev.text}`} className="flex gap-2 text-[13px] leading-snug">
             <span aria-hidden="true" className={cx("w-3 flex-none text-center font-semibold", ev.seen ? "text-pos" : "text-muted")}>{mark}</span>
             <span className={cx("min-w-0 wrap-break-word", ev.seen ? "text-fg" : "text-fg-2")}>
               {ev.text}

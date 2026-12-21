@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ApiError, getVn30, getWatchlist } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct2, fmtPrice } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
+import { CollapseButton } from "./ChartFocus";
 import type { ListItem, Timeframe, Vn30, Watchlist } from "@/lib/types";
 
 type Filter = "all" | "C" | "D" | "dist";
@@ -67,30 +68,25 @@ function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe 
   const dim = isInvalid(r) && !current;
   return (
     <li>
+      {/* Dòng gọn hai tầng (21/12/2026): mã, pha | giá; sự kiện gần nhất | % trong phiên */}
       <Link
         href={symbolHref(r.symbol, tf)}
         aria-current={current ? "page" : undefined}
         className={cx(
-          "flex h-16 items-center gap-2.5 border-b border-line px-3.5 transition-colors last:border-b-0",
-          current ? "bg-row-active/10 shadow-[inset_3px_0_0_var(--color-row-active)]" : "hover:bg-raised",
+          "grid h-14 grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 border-b border-line px-3 transition-colors last:border-b-0 wide:h-12",
+          current ? "bg-row-active/10 shadow-[inset_2px_0_0_var(--color-row-active)]" : "hover:bg-raised",
           dim && "opacity-55 hover:opacity-100",
         )}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="font-mono text-sm font-semibold text-fg">{r.symbol}</span>
-            {ok?.phase && (
-              <span className={cx("truncate rounded px-1.5 py-px text-[10px] font-medium leading-4", badgeTone(r))}>{ok.phase}</span>
-            )}
-          </div>
-          <span className="truncate text-[11px] text-muted tabular-nums">{subline(r)}</span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="font-mono text-[13px] leading-4 font-semibold text-fg">{r.symbol}</span>
+          {ok?.phase && (
+            <span className={cx("truncate rounded px-1 text-[10px] leading-4 font-medium", badgeTone(r))}>{ok.phase}</span>
+          )}
         </div>
-        {ok && (
-          <div className="flex w-[84px] flex-none flex-col items-end gap-0.5 font-mono tabular-nums">
-            <span className={cx("text-[13px] font-semibold leading-4", pctTone)}>{fmtPrice(ok.price)}</span>
-            <span className={cx("text-[11px] leading-4", pctTone)}>{fmtPct2(ok.day_pct)}</span>
-          </div>
-        )}
+        <span className={cx("text-right font-mono text-[13px] leading-4 font-semibold tabular-nums", pctTone)}>{ok ? fmtPrice(ok.price) : ""}</span>
+        <span className="truncate text-[11px] leading-4 text-muted tabular-nums">{subline(r)}</span>
+        <span className={cx("text-right font-mono text-[11px] leading-4 tabular-nums", pctTone)}>{ok ? fmtPct2(ok.day_pct) : ""}</span>
       </Link>
     </li>
   );
@@ -156,10 +152,10 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
   useEffect(checkPills, [shown, checkPills]);
 
   return (
-    <section aria-labelledby="ws-watch-h" className="flex flex-col overflow-hidden rounded-[10px] border border-line bg-surface min-[1360px]:h-[calc(var(--chart-h,620px)_+_var(--chart-chrome,126px))]">
-      <div className="flex items-center gap-2 px-3.5 pt-3 pb-2.5">
-        <h2 id="ws-watch-h" className="m-0 min-w-0 truncate text-[13px] font-semibold text-fg">Watchlist</h2>
-        <span className={cx("flex-none text-[11px] text-faint tabular-nums", !shown && "invisible")}>
+    <section aria-labelledby="ws-watch-h" className="flex flex-col overflow-hidden rounded-[10px] border border-line bg-surface wide:h-[calc(var(--chart-h,620px)_+_var(--chart-chrome,150px))]">
+      <div className="flex items-center gap-1.5 py-1.5 pr-1.5 pl-3">
+        <h2 id="ws-watch-h" className="m-0 flex-none text-[13px] font-semibold text-fg">Watchlist</h2>
+        <span className={cx("hidden flex-none text-[11px] text-faint tabular-nums min-[1600px]:inline max-wide:inline", !shown && "invisible")}>
           {shown ? `${fmtInt(shown.count)} mã` : "0 mã"}
         </span>
         <div role="group" aria-label="Chọn danh sách" className="ml-auto flex flex-none rounded-md border border-line bg-sunken p-0.5">
@@ -170,7 +166,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
               aria-pressed={source === s.id}
               onClick={() => setSource(s.id)}
               className={cx(
-                "h-10 cursor-pointer rounded-[5px] px-3 text-[12px] font-semibold transition-colors wide:h-6 wide:px-2.5 wide:text-[11px]",
+                "h-9 cursor-pointer rounded-[5px] px-3 text-[12px] font-semibold transition-colors wide:h-6 wide:px-2 wide:text-[11px]",
                 source === s.id ? "bg-pos text-on-pos shadow-sm" : "text-muted hover:text-fg",
               )}
             >
@@ -178,6 +174,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
             </button>
           ))}
         </div>
+        <CollapseButton side="left" label="Watchlist" />
       </div>
       {/* Hàng lọc trên nền chìm, có viền trên: tách khỏi hàng chọn danh sách ở trên */}
       <div className="relative border-t border-line bg-sunken">
@@ -186,7 +183,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
         onScroll={checkPills}
         role="group"
         aria-label="Lọc theo pha"
-        className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto px-3.5 py-2"
+        className="no-scrollbar flex flex-nowrap gap-1 overflow-x-auto px-3 py-1.5"
       >
         {FILTERS.map((f) => (
           <button
@@ -196,7 +193,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
             aria-pressed={filter === f.id}
             onClick={() => setFilter(f.id)}
             className={cx(
-              "h-10 flex-none cursor-pointer whitespace-nowrap rounded-full border px-3 text-[12px] font-semibold transition-colors wide:h-7 wide:px-2.5 wide:text-[11px]",
+              "h-9 flex-none cursor-pointer whitespace-nowrap rounded-full border px-3 text-[12px] font-semibold transition-colors wide:h-6 wide:px-2 wide:text-[11px]",
               filter === f.id ? "border-pos/50 bg-pos-soft text-pos" : "border-line text-muted hover:border-line-strong hover:text-fg",
             )}
           >
@@ -224,7 +221,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
         ) : !shown ? (
           <ul aria-label={isVn30 ? "Đang tải rổ VN30" : "Đang tải danh sách theo dõi"} className="m-0 list-none p-0">
             {Array.from({ length: isVn30 ? 10 : 4 }, (_, i) => i).map((i) => (
-              <li key={i} className="flex h-16 items-center gap-2.5 border-b border-line px-3.5 last:border-b-0">
+              <li key={i} className="flex h-14 items-center gap-2.5 border-b border-line px-3 last:border-b-0 wide:h-12">
                 <div className="flex flex-1 flex-col gap-1.5"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-3 w-32" /></div>
                 <div className="flex w-[84px] flex-none flex-col items-end gap-1"><Skeleton className="h-3.5 w-14" /><Skeleton className="h-3 w-10" /></div>
               </li>
@@ -236,22 +233,22 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
           </p>
         ) : !isVn30 && data && data.rows.length === 0 ? (
           <p className="m-0 px-3.5 py-4 text-xs leading-relaxed text-muted">
-            Chưa theo dõi mã nào. Bấm <span className="text-fg-2">Theo dõi</span> ở thanh trên cùng để thêm {symbol} vào danh sách.
+            Chưa theo dõi mã nào. Bấm ngôi sao cạnh <span className="text-fg-2">{symbol}</span> ở thanh mã để thêm vào danh sách.
           </p>
         ) : rows.length === 0 ? (
           <p className="m-0 px-3.5 py-4 text-xs text-muted">Không có mã nào ở nhóm này. Chọn Tất cả để xem cả danh sách.</p>
         ) : (
-          <ul className="m-0 max-h-[640px] min-h-0 list-none overflow-y-auto p-0 min-[1360px]:max-h-none">
+          <ul className="m-0 max-h-[420px] min-h-0 list-none overflow-y-auto overscroll-contain p-0 wide:max-h-none">
             {rows.map((r) => <Row key={r.symbol} r={r} current={r.symbol === symbol} tf={tf} />)}
           </ul>
         )}
       </div>
       {isVn30 ? (
-        <p className="sticky bottom-0 z-10 m-0 border-t border-line bg-surface px-3.5 py-2.5 text-[11px] text-muted">
+        <p className="m-0 mt-auto border-t border-line bg-surface px-3 py-2 text-[11px] text-muted">
           {vn30?.as_of ? `Pha theo lượt quét ngày ${fmtDate(vn30.as_of)}` : "Pha lấy từ lượt quét gần nhất"}
         </p>
       ) : (
-        <Link href="/danh-muc/theo-doi" className="sticky bottom-0 z-10 border-t border-line bg-surface px-3.5 py-2.5 text-[11px] text-muted hover:text-fg">
+        <Link href="/danh-muc/theo-doi" className="mt-auto flex min-h-10 items-center border-t border-line bg-surface px-3 text-[11px] text-muted hover:text-fg wide:min-h-8">
           Quản lý danh sách theo dõi
         </Link>
       )}

@@ -46,7 +46,8 @@ export function PageTitle() {
   // Trang một mã (Phân tích cơ bản, Phương pháp Wyckoff): ô mã, Theo dõi nằm bên phải cùng hàng với tiêu đề (không chiếm hàng riêng)
   if (isStocksPage(pathname) && pathname !== STOCKS_HREF) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      // `data-stock-title`: trang Phương pháp Wyckoff ẩn hàng này (globals.css), ô mã và Theo dõi nằm trong thanh mã của trang
+      <div data-stock-title className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p className="m-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{title}</p>
         <Suspense fallback={<div className="h-10" />}><StockBar /></Suspense>
       </div>

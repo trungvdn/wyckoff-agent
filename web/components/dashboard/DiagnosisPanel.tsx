@@ -11,7 +11,7 @@ import { cx } from "@/components/ui/Card";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { fmtPrice } from "@/lib/format";
 import type { Analysis, LawTone, Target } from "@/lib/types";
-import { useChartFocus } from "./ChartFocus";
+import { CollapseButton, useChartFocus } from "./ChartFocus";
 import { EventDetail } from "./EventDetail";
 import { modelOf } from "./insight";
 import { useLearnMode } from "./LearnMode";
@@ -42,13 +42,19 @@ const TONE: Record<LawTone, { box: string; text: string; icon: ReactNode }> = {
 };
 const TONE_LABEL: Record<LawTone, string> = { ok: "nghiêng về cầu", warn: "trung tính", bad: "nghiêng về cung" };
 
+/** Nội dung một tab, nằm thẳng trong thẻ của cột (không lồng thẻ). Tên tab đã nói tiêu đề nên tiêu đề chỉ cho trình đọc
+ *  màn hình, trừ khi có `aside` (nhãn giai đoạn) thì hiện cùng hàng. */
 function Panel({ id, title, aside, children }: { id: string; title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-[10px] border border-line bg-surface p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id={id} className="m-0 text-[13px] font-semibold text-fg">{title}</h2>
-        {aside}
-      </div>
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      {aside ? (
+        <div className="flex items-center justify-between gap-2">
+          <h2 id={id} className="m-0 text-xs font-medium text-muted">{title}</h2>
+          {aside}
+        </div>
+      ) : (
+        <h2 id={id} className="sr-only">{title}</h2>
+      )}
       {children}
     </section>
   );
@@ -62,7 +68,7 @@ function Progress({ d, learn }: { d: Analysis; learn: boolean }) {
   return (
     <Panel
       id="diag-progress-h"
-      title="Tiến trình chu kỳ"
+      title="Giai đoạn"
       aside={<span className={cx("rounded px-1.5 py-0.5 text-[11px] font-semibold", dist ? "bg-raised text-stage-dist" : "bg-pos-soft text-pos")}>{d.stage.title}</span>}
     >
       <ol aria-label={`Pha hiện tại: ${diag.phase ?? "chưa xác định"}`} className="m-0 flex list-none items-start p-0">
@@ -110,7 +116,7 @@ function Progress({ d, learn }: { d: Analysis; learn: boolean }) {
 function Laws({ d, learn }: { d: Analysis; learn: boolean }) {
   return (
     <Panel id="diag-laws-h" title="3 Quy luật Wyckoff">
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+      <ul className="m-0 flex list-none flex-col divide-y divide-line p-0 [&>li]:py-2.5 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
         {d.diagnosis.laws.map((l) => {
           const t = TONE[l.tone];
           return (
@@ -137,7 +143,7 @@ function Laws({ d, learn }: { d: Analysis; learn: boolean }) {
 
 function Tile({ label, value, sub, tone = "text-fg" }: { label: string; value: string; sub: string; tone?: string }) {
   return (
-    <div className="flex min-h-[70px] min-w-0 flex-col gap-0.5 rounded-lg border border-line bg-sunken px-2.5 py-2">
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-sunken px-2.5 py-2">
       <span className="text-[10px] font-semibold tracking-[0.04em] text-muted uppercase">{label}</span>
       <span className={cx("font-mono text-base font-semibold tabular-nums", tone)}>{value}</span>
       <span title={sub} className="line-clamp-2 text-[10px] leading-snug text-faint">{sub}</span>
@@ -178,27 +184,29 @@ function Levels({ d }: { d: Analysis }) {
   );
 }
 
+/** Chân cột: tập kiểm chứng cách đọc bằng vốn ảo. Chỉ mô tả, không khuyến nghị (bất biến 6). */
 function NextStep({ symbol }: { symbol: string }) {
   return (
-    <Panel id="diag-next-h" title="Bước tiếp theo">
-      <p className="m-0 text-xs leading-relaxed text-muted">
-        Theo dõi giá quanh mức xác nhận và mức vô hiệu ở tab Mức giá, hoặc tự tập vào lệnh với vốn ảo ở Đầu tư giả lập để kiểm chứng cách đọc của bạn.
+    <section aria-labelledby="diag-next-h" className="flex flex-col gap-2 border-t border-line px-3 py-2.5">
+      <h2 id="diag-next-h" className="sr-only">Bước tiếp theo</h2>
+      <p className="m-0 text-[11px] leading-snug text-muted">
+        Tự kiểm chứng cách đọc bằng vốn ảo ở Đầu tư giả lập.
       </p>
       <Link
         href={symbol === "DEMO" ? "/dau-tu-gia-lap" : `/dau-tu-gia-lap?ma=${encodeURIComponent(symbol)}`}
         title={symbol === "DEMO" ? "Mở Đầu tư giả lập (vốn ảo)" : `Đặt lệnh ${symbol} ở Đầu tư giả lập (vốn ảo)`}
-        className="inline-flex h-11 items-center justify-center rounded-lg bg-pos px-4 text-sm font-semibold text-on-pos transition-colors hover:bg-pos-hover"
+        className="inline-flex h-10 items-center justify-center rounded-lg bg-pos px-4 text-[13px] font-semibold text-on-pos transition-colors hover:bg-pos-hover wide:h-9"
       >
-        Đặt lệnh ngay
+        Tập đặt lệnh với vốn ảo
       </Link>
       <p className="m-0 text-center text-[10px] text-faint">Mô tả trạng thái theo Wyckoff · không phải khuyến nghị đầu tư</p>
-    </Panel>
+    </section>
   );
 }
 
 type DiagTab = "progress" | "laws" | "levels";
 const TABS: { key: DiagTab; label: string; full: string }[] = [
-  { key: "progress", label: "Tiến trình chu kỳ", full: "Tiến trình chu kỳ" },
+  { key: "progress", label: "Tiến trình", full: "Tiến trình chu kỳ" },
   { key: "laws", label: "3 Quy luật", full: "3 Quy luật Wyckoff" },
   { key: "levels", label: "Mức giá", full: "Mức giá và mục tiêu" },
 ];
@@ -210,21 +218,23 @@ export function DiagnosisPanel({ data }: { data: Analysis }) {
   const detail = focus?.detail ? data.events.find((e) => e.id === focus.detail) : null;
   if (detail) return <EventDetail key={detail.id} d={data} e={detail} />;
   const shown = TABS.find((t) => t.key === tab) ?? TABS[0];
+  // Một thẻ (21/12/2026): hàng tab và nút thu gọn cột, nội dung tab, chân Bước tiếp theo; màn rộng cao bằng thẻ biểu đồ
+  // (chân dính đáy thẻ), phần nội dung cuộn bên trong
   return (
-    <div className="flex flex-col gap-3">
-      {/* Ba khối tách thành tab riêng, mỗi lần một khối để cột phải vừa chiều cao biểu đồ */}
-      <div className="rounded-[10px] border border-line bg-surface px-3">
+    <div className="flex flex-col rounded-[10px] border border-line bg-surface wide:h-[calc(var(--chart-h,620px)_+_var(--chart-chrome,150px))]">
+      <div className="flex-none border-b border-line pl-3">
         <UnderlineTabs
           label="Chẩn đoán Wyckoff"
           className="border-b-0"
           tabsClassName="gap-4"
+          trailing={<span className="pr-1"><CollapseButton side="right" label="cột Chẩn đoán" /></span>}
           tabs={TABS.map((t) => ({
             key: t.key, label: t.label, ariaLabel: t.full, active: t.key === shown.key,
             id: `diag-tab-${t.key}`, controls: "diag-tabpanel", onClick: () => setTab(t.key),
           }))}
         />
       </div>
-      <div id="diag-tabpanel" role="tabpanel" aria-labelledby={`diag-tab-${shown.key}`} className="flex flex-col gap-3">
+      <div id="diag-tabpanel" role="tabpanel" aria-labelledby={`diag-tab-${shown.key}`} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
         {shown.key === "progress" && <Progress d={data} learn={learn} />}
         {shown.key === "laws" && <Laws d={data} learn={learn} />}
         {shown.key === "levels" && <Levels d={data} />}

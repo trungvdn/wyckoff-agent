@@ -16,8 +16,9 @@ import { IntelligencePanel, StockHeader } from "./StockOverview";
 import { WorkspaceWatchlist } from "./WorkspaceWatchlist";
 import { suggestQuestions } from "./wyckoffUi";
 
-/** Trang Phương pháp Wyckoff (Wyckoff Workspace, 10/12/2026): thanh điều khiển (mã, giá, khung, Chế độ Giải thích); ba cột
- *  Watchlist | biểu đồ + Nhật ký sự kiện | Chẩn đoán (tiến trình chu kỳ, Composite Man, 3 quy luật, mức giá; bấm sự kiện
+/** Trang Phương pháp Wyckoff (Wyckoff Workspace, 10/12/2026; chart-first 21/12/2026): thanh mã một hàng (mã, giá, trạng
+ *  thái dữ liệu, ô mã, khung, Chế độ Giải thích); ba cột Watchlist | biểu đồ (Nhật ký sự kiện ở chân thẻ) | Chẩn đoán, hai
+ *  cột bên thu gọn độc lập (tiến trình chu kỳ, Composite Man, 3 quy luật, mức giá; bấm sự kiện
  *  thì thành Chi tiết sự kiện); dưới là các tab Tổng quan (Wyckoff Intelligence), Kịch bản,
  *  Hỏi Agent (người dùng bỏ Snapshot, Báo cáo Wyckoff, Sự kiện, Cung cầu & RS, Đa khung ngày 10/12/2026). Bố cục theo màn hình ở `TripleWorkspace`.
  *  `.wy-terminal` áp bộ màu navy của trang (globals.css, chỉ giao diện Tối). ChartFocusProvider bọc cả trang để sự kiện
@@ -28,14 +29,15 @@ export function Dashboard({ data }: { data: Analysis }) {
       <SetStatus kind="ok" text={readyText(data.symbol, data.as_of)} />
       <LearnModeProvider>
         <ChartFocusProvider>
-          <div className={`wy-terminal ${WORKSPACE_FONT_CLASS} flex flex-col gap-3`}>
+          <div className={`wy-terminal ${WORKSPACE_FONT_CLASS} flex flex-col gap-2.5`}>
             <StockHeader data={data} />
-            {/* Cảnh báo của engine đã đứng đầu mục Phản biện ở tab Tổng quan; banner chỉ còn ghi chú */}
-            <Banner notices={data.notices} warnings={[]} />
+            {/* Cảnh báo của engine đã đứng đầu mục Phản biện ở tab Tổng quan; banner chỉ còn ghi chú. Ghi chú dữ liệu DEMO
+                đã có ở chip trạng thái của thanh mã (Tổng hợp) nên không lặp lại */}
+            <Banner notices={data.notices.filter((t) => !(data.symbol === "DEMO" && t.includes("DEMO")))} warnings={[]} />
             <main className="flex flex-col gap-4 pb-16 sm:gap-5">
               <TripleWorkspace
                 left={<WorkspaceWatchlist symbol={data.symbol} tf={data.timeframe} />}
-                chart={<><PriceChart data={data} /><EventLog data={data} /></>}
+                chart={<PriceChart data={data} footer={<EventLog data={data} />} />}
                 side={<DiagnosisPanel data={data} />}
               />
               <AnalysisTabs

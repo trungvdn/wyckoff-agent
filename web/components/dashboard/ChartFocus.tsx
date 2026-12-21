@@ -4,8 +4,10 @@
 // phiên của sự kiện đó; bấm thì ghim tô sáng và cuộn biểu đồ tới phiên đó nếu đang nằm ngoài khung nhìn.
 // Mở chi tiết (`detail`): bảng Chi tiết sự kiện thay cột tóm tắt cạnh biểu đồ; mở từ marker trên biểu đồ, dòng thời gian
 // hoặc cột Sự kiện, luôn kèm ghim và cuộn biểu đồ tới phiên đó.
-// Kèm chế độ Mở rộng biểu đồ (`expanded`): ẩn Watchlist và cột Chẩn đoán để biểu đồ dùng hết chiều rộng (> 1080px).
+// Kèm trạng thái thu gọn hai cột bên (`left`, `right`); Mở rộng biểu đồ (`expanded`) là thu cả hai (> 1080px).
+import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { cx } from "@/components/ui/Card";
 
 export interface FocusTarget {
   id: string;     // id sự kiện ở danh sách
@@ -25,10 +27,29 @@ interface ChartFocusValue {
   detail: string | null;
   openDetail: (t: FocusTarget) => void;
   closeDetail: () => void;
-  /** Ẩn cột tóm tắt bên phải, biểu đồ dùng hết chiều rộng */
+  /** Biểu đồ dùng hết chiều rộng: cả Watchlist và cột phải đang thu gọn */
   expanded: boolean;
   setExpanded: (v: boolean) => void;
+  /** Watchlist (cột trái): "auto" theo màn hình (mở từ 1360px, thu thành thanh dọc ở 1081–1359px, mở ở màn hẹp) */
+  left: PanelState;
+  /** Cột phải (Chẩn đoán) */
+  right: PanelState;
+  toggleLeft: () => void;
+  toggleRight: () => void;
 }
+
+export type PanelState = "auto" | "open" | "closed";
+// Trạng thái thu gọn hai cột bên, nhớ trong trình duyệt (21/12/2026)
+const PANELS_KEY = "wyckoff_panels";
+const WIDE_MQ = "(min-width: 1081px)";
+const LEFT_AUTO_MQ = "(min-width: 1360px)";
+
+/** Cột ở trạng thái "auto" đang mở hay không, theo cỡ màn hình hiện tại. */
+function autoOpen(side: "left" | "right"): boolean {
+  if (side === "right" || typeof window === "undefined") return true;
+  return window.matchMedia(LEFT_AUTO_MQ).matches || !window.matchMedia(WIDE_MQ).matches;
+}
+const isOpen = (s: PanelState, side: "left" | "right") => (s === "auto" ? autoOpen(side) : s === "open");
 
 const Ctx = createContext<ChartFocusValue | null>(null);
 
@@ -37,7 +58,25 @@ export function ChartFocusProvider({ children }: { children: ReactNode }) {
   const [pinned, setPinned] = useState<FocusTarget | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [scrollSeq, setScrollSeq] = useState(0);
-  const [expanded, setExpanded] = useState(false);
+  const [panels, setPanels] = useState<{ left: PanelState; right: PanelState }>({ left: "auto", right: "auto" });
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PANELS_KEY) ?? "null") as { left?: PanelState; right?: PanelState } | null;
+      const ok = (v: unknown): v is PanelState => v === "auto" || v === "open" || v === "closed";
+      if (saved) setPanels({ left: ok(saved.left) ? saved.left : "auto", right: ok(saved.right) ? saved.right : "auto" }); // eslint-disable-line react-hooks/set-state-in-effect
+    } catch {}
+  }, []);
+  const savePanels = useCallback((next: (p: { left: PanelState; right: PanelState }) => { left: PanelState; right: PanelState }) => {
+    setPanels((p) => {
+      const v = next(p);
+      try { localStorage.setItem(PANELS_KEY, JSON.stringify(v)); } catch {}
+      return v;
+    });
+  }, []);
+  const toggleLeft = useCallback(() => savePanels((p) => ({ ...p, left: isOpen(p.left, "left") ? "closed" : "open" })), [savePanels]);
+  const toggleRight = useCallback(() => savePanels((p) => ({ ...p, right: isOpen(p.right, "right") ? "closed" : "open" })), [savePanels]);
+  const expanded = panels.left === "closed" && panels.right === "closed";
+  const setExpanded = useCallback((v: boolean) => savePanels(() => (v ? { left: "closed", right: "closed" } : { left: "open", right: "open" })), [savePanels]);
   const togglePin = useCallback((t: FocusTarget) => {
     setPinned((p) => (p?.id === t.id ? null : t));
     setScrollSeq((n) => n + 1);
@@ -52,8 +91,11 @@ export function ChartFocusProvider({ children }: { children: ReactNode }) {
     setPinned(null);
   }, []);
   const value = useMemo(
-    () => ({ active: hovered ?? pinned, pinned, scrollSeq, hover: setHovered, togglePin, detail, openDetail, closeDetail, expanded, setExpanded }),
-    [hovered, pinned, scrollSeq, togglePin, detail, openDetail, closeDetail, expanded],
+    () => ({
+      active: hovered ?? pinned, pinned, scrollSeq, hover: setHovered, togglePin, detail, openDetail, closeDetail, expanded, setExpanded,
+      left: panels.left, right: panels.right, toggleLeft, toggleRight,
+    }),
+    [hovered, pinned, scrollSeq, togglePin, detail, openDetail, closeDetail, expanded, setExpanded, panels, toggleLeft, toggleRight],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -63,22 +105,26 @@ export function useChartFocus(): ChartFocusValue | null {
   return useContext(Ctx);
 }
 
-/** Wyckoff Workspace (10/12/2026): Watchlist | biểu đồ | Chẩn đoán. Từ 1360px ba cột; 1081–1359px biểu đồ và Chẩn đoán,
- *  Watchlist xuống dưới chiếm hết hàng; ≤ 1080px một cột (biểu đồ, Chẩn đoán, Watchlist). Mở rộng biểu đồ thì ẩn hai cột
- *  bên, trừ khi đang mở Chi tiết sự kiện (cột phải vẫn hiện). Cột Chẩn đoán dính khi cuộn. */
+/** Wyckoff Workspace: Watchlist | biểu đồ | Chẩn đoán (21/12/2026, kiểu trading terminal, chart-first).
+ *  Màn rộng (> 1080px) ba cột; Watchlist và cột phải thu gọn độc lập thành thanh dọc 40px (nút ở đầu mỗi cột, nhớ trong
+ *  trình duyệt). Watchlist mặc định mở từ 1360px, 1081–1359px mặc định là thanh dọc để biểu đồ đủ rộng. Mở rộng biểu đồ là
+ *  thu cả hai cột; đang mở Chi tiết sự kiện thì cột phải luôn hiện. ≤ 1080px một cột: biểu đồ trước, rồi Chẩn đoán,
+ *  Watchlist; cột thu gọn thành một hàng bấm để mở. Hai cột bên dính khi cuộn, cao bằng thẻ biểu đồ, cuộn bên trong. */
 // Độ rộng cột phải (Chẩn đoán) do người dùng kéo thanh chia giữa biểu đồ và cột phải; nhớ trong trình duyệt
 const SIDE_KEY = "wyckoff_side_width";
-// Chiều cao vùng vẽ biểu đồ ở màn rộng: đo vị trí khung biểu đồ và Nhật ký sự kiện để cả hai nằm trong màn hình khi mở trang
-// (không cần cuộn), trong khoảng CHART_MIN–CHART_MAX. Chưa đo xong (lần vẽ đầu, skeleton) thì dùng CHART_H theo cửa sổ.
-// Watchlist cao bằng thẻ biểu đồ: --chart-h cộng phần đầu, chân thẻ (--chart-chrome, đo cùng lúc).
-const CHART_H = "clamp(300px, calc(100dvh - 480px), 620px)";
-const CHART_MIN = 300;
-const CHART_MAX = 620;
-const BOTTOM_GAP = 16; // khoảng trống dưới Nhật ký sự kiện tới mép màn hình
-const SIDE_DEFAULT = 360;
-const SIDE_MIN = 300;
+// Chiều cao vùng vẽ biểu đồ ở màn rộng: đo vị trí khung biểu đồ để cả thẻ biểu đồ (gồm Nhật ký sự kiện ở chân thẻ) nằm
+// trong màn hình khi mở trang (không cần cuộn), trong khoảng CHART_MIN–CHART_MAX. Chưa đo xong thì dùng CHART_H theo cửa sổ.
+// Hai cột bên cao bằng thẻ biểu đồ: --chart-h cộng phần đầu, chân thẻ (--chart-chrome, đo cùng lúc).
+const CHART_H = "clamp(320px, calc(100dvh - 330px), 760px)";
+const CHART_MIN = 320;
+const CHART_MAX = 760;
+const BOTTOM_GAP = 16; // khoảng trống dưới thẻ biểu đồ tới mép màn hình
+const SIDE_DEFAULT = 340;
+const SIDE_MIN = 280;
 const SIDE_MAX = 560;
 const clampSide = (w: number) => Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w)));
+const LEFT_W = "clamp(232px,15vw,288px)";
+const RAIL_W = "40px";
 
 /** Thanh chia dọc ở mép trái cột phải: kéo chuột (hoặc phím mũi tên trái phải) để đổi độ rộng, bấm đúp để về mặc định. */
 function SideResizer({ width, onChange }: { width: number; onChange: (w: number) => void }) {
@@ -107,17 +153,59 @@ function SideResizer({ width, onChange }: { width: number; onChange: (w: number)
         if (e.key === "ArrowLeft") { e.preventDefault(); onChange(clampSide(width + 16)); }
         if (e.key === "ArrowRight") { e.preventDefault(); onChange(clampSide(width - 16)); }
       }}
-      className="group absolute top-0 -left-3 z-20 hidden h-full w-3 cursor-col-resize touch-none justify-center outline-none wide:flex"
+      className="group absolute top-0 -left-2.5 z-20 hidden h-full w-2.5 cursor-col-resize touch-none justify-center outline-none wide:flex"
     >
       <span aria-hidden="true" className="my-2 w-0.5 rounded-full bg-transparent transition-colors group-hover:bg-line-strong group-focus-visible:bg-pos group-active:bg-pos" />
     </div>
   );
 }
 
+/** Cột đã thu gọn: màn rộng là thanh dọc 40px cao bằng thẻ biểu đồ (biểu tượng, tên dọc); màn hẹp là một hàng bấm để mở. */
+function Rail({ side, label, onOpen, className }: { side: "left" | "right"; label: string; onOpen: () => void; className?: string }) {
+  const Icon = side === "left" ? PanelLeftOpen : PanelRightOpen;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-expanded={false}
+      aria-label={`Mở ${label}`}
+      title={`Mở ${label}`}
+      className={cx(
+        "flex h-11 w-full cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-[13px] font-semibold text-fg-2 transition-colors hover:border-line-strong hover:text-fg",
+        "wide:h-[calc(var(--chart-h)_+_var(--chart-chrome))] wide:w-10 wide:flex-col wide:justify-start wide:gap-3 wide:px-0 wide:py-3",
+        className,
+      )}
+    >
+      <Icon aria-hidden="true" className="size-4 flex-none" strokeWidth={2} />
+      <span className="wide:[writing-mode:vertical-rl]">{label}</span>
+      <span className="ml-auto text-xs font-medium text-muted wide:hidden">Mở</span>
+    </button>
+  );
+}
+
+/** Nút thu gọn đặt ở đầu Watchlist / cột phải. */
+export function CollapseButton({ side, label }: { side: "left" | "right"; label: string }) {
+  const ctx = useContext(Ctx);
+  if (!ctx) return null;
+  const Icon = side === "left" ? PanelLeftClose : PanelRightClose;
+  return (
+    <button
+      type="button"
+      onClick={side === "left" ? ctx.toggleLeft : ctx.toggleRight}
+      aria-expanded={true}
+      aria-label={`Thu gọn ${label}`}
+      title={`Thu gọn ${label}`}
+      className="grid size-10 flex-none cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg wide:size-7"
+    >
+      <Icon aria-hidden="true" className="size-4" strokeWidth={2} />
+    </button>
+  );
+}
+
 export function TripleWorkspace({ left, chart, side }: { left: ReactNode; chart: ReactNode; side: ReactNode }) {
   const ctx = useContext(Ctx);
-  const expanded = ctx?.expanded ?? false;
-  const sideShown = !expanded || !!ctx?.detail;
+  const leftState = ctx?.left ?? "auto";
+  const rightClosed = ctx?.right === "closed" && !ctx?.detail;
   const [sideW, setSideW] = useState(SIDE_DEFAULT);
   useEffect(() => {
     try {
@@ -130,15 +218,14 @@ export function TripleWorkspace({ left, chart, side }: { left: ReactNode; chart:
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    const wide = window.matchMedia("(min-width: 1081px)");
+    const wide = window.matchMedia(WIDE_MQ);
     const measure = () => {
       const box = el.querySelector<HTMLElement>("[data-chart-box]");
       const card = box?.closest("section");
       if (!wide.matches || !box || !card) { setFit(null); return; }
       const b = box.getBoundingClientRect();
       const c = card.getBoundingClientRect();
-      const log = el.querySelector<HTMLElement>("[data-event-log]");
-      const below = c.bottom - b.bottom + (log ? log.getBoundingClientRect().height + 12 : 0) + BOTTOM_GAP;
+      const below = c.bottom - b.bottom + BOTTOM_GAP;
       const h = Math.round(Math.min(CHART_MAX, Math.max(CHART_MIN, window.innerHeight - (b.top + window.scrollY) - below)));
       const chrome = Math.round(c.height - b.height);
       setFit((f) => (f && f.h === h && f.chrome === chrome ? f : { h, chrome }));
@@ -153,26 +240,49 @@ export function TripleWorkspace({ left, chart, side }: { left: ReactNode; chart:
       window.removeEventListener("resize", measure);
       wide.removeEventListener("change", measure);
     };
-  }, [expanded]);
+  }, []);
   const changeSide = (w: number) => {
     setSideW(w);
     try { localStorage.setItem(SIDE_KEY, String(w)); } catch {}
   };
+  const open = () => ctx?.toggleLeft();
+  // Cột trái: "auto" để CSS chọn theo màn hình (không nhảy bố cục lúc tải), còn lại theo lựa chọn của người dùng
+  const vars: Record<string, string> = {
+    "--side-w": `${sideW}px`,
+    "--r-col": rightClosed ? RAIL_W : `${sideW}px`,
+    "--chart-h": fit ? `${fit.h}px` : CHART_H,
+    "--chart-chrome": `${fit?.chrome ?? 150}px`,
+  };
+  if (leftState !== "auto") vars["--l-col"] = leftState === "open" ? LEFT_W : RAIL_W;
+  const stick = "wide:sticky wide:top-3 wide:self-start";
   return (
     <div
       ref={root}
-      style={{ "--side-w": `${sideW}px`, "--chart-h": fit ? `${fit.h}px` : CHART_H, "--chart-chrome": `${fit?.chrome ?? 126}px` } as CSSProperties}
-      className={
-        expanded
-          ? sideShown ? "grid grid-cols-1 gap-3 wide:grid-cols-[minmax(0,1fr)_var(--side-w)]" : "grid grid-cols-1 gap-3"
-          : "grid grid-cols-1 gap-3 wide:grid-cols-[minmax(0,1fr)_var(--side-w)] min-[1360px]:grid-cols-[clamp(264px,17vw,320px)_minmax(0,1fr)_var(--side-w)]"
-      }
+      style={vars as CSSProperties}
+      className={cx(
+        "grid grid-cols-1 gap-3 wide:grid-cols-[var(--l-col)_minmax(0,1fr)_var(--r-col)] wide:gap-2.5",
+        // Giá trị viết thẳng để Tailwind quét được; trùng RAIL_W, LEFT_W
+        leftState === "auto" && "[--l-col:40px] min-[1360px]:[--l-col:clamp(232px,15vw,288px)]",
+      )}
     >
-      <div className={expanded ? "hidden" : "order-3 min-w-0 wide:col-span-2 min-[1360px]:order-none min-[1360px]:col-span-1 min-[1360px]:sticky min-[1360px]:top-4 min-[1360px]:self-start"}>{left}</div>
+      <div className={cx("order-3 min-w-0 wide:order-none", stick)}>
+        {leftState === "auto" ? (
+          <>
+            <div className="wide:max-[1359px]:hidden">{left}</div>
+            <Rail side="left" label="Watchlist" onOpen={open} className="hidden wide:max-[1359px]:flex" />
+          </>
+        ) : leftState === "open" ? left : <Rail side="left" label="Watchlist" onOpen={open} />}
+      </div>
       <div className="flex min-w-0 flex-col gap-3">{chart}</div>
-      <div className={sideShown ? "relative min-w-0 wide:sticky wide:top-4 wide:self-start" : "min-w-0 wide:hidden"}>
-        {sideShown && <SideResizer width={sideW} onChange={changeSide} />}
-        {side}
+      <div className={cx("relative order-2 min-w-0 wide:order-none", stick)}>
+        {rightClosed ? (
+          <Rail side="right" label="Chẩn đoán Wyckoff" onOpen={() => ctx?.toggleRight()} />
+        ) : (
+          <>
+            <SideResizer width={sideW} onChange={changeSide} />
+            <div className="no-scrollbar wide:max-h-[calc(var(--chart-h)_+_var(--chart-chrome))] wide:overflow-y-auto wide:overscroll-contain">{side}</div>
+          </>
+        )}
       </div>
     </div>
   );

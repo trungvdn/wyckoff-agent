@@ -123,11 +123,12 @@ export function WatchNotice({ notice, onClose, className }: { notice: WatchNotic
 }
 
 /** Nút Theo dõi của trang cổ phiếu (thanh trên nội dung). */
-export function WatchToggle({ symbol, dense = false }: { symbol: string; dense?: boolean }) {
+/** `compact`: chỉ biểu tượng ngôi sao (thanh mã của Phương pháp Wyckoff); `className` cho nút ngôi sao. */
+export function WatchToggle({ symbol, dense = false, compact = false, className }: { symbol: string; dense?: boolean; compact?: boolean; className?: string }) {
   const w = useWatched();
   return (
     <>
-      <StarButton dense={dense} symbol={symbol} watched={w.symbols?.has(symbol) ?? false} disabled={!w.symbols || w.busy === symbol} onClick={() => w.toggle(symbol)} />
+      <StarButton dense={dense} compact={compact} className={className} symbol={symbol} watched={w.symbols?.has(symbol) ?? false} disabled={!w.symbols || w.busy === symbol} onClick={() => w.toggle(symbol)} />
       <WatchNotice notice={w.notice} onClose={w.clearNotice} className="w-full sm:order-last" />
     </>
   );
