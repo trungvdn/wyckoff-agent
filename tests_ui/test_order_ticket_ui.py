@@ -23,14 +23,6 @@ def _json(route: Route, body: dict, status: int = 200) -> None:
     route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
 
 
-def _as_admin(page: Page) -> None:
-    """Đặt lệnh chỉ mở cho admin: giao diện chỉ hỏi trạng thái đặt lệnh khi phiên có `role` khác `user`
-    (web/lib/dnseTrading.ts). Test không có mật khẩu admin nên giả `role` trong `/api/auth/session`."""
-    def session(route: Route) -> None:
-        body = route.fetch().json()
-        _json(route, {**body, "role": "admin"})
-    page.route("**/api/auth/session", session)
-
 
 def _watch(page: Page):
     # Nút Theo dõi ở thanh trên (title "Theo dõi DEMO" / "Bỏ theo dõi DEMO"); từ #316 rổ Wyckoff Watchlist cũng có tab "Theo dõi"
@@ -50,8 +42,8 @@ def test_nut_an_khi_chua_bat_dat_lenh(page: Page) -> None:
     expect(page.get_by_role("button", name="Bán DEMO")).to_have_count(0)
 
 
-def test_nut_an_khi_chua_ket_noi(page: Page) -> None:
-    _as_admin(page)
+def test_nut_an_khi_chua_ket_noi(page: Page, as_admin) -> None:
+    as_admin(page)
     page.route("**/api/broker/dnse/trading", lambda r: _json(r, {**STATUS, "connected": False, "account_no": None}))
     with page.expect_response("**/api/broker/dnse/trading"):
         page.goto("/co-phieu/DEMO")
@@ -59,9 +51,9 @@ def test_nut_an_khi_chua_ket_noi(page: Page) -> None:
     expect(page.get_by_role("button", name="Mua DEMO")).to_have_count(0)
 
 
-def test_ban_tu_trang_co_phieu_qua_otp(page: Page) -> None:
+def test_ban_tu_trang_co_phieu_qua_otp(page: Page, as_admin) -> None:
     sent: list[dict] = []
-    _as_admin(page)
+    as_admin(page)
     page.route("**/api/broker/dnse/trading", lambda r: _json(r, STATUS))
     page.route("**/api/broker/dnse/orders/check",
                lambda r: _json(r, _check(r.request.post_data_json["side"], r.request.post_data_json["price"],
@@ -111,9 +103,9 @@ def test_ban_tu_trang_co_phieu_qua_otp(page: Page) -> None:
     expect(ticket).to_be_hidden()
 
 
-def test_doi_ma_khong_nhan_doi_nut(page: Page) -> None:
+def test_doi_ma_khong_nhan_doi_nut(page: Page, as_admin) -> None:
     """Nhập mã mới ở ô mã (chuyển trang trong transition): vẫn chỉ một cặp Mua, Bán, theo mã mới."""
-    _as_admin(page)
+    as_admin(page)
     page.route("**/api/broker/dnse/trading", lambda r: _json(r, STATUS))
     page.goto("/co-phieu/DEMO")
     expect(page.get_by_role("button", name="Mua DEMO")).to_be_visible()
@@ -141,14 +133,14 @@ def _group(set_id, name, loss_ready: bool) -> dict:
     return {"set_id": set_id, "name": name, "profit": g, "loss": {**g, "met": int(loss_ready), "ready": loss_ready}}
 
 
-def test_form_ban_hien_trang_thai_quy_tac(page: Page) -> None:
+def test_form_ban_hien_trang_thai_quy_tac(page: Page, as_admin) -> None:
     """#77: chọn Bán thì form hiện quy tắc bán của mã (đạt, gần đạt, chưa đạt) theo nhóm; Mua thì không. Chỉ để xem."""
     rules = {"symbol": "DEMO", "held": True, "as_of": "2026-11-21",
              "rules": [_rule("Lỗ quá 7%", "loss", True, False, 25.1, None, None),
                        _rule("Lãi trên 15%", "profit", False, True, 31.0, 4, "Ngắn hạn")],
              "exit": {"profit": {"ready": False, "near": True}, "loss": {"ready": True, "near": False}},
              "exit_groups": [_group(None, None, True), _group(4, "Ngắn hạn", False)]}
-    _as_admin(page)
+    as_admin(page)
     page.route("**/api/broker/dnse/trading", lambda r: _json(r, STATUS))
     page.route("**/api/portfolio/DEMO/rules", lambda r: _json(r, rules))
     page.goto("/co-phieu/DEMO")
@@ -169,8 +161,8 @@ def test_form_ban_hien_trang_thai_quy_tac(page: Page) -> None:
     expect(block).to_have_count(0)
 
 
-def test_form_ban_ma_chua_nam_giu(page: Page) -> None:
-    _as_admin(page)
+def test_form_ban_ma_chua_nam_giu(page: Page, as_admin) -> None:
+    as_admin(page)
     page.route("**/api/broker/dnse/trading", lambda r: _json(r, STATUS))
     page.route("**/api/portfolio/DEMO/rules", lambda r: _json(r, {"symbol": "DEMO", "held": False, "as_of": None, "rules": [],
                                                                   "exit": None, "exit_groups": []}))
