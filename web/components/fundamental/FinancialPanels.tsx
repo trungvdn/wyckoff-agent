@@ -3,7 +3,7 @@
 // Bốn tab báo cáo tài chính của trang Phân tích cơ bản: Kết quả kinh doanh, Cân đối kế toán, Lưu chuyển tiền tệ, Sức khỏe
 // tài chính. Mỗi tab: một hình chính (thác lợi nhuận, cán cân, cầu dòng tiền, dấu hiệu cần đọc kỹ), cột theo kỳ, bảng số
 // đầy đủ mở khi cần. Mọi con số do API tính (wyckoff/financials.py), giao diện chỉ định dạng.
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { MamMascot } from "@/components/common/MamMascot";
 import { Card, CardHeader, cx } from "@/components/ui/Card";
@@ -26,10 +26,11 @@ function Kpi({ label, help, children, sub, card = false }: {
   card?: boolean;
 }) {
   return (
-    <div className={cx("flex min-w-0 flex-col", card ? "gap-1 rounded-xl border border-line bg-surface px-4 py-3.5 sm:px-5 sm:py-4" : "gap-1.5 rounded-lg bg-sunken px-3 py-3")}>
+    <div className={cx("flex min-w-0 flex-col", card ? "gap-1 rounded-xl border border-line bg-surface px-3 py-3 min-[400px]:px-4 min-[400px]:py-3.5 sm:px-5 sm:py-4" : "gap-1.5 rounded-lg bg-sunken px-3 py-3")}>
       <dt className="flex items-center gap-1 text-xs font-medium text-muted">{label}<HelpTip term={label}>{help}</HelpTip></dt>
-      <dd className={cx("m-0 truncate font-mono font-semibold tabular-nums", card ? "text-2xl leading-8 tracking-tight" : "text-base")}>{children}</dd>
-      {sub && <span className="line-clamp-2 text-xs text-muted">{sub}</span>}
+      {/* Màn 320–400px hai thẻ một hàng chỉ còn khoảng 120px: số nhỏ lại để "18.238,27 tỷ" không bị cắt */}
+      <dd className={cx("m-0 truncate font-mono font-semibold tabular-nums", card ? "text-base leading-7 tracking-tight min-[360px]:text-lg min-[400px]:text-xl sm:text-2xl sm:leading-8" : "text-base")}>{children}</dd>
+      {sub && <span className="text-xs text-muted">{sub}</span>}
     </div>
   );
 }
@@ -70,30 +71,49 @@ function QuickInsight({ label, insight }: { label: string | null; insight: { tex
   );
 }
 
-/** Bảng số đầy đủ của một báo cáo (tỷ đồng), đóng sẵn. */
+/** Bảng số đầy đủ của một báo cáo (tỷ đồng), đóng sẵn. Cột chỉ tiêu ghim trái khi cuộn ngang, cột kỳ gần nhất tô nền,
+ *  số âm màu giảm, dòng tổng in đậm; rê chuột tô cả dòng để dò số theo hàng. */
 function StatementTable({ title, rows, periods }: { title: string; rows: StatementRow[]; periods: Data["periods"] }) {
   if (!rows.length) return null;
+  const lastIdx = periods.length - 1;
   return (
-    <details className="group rounded-lg border border-line">
-      <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-sm font-medium text-fg-2 hover:text-fg">
-        Xem bảng {title} đầy đủ
-        <span aria-hidden="true" className="text-muted transition-transform group-open:rotate-180">▾</span>
+    <details className="group rounded-xl border border-line bg-surface">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2.5 hover:bg-sunken/60 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 flex-col">
+          <span className="text-sm font-semibold text-fg">Bảng {title} đầy đủ</span>
+          <span className="text-xs text-muted tabular-nums">
+            {rows.length} chỉ tiêu · {periods.length} kỳ{periods.length ? ` (${periods[0].label} – ${periods[lastIdx].label})` : ""} · tỷ đồng
+          </span>
+        </span>
+        <ChevronDown aria-hidden="true" className="size-4 flex-none text-muted transition-transform group-open:rotate-180" />
       </summary>
-      <div className="overflow-x-auto border-t border-line">
-        <table className="w-full min-w-[640px] border-collapse text-xs">
-          <thead>
+      <div className="max-h-[70vh] overflow-auto border-t border-line">
+        <table className="w-full min-w-[640px] border-separate border-spacing-0 text-xs tabular-nums">
+          <thead className="sticky top-0 z-10">
             <tr className="text-muted">
-              <th scope="col" className="sticky left-0 bg-surface px-3 py-2 text-left font-medium">Chỉ tiêu (tỷ đồng)</th>
-              {periods.map((p) => <th key={p.period} scope="col" className="px-2 py-2 text-right font-medium whitespace-nowrap">{p.label}</th>)}
+              <th scope="col" className="sticky left-0 z-10 w-44 min-w-44 border-b border-line bg-surface px-3 py-2 text-left font-medium sm:w-64 sm:min-w-64">Chỉ tiêu (tỷ đồng)</th>
+              {periods.map((p, i) => (
+                <th key={p.period} scope="col" className={cx("border-b border-line px-2 py-2 text-right font-medium whitespace-nowrap",
+                  i === lastIdx ? "bg-raised text-fg" : "bg-surface")}>{p.label}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t border-line/60">
-                <th scope="row" className={cx("sticky left-0 bg-surface px-3 py-1.5 text-left font-normal", r.level <= 1 ? "font-semibold text-fg" : "pl-6 text-fg-2")}>{r.name}</th>
-                {r.values.map((v, i) => <td key={periods[i]?.period ?? i} className="px-2 py-1.5 text-right font-mono whitespace-nowrap tabular-nums">{fmtTy(v)}</td>)}
-              </tr>
-            ))}
+            {rows.map((r) => {
+              const total = r.level <= 1;
+              return (
+                <tr key={r.id} className="group/row">
+                  <th scope="row" className={cx("sticky left-0 border-b border-line/60 bg-surface px-3 py-1.5 text-left leading-snug shadow-[1px_0_0_var(--color-line)] group-hover/row:bg-sunken",
+                    total ? "font-semibold text-fg" : "pl-6 font-normal text-fg-2")}>{r.name}</th>
+                  {r.values.map((v, i) => (
+                    <td key={periods[i]?.period ?? i} className={cx("border-b border-line/60 px-2 py-1.5 text-right font-mono whitespace-nowrap group-hover/row:bg-sunken",
+                      i === lastIdx && "bg-raised/60", total && "font-semibold", v != null && v < 0 ? "text-neg" : total ? "text-fg" : "text-fg-2")}>
+                      {fmtTy(v)}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -130,7 +150,7 @@ export function IncomePanel({ d }: { d: Data }) {
     <div className="flex flex-col gap-4">
       {/* Nhận xét nhanh trên cùng, rồi chỉ số kỳ này so cùng kỳ */}
       {inc.insight && <QuickInsight label={inc.label} insight={inc.insight} />}
-      <dl aria-label={`Chỉ số kết quả kinh doanh ${inc.label ?? ""}`} className="m-0 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <dl aria-label={`Chỉ số kết quả kinh doanh ${inc.label ?? ""}`} className="m-0 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Kpi card label="Doanh thu so cùng kỳ" help="Doanh thu thuần kỳ này so với cùng kỳ năm trước."
           sub={`Kỳ này ${fmtTy(k.revenue)} tỷ · cùng kỳ ${fmtTy(k.revenue_year_ago)} tỷ`}>
           <span className={tone(k.revenue_yoy)}>{fmtPct2(k.revenue_yoy)}</span>
@@ -187,7 +207,7 @@ export function IncomePanel({ d }: { d: Data }) {
                 const part = costs.parts.find((p) => p.key === s.key);
                 return (
                   <>
-                    <span className="block truncate text-fg-2">{s.label}</span>
+                    <span title={s.label} className="block truncate text-fg-2">{s.label}</span>
                     <span className="font-mono text-muted tabular-nums">
                       <b className="font-semibold text-fg">{fmtWeight(part?.pct_revenue)}</b> doanh thu · {fmtTy(s.value)} tỷ
                     </span>
@@ -241,9 +261,7 @@ export function IncomePanel({ d }: { d: Data }) {
           </p>
         </Card>
       </div>
-      <div className="rounded-xl bg-surface">
-        <StatementTable title="kết quả kinh doanh" rows={d.tables.income_statement} periods={d.periods} />
-      </div>
+      <StatementTable title="kết quả kinh doanh" rows={d.tables.income_statement} periods={d.periods} />
     </div>
   );
 }
@@ -282,7 +300,7 @@ export function BalancePanel({ d }: { d: Data }) {
   return (
     <div className="flex flex-col gap-4">
       {bal.insight && <QuickInsight label={bal.label} insight={bal.insight} />}
-      <dl aria-label={`Chỉ số cân đối kế toán ${bal.label ?? ""}`} className="m-0 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <dl aria-label={`Chỉ số cân đối kế toán ${bal.label ?? ""}`} className="m-0 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Kpi card label="Tổng tài sản" help="Tổng cộng tài sản cuối kỳ, so với cuối kỳ cùng kỳ năm trước." sub={<Yoy x={k?.total_assets_yoy} />}>
           {fmtCompactVnd(k?.total_assets ?? last?.total_assets, true)}
         </Kpi>
@@ -403,9 +421,7 @@ export function BalancePanel({ d }: { d: Data }) {
           </p>
         </Card>
       </div>
-      <div className="rounded-xl bg-surface">
-        <StatementTable title="cân đối kế toán" rows={d.tables.balance_sheet} periods={d.periods} />
-      </div>
+      <StatementTable title="cân đối kế toán" rows={d.tables.balance_sheet} periods={d.periods} />
     </div>
   );
 }
@@ -462,7 +478,7 @@ export function CashflowPanel({ d }: { d: Data }) {
   return (
     <div className="flex flex-col gap-4">
       {cf.insight && <QuickInsight label={cf.label} insight={cf.insight} />}
-      <dl aria-label={`Chỉ số lưu chuyển tiền tệ ${cf.label ?? ""}`} className="m-0 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <dl aria-label={`Chỉ số lưu chuyển tiền tệ ${cf.label ?? ""}`} className="m-0 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Kpi card label="Tiền từ kinh doanh 12 tháng" help="Lưu chuyển tiền thuần từ hoạt động kinh doanh cộng 4 quý gần nhất (hoặc cả năm), so với 12 tháng tới cùng kỳ năm trước."
           sub={<Yoy x={k?.cfo_ttm_yoy} />}>
           <span className={tone(k?.cfo_ttm ?? cf.cfo_ttm)}>{fmtCompactVnd(k?.cfo_ttm ?? cf.cfo_ttm, true)}</span>
@@ -583,9 +599,7 @@ export function CashflowPanel({ d }: { d: Data }) {
           </p>
         </Card>
       </div>
-      <div className="rounded-xl bg-surface">
-        <StatementTable title="lưu chuyển tiền tệ" rows={d.tables.cash_flow} periods={d.periods} />
-      </div>
+      <StatementTable title="lưu chuyển tiền tệ" rows={d.tables.cash_flow} periods={d.periods} />
     </div>
   );
 }
@@ -600,7 +614,7 @@ function metricText(m: FinancialSignal["metrics"][number]): string {
 }
 
 const STATUS: Record<FinancialSignal["status"], { text: string; cls: string }> = {
-  flag: { text: "Có dấu hiệu", cls: "border-event/40 bg-event/10 text-event" },
+  flag: { text: "Cần đọc kỹ", cls: "border-notice-warn/40 bg-notice-warn/10 text-notice-warn" },
   ok: { text: "Không thấy", cls: "border-line bg-raised text-fg-2" },
   na: { text: "Chưa đủ số liệu", cls: "border-line bg-sunken text-muted" },
 };
@@ -610,13 +624,15 @@ function SignalRow({ s, open, onToggle }: { s: FinancialSignal; open: boolean; o
   const id = `fin-signal-${s.key}`;
   const more = Boolean(s.meaning || s.check);
   return (
-    <li className={cx("rounded-lg border", s.status === "flag" ? "border-event/40" : "border-line")}>
+    <li className={cx("relative overflow-hidden rounded-lg border", s.status === "flag" ? "border-notice-warn/40 bg-notice-warn/5" : "border-line")}>
+      {/* Vạch màu cảnh báo bên trái: dòng có dấu hiệu nổi lên khi lướt danh sách */}
+      {s.status === "flag" && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-notice-warn" />}
       <button type="button" onClick={onToggle} disabled={!more} aria-expanded={more ? open : undefined} aria-controls={more ? id : undefined}
-        className="flex w-full flex-col gap-1 rounded-lg px-3 py-2.5 text-left outline-none hover:bg-sunken/60 focus-visible:ring-2 focus-visible:ring-line-strong disabled:cursor-default">
+        className="flex w-full flex-col gap-1 rounded-lg py-2.5 pr-3 pl-4 text-left outline-none hover:bg-sunken/60 focus-visible:ring-2 focus-visible:ring-line-strong disabled:cursor-default">
         {/* Xếp dọc (thẻ nằm cột hẹp 5/12 từ xl): nhãn trạng thái và tên dấu hiệu, quy tắc, rồi số đo */}
         <span className="flex w-full items-start gap-2.5">
-          <span className={cx("inline-flex h-6 flex-none items-center rounded-md border px-2 text-xs font-semibold", STATUS[s.status].cls)}>
-            {STATUS[s.status].text}
+          <span className={cx("inline-flex h-6 flex-none items-center gap-1 rounded-md border px-2 text-xs font-semibold", STATUS[s.status].cls)}>
+            {s.status === "flag" && <AlertTriangle aria-hidden="true" className="size-3.5" />}{STATUS[s.status].text}
           </span>
           <span className="min-w-0 flex-1 pt-0.5 text-sm leading-5 font-medium text-fg">{s.label}</span>
           {more && <ChevronDown aria-hidden="true" className={cx("mt-1 size-4 flex-none text-muted transition-transform", open && "rotate-180")} />}
@@ -627,7 +643,7 @@ function SignalRow({ s, open, onToggle }: { s: FinancialSignal; open: boolean; o
         </span>
       </button>
       {more && open && (
-        <div id={id} className="flex flex-col gap-2 border-t border-line px-3 py-2.5 text-xs">
+        <div id={id} className="flex flex-col gap-2 border-t border-line py-2.5 pr-3 pl-4 text-xs">
           {s.meaning && (
             <p className="m-0"><span className="font-semibold text-fg">Dấu hiệu này nói gì? </span><span className="text-fg-2">{s.meaning}</span></p>
           )}
@@ -661,13 +677,13 @@ export function HealthPanel({ d }: { d: Data }) {
   const shown = filter === "all" ? d.signals : d.signals.filter((s) => s.status === filter);
   const lastRatio = d.ratios[d.ratios.length - 1];
   const chips: { key: FinancialSignal["status"] | "all"; label: string; n: number }[] = [
-    { key: "all", label: "Tất cả", n: d.signals.length }, { key: "flag", label: "Có dấu hiệu", n: counts.flag },
+    { key: "all", label: "Tất cả", n: d.signals.length }, { key: "flag", label: "Cần đọc kỹ", n: counts.flag },
     { key: "ok", label: "Không thấy", n: counts.ok }, { key: "na", label: "Chưa đủ số liệu", n: counts.na },
   ];
   return (
     <div className="flex flex-col gap-4">
       {lastRatio && (
-        <dl aria-label={`Chỉ số sức khỏe tài chính ${lastRatio.label ?? ""}`} className="m-0 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <dl aria-label={`Chỉ số sức khỏe tài chính ${lastRatio.label ?? ""}`} className="m-0 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Kpi card label="ROE 12 tháng" help="Lợi nhuận 12 tháng chia vốn chủ của cổ đông công ty mẹ: mỗi 100 đồng vốn của chủ tạo ra bao nhiêu đồng lợi nhuận."
             sub={lastRatio.label ?? undefined}>{fmtWeight(lastRatio.roe)}</Kpi>
           <Kpi card label="ROA 12 tháng" help="Lợi nhuận 12 tháng chia tổng tài sản bình quân: mỗi 100 đồng tài sản tạo ra bao nhiêu đồng lợi nhuận."
@@ -679,12 +695,24 @@ export function HealthPanel({ d }: { d: Data }) {
         </dl>
       )}
       <div className={BENTO}>
-      <Card labelledBy="fin-signals" className="lg:col-span-2 xl:col-span-5">
+      <Card labelledBy="fin-signals" className={cx("lg:col-span-2 xl:col-span-5", flagged > 0 && "border-notice-warn/40")}>
         <ChartHeader id="fin-signals">Dấu hiệu cần đọc kỹ</ChartHeader>
-        <p className="m-0 text-sm text-fg-2">
-          {flagged ? `${flagged} dấu hiệu xuất hiện ở kỳ gần nhất.` : "Kỳ gần nhất không thấy dấu hiệu nào trong danh sách."}{" "}
-          Mỗi dấu hiệu là một câu hỏi để đọc thêm thuyết minh báo cáo, không phải kết luận về doanh nghiệp. Bấm vào dòng để xem giải thích.
-        </p>
+        {/* Tóm tắt trên cùng: số dấu hiệu đang bật ở kỳ gần nhất và tên từng dấu hiệu, màu cảnh báo khi có */}
+        <div role="status" className={cx("flex items-start gap-3 rounded-lg border px-3 py-2.5",
+          flagged ? "border-notice-warn/40 bg-notice-warn/10" : "border-line bg-sunken")}>
+          {flagged
+            ? <AlertTriangle aria-hidden="true" className="mt-0.5 size-5 flex-none text-notice-warn" />
+            : <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 flex-none text-muted" />}
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-sm font-semibold text-fg">
+              {flagged
+                ? <><span className="font-mono text-notice-warn tabular-nums">{flagged}</span>/{d.signals.length} dấu hiệu xuất hiện{lastRatio?.label ? ` ở ${lastRatio.label}` : " ở kỳ gần nhất"}</>
+                : `Không thấy dấu hiệu nào trong ${d.signals.length} dấu hiệu${lastRatio?.label ? ` ở ${lastRatio.label}` : ""}`}
+            </span>
+            {flagged > 0 && <span className="text-xs text-fg-2">{d.signals.filter((x) => x.status === "flag").map((x) => x.label).join(" · ")}</span>}
+            <span className="text-xs text-muted">Mỗi dấu hiệu là một câu hỏi để đọc thêm thuyết minh báo cáo, không phải kết luận về doanh nghiệp. Bấm vào dòng để xem giải thích.</span>
+          </div>
+        </div>
         <div role="group" aria-label="Lọc dấu hiệu" className="flex flex-wrap gap-2">
           {chips.filter((c) => c.key === "all" || c.n > 0 || filter === c.key).map((c) => (
             <button key={c.key} type="button" aria-pressed={filter === c.key} onClick={() => setFilter(c.key)}

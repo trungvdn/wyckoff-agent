@@ -38,7 +38,7 @@ export function Metric({ label, help, wrap = false, sub, id, children }: {
       <dd className={cx("m-0 font-mono text-base font-semibold text-fg tabular-nums",
         wrap ? "flex flex-wrap items-baseline gap-x-3" : "truncate")}>
         {children}
-        {sub && <span className="block truncate text-xs font-normal text-muted">{sub}</span>}
+        {sub && <span title={typeof sub === "string" ? sub : undefined} className="block truncate text-xs font-normal text-muted">{sub}</span>}
       </dd>
     </div>
   );

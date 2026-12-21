@@ -596,7 +596,7 @@ export function ChangeBars({ groups, colors, label, money, tip }: {
                   "focus-visible:ring-2 focus-visible:ring-line-strong sm:grid-cols-[minmax(0,11rem)_1fr_auto]", active === idx && "bg-sunken")}>
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-2">
                   <span aria-hidden="true" className="size-2 flex-none rounded-sm" style={{ background: colors[r.key] ?? "var(--color-fin-asset-3)" }} />
-                  <span className="truncate">{r.label}</span>
+                  <span title={r.label} className="line-clamp-2 leading-tight">{r.label}</span>
                 </span>
                 <span aria-hidden="true" className="relative h-3.5">
                   {hasNeg && <span className="absolute inset-y-[-3px] border-l border-line-strong" style={{ left: `${zero}%` }} />}
