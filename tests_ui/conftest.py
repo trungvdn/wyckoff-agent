@@ -35,6 +35,7 @@ WEB = ROOT / "web"
 sys.path.insert(0, str(ROOT))
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_playwright  # noqa: E402
+from playwright.sync_api import Error as PlaywrightError  # noqa: E402
 
 HOST = "127.0.0.1"
 START_TIMEOUT_S = 90
@@ -372,10 +373,18 @@ def as_admin(web_url: str, api_url: str):
     thái đặt lệnh khi phiên không phải `role` user (web/lib/dnseTrading.ts), mà test không có mật khẩu admin.
 
     `page.route` chạy trước `context.route` nên `route.fetch()` không qua bước chuyển cổng của `_new_context`: lấy phiên
-    thật thẳng từ API của test (bản build rewrite sang cổng 8000, ở CI không có gì nghe)."""
+    thật thẳng từ API của test (bản build rewrite sang cổng 8000, ở CI không có gì nghe).
+
+    Trang đóng (test xong) lúc request phiên còn dở thì response bị hủy: bỏ qua, không để lỗi của handler nổi lên ở
+    bước setup của test sau."""
     def apply(page: Page) -> None:
         def session(route) -> None:
-            body = route.fetch(url=api_url + route.request.url[len(web_url):]).json()
+            try:
+                body = route.fetch(url=api_url + route.request.url[len(web_url):]).json()
+            except PlaywrightError:
+                if not page.is_closed():
+                    raise
+                return
             route.fulfill(status=200, content_type="application/json", body=json.dumps({**body, "role": "admin"}))
         page.route("**/api/auth/session", session)
     return apply
