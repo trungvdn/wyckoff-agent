@@ -19,6 +19,10 @@ Một mã được tính khi đổi vùng hoặc đổi pha so với lượt qu�
 
 Hai lượt quét chỉ được so khi chạy cùng bộ quy tắc. Sửa engine hoặc ngưỡng làm nhiều mã đổi nhãn dù giá không đổi: ngày 22/12/2026, so hai lượt khác bản engine thì 262 trên 407 mã đổi pha, quét lại hai phiên đó bằng cùng một bản thì chỉ 43 mã đổi trạng thái. Vì vậy mỗi lượt quét lưu dấu bộ quy tắc ở cột `scans.engine` (`engine_id` trong `wyckoff/scanner.py`: băm mã nguồn engine và cấu hình, trừ nguồn dữ liệu). Khác dấu, hoặc lượt cũ chưa có dấu, thì trang nói chưa so sánh được và có lại từ lượt kế tiếp. Thêm file quyết định giai đoạn hay pha thì bổ sung vào `_ENGINE_FILES`.
 
+## Kế hoạch của bạn
+
+Cột phải liệt kê kế hoạch đã lưu ở Hồ sơ Wyckoff cùng kết quả lần kiểm sau phiên gần nhất (`plans` của API, [chi tiết](wyckoff-reading.md#lưu-và-báo-tin)). Hạng không có `wyckoff_reading` chỉ nhận số kế hoạch đang giữ.
+
 ## Phân quyền
 
 | Hạng | Nhận được |

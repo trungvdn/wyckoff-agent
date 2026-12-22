@@ -111,6 +111,7 @@ Cài một lần (`dc` là alias trong [release.md](release.md)). Cần image c�
 | Cần kiểm tra | Không cập nhật được giá, mã lỗi, hoặc dữ liệu của mã chậm hơn các mã khác |
 | Vị thế giả định đạt quy tắc (#64) | Vị thế đang giữ ở trang Giả lập mua bán đạt quy tắc chốt lãi hoặc chốt lỗ lần đầu |
 | Vị thế Đầu tư giả lập đạt quy tắc (#85) | Mã đang giữ trong tài khoản ảo có quy tắc bán đạt lần đầu trong lần nắm giữ đó |
+| Kế hoạch ở Hồ sơ Wyckoff đổi trạng thái (#106) | Đóng cửa trên mốc xác nhận, dưới mức cắt lỗ, hoặc giai đoạn, pha đổi, theo công tắc của từng kế hoạch ([chi tiết](wyckoff-reading.md#lưu-và-báo-tin)) |
 
 - **Không báo lặp:** mã đang đủ điều kiện chỉ báo một lần. Thoát rồi quay lại thì báo lại.
 - **Chạy bù:** so với trạng thái đã lưu, nên máy tắt vài ngày không bỏ sót.

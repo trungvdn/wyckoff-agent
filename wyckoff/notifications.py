@@ -2,7 +2,7 @@
 
 Mỗi sự kiện quan trọng của người dùng là một dòng trong `user_notifications`: nhóm (`CATEGORIES`), loại, tiêu đề, nội
 dung một dòng, dữ liệu chi tiết (JSON) và đường dẫn mở trang liên quan. Nhóm: Giao dịch giả lập (lệnh đặt, sửa, hủy,
-khớp một phần, khớp hết, hết hạn, bán giải chấp), Quy tắc và rủi ro (quy tắc bán đạt, Call margin), Giải đấu (xếp hạng
+khớp một phần, khớp hết, hết hạn, bán giải chấp), Quy tắc và rủi ro (quy tắc bán đạt, Call margin, kế hoạch ở Hồ sơ Wyckoff), Giải đấu (xếp hạng
 phiên, nhắc thiếu phiên có lệnh khớp), Hành trình (chặng xong chờ nhận thưởng), Tài khoản (kích hoạt, cộng hạn gói, gói
 sắp hết hạn, đã hết hạn).
 
@@ -34,7 +34,7 @@ PAGE_MAX = 50
 # Mức độ theo loại tin, trả trong `severity` của mỗi tin: `high` Khẩn (đỏ), `warn` Cần chú ý (hổ phách); loại không có ở
 # đây là tin thường. Giao diện vẽ nhãn và mốc màu theo trường này, không tự gán.
 SEVERITY = {"force_sell": "high", "margin_call": "high", "rule_loss": "warn", "sessions_warning": "warn",
-            "league_rules": "warn", "plan_expiring": "warn", "plan_expired": "warn"}
+            "league_rules": "warn", "plan_expiring": "warn", "plan_expired": "warn", "wyplan_stop": "warn"}
 
 MIGRATIONS = [
     sql_step(1, "thông báo trong ứng dụng",

@@ -66,6 +66,17 @@ export interface WyckoffReading {
   /** Vùng mua của hệ thống đã mở cho tài khoản này chưa; gửi cả trong bản khóa để không quảng cáo thứ chưa có */
   plans_open: boolean;
   plans: { items: SystemPlan[]; reason: string | null } | null;
+  /** false với chỉ số: không lập kế hoạch */
+  can_plan: boolean;
+  my_plan: MyReadingPlan | null;
+}
+
+export interface PlanNotify { confirm: boolean; stop: boolean; change: boolean }
+
+/** Kế hoạch của bạn đã lưu (wyckoff/reading_plans.py); các mức đã theo giá điều chỉnh, `note` là câu máy chủ soạn */
+export interface MyReadingPlan {
+  symbol: string; entry: number; stop: number; risk_pct: number; confirm: number | null; notify: PlanNotify;
+  saved: string; as_of: string; close: number; status: "open" | "confirm" | "stop"; note: string;
 }
 
 export interface PositionSize {
