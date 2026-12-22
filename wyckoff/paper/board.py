@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from wyckoff.data.cache import cache_path
-from wyckoff.paper.rules import BANDS_PCT, price_band
+from wyckoff.paper.rules import BANDS_PCT, price_band, to_vnd
 
 GROUPS = ("vn30", "hose", "hnx", "upcom", "held")
 # HNX, UPCOM chỉ đồng bộ mã đủ thanh khoản (scripts/sync_liquid.py): trung vị giá trị khớp `LIQUID_SESSIONS` phiên gần nhất
@@ -94,6 +94,72 @@ def read_closes(path: Path, sessions: int = SPARK_SESSIONS) -> list[float]:
     return out[-sessions:]
 
 
+CANDLE_SESSIONS = 60      # số nến ngày của ngăn chi tiết mã ở Bảng giá
+AVG_SESSIONS = 20         # số phiên của khối lượng trung bình (cột So TB20)
+
+
+def read_candles(path: Path, sessions: int = CANDLE_SESSIONS) -> list[dict[str, Any]]:
+    """`sessions` nến ngày cuối của file, cũ trước mới sau: t, o, h, l, c (nghìn đồng), v (cổ phiếu). File thiếu thì rỗng."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - (sessions + 1) * 160))
+            lines = f.read().decode("utf-8", "replace").splitlines()[1:]    # dòng đầu có thể bị cắt, hoặc là tiêu đề
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        row = _parse(line)
+        if row is None:
+            continue
+        try:
+            opened = float(line.split(",")[1])
+        except ValueError:
+            continue
+        out.append({"t": row[0].isoformat(), "o": opened, "h": row[3], "l": row[4], "c": row[1], "v": int(row[2])})
+    return out[-sessions:]
+
+
+_AVGS: dict[str, tuple[float, tuple[float | None, float | None]]] = {}
+
+
+def volume_averages(path: Path) -> tuple[float | None, float | None]:
+    """Khối lượng trung bình `AVG_SESSIONS` phiên (đệm theo mtime): (các phiên trước phiên cuối của file, tính cả phiên
+    cuối). Số đầu so với giá cuối phiên, số sau so với phiên hôm nay đang chạy. Thiếu phiên thì None."""
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None, None
+    hit = _AVGS.get(str(path))
+    if hit is not None and hit[0] == mtime:
+        return hit[1]
+    vols = [x["v"] for x in read_candles(path, AVG_SESSIONS + 1)]
+
+    def mean(xs: list[int]) -> float | None:
+        return sum(xs) / len(xs) if len(xs) == AVG_SESSIONS and sum(xs) > 0 else None
+
+    out = (mean(vols[:-1]), mean(vols[-AVG_SESSIONS:]))
+    _AVGS[str(path)] = (mtime, out)
+    return out
+
+
+def finish_row(row: dict[str, Any], session_day: str | None) -> dict[str, Any]:
+    """Số suy ra sau khi đã ghép Bước giá: % khối lượng so với trung bình 20 phiên, giá trị khớp ước tính (đồng), tổng dư
+    mua, dư bán của 3 mức giá, nước ngoài mua ròng. `stale`: giá của phiên cũ hơn `session_day`, kể cả khi mã khác trong
+    nhóm đang trực tiếp còn mã này chưa có giá hôm nay. Bỏ hai trường trung bình nội bộ."""
+    out = {k: v for k, v in row.items() if k not in ("avg_volume", "avg_volume_next")}
+    avg = row.get("avg_volume_next") if row["live"] and row["session"] != row.get("cache_session") else row.get("avg_volume")
+    out.pop("cache_session", None)
+    f = row["foreign"]
+    out.update(volume_pct=round(row["volume"] / avg * 100) if avg else None,
+               value=to_vnd(row["price"]) * row["volume"] if row["price"] is not None else None,
+               bid_total=sum(int(x["qty"] or 0) for x in row["bid"]) if row["bid"] else None,
+               offer_total=sum(int(x["qty"] or 0) for x in row["offer"]) if row["offer"] else None,
+               foreign_net=f["buy"] - f["sell"] if f and f["buy"] is not None and f["sell"] is not None else None,
+               stale=row["session"] != session_day)
+    return out
+
+
 def sparks(cache_dir: str | Path, symbols: Iterable[str]) -> dict[str, list[float]]:
     """Đường giá nhỏ theo mã; mã chưa có nến thì không có trong kết quả."""
     rows = {s: read_closes(cache_path(cache_dir, s)) for s in symbols}
@@ -101,9 +167,10 @@ def sparks(cache_dir: str | Path, symbols: Iterable[str]) -> dict[str, list[floa
 
 
 def board(cache_dir: str | Path, symbols: Iterable[str], exchange_of: dict[str, str],
-          names: dict[str, str] | None = None) -> dict[str, Any]:
+          names: dict[str, str] | None = None, sector_of: dict[str, str] | None = None) -> dict[str, Any]:
     """Một dòng mỗi mã có nến trong `cache_dir`. `exchange_of`: sàn theo mã (HOSE, HNX, UPCOM); thiếu thì không có Trần,
-    Sàn. `names`: tên công ty cho ô tìm. `session_day`: phiên mới nhất trong cả bảng; dòng có phiên cũ hơn (mã tạm ngừng, chưa đồng bộ) có `stale`."""
+    Sàn. `names`: tên công ty cho ô tìm. `sector_of`: tên ngành theo mã (`config/sectors.yaml`) cho bản đồ nhiệt.
+    `session_day`: phiên mới nhất trong cả bảng; dòng có phiên cũ hơn (mã tạm ngừng, chưa đồng bộ) có `stale`."""
     rows = []
     for sym in sorted(set(symbols)):
         tail = read_tail(cache_path(cache_dir, sym))
@@ -116,11 +183,13 @@ def board(cache_dir: str | Path, symbols: Iterable[str], exchange_of: dict[str, 
         if ref and ex in BANDS_PCT:
             floor, ceiling = price_band(ref, ex)
         change = round(close - ref, 4) if ref else None
+        avg, avg_next = volume_averages(cache_path(cache_dir, sym))
         rows.append({"symbol": sym, "name": (names or {}).get(sym), "exchange": ex, "session": day.isoformat(), "price": close, "ref": ref,
                      "floor": floor, "ceiling": ceiling, "change": change,
                      "change_pct": round((close - ref) / ref * 100, 2) if ref else None,
                      "volume": int(volume), "high": high, "low": low, "bid": [], "offer": [], "foreign": None,
-                     "last_qty": None, "live": False})
+                     "last_qty": None, "live": False, "sector": (sector_of or {}).get(sym),
+                     "avg_volume": avg, "avg_volume_next": avg_next, "cache_session": day.isoformat()})
     session = max((r["session"] for r in rows), default=None)
     for r in rows:
         r["stale"] = r["session"] != session

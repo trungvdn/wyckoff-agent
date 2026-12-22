@@ -19,7 +19,7 @@ from wyckoff.export_csv import paper_assets_csv, paper_fills_csv, paper_orders_c
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.indicators.ticks import tick_bands
 from wyckoff.paper.assets import Closes, analytics
-from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, merge_depth
+from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, finish_row, merge_depth
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
 from wyckoff.paper.impact import EMA_PERIODS, ema_values, order_impact
@@ -262,6 +262,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                  lists: Callable[[], ListStore] | None = None,
                  minutes: Callable[[str, date], list[Any]] = lambda sym, day: [],
                  sparks: Callable[[list[str]], dict[str, list[float]]] = lambda syms: {},
+                 candles: Callable[[str], list[dict[str, Any]]] = lambda sym: [],
                  ) -> APIRouter:
     """`my_store(account)`: tài khoản tập luyện khi `account` trống, tài khoản giải `account` (mã giải, #86) khi có.
     Mọi route đọc, ghi tài khoản nhận `?account=`; tài khoản giải đã kết thúc hay lệnh sau phiên cuối trả 409.
@@ -270,6 +271,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
     `board_source()`: giá cuối phiên mọi mã trong `cache/` cho tab Bảng giá (`wyckoff/paper/board.py`).
     `board_depth(rows)`: Bước giá theo mã cho các dòng đó, `(dữ liệu, trong phiên)`; route ghép bằng `merge_depth`.
     `sparks(mã)`: đóng cửa các phiên gần nhất cho đường giá nhỏ ở cột mã của trang Đặt lệnh.
+    `candles(mã)`: nến ngày gần nhất trong `cache/` cho ngăn chi tiết của Bảng giá.
     `lists()`: danh mục tự tạo của người đang đăng nhập (`wyckoff/paper/lists.py`); thiếu thì không có route danh mục."""
     r = APIRouter()
 
@@ -630,6 +632,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                          "bid": [{**x, "state": price_state(x["price"], *band)} for x in row["bid"]],
                          "offer": [{**x, "state": price_state(x["price"], *band)} for x in row["offer"]]})
         session_day = max([data["session_day"] or "", *(r["session"] for r in rows if r["live"])]) or None
+        rows = [finish_row(r, session_day) for r in rows]
         return {"group": group, "list": list_ref if group == "list" else None, "session_day": session_day, "rows": rows,
                 "counts": {"held": len(held)}, "as_of": now.isoformat(timespec="seconds"),
                 "liquidity": {"groups": list(LIQUID_GROUPS), "min_value_bn": LIQUID_MIN_VALUE_BN,
@@ -832,6 +835,16 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         không có dữ liệu tài khoản."""
         asked = list(dict.fromkeys(s.strip().upper() for s in symbols.split(",") if s.strip()))[:SPARK_MAX]
         return {"sparks": sparks([s for s in asked if s.isalnum() and len(s) <= 10])}
+
+    @r.get("/api/paper/candles/{symbol}")
+    def paper_candles(symbol: str) -> dict[str, Any]:
+        """60 nến ngày gần nhất cho ngăn chi tiết của Bảng giá: đọc thẳng `cache/`, không chạy phân tích, chỉ phiên đã đóng.
+        Giá thị trường, không có dữ liệu tài khoản."""
+        sym = clean_symbol(symbol)
+        rows = candles(sym)
+        if not rows:
+            raise HTTPException(404, f"Chưa có dữ liệu giá của {sym}.")
+        return {"symbol": sym, "candles": rows}
 
     @r.get("/api/paper/chart/{symbol}")
     def paper_chart(symbol: str, account: str | None = None) -> dict[str, Any]:

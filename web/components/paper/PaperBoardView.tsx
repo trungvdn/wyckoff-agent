@@ -1,29 +1,30 @@
 "use client";
 
-// Tab Bảng giá của Đầu tư giả lập (#85, docs/paper-trading.md#bảng-giá): bảng điện 2 tầng tiêu đề từ /api/paper/board
-// (wyckoff/paper/board.py), lọc nhóm ở server, tìm mã / tên công ty ở trình duyệt.
-// Nhóm cột: Cơ bản (CK, Trần, Sàn, TC) | Bên mua (3 mức) | Khớp lệnh | Bên bán (3 mức) | Thống kê & ĐTNN.
-// Trên cùng là 4 thẻ chỉ số (IndexCards), bấm tên chỉ số đặt nhóm lọc của bảng.
-// Giá theo bảng điện (`25.45`, money.md), màu theo `state` / `price_state` do server trả: tím trần, xanh lơ sàn, vàng
-// tham chiếu, xanh tăng, đỏ giảm. Bước giá và nước ngoài chỉ có khi server đã nghe mã đó trong phiên (rổ VN30, mã đang
-// giữ): ô trống hiện `-` mờ. Bấm một dòng chuyển sang Đặt lệnh với mã chọn sẵn; bấm ô giá bên mua / bán thì điền luôn giá.
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Plus, Star } from "lucide-react";
-import { Card, Eyebrow, cx } from "@/components/ui/Card";
+// Tab Bảng giá của Đầu tư giả lập (#85, docs/paper-trading.md#bảng-giá): dải chỉ số, bảng và ngăn chi tiết mã trên một màn
+// hình. Số từ /api/paper/board (wyckoff/paper/board.py), lọc nhóm ở server, lọc nhanh và tìm ở trình duyệt.
+// Ba kiểu xem: Tiêu điểm và 3 bước giá (board/BoardTable), Bản đồ nhiệt (board/BoardHeatmap). Bấm một mã thì chọn mã đó cho
+// ngăn chi tiết (board/BoardInspector; dưới 1081px là bảng trượt từ đáy); bấm đúp, Enter, nút Mua / Bán hoặc bấm ô giá thì
+// sang Đặt lệnh. Trong phiên có mã đã có giá trực tiếp, có mã còn giá phiên trước: dòng đó ghi ngày phiên, bộ lọc bỏ qua.
+import { PanelRight, Plus, Star } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { SupportEntry } from "@/components/common/SupportEntry";
+import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
-import { PaperGuideButton } from "./PaperGuide";
-import { BoardLists } from "./BoardLists";
-import { FlashCell, useFlash } from "./BoardFlash";
-import { IndexCards } from "./IndexCards";
-import { addWatch, getPaperBoard, getWatchedSymbols, removeWatch } from "@/lib/api";
-import { fmtBoardPrice, fmtCompactShares, fmtDate, fmtDec1, fmtInt, fmtPct2 } from "@/lib/format";
+import { addWatch, ApiError, getPaperBoard, getPaperSparks, getWatchedSymbols, removeWatch } from "@/lib/api";
+import { fmtDate, fmtDec1, fmtInt } from "@/lib/format";
 import { rememberPaperTab } from "@/lib/paperTabCache";
-import { fold } from "@/lib/symbolSearch";
-import type { PaperBoard, PaperBoardGroup, PaperBoardLevel, PaperBoardRow, PaperPriceState, PaperSide } from "@/lib/types";
-import { PRICE_STATE_CLS } from "./labels";
+import type { PaperBoard, PaperBoardGroup } from "@/lib/types";
+import { BoardHeatmap } from "./board/BoardHeatmap";
+import { BoardInspector } from "./board/BoardInspector";
+import { FILTERS, passes, pickRows, type BoardFilter, type BoardMode, type Send, type Sort, type SortKey } from "./board/boardModel";
+import { BoardTable } from "./board/BoardTable";
+import { BoardLists } from "./BoardLists";
+import { IndexCards } from "./IndexCards";
+import { LoadError } from "./LoadError";
 import { usePaperAccount } from "./PaperAccount";
-import { usePaperTabActivated, useSendToOrder } from "./PaperTabShell";
-import { SearchInput } from "./ui/Filters";
+import { PaperGuideButton } from "./PaperGuide";
+import { usePaperTabActivated, usePaperTabActive, useSendToOrder } from "./PaperTabShell";
+import { SearchInput, Segmented } from "./ui/Filters";
 
 /** `watch` là nhóm ở trình duyệt: lấy cả bảng (`all`) rồi giữ các mã trong Danh sách theo dõi (#43) của tài khoản. */
 type BoardTab = PaperBoardGroup | "watch";
@@ -35,13 +36,11 @@ const GROUPS: { id: BoardTab; label: string }[] = [
   { id: "upcom", label: "UPCOM" },
   { id: "watch", label: "Theo dõi" },
 ];
-
-type SortKey = "symbol" | "price" | "change_pct" | "volume";
-type Send = (symbol: string, side?: PaperSide, price?: number) => void;
-
-/** Giá thay đổi kiểu bảng điện, có dấu: 1.85 -> "+1.85"; 0 -> "0.00". */
-const fmtChange = (x: number | null) => (x == null ? "—" : `${x > 0 ? "+" : ""}${fmtBoardPrice(x)}`);
-const tone = (s: PaperPriceState | null | undefined) => (s ? PRICE_STATE_CLS[s] : "text-fg");
+const MODES: { id: BoardMode; label: string }[] = [
+  { id: "focus", label: "Tiêu điểm" },
+  { id: "full", label: "3 bước giá" },
+  { id: "map", label: "Bản đồ nhiệt" },
+];
 
 // Tải lại trong phiên: có dòng trực tiếp thì 10 giây một lần (mã mới có lệnh khớp, bước giá thay đổi); chưa có dòng nào
 // (luồng DNSE vừa mở, mã chưa về) thì 30 giây để dòng trực tiếp tự hiện, không cần đổi tab
@@ -57,9 +56,6 @@ export function inBoardSession(asOf: string | null | undefined): boolean {
   return day >= 1 && day <= 5 && minute >= 9 * 60 && minute < 15 * 60 + 5;
 }
 
-/** Ô thiếu số liệu bước giá / nước ngoài (ngoài giờ, mã server chưa nghe). */
-const DASH = <span className="text-faint">-</span>;
-
 /** Giải thích vì sao HNX, UPCOM không đủ mọi mã niêm yết (ngưỡng do server trả, scripts/sync_liquid.py). */
 function liquidityNote(d: PaperBoard): ReactNode {
   const l = d.liquidity;
@@ -69,7 +65,7 @@ function liquidityNote(d: PaperBoard): ReactNode {
 }
 
 function emptyText(group: BoardTab, query: string, listId?: string | null): string {
-  if (query) return "Không có mã nào khớp với từ khóa.";
+  if (query) return "Không có mã nào khớp với từ khóa hoặc bộ lọc.";
   if (group === "list") return listId === "held" ? "Tài khoản chưa nắm giữ cổ phiếu nào." : "Danh mục chưa có mã nào.";
   if (group === "watch") return "Chưa theo dõi mã nào. Bấm ngôi sao cạnh mã ở bất kỳ nhóm nào để thêm vào đây.";
   if (group === "held") return "Tài khoản chưa nắm giữ cổ phiếu nào.";
@@ -77,13 +73,55 @@ function emptyText(group: BoardTab, query: string, listId?: string | null): stri
   return "Chưa có dữ liệu giá.";
 }
 
-// Ô số gọn để 26 cột vừa màn hình desktop (khung chung của trang tràn hết chiều ngang, app/layout.tsx); mép trái mỗi nhóm có vạch ngăn
-const CELL = "px-1.5 py-2 text-right whitespace-nowrap";
-const GROUP_EDGE = "border-l border-line";
-const MATCH_BG = "bg-board-match";
+// Kiểu xem nhớ trong localStorage; trình duyệt chặn lưu trữ thì nhớ tới khi tải lại trang
+const MODE_KEY = "paper-board-mode";
+let modeMemory: BoardMode | null = null;
+const modeListeners = new Set<() => void>();
+const subscribeMode = (f: () => void) => { modeListeners.add(f); return () => { modeListeners.delete(f); }; };
+function readMode(): BoardMode {
+  if (modeMemory) return modeMemory;
+  try { return MODES.find((m) => m.id === localStorage.getItem(MODE_KEY))?.id ?? "focus"; } catch { return "focus"; }
+}
+function saveMode(m: BoardMode) {
+  modeMemory = m;
+  try { localStorage.setItem(MODE_KEY, m); } catch { /* chỉ nhớ tới khi tải lại */ }
+  modeListeners.forEach((f) => f());
+}
+
+/** Dưới mốc `wide` (1081px): ngăn chi tiết là bảng trượt từ đáy. */
+const PHONE = "(width < 1081px)";
+function subscribePhone(f: () => void) {
+  const q = window.matchMedia(PHONE);
+  q.addEventListener("change", f);
+  return () => q.removeEventListener("change", f);
+}
+const phoneSnapshot = () => window.matchMedia(PHONE).matches;
+
+const SPARK_MAX = 100;      // giới hạn số mã một lần của /api/paper/sparks
+
+/** Nét giá 30 phiên theo mã: mỗi mã hỏi một lần, từng lượt 100 mã; lỗi thì chỉ thiếu nét, giá vẫn đủ. */
+function useSparks(symbols: string[], on: boolean): Record<string, number[]> {
+  const [sparks, setSparks] = useState<Record<string, number[]>>({});
+  const missing = on ? symbols.filter((s) => !sparks[s]).slice(0, SPARK_MAX).join(",") : "";
+  useEffect(() => {
+    if (!missing) return;
+    const ctl = new AbortController();
+    const asked = missing.split(",");
+    getPaperSparks(asked, ctl.signal)
+      .then((x) => setSparks((cur) => ({ ...cur, ...Object.fromEntries(asked.map((k) => [k, x.sparks[k] ?? []])) })))   // không có nến: mảng rỗng, không hỏi lại
+      .catch(() => undefined);
+    return () => ctl.abort();
+  }, [missing]);
+  return sparks;
+}
+
+const Kbd = ({ children }: { children: ReactNode }) => <kbd className="rounded border border-line-strong bg-sunken px-1 font-mono text-xs text-fg-2">{children}</kbd>;
 
 export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard; latest?: PaperBoard | null }) {
   const account = usePaperAccount();
+  const active = usePaperTabActive("board");
+  const phone = useSyncExternalStore(subscribePhone, phoneSnapshot, () => false);
+  const mode = useSyncExternalStore(subscribeMode, readMode, () => "focus" as BoardMode);
   const sendRaw = useSendToOrder();
   const [group, setGroup] = useState<BoardTab>(initial.group);
   const fetchGroup: PaperBoardGroup = group === "watch" ? "all" : group;
@@ -94,13 +132,19 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
     { d: initial, account, group: initial.group, list: null });
   const [watched, setWatched] = useState<ReadonlySet<string>>(new Set());
   const [watchError, setWatchError] = useState<string | null>(null);
+  const [watchLoad, setWatchLoad] = useState<"loading" | "ok" | "error">("loading");
+  const [watchTick, setWatchTick] = useState(0);
   useEffect(() => {
     const ctl = new AbortController();
     getWatchedSymbols(ctl.signal)
-      .then((r) => setWatched(new Set(r.symbols)))
-      .catch(() => { /* chưa đăng nhập đầy đủ (chơi thử): ngôi sao báo lỗi khi bấm */ });
+      .then((r) => { setWatched(new Set(r.symbols)); setWatchLoad("ok"); })
+      .catch((err: unknown) => {
+        if (ctl.signal.aborted) return;
+        // Chơi thử không có danh sách theo dõi: coi như trống, ngôi sao báo lý do khi bấm
+        setWatchLoad(err instanceof ApiError && err.code === "trial_limited" ? "ok" : "error");
+      });
     return () => ctl.abort();
-  }, []);
+  }, [watchTick]);
   useEffect(() => {
     if (!watchError) return;
     const t = setTimeout(() => setWatchError(null), 5000);
@@ -119,12 +163,16 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
   // Hàm ổn định cho dòng `memo`: dòng chỉ vẽ lại khi số liệu của nó đổi, không phải mỗi lần trang render
   const latestFns = useRef({ send: sendRaw, toggleWatch });
   useEffect(() => { latestFns.current = { send: sendRaw, toggleWatch }; });
-  // Mã vừa bấm: tô nổi dòng đó để biết form Đặt lệnh đang mở mã nào khi quay lại Bảng giá
-  const [selected, setSelected] = useState<string | null>(null);
-  const send = useCallback<Send>((symbol, side, price) => { setSelected(symbol); latestFns.current.send(symbol, side, price); }, []);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);                                  // bảng trượt chi tiết trên điện thoại
+  const send = useCallback<Send>((symbol, side, price) => { setPicked(symbol); setSheet(false); latestFns.current.send(symbol, side, price); }, []);
   const onWatch = useCallback((symbol: string) => latestFns.current.toggleWatch(symbol), []);
+  const onSelect = useCallback((symbol: string) => { setPicked(symbol); setSheet(true); }, []);
+  const [filter, setFilter] = useState<BoardFilter>("all");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "symbol", desc: false });
+  const [sort, setSort] = useState<Sort>({ key: "symbol", desc: false });
+  // Ngăn chi tiết nhớ riêng theo kiểu xem: bảng 3 bước giá cần hết bề ngang nên mặc định ẩn
+  const [side, setSide] = useState<Record<BoardMode, boolean>>({ focus: true, map: true, full: false });
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   usePaperTabActivated("board", () => setTick((t) => t + 1));
@@ -158,234 +206,228 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
       live ? LIVE_REFRESH_MS : SESSION_REFRESH_MS);
     return () => window.clearInterval(id);
   }, [session, live]);
-  const rows = useMemo(() => {
-    const q = fold(query.trim());
-    const base = group === "watch" ? d.rows.filter((r) => watched.has(r.symbol)) : d.rows;
-    const hit = q ? base.filter((r) => fold(r.symbol).startsWith(q) || (r.name != null && fold(r.name).includes(q))) : base;
-    const dir = sort.desc ? -1 : 1;
-    return [...hit].sort((a, b) => {
-      if (sort.key === "symbol") return a.symbol.localeCompare(b.symbol) * dir;
-      const x = a[sort.key] ?? -Infinity;
-      const y = b[sort.key] ?? -Infinity;
-      return (x === y ? a.symbol.localeCompare(b.symbol) : x < y ? -1 : 1) * dir;
-    });
-  }, [d.rows, query, sort, group, watched]);
+  const scroller = useRef<HTMLDivElement>(null);
+  const pickGroup = (g: BoardTab) => { setGroup(g); setFilter("all"); setError(null); scroller.current?.scrollTo({ top: 0 }); };
+  const base = useMemo(() => (group === "watch" ? d.rows.filter((r) => watched.has(r.symbol)) : d.rows), [d.rows, group, watched]);
+  const rows = useMemo(() => pickRows(base, filter, query, sort), [base, filter, query, sort]);
+  const old = base.filter((r) => r.stale).length;
+  const symbols = useMemo(() => rows.map((r) => r.symbol), [rows]);
+  const sparks = useSparks(symbols, active && mode === "focus");
+  // Mã của ngăn chi tiết: mã vừa chọn nếu còn trong bảng, không thì dòng đầu
+  const current = d.rows.find((r) => r.symbol === picked) ?? rows[0] ?? null;
+  const selected = phone && !sheet ? picked : (current?.symbol ?? null);
+  const showSide = side[mode] && !phone;
+  const watchWait = group === "watch" && watchLoad !== "ok" && watched.size === 0;     // chưa biết danh sách: không báo là trống
+  const failed = loading && error != null;                                    // nhóm mới không tải được: không để số của nhóm cũ
 
-  const toggleSort = (key: SortKey) =>
-    setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "symbol" }));
-  const sortHead = (key: SortKey, label: string, className?: string, rowSpan?: number) => (
-    <th scope="col" rowSpan={rowSpan} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}
-      className={cx("py-2 whitespace-nowrap font-medium", key === "symbol" ? "text-left" : "px-1.5 text-right", className)}>
-      {/* Mũi tên nằm ngoài dòng chữ (absolute) để mép tiêu đề khớp mép số bên dưới */}
-      <button type="button" onClick={() => toggleSort(key)}
-        className={cx("relative inline-flex cursor-pointer items-center hover:text-fg", sort.key === key && "text-fg")}>
-        {label}
-        <span aria-hidden="true" className={cx("absolute left-full ml-0.5 text-[9px]", sort.key !== key && "invisible")}>{sort.desc ? "▼" : "▲"}</span>
-      </button>
-    </th>
-  );
-  const head = (label: string, className?: string) => <th scope="col" className={cx(CELL, "font-medium", className)}>{label}</th>;
-  const levelHeads = (side: "mua" | "bán", order: number[]) =>
-    order.flatMap((k, i) => [
-      <th key={`p${k}`} scope="col" className={cx(CELL, "font-medium", i === 0 && GROUP_EDGE)}>
-        <span className="sr-only">Giá {side} {k}</span><span aria-hidden="true">Giá {k}</span>
-      </th>,
-      <th key={`q${k}`} scope="col" className={cx(CELL, "font-medium")}>
-        <span className="sr-only">Khối lượng {side} {k}</span><span aria-hidden="true">KL {k}</span>
-      </th>,
-    ]);
+  const toggleSort = useCallback((key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "symbol" })), []);
 
+  // Đo phần phía trên (hàng chơi thử, dải chỉ số) để bảng và ngăn chi tiết vừa phần màn hình còn lại
+  const deskRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = deskRef.current;
+    if (!el || !active || phone) return;
+    const measure = () => el.style.setProperty("--board-top", `${Math.round(el.getBoundingClientRect().top + window.scrollY)}px`);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [active, phone]);
+
+  // Phím tắt: ↑ ↓ chọn mã, Enter đặt lệnh, M / B mua bán, / vào ô tìm (chặn trước hộp Tìm mã nhanh chung). Không chạy khi đang
+  // gõ chữ, đang mở hộp thoại, menu hay ở tab khác
+  const keys = useRef({ symbols, selected });
+  useEffect(() => { keys.current = { symbols, selected }; });
+  useEffect(() => {
+    if (!active || phone) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented
+        || el?.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]") || document.querySelector("dialog[open]")) return;
+      const { symbols: list, selected: cur } = keys.current;
+      const k = e.key.toLowerCase();
+      const inDesk = el === document.body || deskRef.current?.contains(el);
+      if (k === "/") {
+        const box = deskRef.current?.querySelector<HTMLInputElement>("[data-board-search] input");
+        if (!box) return;
+        e.stopPropagation();
+        box.focus();
+      } else if ((k === "arrowdown" || k === "arrowup") && inDesk && list.length > 0) {
+        const i = cur ? list.indexOf(cur) : -1;
+        const next = list[Math.min(list.length - 1, Math.max(0, i + (k === "arrowdown" ? 1 : -1)))];
+        setPicked(next);
+        const row = scroller.current?.querySelector(`tr[data-row="${next}"]`);
+        row?.scrollIntoView({ block: "nearest" });
+        if (el?.dataset.rowSymbol) row?.querySelector<HTMLElement>("[data-row-symbol]")?.focus({ preventScroll: true });
+      } else if (k === "enter" && cur && !e.repeat && (el === document.body || el?.dataset.rowSymbol === cur)) {
+        send(cur);
+      } else if ((k === "m" || k === "b") && cur && inDesk && !e.repeat) {
+        send(cur, k === "m" ? "buy" : "sell");
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, [active, phone, send]);
+
+  // Bảng trượt trên điện thoại: Esc đóng, con trỏ vào bảng lúc mở và về dòng đã bấm lúc đóng, khóa cuộn trang phía sau
+  const sheetOpen = phone && sheet && active && current != null;
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const back = document.activeElement as HTMLElement | null;
+    sheetRef.current?.focus();
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSheet(false);
+      if (e.key !== "Tab" || !sheetRef.current) return;
+      const items = sheetRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]");      // Tab chạy vòng trong bảng trượt
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (!sheetRef.current.contains(at) || (e.shiftKey ? at === first || at === sheetRef.current : at === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+      back?.focus();
+    };
+  }, [sheetOpen]);
+
+  const clear = () => { setFilter("all"); setQuery(""); };
+  const pane = "min-h-0 min-w-0 overflow-hidden rounded-lg border border-line bg-surface";
   return (
-    <main className="flex flex-col gap-4 sm:gap-5" aria-busy={loading || undefined}>
-      <IndexCards group={fetchGroup} onPick={setGroup} />
-      <Card labelledBy="paper-board-h" className="sm:px-4">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="flex items-center gap-1.5">
-              <Eyebrow id="paper-board-h">Bảng giá</Eyebrow>
-              <HelpTip term="Bảng giá" icon>
+    <main className="flex flex-col gap-2.5" aria-busy={loading || undefined}>
+      <h1 id="paper-board-h" className="sr-only">Bảng giá</h1>
+      <IndexCards group={fetchGroup} onPick={pickGroup} />
+      <div ref={deskRef} className={cx("grid gap-2.5 wide:h-[max(500px,calc(100dvh-var(--board-top,250px)-12px))]", showSide && "wide:grid-cols-[minmax(0,1fr)_336px]")}>
+        <section aria-labelledby="paper-board-h" className={cx(pane, "@container flex flex-col")}>
+          {/* z-30: danh sách Danh mục và ô giải thích nằm trên tiêu đề cố định của bảng */}
+          <div className="relative z-40 flex flex-none flex-wrap items-center gap-2 px-3 pt-2.5 pb-2">
+            <div role="group" aria-label="Lọc theo nhóm" className="flex max-w-full items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+              {GROUPS.map((g) => (
+                <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => pickGroup(g.id)}
+                  className={cx("inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos max-sm:h-10",
+                    group === g.id ? "bg-raised font-semibold text-fg" : "text-muted hover:text-fg")}>
+                  {g.id === "watch" && <Star aria-hidden="true" className={cx("size-3.5", group === g.id && "fill-current text-ref")} />}
+                  {g.label}
+                </button>
+              ))}
+            </div>
+            <BoardLists account={account} activeId={listKey} openFor={addFor}
+              onSelect={(l) => { setActiveList(l); pickGroup("list"); }}
+              onChanged={(id, l) => {
+                if (!l) { setActiveList(null); pickGroup("all"); return; }
+                setActiveList({ id, name: l.name });
+                setTick((t) => t + 1);
+              }} />
+            <HelpTip term="Bảng giá" icon>
                 {d.session_day
-                  ? <>{live ? "Trực tiếp phiên" : "Giá cuối phiên"} {fmtDate(d.session_day)}. Bấm một mã để đặt lệnh, bấm ô giá mua / bán để điền sẵn giá, bấm ngôi sao cạnh mã để thêm vào Theo dõi. </>
+                  ? <>{live ? "Trực tiếp phiên" : "Giá cuối phiên"} {fmtDate(d.session_day)}. Bấm một mã để xem chi tiết, bấm đúp để đặt lệnh, bấm ô giá mua / bán để đặt lệnh với giá đó, bấm ngôi sao để thêm vào Theo dõi. </>
                   : <>Chưa có dữ liệu giá. </>}
-                Bốn thẻ chỉ số phía trên trong phiên lấy số từ luồng trực tiếp của DNSE (điểm, tổng khối lượng, giá trị, số mã tăng,
+                Dải chỉ số phía trên trong phiên lấy số từ luồng trực tiếp của DNSE (điểm, tổng khối lượng, giá trị, số mã tăng,
                 đứng, giảm); khi chưa có luồng thì là nến theo phút của DNSE (có thể trễ, đầu phiên hiện phiên trước), tăng, đứng,
                 giảm đếm trên giá cuối phiên các mã của bảng và giá trị là ước tính (≈); bấm tên chỉ số để lọc bảng. Giá nghìn đồng, đã điều chỉnh; KL, NN, Room tính bằng cổ phiếu (Room rút gọn theo triệu cổ phiếu, &ldquo;tr&rdquo;).
                 TC là giá đóng cửa phiên trước, Trần và Sàn theo biên độ của sàn. 3 bước giá mua bán và giao dịch nước ngoài
                 có cho rổ VN30 và các mã đang được giữ trong tài khoản giả lập, là ảnh chụp lúc đóng cửa phiên; ô &ldquo;-&rdquo; là
-                chưa có số liệu. Chỉ để tham khảo khi đặt lệnh giả lập, không phải khuyến nghị.
+                chưa có số liệu. So TB20 là Tổng KL so với trung bình 20 phiên trước. Trong phiên, mã ghi ngày cạnh tên là mã chưa có giá hôm nay: số của phiên đó, không tính vào các bộ lọc nhanh. Chỉ để tham khảo khi đặt lệnh giả lập, không phải khuyến nghị.
               </HelpTip>
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div role="group" aria-label="Lọc theo nhóm" className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-sunken p-0.5">
-                {GROUPS.map((g) => (
-                  <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}
-                    className={cx("inline-flex h-9 cursor-pointer items-center gap-1 rounded-md px-3 text-[13px] whitespace-nowrap transition-colors sm:h-8",
-                      group === g.id ? "bg-raised font-semibold text-fg shadow-sm" : "text-muted hover:text-fg")}>
-                    {g.id === "watch" && <Star aria-hidden="true" className={cx("size-3.5", group === g.id && "fill-current text-ref")} />}
-                    {g.label}
-                  </button>
-                ))}
+            {d.liquidity?.groups.includes(fetchGroup) && <HelpTip term="Mã đủ thanh khoản" icon>{liquidityNote(d)}</HelpTip>}
+            <div className="ml-auto flex items-center gap-2 max-sm:w-full [&>button]:shrink-0">
+              <div data-board-search="" className="min-w-0 max-sm:flex-1">
+                <SearchInput label="Tìm mã hoặc tên công ty" placeholder={phone ? "Tìm mã, tên công ty" : "Tìm mã, công ty (phím /)"} value={query} onChange={setQuery} className="sm:w-56" />
               </div>
-              <BoardLists account={account} activeId={group === "list" ? (activeList?.id ?? null) : null}
-                openFor={addFor}
-                onSelect={(l) => { setActiveList(l); setGroup("list"); }}
-                onChanged={(id, l) => {
-                  if (!l) { setActiveList(null); setGroup("all"); return; }
-                  setActiveList({ id, name: l.name });
-                  setTick((t) => t + 1);
-                }} />
-              {d.liquidity && (
-                <span className={cx("flex h-10 items-center sm:h-8", !d.liquidity.groups.includes(fetchGroup) && "invisible")}>
-                  <HelpTip term="Mã đủ thanh khoản" icon>{liquidityNote(d)}</HelpTip>
-                </span>
-              )}
+              {/* Hướng dẫn Đầu tư giả lập chỉ ở Bảng giá (05/12/2026); lần đầu vào tự mở (PaperGuide) */}
+              <PaperGuideButton />
+              {/* Nút góp ý nổi che nút Bán của ngăn chi tiết: gắn vào hàng này. Chỉ khi tab đang mở, vì có nút này thì nút nổi ẩn */}
+              {active && <SupportEntry className="size-9 justify-center rounded-md px-0 max-sm:size-10 [&>span]:hidden" />}
             </div>
           </div>
-          <div className="flex w-full items-center gap-3 sm:w-auto">
-            <span className="hidden shrink-0 items-center gap-1.5 text-xs text-muted md:inline-flex" aria-live="polite">
-              <span aria-hidden="true" className={cx("size-1.5 rounded-full", live ? "bg-pos motion-safe:animate-pulse" : "bg-faint")} />
-              {live ? "Trực tiếp" : d.session_day ? `Cuối phiên ${fmtDate(d.session_day)}` : "Chưa có giá"}
-              <span className="text-faint">·</span>
-              <span className="font-mono tabular-nums">{fmtInt(rows.length)}</span> mã
-            </span>
-            <SearchInput label="Tìm mã hoặc tên công ty" placeholder="Tìm mã, tên công ty" value={query} onChange={setQuery}
-              className="w-full sm:w-64" />
-            {/* Hướng dẫn Đầu tư giả lập chỉ ở Bảng giá (05/12/2026); lần đầu vào tự mở (PaperGuide) */}
-            <PaperGuideButton />
-          </div>
-        </div>
-        <div className={cx("relative max-h-[70vh] min-h-[320px] overflow-auto rounded-lg border border-line [scrollbar-width:thin] transition-opacity", loading && "opacity-60")}>
-          {/* Lỗi nổi phía trên bảng (không chiếm chỗ trong luồng nên không đẩy bảng) */}
-          <p role="alert" className={cx("pointer-events-none absolute inset-x-2 top-1 z-40 m-0 truncate rounded bg-surface/95 px-2 py-0.5 text-xs text-neg", !(error ?? watchError) && "hidden")}>{error ?? watchError}</p>
-          <table className="w-full border-collapse font-mono text-xs tabular-nums">
-            <thead className="sticky top-0 z-20 bg-raised text-muted">
-              <tr className="font-sans">
-                {/* CK gộp hai tầng để chỉ một ô tiêu đề cố định khi cuộn ngang */}
-                {sortHead("symbol", "CK", "sticky left-0 z-30 min-w-[115px] bg-raised px-2.5 align-bottom", 2)}
-                <th scope="colgroup" colSpan={3} className="px-1.5 py-1.5 text-center font-semibold">Cơ bản</th>
-                <th scope="colgroup" colSpan={6} className={cx("px-1.5 py-1.5 text-center font-semibold", GROUP_EDGE)}>Bên mua</th>
-                <th scope="colgroup" colSpan={4} className={cx("px-1.5 py-1.5 text-center font-semibold text-fg-2", GROUP_EDGE, MATCH_BG)}>Khớp lệnh</th>
-                <th scope="colgroup" colSpan={6} className={cx("px-1.5 py-1.5 text-center font-semibold", GROUP_EDGE)}>Bên bán</th>
-                <th scope="colgroup" colSpan={6} className={cx("px-1.5 py-1.5 text-center font-semibold", GROUP_EDGE)}>Thống kê &amp; ĐTNN</th>
-              </tr>
-              <tr className="border-t border-line font-sans">
-                {head("Trần")}
-                {head("Sàn")}
-                {head("TC")}
-                {levelHeads("mua", [3, 2, 1])}
-                {sortHead("price", "Giá", cx(GROUP_EDGE, MATCH_BG))}
-                {head("KL", MATCH_BG)}
-                {head("+/-", MATCH_BG)}
-                {sortHead("change_pct", "+/- (%)", MATCH_BG)}
-                {levelHeads("bán", [1, 2, 3])}
-                {sortHead("volume", "Tổng KL", GROUP_EDGE)}
-                {head("Cao")}
-                {head("Thấp")}
-                {head("NN mua")}
-                {head("NN bán")}
-                {head("Room", "pr-2.5")}
-              </tr>
-            </thead>
-            {/* Dựng lại khi đổi tài khoản, nhóm, danh mục để ô không nháy vì số của nhóm khác */}
-            <tbody key={`${account ?? ""}:${fetchGroup}:${listKey ?? ""}`}>
-              {rows.map((r) => <BoardRow key={r.symbol} r={r} onSend={send} watched={watched.has(r.symbol)} onWatch={onWatch} selected={selected === r.symbol} />)}
-            </tbody>
-          </table>
-          {rows.length === 0 && (
-            <div className="flex flex-col items-center gap-3 px-3 py-6 text-center">
-              <p className="m-0 text-sm text-muted">{emptyText(group, query.trim(), activeList?.id)}</p>
-              {group === "list" && activeList && activeList.id !== "held" && !query.trim() && !loading && (
-                <button type="button" onClick={() => setAddFor((a) => ({ id: activeList.id, n: (a?.n ?? 0) + 1 }))}
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-pos bg-pos-soft px-3 text-[13px] font-semibold text-pos-hover">
-                  <Plus aria-hidden="true" className="size-4" strokeWidth={2} />
-                  Thêm cổ phiếu
+          <div className="flex flex-none items-center gap-2 px-3 pb-2 @max-[960px]:flex-wrap max-sm:flex-col max-sm:items-stretch">
+            <div role="group" aria-label="Lọc nhanh" className="relative flex min-w-0 flex-1 gap-1 @max-[960px]:flex-none overflow-x-auto sm:flex-wrap [scrollbar-width:none] max-sm:order-2 max-sm:flex-none">
+              {FILTERS.map((f) => (
+                <button key={f.id} type="button" aria-pressed={filter === f.id} title={f.title} onClick={() => setFilter(f.id)}
+                  className={cx("inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-xs whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos max-sm:h-10 max-sm:px-3",
+                    filter === f.id ? "border-attn bg-attn-soft font-medium text-fg" : "border-line text-fg-2 hover:border-line-strong hover:text-fg")}>
+                  {f.label}
+                  <span className="font-mono text-muted tabular-nums">{fmtInt(base.filter((r) => passes(f, r)).length)}</span>
                 </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Segmented label="Kiểu xem" size={phone ? "md" : "sm"} value={mode} options={MODES} onChange={saveMode} />
+              <button type="button" aria-pressed={showSide} onClick={() => setSide((s) => ({ ...s, [mode]: !s[mode] }))}
+                aria-label="Ngăn chi tiết mã" title={showSide ? "Ẩn ngăn chi tiết" : "Hiện ngăn chi tiết"}
+                className={cx("hidden size-8 cursor-pointer place-items-center rounded-md hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos wide:grid", showSide ? "text-fg" : "text-muted")}>
+                <PanelRight aria-hidden="true" className="size-4" />
+              </button>
+            </div>
+          </div>
+          {failed ? (
+            <div className="min-h-[320px] flex-1 border-t border-line p-3"><LoadError message={error} onRetry={() => { setError(null); setTick((t) => t + 1); }} /></div>
+          ) : watchWait && watchLoad === "error" ? (
+            <div className="min-h-[320px] flex-1 border-t border-line p-3"><LoadError message="Chưa tải được danh sách theo dõi." onRetry={() => { setWatchLoad("loading"); setWatchTick((t) => t + 1); }} /></div>
+          ) : (
+            <div className="relative flex min-h-0 flex-1 flex-col border-t border-line">
+              {/* Lỗi nổi phía trên bảng (không chiếm chỗ trong luồng nên không đẩy bảng) */}
+              {(watchError ?? error) && (
+                <div className="absolute inset-x-2 top-1 z-40 rounded-lg bg-surface">
+                  <LoadError message={watchError ?? `${error} Đang hiện số của lần tải trước.`} onRetry={watchError ? undefined : () => setTick((t) => t + 1)} />
+                </div>
               )}
+              <div ref={scroller} className={cx("relative min-h-[320px] flex-1 overflow-auto [scrollbar-width:thin] transition-opacity max-wide:max-h-[72dvh]", loading && "pointer-events-none opacity-50")}>
+                {rows.length === 0 ? (
+                  <div className="flex flex-col items-center gap-3 px-3 py-14 text-center">
+                    <p className="m-0 text-sm text-muted">{loading || watchWait ? "Đang tải…" : emptyText(group, base.length > 0 ? "x" : "", activeList?.id)}</p>
+                    {base.length > 0 && <button type="button" onClick={clear} className="inline-flex h-9 cursor-pointer items-center rounded-md border border-line-strong px-3 text-[13px] text-fg hover:border-muted">Bỏ bộ lọc</button>}
+                    {group === "list" && activeList && activeList.id !== "held" && base.length === 0 && !loading && (
+                      <button type="button" onClick={() => setAddFor((a) => ({ id: activeList.id, n: (a?.n ?? 0) + 1 }))}
+                        className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-pos bg-pos-soft px-3 text-[13px] font-semibold text-pos-hover">
+                        <Plus aria-hidden="true" className="size-4" strokeWidth={2} />
+                        Thêm cổ phiếu
+                      </button>
+                    )}
+                  </div>
+                ) : mode === "map" ? (
+                  <BoardHeatmap rows={rows} selected={selected} onSelect={onSelect} onSend={send} />
+                ) : (
+                  <BoardTable rows={rows} full={mode === "full"} sort={sort} onSort={toggleSort} selected={selected} watched={watched} sparks={sparks}
+                    bodyKey={`${view.account ?? ""}:${view.group}:${view.list ?? ""}:${mode}`} onSelect={onSelect} onSend={send} onWatch={onWatch} />
+                )}
+              </div>
             </div>
           )}
-        </div>
-      </Card>
+          <div className="flex h-8 flex-none items-center justify-between gap-4 border-t border-line px-3 text-xs whitespace-nowrap text-muted">
+            <span className="flex min-w-0 items-center gap-1.5 truncate" role="status">
+              <span aria-hidden="true" className={cx("size-1.5 shrink-0 rounded-full", live ? "bg-pos motion-safe:animate-pulse" : "bg-faint")} />
+              {live ? <><span className="tabular-nums">{fmtInt(base.length - old)} mã trực tiếp</span>{old > 0 && <span className="truncate text-sev-warn tabular-nums">· {fmtInt(old)} mã còn giá phiên trước</span>}</>
+                : <span className="tabular-nums">{d.session_day ? `Cuối phiên ${fmtDate(d.session_day)}` : "Chưa có giá"} · {fmtInt(rows.length)} mã</span>}
+            </span>
+            <span className="hidden items-center gap-3 @min-[760px]:flex" aria-label="Phím tắt">
+              <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> chọn mã</span><span><Kbd>Enter</Kbd> đặt lệnh</span><span><Kbd>M</Kbd> mua</span><span><Kbd>B</Kbd> bán</span>
+            </span>
+          </div>
+        </section>
+        {showSide && (
+          <aside aria-label="Chi tiết mã" className={cx(pane, "max-wide:hidden")}>
+            {current && !failed ? <BoardInspector r={current} watched={watched.has(current.symbol)} onWatch={onWatch} onSend={send} />
+              : <p className="m-0 px-4 py-14 text-center text-sm text-muted">Chọn một mã trong bảng để xem chi tiết.</p>}
+          </aside>
+        )}
+      </div>
+      {sheetOpen && (
+        <>
+          <div aria-hidden="true" onClick={() => setSheet(false)} className="fixed inset-0 z-40 bg-black/60" />
+          <div ref={sheetRef} role="dialog" aria-modal="true" aria-label={`Chi tiết ${current.symbol}`} tabIndex={-1}
+            className="fixed inset-x-0 bottom-0 z-40 h-[min(88dvh,780px)] overflow-hidden rounded-t-2xl border-t border-line-strong bg-surface outline-none motion-safe:animate-sheet-up">
+            <BoardInspector r={current} watched={watched.has(current.symbol)} onWatch={onWatch} onSend={send} onClose={() => setSheet(false)} />
+          </div>
+        </>
+      )}
     </main>
   );
 }
-
-/** Một mức giá mua / bán (Giá k, KL k). Nhận số nguyên thủy để `memo` bỏ qua mức không đổi; ô giá nháy theo hướng giá,
- * ô KL nháy vàng khi khối lượng ở mức đó đổi. */
-const Level = memo(function Level({ x, symbol, onSend, refPrice, edge = false }: {
-  x: PaperBoardLevel | undefined; symbol: string; onSend: Send; refPrice: number | null; edge?: boolean;
-}) {
-  return <LevelCells price={x?.price ?? null} qty={x?.qty ?? null} state={x?.state ?? null} symbol={symbol}
-    onSend={onSend} refPrice={refPrice} edge={edge} />;
-}, (a, b) => a.x?.price === b.x?.price && a.x?.qty === b.x?.qty && a.x?.state === b.x?.state && a.symbol === b.symbol
-  && a.onSend === b.onSend && a.refPrice === b.refPrice && a.edge === b.edge);
-
-function LevelCells({ price, qty, state, symbol, onSend, refPrice, edge }: {
-  price: number | null; qty: number | null; state: PaperPriceState | null; symbol: string; onSend: Send;
-  refPrice: number | null; edge: boolean;
-}) {
-  const priceEl = useFlash<HTMLTableCellElement>(price, "price", refPrice);
-  const cls = tone(state);
-  return (
-    <>
-      <td ref={priceEl} className={cx(price == null ? CELL : "p-0 text-right whitespace-nowrap", edge && GROUP_EDGE)}>
-        {price == null ? DASH : (
-          <button type="button" onClick={(e) => { e.stopPropagation(); onSend(symbol, undefined, price); }}
-            aria-label={`Đặt lệnh ${symbol} giá ${fmtBoardPrice(price)}`} title="Điền giá này vào form đặt lệnh"
-            className={cx("w-full cursor-pointer px-1.5 py-2 text-right font-semibold hover:bg-raised hover:underline", cls)}>
-            {fmtBoardPrice(price)}
-          </button>
-        )}
-      </td>
-      <FlashCell value={qty} text={qty == null ? null : fmtInt(qty)} mode="volume" className={cx(CELL, cls)} />
-    </>
-  );
-}
-
-/** Chữ ký của dòng để `memo` bỏ qua dòng không đổi giữa hai lần tải (rẻ: vài trăm dòng, 10 giây một lần). */
-const rowSig = (r: PaperBoardRow) => JSON.stringify(r);
-
-const BoardRow = memo(function BoardRow({ r, onSend, watched, onWatch, selected }: {
-  r: PaperBoardRow; onSend: Send; watched: boolean; onWatch: (symbol: string) => void; selected: boolean;
-}) {
-  const cls = tone(r.price_state);
-  const matchEl = useFlash<HTMLTableCellElement>(r.price, "price", r.ref);
-  return (
-    <tr onClick={() => onSend(r.symbol)} aria-selected={selected || undefined}
-      className={cx("group cursor-pointer border-t border-line transition-colors hover:bg-raised/60", selected && "bg-pos-soft/40", r.stale && "opacity-60")}>
-      {/* Cột CK cố định khi cuộn ngang: nền đặc để số bên dưới không nhìn xuyên */}
-      <th scope="row" className={cx("sticky left-0 z-10 px-2.5 py-2 text-left font-normal whitespace-nowrap group-hover:bg-raised",
-        selected ? "bg-pos-soft shadow-[inset_3px_0_0_var(--color-pos)]" : "bg-surface")}>
-        <button type="button" onClick={(e) => { e.stopPropagation(); onWatch(r.symbol); }} aria-pressed={watched}
-          aria-label={`${watched ? "Bỏ theo dõi" : "Theo dõi"} ${r.symbol}`} title={watched ? "Bỏ theo dõi" : "Thêm vào Theo dõi"}
-          className="relative mr-1 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center align-middle text-faint before:absolute before:-inset-2 before:content-[''] hover:text-ref">
-          <Star aria-hidden="true" className={cx("size-3.5", watched && "fill-current text-ref")} />
-        </button>
-        <button type="button" onClick={(e) => { e.stopPropagation(); onSend(r.symbol); }}
-          title={r.stale ? `${r.name ?? r.symbol} · giá phiên ${fmtDate(r.session)}` : (r.name ?? undefined)}
-          className={cx("cursor-pointer font-semibold hover:underline", cls)}>
-          {r.symbol}
-        </button>
-        {r.held && <span className="ml-1.5 rounded bg-pos-soft px-1 py-px font-sans text-xs font-medium text-pos-hover">Đang giữ</span>}
-      </th>
-      <td className={cx(CELL, "text-ceiling")}>{fmtBoardPrice(r.ceiling)}</td>
-      <td className={cx(CELL, "text-floor")}>{fmtBoardPrice(r.floor)}</td>
-      <td className={cx(CELL, "text-ref")}>{fmtBoardPrice(r.ref)}</td>
-      <Level x={r.bid[2]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} edge />
-      <Level x={r.bid[1]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} />
-      <Level x={r.bid[0]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} />
-      <td ref={matchEl} className={cx(CELL, GROUP_EDGE, MATCH_BG, "font-semibold", cls)}>{fmtBoardPrice(r.price)}</td>
-      <FlashCell value={r.last_qty} text={r.last_qty == null ? null : fmtInt(r.last_qty)} mode="volume" className={cx(CELL, MATCH_BG, cls)} />
-      <td className={cx(CELL, MATCH_BG, cls)}>{fmtChange(r.change)}</td>
-      <td className={cx(CELL, MATCH_BG, cls)}>{fmtPct2(r.change_pct)}</td>
-      <Level x={r.offer[0]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} edge />
-      <Level x={r.offer[1]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} />
-      <Level x={r.offer[2]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} />
-      <FlashCell value={r.volume} text={fmtInt(r.volume)} mode="volume" className={cx(CELL, GROUP_EDGE, "text-fg-2")} />
-      <FlashCell value={r.high} text={fmtBoardPrice(r.high)} mode="price" refPrice={r.ref} className={cx(CELL, tone(r.high_state))} />
-      <FlashCell value={r.low} text={fmtBoardPrice(r.low)} mode="price" refPrice={r.ref} className={cx(CELL, tone(r.low_state))} />
-      <FlashCell value={r.foreign?.buy} text={r.foreign?.buy == null ? null : fmtInt(r.foreign.buy)} mode="volume" className={cx(CELL, "text-fg-2")} />
-      <FlashCell value={r.foreign?.sell} text={r.foreign?.sell == null ? null : fmtInt(r.foreign.sell)} mode="volume" className={cx(CELL, "text-fg-2")} />
-      <td className={cx(CELL, "pr-2.5 text-fg-2")}>{r.foreign?.room == null ? DASH : fmtCompactShares(r.foreign.room)}</td>
-    </tr>
-  );
-}, (a, b) => a.watched === b.watched && a.selected === b.selected && a.onSend === b.onSend && a.onWatch === b.onWatch && rowSig(a.r) === rowSig(b.r));

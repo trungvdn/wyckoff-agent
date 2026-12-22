@@ -3224,10 +3224,18 @@ def create_app(settings: Settings | None = None,
 
         return sparks(settings.cache_dir, symbols)
 
+    def paper_candles(symbol: str) -> list[dict[str, Any]]:
+        """Nến ngày gần nhất trong cache/ cho ngăn chi tiết của Bảng giá."""
+        from wyckoff.data.cache import cache_path
+        from wyckoff.paper.board import read_candles
+
+        return read_candles(cache_path(settings.cache_dir, symbol))
+
     board_cache: list[Any] = [0.0, None]     # [lúc tính (monotonic), kết quả]
 
     def paper_board_source() -> dict[str, Any]:
         """Giá cuối phiên mọi mã (không gồm chỉ số) trong cache/ cho tab Bảng giá (#85)."""
+        from wyckoff.market_breadth import load_sectors
         from wyckoff.paper.board import board
 
         now = time.monotonic()
@@ -3235,7 +3243,7 @@ def create_app(settings: Settings | None = None,
             return board_cache[1]
         syms = [s for s in cached_symbols(settings.cache_dir) if not is_index(s, store.cfg)]
         data = board(settings.cache_dir, syms, {s: i.exchange for s, i in symbol_names.items()},
-                     {s: i.name for s, i in symbol_names.items()})
+                     {s: i.name for s, i in symbol_names.items()}, {s: x.label for x in load_sectors() for s in x.symbols})
         board_cache[:] = [now, data]
         return data
 
@@ -3546,7 +3554,7 @@ def create_app(settings: Settings | None = None,
         rule_bars=lambda s, d: store.forward_tester().load_bars(s, d), catalog=store.rule_catalog,
         sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file,
         live=lambda: app.state.paper_live, index_closes=paper_index_closes, board_source=paper_board_source,
-        board_depth=paper_board_depth, sparks=paper_sparks, lists=lambda: paper_lists.for_user(current_user()),
+        board_depth=paper_board_depth, sparks=paper_sparks, candles=paper_candles, lists=lambda: paper_lists.for_user(current_user()),
         exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None),
         name_of=lambda s: (symbol_names[s].name or None) if s in symbol_names else None))
 

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tests.test_accounts import make, new_user
 from tests.test_paper_api import NOW
-from wyckoff.paper.board import board, merge_depth, read_tail
+from wyckoff.paper.board import board, finish_row, merge_depth, read_candles, read_tail, volume_averages
 from wyckoff.ticks import TickStore
 
 
@@ -204,3 +204,47 @@ def test_api_bang_gia_dung_chung_ket_qua_trong_ttl_roi_doc_lai(tmp_path, db_url)
     fresh = c.get("/api/paper/board").json()
     assert next(r for r in fresh["rows"] if r["symbol"] == "HPG")["price"] == 29.5
     assert c.get("/api/paper/board?group=vn30").json()["rows"][0]["bid"] == []   # lọc nhóm không làm đổi dữ liệu dùng chung
+
+
+def ngay(n: int) -> list[str]:
+    from datetime import date, timedelta
+    return [(date(2026, 10, 1) + timedelta(days=i)).isoformat() for i in range(n)]
+
+
+def test_khoi_luong_trung_binh_20_phien_khong_tinh_phien_dang_so(tmp_path):
+    """Giá cuối phiên so với 20 phiên trước nó; phiên hôm nay đang chạy so với 20 phiên cuối của cache. Thiếu phiên thì trống."""
+    days = ngay(21)
+    write(tmp_path, "HPG", [(d, 27.0, 1000 if i < 20 else 3000) for i, d in enumerate(days)])
+    write(tmp_path, "NEW", [(d, 10.0, 1000) for d in days[-5:]])
+    assert volume_averages(tmp_path / "HPG_1D.csv") == (1000, 1100)
+    assert volume_averages(tmp_path / "NEW_1D.csv") == (None, None) == volume_averages(tmp_path / "ZZZ_1D.csv")
+    rows = {r["symbol"]: r for r in board(tmp_path, ["HPG", "NEW"], {"HPG": "HOSE"}, sector_of={"HPG": "Thép"})["rows"]}
+    closed = finish_row(rows["HPG"], days[-1])
+    assert (closed["volume_pct"], closed["value"], closed["sector"], closed["stale"]) == (300, 81_000_000, "Thép", False)
+    assert finish_row(rows["NEW"], days[-1])["volume_pct"] is None and rows["NEW"]["sector"] is None
+    live = finish_row(merge_depth(rows["HPG"], {**DEPTH, "session": "2026-11-28"}, live=True), "2026-11-28")
+    assert live["volume_pct"] == round(2_000_000 / 1100 * 100)
+    assert not {"avg_volume", "avg_volume_next", "cache_session"} & set(live)
+
+
+def test_dong_hoan_chinh_du_mua_ban_nuoc_ngoai_rong_va_phien_cu(tmp_path):
+    """Trong phiên, mã chưa có giá hôm nay phải bị đánh dấu phiên cũ dù cùng phiên với mọi mã khác trong cache."""
+    seed(tmp_path)
+    rows = {r["symbol"]: r for r in board(tmp_path, ["HPG", "PVS"], {"HPG": "HOSE", "PVS": "HNX"})["rows"]}
+    hpg = finish_row(merge_depth(rows["HPG"], {**DEPTH, "session": "2026-11-28"}, live=True), "2026-11-28")
+    pvs = finish_row(rows["PVS"], "2026-11-28")
+    assert (hpg["bid_total"], hpg["offer_total"], hpg["foreign_net"], hpg["stale"]) == (6000, 500, 900, False)
+    assert pvs["stale"] and (pvs["bid_total"], pvs["offer_total"], pvs["foreign_net"]) == (None, None, None)
+    chua_khop = finish_row(merge_depth(rows["HPG"], {**DEPTH, "trade": None, "session": "2026-11-28"}, live=True), "2026-11-28")
+    assert chua_khop["value"] is None
+
+
+def test_api_nen_ngay_cho_ngan_chi_tiet(tmp_path, db_url):
+    cache = tmp_path / "cache"
+    write(cache, "HPG", [(d, 27.0, 1000) for d in ngay(70)])
+    assert read_candles(cache / "HPG_1D.csv", 2)[0] == {"t": ngay(70)[-2], "o": 27.0, "h": 27.0, "l": 27.0, "c": 27.0, "v": 1000}
+    c, mailer = make(tmp_path, db_url, cache_dir=str(cache))
+    assert c.get("/api/paper/candles/HPG").status_code == 401
+    new_user(c, mailer, "lan@vidu.vn")
+    assert len(c.get("/api/paper/candles/hpg").json()["candles"]) == 60
+    assert c.get("/api/paper/candles/ZZZ").status_code == 404
