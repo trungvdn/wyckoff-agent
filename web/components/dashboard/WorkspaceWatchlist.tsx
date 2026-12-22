@@ -82,6 +82,7 @@ function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe 
       {/* Dòng gọn hai tầng (21/12/2026): mã, pha | giá; sự kiện gần nhất | % trong phiên */}
       <Link
         href={symbolHref(r.symbol, tf)}
+        scroll={false}
         aria-current={current ? "page" : undefined}
         title={rowTitle(r)}
         className={cx(
@@ -107,10 +108,11 @@ function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe 
 /** Tải trước "Theo dõi" ở nền sau khi VN30 đã về (hoặc tối đa chừng này), lúc trình duyệt rảnh. */
 const PRELOAD_FALLBACK_MS = 4_000;
 
-/** `asOf`: phiên cuối của phân tích đang xem (biểu đồ, cột Chẩn đoán), để báo khi dòng của mã này khác thời điểm.
+/** `asOf`: phiên cuối của phân tích đang xem (biểu đồ, cột Chẩn đoán), để báo khi dòng của mã này khác thời điểm; null
+ *  khi phân tích của mã vừa chọn chưa về. Nằm ở layout (WorkspaceLayout) nên tab, bộ lọc, vị trí cuộn giữ khi đổi mã.
  *  Tab mặc định VN30 (đọc lượt quét đã lưu, nhanh); "Theo dõi" (phân tích từng mã ở server) tải trước ở nền với ưu tiên
  *  thấp, không tự chuyển tab. Dữ liệu cả hai qua cache stale-while-revalidate của lib/watchlistCache.ts. */
-export function WorkspaceWatchlist({ symbol, tf, asOf }: { symbol: string; tf: Timeframe; asOf: string }) {
+export function WorkspaceWatchlist({ symbol, tf, asOf }: { symbol: string; tf: Timeframe; asOf: string | null }) {
   // Tab người dùng đã chọn trong phiên giữ nguyên khi đổi mã; chưa chọn thì VN30, trừ khi chưa có lượt quét nào (máy
   // chủ mới) thì mở "Theo dõi"
   const [choice, setChoice] = useState<Source | null>(() => selectedSource());
@@ -161,7 +163,7 @@ export function WorkspaceWatchlist({ symbol, tf, asOf }: { symbol: string; tf: T
   const mine = items.find((r) => r.symbol === symbol && isOk(r));
   const mismatch = tf !== "1D"
     ? `Biểu đồ đang ở khung ${tfLabel}: pha, giá ở đây theo khung Ngày nên có thể khác.`
-    : mine?.as_of && mine.as_of !== asOf
+    : asOf && mine?.as_of && mine.as_of !== asOf
       ? `${symbol} ở danh sách tính tới phiên ${fmtDate(mine.as_of)}, biểu đồ tới phiên ${fmtDate(asOf)}.`
       : null;
   // Số đếm trong pill đổi độ rộng nội dung (ResizeObserver chỉ thấy khung đổi): đo lại khi dữ liệu về

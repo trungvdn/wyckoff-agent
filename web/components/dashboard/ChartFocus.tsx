@@ -53,11 +53,21 @@ const isOpen = (s: PanelState, side: "left" | "right") => (s === "auto" ? autoOp
 
 const Ctx = createContext<ChartFocusValue | null>(null);
 
-export function ChartFocusProvider({ children }: { children: ReactNode }) {
+/** `resetKey` (mã-khung): provider nằm ở layout nên sống qua các lần đổi mã; đổi khóa thì bỏ sự kiện đang tô sáng, ghim
+ *  và Chi tiết sự kiện của mã cũ, giữ trạng thái thu gọn hai cột. */
+export function ChartFocusProvider({ children, resetKey = "" }: { children: ReactNode; resetKey?: string }) {
   const [hovered, setHovered] = useState<FocusTarget | null>(null);
   const [pinned, setPinned] = useState<FocusTarget | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [scrollSeq, setScrollSeq] = useState(0);
+  const [prevKey, setPrevKey] = useState(resetKey);
+  if (prevKey !== resetKey) {   // đặt lại ngay trong lần vẽ (không qua effect) để mã mới không thấy ghim của mã cũ
+    setPrevKey(resetKey);
+    setHovered(null);
+    setPinned(null);
+    setDetail(null);
+    setScrollSeq(0);
+  }
   const [panels, setPanels] = useState<{ left: PanelState; right: PanelState }>({ left: "auto", right: "auto" });
   useEffect(() => {
     try {
@@ -202,7 +212,30 @@ export function CollapseButton({ side, label }: { side: "left" | "right"; label:
   );
 }
 
-export function TripleWorkspace({ left, chart, side }: { left: ReactNode; chart: ReactNode; side: ReactNode }) {
+const SideCtx = createContext<{ width: number; resize: (w: number) => void; closed: boolean } | null>(null);
+
+/** Cột phải (Chẩn đoán): thanh chia đổi độ rộng, thu gọn thành thanh dọc; độ rộng do `TripleWorkspace` giữ qua các mã. */
+export function WorkspaceSide({ children }: { children: ReactNode }) {
+  const ctx = useContext(Ctx);
+  const side = useContext(SideCtx);
+  return (
+    <div className="relative order-2 min-w-0 wide:sticky wide:top-3 wide:order-3 wide:self-start">
+      {side?.closed ? (
+        <Rail side="right" label="Chẩn đoán Wyckoff" onOpen={() => ctx?.toggleRight()} />
+      ) : (
+        <>
+          {side && <SideResizer width={side.width} onChange={side.resize} />}
+          <div className="no-scrollbar wide:max-h-[calc(var(--chart-h)_+_var(--chart-chrome))] wide:overflow-y-auto wide:overscroll-contain">{children}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Khung lưới ở `app/co-phieu/layout.tsx` (WorkspaceLayout): `left` (Watchlist) sống qua các lần đổi mã; `children` là
+ *  các phần của trang mã (thanh mã `WS_HEAD`, biểu đồ `WS_CHART`, `WorkspaceSide`, các tab `WS_FOOT`) hoặc khung chờ.
+ *  `measureKey` đổi khi biểu đồ mới thay khung chờ: đo lại chiều cao biểu đồ dù lưới không đổi kích thước. */
+export function TripleWorkspace({ left, children, measureKey }: { left: ReactNode; children: ReactNode; measureKey?: string }) {
   const ctx = useContext(Ctx);
   const leftState = ctx?.left ?? "auto";
   const rightClosed = ctx?.right === "closed" && !ctx?.detail;
@@ -222,7 +255,8 @@ export function TripleWorkspace({ left, chart, side }: { left: ReactNode; chart:
     const measure = () => {
       const box = el.querySelector<HTMLElement>("[data-chart-box]");
       const card = box?.closest("section");
-      if (!wide.matches || !box || !card) { setFit(null); return; }
+      if (!wide.matches) { setFit(null); return; }
+      if (!box || !card) return;   // khung chờ lúc đổi mã: giữ chiều cao đã đo, không nhảy bố cục
       const b = box.getBoundingClientRect();
       const c = card.getBoundingClientRect();
       const below = c.bottom - b.bottom + BOTTOM_GAP;
@@ -240,7 +274,7 @@ export function TripleWorkspace({ left, chart, side }: { left: ReactNode; chart:
       window.removeEventListener("resize", measure);
       wide.removeEventListener("change", measure);
     };
-  }, []);
+  }, [measureKey]);
   const changeSide = (w: number) => {
     setSideW(w);
     try { localStorage.setItem(SIDE_KEY, String(w)); } catch {}
@@ -254,7 +288,6 @@ export function TripleWorkspace({ left, chart, side }: { left: ReactNode; chart:
     "--chart-chrome": `${fit?.chrome ?? 150}px`,
   };
   if (leftState !== "auto") vars["--l-col"] = leftState === "open" ? LEFT_W : RAIL_W;
-  const stick = "wide:sticky wide:top-3 wide:self-start";
   return (
     <div
       ref={root}
@@ -265,7 +298,7 @@ export function TripleWorkspace({ left, chart, side }: { left: ReactNode; chart:
         leftState === "auto" && "[--l-col:40px] min-[1360px]:[--l-col:clamp(232px,15vw,288px)]",
       )}
     >
-      <div className={cx("order-3 min-w-0 wide:order-none", stick)}>
+      <div className="order-3 min-w-0 wide:sticky wide:top-3 wide:order-1 wide:self-start">
         {leftState === "auto" ? (
           <>
             <div className="wide:max-[1359px]:hidden">{left}</div>
@@ -273,17 +306,7 @@ export function TripleWorkspace({ left, chart, side }: { left: ReactNode; chart:
           </>
         ) : leftState === "open" ? left : <Rail side="left" label="Watchlist" onOpen={open} />}
       </div>
-      <div className="flex min-w-0 flex-col gap-3">{chart}</div>
-      <div className={cx("relative order-2 min-w-0 wide:order-none", stick)}>
-        {rightClosed ? (
-          <Rail side="right" label="Chẩn đoán Wyckoff" onOpen={() => ctx?.toggleRight()} />
-        ) : (
-          <>
-            <SideResizer width={sideW} onChange={changeSide} />
-            <div className="no-scrollbar wide:max-h-[calc(var(--chart-h)_+_var(--chart-chrome))] wide:overflow-y-auto wide:overscroll-contain">{side}</div>
-          </>
-        )}
-      </div>
+      <SideCtx.Provider value={{ width: sideW, resize: changeSide, closed: rightClosed }}>{children}</SideCtx.Provider>
     </div>
   );
 }
