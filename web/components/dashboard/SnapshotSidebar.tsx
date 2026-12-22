@@ -8,7 +8,7 @@ import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPct, fmtPrice } from "@/lib/format";
 import type { Analysis, RangeBox, StepStatus } from "@/lib/types";
-import { useChartFocus } from "./ChartFocus";
+import { useChartActive, useChartFocus } from "./ChartFocus";
 import { EventDetail } from "./EventDetail";
 import { StateMark } from "./EventState";
 import { modelOf } from "./insight";
@@ -227,6 +227,7 @@ const RANGE_STATE = (r: RangeBox) => (r.current ? "Hiện tại" : r.active ? "�
  *  thời gian và biên giá. Bấm thì biểu đồ tô sáng và cuộn tới phiên bắt đầu range. */
 function StructuresPanel({ d }: { d: Analysis }) {
   const focus = useChartFocus();
+  const activeId = useChartActive()?.id;
   const ranges = [...d.ranges].sort((a, b) => b.i1 - a.i1);
   if (!ranges.length) return <Empty>Chưa có trading range trong dữ liệu đã phân tích.</Empty>;
   return (
@@ -248,7 +249,7 @@ function StructuresPanel({ d }: { d: Analysis }) {
                 onClick={() => target && focus?.togglePin(target)}
                 className={cx(
                   "flex w-full cursor-pointer flex-col gap-1 rounded-md px-1.5 py-2 text-left transition-colors disabled:cursor-default",
-                  focus?.active?.id === `tr-${r.id}` ? "bg-raised" : "hover:bg-raised/60",
+                  activeId === `tr-${r.id}` ? "bg-raised" : "hover:bg-raised/60",
                 )}
               >
                 <span className="flex items-center justify-between gap-2 text-[13px]">
@@ -275,6 +276,7 @@ function StructuresPanel({ d }: { d: Analysis }) {
 
 function EventsPanel({ d }: { d: Analysis }) {
   const focus = useChartFocus();
+  const activeId = useChartActive()?.id;
   const events = [...modelOf(d).events].reverse();
   if (!events.length) return <Empty>Chưa có sự kiện thuộc cấu trúc hiện tại.</Empty>;
   return (
@@ -283,7 +285,7 @@ function EventsPanel({ d }: { d: Analysis }) {
         {events.slice(0, RECENT_EVENTS).map((m) => {
           const e = m.e;
           const target = { id: e.id, kind: e.kind, date: e.date };
-          const active = focus?.active?.id === e.id;
+          const active = activeId === e.id;
           return (
             <li key={e.id}>
               <button

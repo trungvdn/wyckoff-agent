@@ -47,10 +47,10 @@ const TONE: Record<LawTone, { box: string; text: string; icon: ReactNode }> = {
 const TONE_LABEL: Record<LawTone, string> = { ok: "nghiêng về cầu", warn: "trung tính", bad: "nghiêng về cung" };
 
 /** Nội dung một tab, nằm thẳng trong thẻ của cột (không lồng thẻ). Tên tab đã nói tiêu đề nên tiêu đề chỉ cho trình đọc
- *  màn hình, trừ khi có `aside` (nhãn giai đoạn) thì hiện cùng hàng. */
-function Panel({ id, title, aside, children }: { id: string; title: string; aside?: ReactNode; children: ReactNode }) {
+ *  màn hình, trừ khi có `aside` (nhãn giai đoạn) thì hiện cùng hàng. `fill`: ở màn rộng cao hết phần còn lại của cột. */
+function Panel({ id, title, aside, fill = false, children }: { id: string; title: string; aside?: ReactNode; fill?: boolean; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
+    <section aria-labelledby={id} className={cx("flex flex-col gap-3", fill && "wide:flex-1")}>
       {aside ? (
         <div className="flex items-center justify-between gap-2">
           <h2 id={id} className="m-0 text-xs font-medium text-muted">{title}</h2>
@@ -64,7 +64,7 @@ function Panel({ id, title, aside, children }: { id: string; title: string; asid
   );
 }
 
-function Progress({ d, learn }: { d: Analysis; learn: boolean }) {
+function Progress({ d, learn, onLaws }: { d: Analysis; learn: boolean; onLaws: () => void }) {
   const diag = d.diagnosis;
   const dist = diag.side === "distribution";
   // Trong range mà hai giả thuyết còn ngang nhau: không gọi tên bên nào, không tô màu tăng / giảm
@@ -80,6 +80,7 @@ function Progress({ d, learn }: { d: Analysis; learn: boolean }) {
     <Panel
       id="diag-progress-h"
       title="Giai đoạn"
+      fill
       aside={<span className={cx("rounded px-1.5 py-0.5 text-[11px] font-semibold", unclear ? "bg-raised text-fg-2" : dist ? "bg-raised text-stage-dist" : "bg-pos-soft text-pos")}>{d.stage.title}</span>}
     >
       <ol aria-label={`Pha hiện tại: ${cur >= 0 ? diag.phase : d.phase.title}`} className="m-0 flex list-none items-start p-0">
@@ -107,16 +108,35 @@ function Progress({ d, learn }: { d: Analysis; learn: boolean }) {
           );
         })}
       </ol>
-      {cur < 0 && d.phase.phase === "potential" && <p className="m-0 text-xs font-medium text-fg-2">{d.phase.title}</p>}
-      {learn && diag.phase && PHASE_HELP[diag.phase] && <p className="m-0 text-xs leading-relaxed text-muted">{PHASE_HELP[diag.phase]}</p>}
-      <div className="rounded-lg border border-line bg-sunken px-3 py-2.5">
+      {/* Một ô giữ chỗ cho dòng chú thích pha, để đổi mã thì thẻ bên dưới không nhảy */}
+      <p className={cx("m-0 flex-none text-xs leading-5", learn ? "min-h-10" : "min-h-5", cur < 0 ? "font-medium text-fg-2" : "text-muted")}>
+        {cur < 0 ? d.phase.phase === "potential" && d.phase.title : learn && diag.phase ? PHASE_HELP[diag.phase] : null}
+      </p>
+      {/* Cao hết phần còn lại của cột: đáy thẻ luôn sát chân Bước tiếp theo, không để mảng trống giữa hai phần */}
+      <div className="flex min-h-[148px] flex-col rounded-lg border border-line bg-sunken px-3 py-2.5 wide:flex-1">
         <div className={cx("mb-1 flex items-center gap-1.5 text-[11px] font-semibold", tone.text)}>
           <CircleUser aria-hidden="true" className="size-3.5" strokeWidth={2} />
           Composite Man đang làm gì?
         </div>
-        <p className="m-0 text-xs leading-relaxed text-fg-2 tabular-nums">{diag.composite_man}</p>
+        <p className="m-0 text-[13px] leading-relaxed text-fg-2 tabular-nums">{diag.composite_man}</p>
+        {/* Màn hình cao (từ 960px) còn chỗ: tóm tắt 3 quy luật, bấm để mở tab có diễn giải */}
+        <button
+          type="button"
+          onClick={onLaws}
+          aria-label="Mở tab 3 Quy luật Wyckoff"
+          className="mt-3 hidden w-full cursor-pointer flex-col gap-2 border-t border-line pt-3 text-left transition-colors hover:text-fg wide:[@media(min-height:960px)]:flex"
+        >
+          <span className="text-[11px] font-semibold text-muted">3 quy luật Wyckoff</span>
+          {diag.laws.map((l) => (
+            <span key={l.key} className="flex items-baseline justify-between gap-3 text-xs">
+              <span className="flex-none text-fg-2">{l.name}</span>
+              <span className={cx("text-right font-medium", TONE[l.tone].text)}>{l.verdict}</span>
+            </span>
+          ))}
+        </button>
+        <span aria-hidden="true" className="h-2 flex-none" />
         {learn && (
-          <p className="m-0 mt-1.5 text-[11px] leading-relaxed text-muted">
+          <p className="m-0 mt-auto border-t border-line pt-2 text-[11px] leading-relaxed text-muted">
             Composite Man là hình mẫu &ldquo;tay to&rdquo; Wyckoff dùng để đọc thị trường: một nhà đầu tư lớn gom hàng ở vùng thấp, phân phối ở vùng cao.
           </p>
         )}
@@ -254,7 +274,7 @@ export function DiagnosisPanel({ data }: { data: Analysis }) {
           Khung {TIMEFRAMES.find((t) => t.id === data.timeframe)?.label ?? data.timeframe} · nến đã đóng tới {fmtDate(data.as_of)}
           {quote?.symbol === data.symbol && quote.badge.kind === "live" && " · giá trực tiếp ở thanh mã chưa vào phân tích"}
         </p>
-        {shown.key === "progress" && <Progress d={data} learn={learn} />}
+        {shown.key === "progress" && <Progress d={data} learn={learn} onLaws={() => setTab("laws")} />}
         {shown.key === "laws" && <Laws d={data} learn={learn} />}
         {shown.key === "levels" && <Levels d={data} />}
       </div>

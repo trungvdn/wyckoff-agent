@@ -16,8 +16,6 @@ export interface FocusTarget {
 }
 
 interface ChartFocusValue {
-  /** Sự kiện đang tô sáng: đang rê chuột, không thì sự kiện đã ghim */
-  active: FocusTarget | null;
   pinned: FocusTarget | null;
   /** Tăng mỗi lần ghim để biểu đồ cuộn tới, kể cả khi ghim lại cùng sự kiện */
   scrollSeq: number;
@@ -52,6 +50,9 @@ function autoOpen(side: "left" | "right"): boolean {
 const isOpen = (s: PanelState, side: "left" | "right") => (s === "auto" ? autoOpen(side) : s === "open");
 
 const Ctx = createContext<ChartFocusValue | null>(null);
+// Sự kiện đang tô sáng để ở context riêng: đổi theo từng lần rê chuột nên chỉ nơi thật sự tô sáng mới vẽ lại, không kéo theo
+// thẻ biểu đồ, cột Chẩn đoán và khung lưới (22/12/2026)
+const ActiveCtx = createContext<FocusTarget | null>(null);
 
 /** `resetKey` (mã-khung): provider nằm ở layout nên sống qua các lần đổi mã; đổi khóa thì bỏ sự kiện đang tô sáng, ghim
  *  và Chi tiết sự kiện của mã cũ, giữ trạng thái thu gọn hai cột. */
@@ -102,12 +103,12 @@ export function ChartFocusProvider({ children, resetKey = "" }: { children: Reac
   }, []);
   const value = useMemo(
     () => ({
-      active: hovered ?? pinned, pinned, scrollSeq, hover: setHovered, togglePin, detail, openDetail, closeDetail, expanded, setExpanded,
+      pinned, scrollSeq, hover: setHovered, togglePin, detail, openDetail, closeDetail, expanded, setExpanded,
       left: panels.left, right: panels.right, toggleLeft, toggleRight,
     }),
-    [hovered, pinned, scrollSeq, togglePin, detail, openDetail, closeDetail, expanded, setExpanded, panels, toggleLeft, toggleRight],
+    [pinned, scrollSeq, togglePin, detail, openDetail, closeDetail, expanded, setExpanded, panels, toggleLeft, toggleRight],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}><ActiveCtx.Provider value={hovered ?? pinned}>{children}</ActiveCtx.Provider></Ctx.Provider>;
 }
 
 /** Ngoài provider (biểu đồ dùng ở nơi khác) thì không có tô sáng. */
@@ -115,11 +116,17 @@ export function useChartFocus(): ChartFocusValue | null {
   return useContext(Ctx);
 }
 
+/** Sự kiện đang tô sáng: đang rê chuột, không thì sự kiện đã ghim. Dùng ở lá thấp nhất có thể vì đổi liên tục khi rê. */
+export function useChartActive(): FocusTarget | null {
+  return useContext(ActiveCtx);
+}
+
 /** Wyckoff Workspace: Watchlist | biểu đồ | Chẩn đoán (21/12/2026, kiểu trading terminal, chart-first).
  *  Màn rộng (> 1080px) ba cột; Watchlist và cột phải thu gọn độc lập thành thanh dọc 40px (nút ở đầu mỗi cột, nhớ trong
  *  trình duyệt). Watchlist mặc định mở từ 1360px, 1081–1359px mặc định là thanh dọc để biểu đồ đủ rộng. Mở rộng biểu đồ là
  *  thu cả hai cột; đang mở Chi tiết sự kiện thì cột phải luôn hiện. ≤ 1080px một cột: biểu đồ trước, rồi Chẩn đoán,
- *  Watchlist; cột thu gọn thành một hàng bấm để mở. Hai cột bên dính khi cuộn, cao bằng thẻ biểu đồ, cuộn bên trong. */
+ *  Watchlist; cột thu gọn thành một hàng bấm để mở. Hai cột bên cao bằng thẻ biểu đồ, cuộn bên trong, trôi cùng biểu đồ khi cuộn
+ *  trang: không đặt `sticky`, vì phạm vi dính là cả lưới gồm hàng tab nên hai cột sẽ đè lên các tab (22/12/2026). */
 // Độ rộng cột phải (Chẩn đoán) do người dùng kéo thanh chia giữa biểu đồ và cột phải; nhớ trong trình duyệt
 const SIDE_KEY = "wyckoff_side_width";
 // Chiều cao vùng vẽ biểu đồ ở màn rộng: đo vị trí khung biểu đồ để cả thẻ biểu đồ (gồm Nhật ký sự kiện ở chân thẻ) nằm
@@ -219,7 +226,7 @@ export function WorkspaceSide({ children }: { children: ReactNode }) {
   const ctx = useContext(Ctx);
   const side = useContext(SideCtx);
   return (
-    <div className="relative order-2 min-w-0 wide:sticky wide:top-3 wide:order-3 wide:self-start">
+    <div className="relative order-2 min-w-0 wide:order-3 wide:self-start">
       {side?.closed ? (
         <Rail side="right" label="Chẩn đoán Wyckoff" onOpen={() => ctx?.toggleRight()} />
       ) : (
@@ -298,7 +305,7 @@ export function TripleWorkspace({ left, children, measureKey }: { left: ReactNod
         leftState === "auto" && "[--l-col:40px] min-[1360px]:[--l-col:clamp(232px,15vw,288px)]",
       )}
     >
-      <div className="order-3 min-w-0 wide:sticky wide:top-3 wide:order-1 wide:self-start">
+      <div className="order-3 min-w-0 wide:order-1 wide:self-start">
         {leftState === "auto" ? (
           <>
             <div className="wide:max-[1359px]:hidden">{left}</div>
