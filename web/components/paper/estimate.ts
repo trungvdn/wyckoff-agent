@@ -110,3 +110,22 @@ export function stepPrice(priceK: number, dir: 1 | -1, bands: [number, number][]
     : (Math.ceil(p / stepAt(p - 1)) - 1) * stepAt(p - 1);
   return Math.min(cents(ceilingK), Math.max(cents(floorK), next)) / 100;
 }
+
+/** Giá hợp lệ gần `priceK` nhất trong [sàn, trần]: thả đường lệnh trên biểu đồ. Ví dụ HOSE: 25.47 → 25.45; 25.48 → 25.50. */
+export function nearestTick(priceK: number, bands: [number, number][], floorK: number, ceilingK: number): number {
+  const p = Math.min(ceilingK, Math.max(floorK, priceK));
+  const lo = roundToTick(p, bands, "down");
+  const hi = roundToTick(p, bands, "up");
+  return Math.min(ceilingK, Math.max(floorK, p - lo <= hi - p ? lo : hi));
+}
+
+/** Mọi giá hợp lệ từ sàn tới trần, cho thanh kéo chọn giá ở phiếu lệnh. */
+export function priceGrid(bands: [number, number][], floorK: number, ceilingK: number): number[] {
+  const out = [floorK];
+  while (out[out.length - 1] < ceilingK && out.length < 2000) {
+    const next = stepPrice(out[out.length - 1], 1, bands, floorK, ceilingK);
+    if (next <= out[out.length - 1]) break;
+    out.push(next);
+  }
+  return out;
+}

@@ -399,7 +399,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
         </label>
         <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
           <legend className="mb-1.5 p-0 text-[13px] text-muted">Mục đích quy tắc</legend>
-          {/* Thanh chuyển hai bên chia đều: bên đang chọn sáng màu (xanh Chốt lãi, đỏ Cắt lỗ); loại cố định một bên mà không có
+          {/* Thanh chuyển hai bên chia đều: bên đang chọn sáng màu (xanh Chốt lãi, đỏ Chốt lỗ); loại cố định một bên mà không có
               loại đối xứng thì bên kia mờ, không bấm được */}
           <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-line bg-sunken p-1">
             {(["profit", "loss"] as const).map((s) => {
@@ -414,7 +414,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
                   )}>
                   <input type="radio" name="rule-side" value={s} checked={on} disabled={off} onChange={() => pickSide(s)} className="sr-only" />
                   {s === "profit" ? <TrendingUp aria-hidden="true" className="size-4" /> : <ShieldAlert aria-hidden="true" className="size-4" />}
-                  {s === "profit" ? "Chốt lãi" : "Cắt lỗ"}
+                  {s === "profit" ? "Chốt lãi" : "Chốt lỗ"}
                 </label>
               );
             })}

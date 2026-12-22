@@ -3,14 +3,13 @@
 // Năm tab của Đầu tư giả lập (#85): Bảng giá, Đặt lệnh, Sổ lệnh, Tài sản, Lịch sử; chuyển tab bằng menu xổ Đầu tư giả lập
 // trên thanh menu (navItems.ts, giữ `?tai-khoan=`), không còn hàng tab con riêng (05/12/2026).
 // Bố cục kiểu Order Ticket của IBKR: Bảng giá không có phần đầu (bảng chiếm tối đa chỗ, nút Hướng dẫn ở thanh công cụ
-// của bảng). Tab khác: dòng thông báo nhỏ, rồi tiêu đề lớn là tên tab kèm ô tài khoản, nút Đặt lại vốn (chỉ Đặt lệnh);
-// bên phải là hàng số liệu tài khoản do tab Đặt lệnh gửi lên; riêng Đặt lệnh có hàng tab Biểu đồ / Sổ lệnh / Khớp lệnh / Thông tin.
+// của bảng), Đặt lệnh là bàn giao dịch kín màn hình nên cũng không có. Tab khác: dòng thông báo nhỏ, ô tài khoản, rồi tiêu đề.
 import { Info, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF } from "@/lib/market";
-import { PaperHeaderControls, PaperResetButton, usePaperMetricsSlotRef, usePaperTabsSlotRef, usePaperTrial } from "./PaperHeader";
+import { PaperHeaderControls, usePaperTrial } from "./PaperHeader";
 
 // Thanh thông báo đã ẩn: nhớ trong localStorage; nếu trình duyệt chặn lưu trữ thì nhớ trong bộ nhớ tới khi tải lại trang
 const noteListeners = new Set<() => void>();
@@ -37,12 +36,10 @@ export const PAPER_TABS = [
 export function PaperTabs() {
   const pathname = usePathname();
   const trial = usePaperTrial();
-  const slotRef = usePaperMetricsSlotRef();
-  const tabsRef = usePaperTabsSlotRef();
   const noteKey = `paper-note-dismissed:${trial ? "trial" : "user"}`;
   const dismissed = useSyncExternalStore(subscribeNote, () => noteHidden(noteKey), () => false);
   const current = PAPER_TABS.find((t) => t.href === pathname) ?? PAPER_TABS[1];
-  if (pathname === PAPER_BOARD_HREF) return null;
+  if (pathname === PAPER_BOARD_HREF || pathname === PAPER_HREF) return null;
   const dismiss = () => hideNote(noteKey);
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -62,31 +59,19 @@ export function PaperTabs() {
           </button>
         </div>
       )}
-      {/* Hàng giữa dòng chú thích và tiêu đề: ô Tài khoản và nút Đặt lại vốn, căn phải, có đường kẻ dưới; trống thì ẩn */}
+      {/* Hàng giữa dòng chú thích và tiêu đề: ô Tài khoản, căn phải, có đường kẻ dưới; trống thì ẩn */}
       <div className="flex min-h-9 min-w-0 items-center justify-end gap-3 border-b border-line pb-1.5 empty:hidden">
         <PaperHeaderControls />
       </div>
-      {/* Tiêu đề là tên tab (như "Order Ticket"), sát bên là ô tài khoản và Đặt lại vốn; bên phải là hàng số liệu tài
-          khoản (createPortal vào slot). Giữ sẵn chiều cao hàng số liệu ở tab Đặt lệnh để lúc tải không nhảy bố cục */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
-          <PaperResetButton />
-        </div>
-        <div ref={slotRef} className={cx("min-w-0 max-lg:w-full", current.href === PAPER_HREF && "min-h-[140px] lg:min-h-16")} />
-      </div>
-      {/* Trang Đặt lệnh: hàng tab Biểu đồ / Sổ lệnh / Khớp lệnh / Thông tin (PaperTradeCard gửi lên), giữ sẵn chiều cao 41px */}
-      {current.href === PAPER_HREF && <div ref={tabsRef} className="min-h-[41px]" />}
+      <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
     </div>
   );
 }
 
-/** Khung cả trang Đầu tư giả lập: Bảng giá tràn hết bề ngang; Đặt lệnh trong 1600px (có cột Danh mục), tab khác gọn trong 1320px, căn giữa, để màn rộng không
+/** Khung cả trang Đầu tư giả lập: Bảng giá và Đặt lệnh tràn hết bề ngang, tab khác gọn trong 1320px, căn giữa, để màn rộng không
  *  dàn trải (như Client Portal IBKR). Luôn cùng một thẻ div nên đổi tab không dựng lại các tab đang sống. */
 export function PaperFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const board = pathname === PAPER_BOARD_HREF;
-  // Đặt lệnh có thêm cột Danh mục bên trái nên rộng tới 1600px
-  const width = pathname === PAPER_HREF ? "mx-auto max-w-[1600px]" : "mx-auto max-w-[1320px]";
-  return <div className={cx("flex w-full min-w-0 flex-col gap-4", !board && width)}>{children}</div>;
+  const full = pathname === PAPER_BOARD_HREF || pathname === PAPER_HREF;
+  return <div className={cx("flex w-full min-w-0 flex-col gap-4", !full && "mx-auto max-w-[1320px]")}>{children}</div>;
 }

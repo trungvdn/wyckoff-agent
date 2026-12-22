@@ -28,7 +28,7 @@ Next 16 App Router, React 19, Tailwind 4, biểu đồ dùng `lightweight-charts
 
 ## Chống giật và chớp nháy cho khung Đặt lệnh (Order Panel Stability Rules)
 
-Bắt buộc với mọi phần thêm vào khung Đặt lệnh (`web/components/paper/PaperTicket.tsx`, thẻ `PaperTradeCard`, form lệnh
+Bắt buộc với mọi phần thêm vào khung Đặt lệnh (`web/components/paper/PaperTicket.tsx`, `DepthColumn`, form lệnh
 DNSE `components/portfolio/OrderTicket.tsx`) và các khung đặt lệnh sau này:
 
 - **Không reset khi đổi mã (Zero-Reset on Symbol Change).** Đổi mã (bấm dòng Danh mục, ô tìm mã) thì không đưa giá

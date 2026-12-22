@@ -21,7 +21,7 @@ export const GLOSSARY = {
   reason: ["Lý do vào lệnh", "Ghi lại vì sao bạn đặt lệnh này. Tab Lịch sử tổng hợp lãi lỗ đã chốt theo từng lý do để bạn tự xem lại."],
 } as const satisfies Record<string, readonly [string, string]>;
 
-export function Term({ k, className }: { k: keyof typeof GLOSSARY; className?: string }) {
+export function Term({ k, className, float }: { k: keyof typeof GLOSSARY; className?: string; float?: boolean }) {
   const [term, text] = GLOSSARY[k];
-  return <HelpTip term={term} className={className}>{text}</HelpTip>;
+  return <HelpTip term={term} className={className} float={float}>{text}</HelpTip>;
 }

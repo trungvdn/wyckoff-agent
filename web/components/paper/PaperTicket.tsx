@@ -1,61 +1,52 @@
 "use client";
 
-// Form đặt lệnh của Đầu tư giả lập (#85, docs/paper-trading.md#quy-tắc-đặt-lệnh-oms). Dùng lại ô nhập, cách đọc giá
-// và hộp thoại của form lệnh DNSE (#20). Server kiểm tra lô 100, bước giá, trần sàn, sức mua; form chỉ hiển thị.
-// Không điền sẵn giá hay khối lượng từ tín hiệu Wyckoff, không gợi ý mua bán.
-import { Plus, X, XCircle } from "lucide-react";
+// Phiếu Đặt lệnh của Đầu tư giả lập (#85, docs/paper-trading.md#phiếu-lệnh): chiều lệnh, mã, loại lệnh, dải giá, giá, khối
+// lượng, nguồn vốn, quy tắc bán kèm lệnh, tóm tắt ảnh hưởng lên tài khoản, rồi bước xem lại ngay trong phiếu. Phần giữa tự cuộn,
+// thông báo và nút Đặt lệnh nằm ở chân phiếu có chiều cao cố định nên nút không bao giờ dịch chỗ.
+// Server kiểm tra lô 100, bước giá, trần sàn, sức mua và tính ảnh hưởng của lệnh (`impact`); phiếu chỉ hiển thị, riêng tiền dự kiến
+// ước tính ngay khi gõ bằng estimate.ts. Không điền sẵn giá hay khối lượng từ tín hiệu Wyckoff, không gợi ý mua bán.
+import { ArrowRight, Check, X, XCircle } from "lucide-react";
 import Link from "next/link";
-import { memo, useEffect, useId, useState } from "react";
-import { Modal, errMessage, inputCls, parsePrice } from "@/components/portfolio/orderFormBits";
+import { memo, useEffect, useId, useRef, useState } from "react";
+import { errMessage, parsePrice } from "@/components/portfolio/orderFormBits";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
+import { HelpTip } from "@/components/ui/HelpTip";
 import { addPaperRule, checkPaperOrder, getPaperQuote, placePaperOrder } from "@/lib/api";
-import { boardPriceInput, fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtRate } from "@/lib/format";
+import { boardPriceInput, fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPnl, fmtRate, fmtWeight } from "@/lib/format";
 import { SYMBOL_RE } from "@/lib/market";
 import { idleQueue } from "@/lib/whenIdle";
-import type { PaperCheck, PaperKind, PaperOrderInput, PaperOverview, PaperQuote, PaperSide } from "@/lib/types";
+import type { PaperCheck, PaperImpact, PaperKind, PaperOrderInput, PaperOverview, PaperQuote, PaperSide } from "@/lib/types";
 import { LOT, borrowPart, cashNeeded, estimateOrder, quickQty, roundToTick, stepPrice, stepQty } from "./estimate";
 import { ExitPresets, NO_PRESET, presetText, type ExitPreset } from "./ExitPresets";
 import { Term } from "./glossary";
+import { pnlTone } from "./labels";
 import { LoadError } from "./LoadError";
+import type { DraftStore } from "./orderDraft";
 import { Toast, type ToastMessage } from "@/components/ui/Toast";
 import { usePaperAccount } from "./PaperAccount";
 import { usePaperTrial } from "./PaperHeader";
 import { PaperRules } from "./PaperRules";
+import { PriceBand } from "./PriceBand";
 
-const MAX_BTN = "-mx-1 cursor-pointer rounded px-1 font-mono text-fg tabular-nums underline decoration-dotted decoration-muted underline-offset-2 hover:bg-raised hover:decoration-fg disabled:cursor-default disabled:no-underline disabled:hover:bg-transparent";
-
-const KIND_LABEL: Record<PaperKind, string> = { LO: "LO (giới hạn)", ATO: "ATO (mở cửa)", ATC: "ATC (đóng cửa)" };
+const KINDS: { id: PaperKind; hint: string }[] = [
+  { id: "LO", hint: "Lệnh giới hạn: khớp ở giá đặt hoặc tốt hơn" },
+  { id: "ATO", hint: "Lệnh khớp theo giá mở cửa" },
+  { id: "ATC", hint: "Lệnh khớp theo giá đóng cửa" },
+];
 
 const priceInput = boardPriceInput;
 
 /** Nút chọn nhanh dưới ô Khối lượng: phần trăm sức mua (mua) hoặc cổ phiếu khả dụng (bán), làm tròn xuống lô 100 */
 const QUICK_PCTS = [25, 50, 75, 100] as const;
 
-/** Nút − / + hai bên ô Giá và ô Khối lượng: cùng kích thước, cùng kiểu ghép liền với ô nhập. */
-const STEP_BTN = "w-9 flex-none cursor-pointer border border-line-strong bg-sunken text-base text-fg hover:bg-raised disabled:cursor-default disabled:text-faint disabled:hover:bg-sunken";
+/** Chờ người dùng ngừng gõ, kéo rồi mới hỏi server ảnh hưởng của lệnh */
+const IMPACT_MS = 300;
 
-/** Chọn chế độ vốn của lệnh mua: Tiền mặt (100%) hoặc Margin (vay đúng tỷ lệ của mã, ví dụ 50%). Mã ngoài rổ thì khóa
- *  Margin; lời giải thích ở title của khung bọc vì nút bị khóa không nhận di chuột ở mọi trình duyệt. Cao cố định h-6. */
-function CapitalMode({ margin, ratio, disabled, onChange, title }: {
-  margin: boolean; ratio: number; disabled: boolean; onChange: (margin: boolean) => void; title: string;
-}) {
-  const opt = (on: boolean, isMargin: boolean, label: string, off?: boolean) => (
-    <button type="button" role="radio" aria-checked={on} disabled={off} onClick={() => onChange(isMargin)}
-      className={cx("h-6 cursor-pointer rounded-full px-2.5 text-xs whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50",
-        on ? "bg-pos/15 font-semibold text-pos" : "text-fg-2 hover:text-fg")}>
-      {label}
-    </button>
-  );
-  return (
-    <span title={title} className={cx("inline-flex", disabled && "cursor-not-allowed")}>
-      <span role="radiogroup" aria-label="Nguồn vốn của lệnh mua" className="inline-flex h-6 items-center rounded-full border border-line-strong bg-sunken p-px">
-        {opt(!margin, false, "Tiền mặt (100%)")}
-        {opt(margin, true, ratio > 0 ? `Margin (${fmtRate(ratio)})` : "Margin", disabled)}
-      </span>
-    </span>
-  );
-}
+const FIELD = "flex h-[38px] min-w-0 items-stretch overflow-hidden rounded-md border bg-sunken focus-within:border-pos short:h-[34px] max-wide:h-11";
+const STEP_BTN = "w-9 flex-none cursor-pointer text-base text-fg-2 transition-colors hover:bg-raised hover:text-fg disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent max-wide:w-11";
+const FIX_BTN = "flex-none cursor-pointer rounded border border-neg px-1.5 leading-[22px] font-semibold text-neg hover:bg-neg-soft";
+const SEG = "h-full flex-1 cursor-pointer rounded px-2 text-xs font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
 /** Phần của tài khoản mà form dùng; trang giữ nguyên tham chiếu khi các số này không đổi (form không vẽ lại theo giá). */
 export type TicketAccount = Pick<PaperOverview, "available_cash" | "config"> & {
@@ -63,23 +54,23 @@ export type TicketAccount = Pick<PaperOverview, "available_cash" | "config"> & {
   positions: Pick<PaperOverview["positions"][number], "symbol" | "available" | "pending">[];
 };
 
-export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellRequest = 0, sideRequest = null, rulesVersion = 0, ladder = null, dayStats = null }: {
-  /** Hàng Thấp / TB / Cao của phiên (từ PaperTradeCard), hiện ngay dưới Tham chiếu / Trần / Sàn */
-  dayStats?: React.ReactNode;
-  /** Khối bảng 3 bước giá (từ PaperTradeCard), hiện ngay dưới thanh Mua / Bán */
-  ladder?: React.ReactNode;
+export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account, onPlaced, draft, pick, sellRequest = 0, sideRequest = null, rulesVersion = 0, onClose }: {
   symbol: string;
   onSymbol: (s: string) => void;
   account: TicketAccount;
   onPlaced: () => void;
+  /** Kho lệnh đang soạn, để biểu đồ vẽ đường giá đặt và báo lại giá khi kéo */
+  draft: DraftStore;
   /** Giá bấm ở khung Bước giá (#89); `n` tăng mỗi lần bấm để bấm lại cùng giá vẫn điền */
   pick?: { price: number; n: number } | null;
-  /** Tăng khi bấm nhãn Chốt lãi / Chốt lỗ ở Danh mục: chuyển sang chiều Bán và mở khối Quy tắc bán */
+  /** Tăng khi bấm nhãn Chốt lãi / Chốt lỗ ở Nắm giữ: chuyển sang chiều Bán và mở khối Quy tắc bán */
   sellRequest?: number;
-  /** Chiều lệnh chọn sẵn khi mở từ Bảng giá (nút Mua / Bán); `n` tăng mỗi lần bấm */
+  /** Chiều lệnh chọn từ ngoài (Bảng giá, nút Bán, phím M, B); `n` đổi mỗi lần */
   sideRequest?: { side: PaperSide; n: number } | null;
-  /** Tăng khi quy tắc bán được thêm từ ngoài form (Danh mục, dòng báo khớp): thanh Quy tắc bán tải lại */
+  /** Tăng khi quy tắc bán được thêm từ ngoài phiếu: thanh Quy tắc bán tải lại */
   rulesVersion?: number;
+  /** Đóng bảng trượt trên điện thoại */
+  onClose: () => void;
 }) {
   const paperAccount = usePaperAccount();
   const trial = usePaperTrial();
@@ -102,19 +93,22 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
   const [tag, setTag] = useState<string | null>(null);
   // Chế độ vốn Tiền mặt / Margin của lệnh mua (#85): chỉ có hiệu lực khi mã thuộc rổ được cấp margin
   const [useMargin, setUseMargin] = useState(false);
-  const [reasonOpen, setReasonOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
-  // Thiết lập sẵn quy tắc bán trong hộp xác nhận lệnh Mua: mặc định đóng, không chọn sẵn
+  // Quy tắc bán kèm lệnh Mua: không chọn sẵn mức nào
   const [preset, setPreset] = useState<ExitPreset>(NO_PRESET);
-  const [presetOpen, setPresetOpen] = useState(false);
+  // Ảnh hưởng của lệnh do server tính; đầu vào đổi thì giữ số cũ, làm mờ tới khi có số mới
+  const [effect, setEffect] = useState<{ key: string; scope: string; impact: PaperImpact | null } | null>(null);
 
   // Đổi chiều lệnh thì bỏ lý do đã chọn (mỗi chiều một danh sách)
   const [prevSide, setPrevSide] = useState(side);
   if (side !== prevSide) {
     setPrevSide(side);
     setTag(null);
-    setReasonOpen(false);
+    setConfirming(false);
   }
+
+  // Dải giá (bấm mức, kéo thanh): điền giá, chuyển về lệnh LO
+  const [setPickedPrice] = useState(() => (k: number) => { setKind("LO"); setPrice(priceInput(k)); });
 
   // Mã đổi (bấm dòng danh mục, ô tìm mã): cập nhật ô nhập ngay trong lúc render; giá, khối lượng của mã cũ bỏ đi
   const [prevSymbol, setPrevSymbol] = useState(symbol);
@@ -123,6 +117,8 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
     setRaw(symbol);
     setPrice("");
     setQty("");
+    setPreset(NO_PRESET);
+    setConfirming(false);
   }
 
   const [prevSideReq, setPrevSideReq] = useState(sideRequest?.n ?? 0);
@@ -143,7 +139,10 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
     setPrevPick(pick.n);
     setKind("LO");
     setPrice(priceInput(pick.price));
+    setConfirming(false);
   }
+  // Kéo đường lệnh trên biểu đồ
+  useEffect(() => draft.onPick((p) => { setKind("LO"); setPrice(priceInput(p)); setConfirming(false); }), [draft]);
 
   const quoteKey = `${symbol}|${kind}`;
   // Báo giá đã lấy theo (mã, loại lệnh), sống cùng form: đổi lại mã đã xem thì sàn, Tham chiếu/Trần/Sàn, badge Margin có
@@ -183,7 +182,14 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
   const quoteStale = shownQuote != null && quote == null;
 
   // Đổi bất kỳ ô nào thì kết quả kiểm tra cũ không còn đúng
-  const checkKey = JSON.stringify([symbol, side, kind, price, qty, useMargin]);
+  const checkKey = JSON.stringify([symbol, side, kind, price, qty, useMargin, preset]);
+  // Lỗi của lần gửi trước hết đúng khi người dùng đã sửa lệnh (đổi mức quy tắc bán thì không tính)
+  const errorKey = JSON.stringify([symbol, side, kind, price, qty, useMargin]);
+  const [prevErrorKey, setPrevErrorKey] = useState(errorKey);
+  if (errorKey !== prevErrorKey) {
+    setPrevErrorKey(errorKey);
+    setError(null);
+  }
   const check = checked?.key === checkKey ? checked.check : null;
   const setCheck = (c: PaperCheck | null) => setChecked(c ? { key: checkKey, check: c } : null);
 
@@ -268,20 +274,46 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
     if (!quote || stepBase == null) return;
     setPrice(priceInput(stepPrice(stepBase, dir, quote.tick_bands, quote.floor, quote.ceiling)));
   };
-  // Bấm Tham chiếu / Trần / Sàn: điền giá đó, chuyển về lệnh LO (như bấm giá ở Bước giá)
-  const pickPrice = (k: number) => {
-    setKind("LO");
-    setPrice(priceInput(k));
-  };
   const tags = account.config.reason_tags?.[side] ?? [];
-  const tagLabel = tags.find((t) => t.id === tag)?.label;
+
+  // Hỏi server ảnh hưởng của lệnh khi đủ giá, khối lượng hợp lệ. Lỗi (mất mạng, mã lạ) thì các dòng này về "—": tiền dự kiến vẫn
+  // có, và bấm Đặt lệnh sẽ báo lỗi thật
+  const wantImpact = est != null && !band && !tickOff && !lotOff && quote != null;
+  const effectScope = `${paperAccount ?? ""}|${symbol}|${side}`;
+  const effectKey = wantImpact ? `${paperAccount ?? ""}|${account.available_cash}|${checkKey}` : "";
+  const impactBody = wantImpact ? JSON.stringify({ symbol, side, kind, price: kind === "LO" ? priceK : null, quantity: qtyN, tag: null, margin: marginOn,
+    loss_pct: side === "buy" ? preset.loss : null, profit_pct: side === "buy" ? preset.profit : null }) : "";
+  useEffect(() => {
+    if (!impactBody) return;
+    const ctl = new AbortController();
+    const id = window.setTimeout(() => {
+      checkPaperOrder(JSON.parse(impactBody), paperAccount, ctl.signal)
+        .then((c) => setEffect({ key: effectKey, scope: effectScope, impact: c.impact }))
+        .catch(() => { if (!ctl.signal.aborted) setEffect({ key: effectKey, scope: effectScope, impact: null }); });
+    }, IMPACT_MS);
+    return () => { window.clearTimeout(id); ctl.abort(); };
+  }, [impactBody, effectKey, effectScope, paperAccount]);
+  const impact = wantImpact && effect?.scope === effectScope ? effect.impact : null;
+  const impactStale = impact != null && effect?.key !== effectKey;
+
+  // Ghi lệnh đang soạn cho biểu đồ: chỉ khi giá hợp lệ và báo giá đúng mã. Rời trang thì bỏ đường lệnh
+  const linePrice = kind === "LO" && !band && !tickOff ? priceK : null;
+  const lineQty = qtyOk ? qtyN : 0;
+  // Mức quy tắc đang hiện phải đúng với nút đang chọn (đổi mức thì chờ số mới)
+  const lossLine = impact?.loss?.pct === preset.loss ? impact?.loss ?? null : null;
+  const profitLine = impact?.profit?.pct === preset.profit ? impact?.profit ?? null : null;
+  useEffect(() => {
+    draft.set(quote ? { symbol, side, price: linePrice, quantity: lineQty, floor: quote.floor, ceiling: quote.ceiling, bands: quote.tick_bands,
+      loss: lossLine, profit: profitLine } : null);
+  }, [draft, quote, symbol, side, linePrice, lineQty, lossLine, profitLine]);
+  useEffect(() => () => draft.set(null), [draft]);
 
   function commitSymbol() {
     const s = raw.trim().toUpperCase();
     if (SYMBOL_RE.test(s) && s !== symbol) onSymbol(s);
   }
 
-  // Bấm Đặt lệnh: server kiểm tra 6 tiêu chí rồi mở hộp xác nhận ở giữa màn hình (form bên phải không dài thêm)
+  // Bấm Đặt lệnh: server kiểm tra 6 tiêu chí rồi phiếu chuyển sang bước xem lại
   async function openConfirm(e: React.FormEvent) {
     e.preventDefault();
     // Còn đang hiện báo giá của mã cũ (vài chục ms sau khi đổi mã): bỏ qua lần bấm, không khóa nút để nút không nháy.
@@ -295,7 +327,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
     }
     setBusy(true);
     try {
-      setCheck(await checkPaperOrder(body, paperAccount));
+      setCheck(await checkPaperOrder({ ...body, loss_pct: side === "buy" ? preset.loss : null, profit_pct: side === "buy" ? preset.profit : null }, paperAccount));
       setConfirming(true);
     } catch (err) {
       setError(errMessage(err, "Không kiểm tra được lệnh.").message);
@@ -317,19 +349,21 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
       // Lệnh đã nhận mới lưu quy tắc thiết lập sẵn; lưu lỗi thì lệnh vẫn giữ, báo ở vùng thông báo
       const rules = side === "buy" ? preset : NO_PRESET;
       let saved = "";
+      let ruleError = false;
       if (rules.loss != null || rules.profit != null) {
         try {
           if (rules.loss != null) await addPaperRule(o.symbol, "loss_pct", rules.loss, "loss", undefined, paperAccount);
           if (rules.profit != null) await addPaperRule(o.symbol, "profit_pct", rules.profit, "profit", undefined, paperAccount);
           saved = ` Quy tắc bán: ${presetText(rules)}.`;
         } catch (err) {
+          ruleError = true;
           setError(`Đã nhận lệnh nhưng chưa lưu được quy tắc bán: ${errMessage(err, "lỗi không rõ").message}`);
         }
       }
       setPreset(NO_PRESET);
-      setPresetOpen(false);
       setToast((t) => ({ id: (t?.id ?? 0) + 1, text: `Đã nhận lệnh ${side === "buy" ? "mua" : "bán"} ${fmtInt(o.quantity)} ${o.symbol}, khớp sau phiên ${fmtDate(o.session_date)}.${saved}` }));
       onPlaced();
+      if (!ruleError) onClose();     // điện thoại: thu phiếu lại để thấy biểu đồ và lệnh vừa đặt
     } catch (err) {
       setConfirming(false);
       setError(errMessage(err, "Không đặt được lệnh.").message);
@@ -339,331 +373,334 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
   }
 
   const kinds = quote?.kinds ?? ["LO"];
+  const word = side === "buy" ? "Mua" : "Bán";
+  const reviewing = confirming && check != null;
+  const reviewRef = useRef<HTMLElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const wasReviewing = useRef(false);
+  // Sang bước xem lại thì con trỏ vào đó; quay về phiếu thì trả con trỏ cho nút Đặt lệnh (đừng rơi về đầu trang)
+  useEffect(() => {
+    if (reviewing) reviewRef.current?.focus();
+    else if (wasReviewing.current && document.activeElement === document.body) formRef.current?.querySelector<HTMLElement>("button[type=submit]")?.focus();
+    wasReviewing.current = reviewing;
+  }, [reviewing]);
+  const closeBtn = (
+    <button type="button" onClick={onClose} aria-label="Đóng phiếu lệnh" className="grid w-12 flex-none cursor-pointer place-items-center text-muted hover:text-fg wide:hidden">
+      <X aria-hidden="true" className="size-5" />
+    </button>
+  );
+  if (reviewing) {
+    return (
+      <OrderReview ref={reviewRef} check={check} side={side} kind={kind} symbol={symbol} qty={qtyN} priceK={priceK} est={est} preset={side === "buy" ? preset : NO_PRESET}
+        tags={tags} tag={tag} onTag={setTag} busy={busy} onBack={() => setConfirming(false)} onPlace={() => void place()} close={closeBtn} feePct={account.config.fee_pct} />
+    );
+  }
+  const strong = "text-[13px] font-semibold text-fg";
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <form ref={formRef} onSubmit={openConfirm} className="flex h-full min-h-0 min-w-0 flex-col" aria-label="Đặt lệnh giả lập">
       <Toast toast={toast} />
-      <form onSubmit={openConfirm} className="flex min-w-0 flex-col gap-3" aria-label="Đặt lệnh giả lập">
-        <div role="group" aria-label="Chiều lệnh" className="grid grid-cols-2 gap-3">
+      <div className="flex h-[46px] flex-none border-b border-line short:h-10 max-wide:h-12">
+        <div role="group" aria-label="Chiều lệnh" className="grid min-w-0 flex-1 grid-cols-2">
           {(["buy", "sell"] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={side === s}
-              onClick={() => setSide(s)}
-              className={cx("h-11 cursor-pointer rounded-lg border text-sm font-semibold transition-colors",
+            <button key={s} type="button" aria-pressed={side === s} onClick={() => setSide(s)} aria-keyshortcuts={s === "buy" ? "M" : "B"} title={`Phím ${s === "buy" ? "M" : "B"}`}
+              className={cx("cursor-pointer border-b-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fg",
                 side === s
-                  ? (s === "buy" ? "border-pos bg-pos text-on-pos" : "border-neg bg-neg text-on-neg")
-                  : (s === "buy" ? "border-pos/50 bg-transparent text-pos hover:bg-pos/10" : "border-neg/50 bg-transparent text-neg hover:bg-neg/10"))}
-            >
+                  ? (s === "buy" ? "border-pos bg-pos-soft text-pos" : "border-neg bg-neg-soft text-neg")
+                  : "border-transparent text-muted hover:bg-raised hover:text-fg")}>
               {s === "buy" ? "Mua" : "Bán"}
             </button>
           ))}
         </div>
-        {ladder}
-        <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            {/* Hàng nhãn cao cố định h-5: badge Margin luôn giữ chỗ (chưa có báo giá thì ẩn), đổi mã không xô ô nhập.
-                Badge là khả năng của mã (viền mảnh, chữ thường), khác hẳn nút chế độ vốn đang chọn (nền xanh) ở dòng Sức mua */}
-            <span className="flex h-5 shrink-0 items-center justify-between gap-1">
-              Mã
-              {marginAllowed && (
-                <span aria-hidden={!shownQuote || undefined}
-                  title={shownQuote ? shownMarginable
-                    ? `Khả năng của mã: lệnh mua được vay tối đa ${fmtRate(shownQuote.margin_ratio_pct)} giá trị. Chế độ vốn của lệnh chọn ở dòng Sức mua.`
-                    : "Mã này chỉ mua bằng tiền mặt." : undefined}
-                  className={cx("inline-flex h-5 shrink-0 items-center rounded border border-dashed px-1.5 text-xs font-medium whitespace-nowrap transition-opacity duration-150",
-                    shownMarginable ? "border-line-strong text-fg-2" : "border-line text-muted", !shownQuote && "invisible", quoteStale && "opacity-60")}>
-                  {shownQuote ? shownMarginable ? `Được cấp Margin ${fmtRate(shownQuote.margin_ratio_pct)}` : "Không cấp Margin" : "Được cấp Margin"}
-                </span>
-              )}
+        {closeBtn}
+      </div>
+
+      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3.5 py-3 text-xs short:gap-[7px] short:py-2 max-wide:gap-3.5">
+        {/* Mã gõ thẳng được; sàn, Margin của mã giữ chỗ khi báo giá mã mới chưa về */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            {/* aria-label: tên ô luôn là "Mã" */}
+            <input aria-label="Mã" value={raw} maxLength={10} autoComplete="off" spellCheck={false}
+              className="block h-7 w-24 rounded border border-transparent bg-transparent px-1 -ml-1 text-lg font-bold text-fg uppercase outline-none hover:border-line-strong focus:border-pos focus:bg-sunken"
+              onChange={(e) => setRaw(e.target.value)} onBlur={commitSymbol}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitSymbol(); } }} />
+            <span className={cx("block h-[18px] truncate leading-[18px] text-muted transition-opacity duration-150", !shownQuote && "invisible", quoteStale && "opacity-60")}>
+              {shownQuote?.exchange ?? "HOSE"}{marginAllowed && ` · ${shownMarginable ? `Margin ${fmtRate(shownQuote?.margin_ratio_pct)}` : "Chỉ tiền mặt"}`}
             </span>
-            {/* Sàn của mã (từ báo giá) là badge trong ô, thay dòng "HOSE · phiên …" cũ */}
-            <span className="relative block">
-              {/* aria-label: tên ô luôn là "Mã", không gộp chữ của badge Margin trong nhãn (test giao diện tìm theo tên này) */}
-              <input aria-label="Mã" className={cx(inputCls, "w-full uppercase", shownQuote && "pr-16")} value={raw} maxLength={10} autoComplete="off"
-                onChange={(e) => setRaw(e.target.value)} onBlur={commitSymbol}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitSymbol(); } }} />
-              {shownQuote && (
-                <span aria-hidden="true" title={`Sàn ${shownQuote.exchange}`}
-                  className={cx("pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-line-strong bg-raised px-1.5 py-px text-xs font-semibold tracking-wide text-muted transition-opacity duration-150", quoteStale && "opacity-60")}>
-                  {shownQuote.exchange}
-                </span>
-              )}
-            </span>
-          </label>
-          <div className="flex flex-col gap-1 text-xs text-muted">
-            <span className="flex items-center gap-1"><label htmlFor={`${fieldId}-kind`}>Loại lệnh</label> <Term k="kind" /></span>
-            <select id={`${fieldId}-kind`} className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as PaperKind)}>
-              {(["LO", "ATO", "ATC"] as const).map((k) => (
-                <option key={k} value={k} disabled={!kinds.includes(k)}>{KIND_LABEL[k]}</option>
+          </div>
+          <div className="flex flex-none items-center gap-1">
+            <Term k="kind" float />
+            <div role="radiogroup" aria-label="Loại lệnh" className="flex h-8 w-[156px] rounded-md bg-sunken p-0.5">
+              {KINDS.map((k) => (
+                <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} disabled={!kinds.includes(k.id)} title={k.hint} onClick={() => setKind(k.id)}
+                  className={cx(SEG, kind === k.id ? "bg-raised text-fg" : "text-muted hover:text-fg")}>{k.id}</button>
               ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1 text-xs text-muted">
-            <span className="flex items-center gap-1"><label htmlFor={`${fieldId}-price`}>Giá (nghìn đồng)</label> <Term k="price" /></span>
-            <div className="flex">
-              <button type="button" aria-label="Giảm một bước giá" disabled={!canStepPrice} onClick={() => stepPriceBy(-1)}
-                className={cx(STEP_BTN, "rounded-l-lg border-r-0")}>−</button>
-              <input id={`${fieldId}-price`} className={cx(inputCls, "min-w-0 rounded-none text-center", (band || tickOff) && "border-neg focus:border-neg")} inputMode="decimal"
-                value={kind === "LO" ? price : ""} disabled={kind !== "LO"} aria-invalid={band || tickOff ? true : undefined}
-                aria-describedby={`${fieldId}-price-hint ${fieldId}-status`}
-                placeholder={kind !== "LO" ? kind : suggest != null ? fmtBoardPrice(suggest) : ""} onChange={(e) => setPrice(e.target.value)} />
-              <button type="button" aria-label="Tăng một bước giá" disabled={!canStepPrice} onClick={() => stepPriceBy(1)}
-                className={cx(STEP_BTN, "rounded-r-lg border-l-0")}>+</button>
             </div>
-            {/* Ghi chú dưới ô Giá và ô Khối lượng: luôn một dòng cao 18px, hai cột thẳng hàng */}
-            <span id={`${fieldId}-price-hint`} className="block min-h-[18px] truncate text-faint">
-              {kind !== "LO" ? `Khớp theo giá ${kind}`
-                : priceK != null && priceK > 0 ? `= ${fmtMoney(Math.round(priceK * 1000))} mỗi cổ phiếu`   // ô nhập là nghìn đồng
-                : "Theo bước giá, trong trần sàn"}
-            </span>
-          </div>
-          <div className="flex flex-col gap-1 text-xs text-muted">
-            <span className="flex items-center gap-1"><label htmlFor={`${fieldId}-qty`}>Khối lượng (cổ phiếu)</label> <Term k="lot" /></span>
-            <div className="flex">
-              <button type="button" aria-label="Giảm 100 cổ phiếu" onClick={() => setQty(stepQty(qty, -1))}
-                className={cx(STEP_BTN, "rounded-l-lg border-r-0")}>−</button>
-              <input id={`${fieldId}-qty`} className={cx(inputCls, "min-w-0 rounded-none text-center", lotOff && "border-neg focus:border-neg")} inputMode="numeric" value={qty}
-                placeholder="100" aria-invalid={lotOff ? true : undefined} aria-describedby={`${fieldId}-qty-hint ${fieldId}-status`}
-                onChange={(e) => setQty(e.target.value)} />
-              <button type="button" aria-label="Tăng 100 cổ phiếu" onClick={() => setQty(stepQty(qty, 1))}
-                className={cx(STEP_BTN, "rounded-r-lg border-l-0")}>+</button>
-            </div>
-            {/* Chọn nhanh 25/50/75/100% sức mua (mua, theo chế độ vốn đang chọn) hoặc cổ phiếu khả dụng (bán), làm tròn
-                xuống lô 100 (quickQty). Nằm trong dòng ghi chú cao 18px cố định nên không làm khung cao thêm */}
-            <span id={`${fieldId}-qty-hint`} className="sr-only">Bội số của 100 (tối thiểu 100)</span>
-            <span role="group" aria-label={side === "buy" ? "Chọn nhanh theo sức mua" : "Chọn nhanh theo cổ phiếu khả dụng"}
-              className="flex h-[18px] items-center justify-between gap-1">
-              {QUICK_PCTS.map((p) => {
-                const n = quickQty(side, p, account.available_cash, maxPriceK, pos?.available ?? 0, account.config.fee_pct, marginPct);
-                const what = side === "buy" ? "sức mua" : "khả dụng";
-                const label = n > 0 ? `${p}% ${what}: ${fmtInt(n)} cổ phiếu` : `${p}% ${what}: chưa đủ 100 cổ phiếu`;
-                return (
-                  <button key={p} type="button" disabled={n <= 0 || quoteStale} title={label} aria-label={`Điền ${label}`}
-                    onClick={() => fillQty(n)}
-                    className={cx("relative h-[18px] flex-1 cursor-pointer rounded border font-mono text-xs leading-none before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] tabular-nums transition-colors disabled:cursor-default disabled:opacity-40",
-                      qtyOk && qtyN === n && n > 0 ? "border-muted bg-raised text-fg" : "border-line text-fg-2 hover:border-muted hover:text-fg disabled:hover:border-line disabled:hover:text-fg-2")}>
-                    {p}%
-                  </button>
-                );
-              })}
-            </span>
           </div>
         </div>
-        {/* Luôn giữ chỗ: chưa có giá lần nào thì "—"; đổi mã thì giữ số cũ mờ tới khi giá mã mới về */}
-        {(
-          <dl aria-busy={quoteStale} className={cx("m-0 grid w-full grid-cols-3 gap-2 text-xs transition-opacity duration-150", quoteStale && "opacity-60")}>
-            {([
-              ["ref", "Tham chiếu", shownQuote?.ref, "text-ref", "items-start text-left"],
-              ["ceiling", "Trần", shownQuote?.ceiling, "text-ceiling", "items-center text-center"],
-              ["floor", "Sàn", shownQuote?.floor, "text-floor", "items-end text-right"],
-            ] as const).map(([k, label, v, tone, align]) => (
-              <div key={k} className={cx("flex flex-col gap-0.5", align)}>
-                <dt className="flex items-center gap-1 text-muted">{label} <Term k={k} /></dt>
-                <dd className="m-0">
-                  <button type="button" disabled={v == null || quoteStale} onClick={() => { if (v != null) pickPrice(v); }}
-                    aria-label={`Điền giá ${label.toLowerCase()} ${fmtBoardPrice(v)}`}
-                    className={cx("-mx-1.5 cursor-pointer rounded-md px-1.5 py-0.5 font-mono text-[13px] font-semibold tabular-nums transition-colors hover:bg-raised disabled:cursor-default disabled:hover:bg-transparent", v == null ? "text-faint" : tone)}>
-                    {fmtBoardPrice(v)}
-                  </button>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {dayStats}
-        <p className="m-0 text-xs text-muted">
-          {/* Bấm số Sức mua / Khả dụng: điền khối lượng tối đa hợp lệ (bội số 100), thay hàng nút 25/50/75/Max */}
-          {side === "buy"
-            ? <span className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="inline-flex flex-wrap items-center gap-1">{shownMarginOn ? "Sức mua Margin" : "Sức mua tiền mặt"} <Term k={shownMarginOn ? "marginPower" : "buyingPower"} />{" "}
-                <button type="button" disabled={maxQty <= 0} onClick={fillMax} title={maxTitle} aria-label={maxTitle}
-                  className={MAX_BTN}>{fmtMoney(shownPower)}</button></span>
-              {marginAllowed && (
-                <CapitalMode margin={shownMarginOn} ratio={shownQuote?.margin_ratio_pct ?? 0} disabled={!shownMarginable} onChange={setUseMargin}
-                  title={shownMarginable ? "Chọn nguồn vốn cho lệnh mua: toàn bộ tiền mặt hoặc vay Margin theo tỷ lệ của mã" : "Mã này chỉ giao dịch tiền mặt"} />
-              )}
-            </span>
-            : <span className="inline-flex flex-wrap items-center gap-1">Khả dụng <Term k="available" />{" "}
-              <button type="button" disabled={maxQty <= 0} onClick={fillMax} title={maxTitle} aria-label={maxTitle}
-                className={MAX_BTN}>{fmtInt(pos?.available ?? 0)} cp</button>
-              {pos?.pending ? <>, chờ về <Term k="pending" /> <span className="font-mono tabular-nums">{fmtInt(pos.pending)}</span> cp</> : null}</span>}
-        </p>
-        {tags.length > 0 && (
-          <div className="flex flex-col gap-1.5 text-xs">
-            {tagLabel ? (
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="flex-none text-muted">Lý do</span>
-                <span className="inline-flex min-w-0 items-center gap-1 rounded-full border border-event bg-event-soft py-0.5 pr-1 pl-2.5 text-event">
-                  <span className="truncate">{tagLabel}</span>
-                  <button type="button" aria-label={`Bỏ lý do ${tagLabel}`} onClick={() => setTag(null)}
-                    className="inline-flex size-5 flex-none cursor-pointer items-center justify-center rounded-full hover:bg-event/20">
-                    <X aria-hidden="true" className="size-3.5" />
-                  </button>
-                </span>
-                <Term k="reason" />
-              </div>
-            ) : (
-              <span className="flex items-center gap-1">
-                <button type="button" aria-expanded={reasonOpen} aria-controls={`${fieldId}-reasons`} onClick={() => setReasonOpen((x) => !x)}
-                  className="inline-flex cursor-pointer items-center gap-1 text-muted hover:text-fg">
-                  <Plus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                  Thêm lý do vào lệnh (không bắt buộc)
-                </button>
-                <Term k="reason" />
-              </span>
-            )}
-            {reasonOpen && !tagLabel && (
-              <div id={`${fieldId}-reasons`} role="group" aria-label="Lý do vào lệnh" className="flex flex-wrap gap-1.5">
-                {tags.map((t) => (
-                  <button key={t.id} type="button" onClick={() => { setTag(t.id); setReasonOpen(false); }}
-                    className="min-h-8 cursor-pointer rounded-full border border-line-strong px-3 text-fg-2 transition-colors hover:border-muted hover:text-fg">
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            )}
+
+        <PriceBand quote={shownQuote} stale={quoteStale} price={kind === "LO" ? priceK : null} fallback={suggest} locked={kind !== "LO"} onPick={setPickedPrice} />
+
+        <div className="grid grid-cols-[82px_minmax(0,1fr)] items-center gap-x-2 gap-y-2 short:gap-y-1.5">
+          <label htmlFor={`${fieldId}-price`} className="leading-4 text-muted"><span className="block text-[13px] text-fg-2">Giá</span>nghìn đồng</label>
+          <div className={cx(FIELD, band || tickOff ? "border-neg focus-within:border-neg" : "border-field-line", kind !== "LO" && "opacity-70")}>
+            <button type="button" aria-label="Giảm một bước giá" disabled={!canStepPrice} onClick={() => stepPriceBy(-1)} className={STEP_BTN}>−</button>
+            <input id={`${fieldId}-price`} aria-label="Giá (nghìn đồng)" inputMode="decimal" autoComplete="off"
+              className="w-full min-w-0 bg-transparent text-center font-mono text-[15px] font-semibold text-fg tabular-nums outline-none placeholder:font-normal placeholder:text-muted"
+              value={kind === "LO" ? price : ""} disabled={kind !== "LO"} aria-invalid={band || tickOff ? true : undefined} aria-describedby={`${fieldId}-status`}
+              placeholder={kind !== "LO" ? `Theo giá ${kind}` : suggest != null ? fmtBoardPrice(suggest) : ""} onChange={(e) => setPrice(e.target.value)}
+              onKeyDown={(e) => { if (canStepPrice && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); stepPriceBy(e.key === "ArrowUp" ? 1 : -1); } }} />
+            <button type="button" aria-label="Tăng một bước giá" disabled={!canStepPrice} onClick={() => stepPriceBy(1)} className={STEP_BTN}>+</button>
           </div>
-        )}
-        {side === "sell" && <PaperRules symbol={symbol} version={rulesVersion} onChanged={onPlaced} open={rulesOpen} onOpenChange={setRulesOpen} />}
-        {est && (
-          <dl aria-label="Tổng tiền dự kiến" className="m-0 flex flex-col gap-1 rounded-lg border border-line bg-sunken px-3 py-2 text-sm">
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted">Giá trị lệnh</dt>
-              <dd className="m-0 text-right font-mono text-fg tabular-nums">
-                {<>{fmtMoney(est.value)} <span className="text-muted">({fmtInt(Math.round(est.priceK * 1000))} × {fmtInt(qtyN)}{kind !== "LO" && (side === "buy" ? ", giá trần" : ", tham chiếu")})</span></>}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted">Phí tạm tính ({fmtRate(account.config.fee_pct)})</dt>
-              <dd className="m-0 font-mono text-fg tabular-nums">{fmtMoney(est.fee)}</dd>
-            </div>
-            {side === "sell" && (
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted">Thuế bán ({fmtRate(account.config.sell_tax_pct)})</dt>
-                <dd className="m-0 font-mono text-fg tabular-nums">{fmtMoney(est.tax)}</dd>
-              </div>
-            )}
-            <div className="flex justify-between gap-3 border-t border-line pt-1">
-              <dt className="text-base font-semibold text-fg">{side === "buy" ? "Tổng tiền cần có" : "Tiền nhận về dự kiến"}</dt>
-              <dd className="m-0 font-mono text-base font-semibold text-fg tabular-nums">{fmtMoney(est.total)}</dd>
-            </div>
-            {/* Hai dòng phân bổ nguồn vốn luôn có chỗ khi mua (chế độ Tiền mặt: vay 0 đ) nên đổi chế độ không đổi chiều cao khung */}
-            {side === "buy" && marginAllowed && (
-              <>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted">Tiền mặt sử dụng ({fmtRate(100 - shownMarginPct)} + phí)</dt>
-                  <dd className="m-0 font-mono text-fg tabular-nums">{fmtMoney(cashUse)}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className={shownMarginPct > 0 ? "text-ref" : "text-muted"}>Tiền vay Margin{shownMarginPct > 0 ? ` (${fmtRate(shownMarginPct)})` : ""}</dt>
-                  <dd className={cx("m-0 font-mono tabular-nums", borrow > 0 ? "text-ref" : "text-muted")}>{fmtMoney(borrow)}</dd>
-                </div>
-              </>
-            )}
-          </dl>
-        )}
-        {/* Thông báo ngay dưới khung tóm tắt (Tổng tiền cần có), trên nút Đặt lệnh; chỉ có chỗ khi có nội dung (empty:hidden), xuống dòng
-            thay vì cắt chữ. Lỗi, giá ngoài trần sàn, vượt sức mua (ước tính), vượt số cổ phiếu khả dụng: nút Đặt lệnh bị khóa.
-            Đặt lệnh thành công báo bằng Toast. */}
-        <div id={`${fieldId}-status`} aria-live="polite" className="min-w-0 text-xs empty:hidden">
-          {error ? <p role="alert" className="m-0 text-neg">{error}</p>
-            : quoteError ? <LoadError message={quoteError} className="text-xs" onRetry={() => { setQuoted(null); setQuoteAttempt((n) => n + 1); }} />
-            : band ? (
-              <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-neg">
-                <span>{band.dir} giá {band.label} {fmtBoardPrice(band.to)}.</span>
-                <button type="button" onClick={() => setPrice(priceInput(band.to))}
-                  className="flex-none cursor-pointer rounded border border-neg px-1.5 leading-[18px] text-neg hover:bg-neg-soft">
-                  Đặt bằng giá {band.label}
+          <label htmlFor={`${fieldId}-qty`} className="leading-4 text-muted"><span className="block text-[13px] text-fg-2">Khối lượng</span>cổ phiếu</label>
+          <div className={cx(FIELD, lotOff ? "border-neg focus-within:border-neg" : "border-field-line")}>
+            <button type="button" aria-label="Giảm 100 cổ phiếu" onClick={() => setQty(stepQty(qty, -1))} className={STEP_BTN}>−</button>
+            <input id={`${fieldId}-qty`} aria-label="Khối lượng (cổ phiếu)" inputMode="numeric" autoComplete="off" placeholder="100"
+              className="w-full min-w-0 bg-transparent text-center font-mono text-[15px] font-semibold text-fg tabular-nums outline-none placeholder:font-normal placeholder:text-muted"
+              value={qty} aria-invalid={lotOff ? true : undefined} aria-describedby={`${fieldId}-status`} onChange={(e) => setQty(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); setQty(stepQty(qty, e.key === "ArrowUp" ? 1 : -1)); } }} />
+            <button type="button" aria-label="Tăng 100 cổ phiếu" onClick={() => setQty(stepQty(qty, 1))} className={STEP_BTN}>+</button>
+          </div>
+          {/* Chọn nhanh theo sức mua (mua, theo nguồn vốn đang chọn) hoặc cổ phiếu khả dụng (bán), làm tròn xuống lô 100 */}
+          <div role="group" aria-label={side === "buy" ? "Chọn nhanh theo sức mua" : "Chọn nhanh theo cổ phiếu khả dụng"} className="col-start-2 grid grid-cols-4 gap-1.5">
+            {QUICK_PCTS.map((p) => {
+              const n = quickQty(side, p, account.available_cash, maxPriceK, pos?.available ?? 0, account.config.fee_pct, marginPct);
+              const what = side === "buy" ? "sức mua" : "khả dụng";
+              const label = n > 0 ? `${p}% ${what}: ${fmtInt(n)} cổ phiếu` : `${p}% ${what}: chưa đủ 100 cổ phiếu`;
+              return (
+                <button key={p} type="button" disabled={n <= 0 || quoteStale} title={label} aria-label={`Điền ${label}`} onClick={() => fillQty(n)}
+                  className={cx("h-6 cursor-pointer rounded border font-mono tabular-nums transition-colors disabled:cursor-default disabled:opacity-40 max-wide:h-9",
+                    qtyOk && qtyN === n && n > 0 ? "border-muted bg-raised font-semibold text-fg" : "border-line-strong text-fg-2 enabled:hover:border-muted enabled:hover:text-fg")}>
+                  {p}%
                 </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex min-h-7 items-center justify-between gap-2">
+          {side === "buy" ? (
+            <>
+              <span className="min-w-0 text-muted">
+                <span className="flex items-center gap-1">{shownMarginOn ? "Sức mua Margin" : "Sức mua"} <Term k={shownMarginOn ? "marginPower" : "buyingPower"} float /></span>
+                <button type="button" disabled={maxQty <= 0} onClick={fillMax} title={maxTitle} aria-label={maxTitle}
+                  className={cx("cursor-pointer font-mono tabular-nums hover:text-pos disabled:cursor-default disabled:hover:text-fg", strong)}>{fmtMoney(shownPower)}</button>
+              </span>
+              {marginAllowed && (
+                <span title={shownMarginable ? "Nguồn vốn của lệnh mua: toàn bộ tiền mặt, hoặc vay Margin theo tỷ lệ của mã" : "Mã này chỉ giao dịch bằng tiền mặt"} className="flex-none">
+                  <span role="radiogroup" aria-label="Nguồn vốn của lệnh mua" className="flex h-8 rounded-md bg-sunken p-0.5">
+                    <button type="button" role="radio" aria-checked={!shownMarginOn} onClick={() => setUseMargin(false)} className={cx(SEG, !shownMarginOn ? "bg-raised text-fg" : "text-muted hover:text-fg")}>Tiền mặt</button>
+                    <button type="button" role="radio" aria-checked={shownMarginOn} disabled={!shownMarginable} onClick={() => setUseMargin(true)} className={cx(SEG, shownMarginOn ? "bg-raised text-ref" : "text-muted hover:text-fg")}>
+                      Margin{shownMarginable && ` ${fmtRate(shownQuote?.margin_ratio_pct)}`}
+                    </button>
+                  </span>
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="flex flex-wrap items-center gap-x-1 text-muted">Khả dụng <Term k="available" float />{" "}
+              <button type="button" disabled={maxQty <= 0} onClick={fillMax} title={maxTitle} aria-label={maxTitle}
+                className={cx("cursor-pointer font-mono tabular-nums hover:text-pos disabled:cursor-default disabled:hover:text-fg", strong)}>{fmtInt(pos?.available ?? 0)} cp</button>
+              {pos?.pending ? <>· chờ về <Term k="pending" float /> <span className="font-mono tabular-nums">{fmtInt(pos.pending)}</span> cp</> : null}
+            </span>
+          )}
+        </div>
+
+        <div className="border-t border-line pt-2.5 short:pt-1.5">
+          {side === "buy" ? <ExitPresets value={preset} onChange={setPreset} />
+            : <PaperRules symbol={symbol} version={rulesVersion} onChanged={onPlaced} open={rulesOpen} onOpenChange={setRulesOpen} />}
+        </div>
+
+        {/* Tóm tắt luôn đủ dòng, chưa nhập thì "—": gõ, đổi mã hay đổi nguồn vốn không làm phiếu cao lên hay thấp xuống */}
+        <dl aria-label="Tổng tiền dự kiến" className="m-0 flex flex-col gap-1 border-t border-line pt-2.5 short:gap-0.5 short:pt-1.5">
+          <Row k="Giá trị lệnh" note={est && kind !== "LO" ? (side === "buy" ? "theo giá trần" : "theo tham chiếu") : undefined}>{est ? fmtMoney(est.value) : "—"}</Row>
+          <Row k={side === "buy" ? `Phí (${fmtRate(account.config.fee_pct)})` : `Phí (${fmtRate(account.config.fee_pct)}) và thuế (${fmtRate(account.config.sell_tax_pct)})`}>{est ? fmtMoney(est.fee + est.tax) : "—"}</Row>
+          {side === "buy" && marginAllowed && <Row k={`Vay Margin${shownMarginPct > 0 ? ` (${fmtRate(shownMarginPct)})` : ""}`} tone={borrow > 0 ? "text-ref" : undefined}>{est ? fmtMoney(borrow) : "—"}</Row>}
+          <Row k={side === "buy" ? "Tiền mặt cần có" : "Tiền nhận về"} strong>{est ? fmtMoney(side === "buy" ? cashUse : est.total) : "—"}</Row>
+          <Row k="Tỷ trọng mã trong tài sản" dim={impactStale}><Arrow a={impact && fmtWeight(impact.weight_before ?? 0)} b={impact && fmtWeight(impact.weight_after ?? 0)} /></Row>
+          {side === "buy" ? (
+            <>
+              <Row k="Giá hòa vốn" dim={impactStale} help={<HelpTip term="Giá hòa vốn" float>Giá thấp nhất bán hết mà không lỗ, đã tính phí mua, phí bán và thuế bán.</HelpTip>}>{fmtBoardPrice(impact?.breakeven)}</Row>
+              <Row k={preset.loss != null ? `Lỗ nếu chốt -${preset.loss}%` : "Lỗ nếu chốt lỗ"} dim={impactStale} tone={lossLine ? pnlTone(lossLine.pnl_vnd) : undefined}
+                help={<HelpTip term="Lỗ nếu chốt lỗ" float>Tiền lỗ dự kiến nếu bán hết mã này đúng ở mức Chốt lỗ, đã trừ phí và thuế; trong ngoặc là phần trăm trên tổng tài sản. Giá thật có thể nhảy qua mức này nên lỗ có thể lớn hơn.</HelpTip>}>
+                {lossLine ? <>{fmtMoney(lossLine.pnl_vnd, true)}{lossLine.nav_pct != null && <span className="text-muted"> ({fmtWeight(Math.abs(lossLine.nav_pct))})</span>}</> : "—"}
+              </Row>
+            </>
+          ) : (
+            <>
+              <Row k="Lãi lỗ chốt dự kiến" dim={impactStale} tone={impact ? pnlTone(impact.realized_vnd) : undefined}>{impact?.realized_vnd == null ? "—" : fmtPnl(impact.realized_vnd, impact.realized_pct)}</Row>
+              <Row k="Khả dụng sau khi bán">{est && !overSell ? `${fmtInt((pos?.available ?? 0) - qtyN)} cp` : "—"}</Row>
+            </>
+          )}
+        </dl>
+      </div>
+
+      <div className="flex flex-none flex-col gap-1.5 border-t border-line px-3.5 py-2 max-wide:pb-[max(8px,env(safe-area-inset-bottom))]">
+        {/* Vùng thông báo cao cố định (hai dòng), căn giữa: có hay không có nội dung, nút Đặt lệnh vẫn đứng yên */}
+        <div id={`${fieldId}-status`} aria-live="polite" className="flex h-9 min-w-0 items-center text-xs leading-4 short:h-8">
+          {error ? <p role="alert" title={error} className="m-0 line-clamp-2 text-neg">{error}</p>
+            : quoteError ? <LoadError message={quoteError} className="w-full px-2 py-0.5 text-xs" onRetry={() => { setQuoted(null); setQuoteAttempt((n) => n + 1); }} />
+            : band ? (
+              <p className="m-0 flex flex-wrap items-center gap-x-2 text-neg">
+                <span>{band.dir} giá {band.label} {fmtBoardPrice(band.to)}.</span>
+                <button type="button" onClick={() => setPrice(priceInput(band.to))} className={FIX_BTN}>Đặt bằng giá {band.label}</button>
               </p>
             )
             : tickOff ? (
-              <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-neg">
+              <p className="m-0 flex flex-wrap items-center gap-x-2 text-neg">
                 <span>Giá chưa đúng bước giá.</span>
                 {[tickOff.lo, tickOff.hi].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
-                  <button key={v} type="button" onClick={() => setPrice(priceInput(v))}
-                    className="flex-none cursor-pointer rounded border border-neg px-1.5 leading-[18px] text-neg hover:bg-neg-soft">
-                    Đặt {fmtBoardPrice(v)}
-                  </button>
+                  <button key={v} type="button" onClick={() => setPrice(priceInput(v))} className={FIX_BTN}>Đặt {fmtBoardPrice(v)}</button>
                 ))}
               </p>
             )
             : lotOff ? (
-              <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-neg">
+              <p className="m-0 flex flex-wrap items-center gap-x-2 text-neg">
                 <span>Khối lượng phải là bội số của {LOT}.</span>
-                <button type="button" onClick={() => setQty(String(lotFix))}
-                  className="flex-none cursor-pointer rounded border border-neg px-1.5 leading-[18px] text-neg hover:bg-neg-soft">
-                  Đặt {fmtInt(lotFix)} cp
-                </button>
+                <button type="button" onClick={() => setQty(String(lotFix))} className={FIX_BTN}>Đặt {fmtInt(lotFix)} cp</button>
               </p>
             )
             : noShares ? <p className="m-0 text-muted">Chưa có cổ phiếu {symbol} khả dụng để bán.</p>
-            : overSell ? <p className="m-0 text-neg">Vượt số cổ phiếu khả dụng ({fmtInt(pos?.available ?? 0)} cp).</p>
-            : overBudget && est ? <p title={`Cần tiền mặt ${fmtMoney(cashUse)}, khả dụng ${fmtMoney(account.available_cash)}.`} className="m-0 text-neg">Vượt sức mua: thiếu {fmtMoney(cashUse - account.available_cash)}.</p>
-            : null}
-        </div>
-        {/* Có cảnh báo ở trên (vượt sức mua, vượt số cổ phiếu, giá ngoài biên, chưa có cổ phiếu): khóa nút, mờ 45% */}
-        <Button type="submit" variant={side === "sell" ? "danger" : "primary"} disabled={busy || blocked} className={cx("w-full", blocked && "disabled:cursor-not-allowed! disabled:opacity-45!")}>
-          {busy && !confirming ? "Đang kiểm tra…" : side === "buy" ? "Đặt lệnh Mua" : "Đặt lệnh Bán"}
-        </Button>
-        {trial && (
-          <p className="m-0 text-xs text-muted">
-            Đang chơi thử: lệnh khớp sau phiên (từ 15:10), không khớp ngay trong phiên.{" "}
-            <Link href="/dang-ky" className="text-brand underline">Đăng ký</Link> để khớp lệnh trong phiên.
-          </p>
-        )}
-        {confirming && check && (
-          <Modal label="Xác nhận lệnh giả lập" onClose={() => setConfirming(false)}>
-            <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-line bg-sunken p-3 text-xs sm:grid-cols-3">
-              {([
-                ["Lệnh", <span key="s" className={side === "buy" ? "text-pos" : "text-neg"}>{side === "buy" ? "Mua" : "Bán"} {kind}</span>],
-                ["Mã", symbol],
-                ["Giá", kind === "LO" && priceK != null ? fmtBoardPrice(priceK) : kind],
-                ["Khối lượng", `${fmtInt(qtyN)} cp`],
-                [side === "buy" ? "Tổng tiền (gồm phí)" : "Tiền nhận về dự kiến", est ? fmtMoney(est.total) : "—"],
-                ...(side === "buy" && check.margin_vnd > 0
-                  ? [["Tiền mặt sử dụng", fmtMoney(check.lock_vnd)] as const, ["Tiền vay Margin", fmtMoney(check.margin_vnd)] as const] : []),
-                ["Phiên", fmtDate(check.quote.session_day)],
-              ] as const).map(([k, v]) => (
-                <div key={k} className="flex min-w-0 flex-col gap-0.5">
-                  <dt className="text-muted">{k}</dt>
-                  <dd className="m-0 truncate font-mono text-sm font-semibold text-fg tabular-nums">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            {/* Chỉ hiện tiêu chí Không đạt (khung đỏ); lệnh đạt hết thì gọn: tóm tắt, thiết lập sẵn quy tắc bán, ghi chú, nút */}
-            {!check.ok && (
-              <div role="alert" className="rounded-lg border border-neg/40 bg-neg/10 px-3 py-2.5 text-xs text-neg">
-                <p className="m-0 font-semibold">Lệnh chưa đạt điều kiện, quay lại sửa trước khi đặt:</p>
-                <ul aria-label="Tiêu chí không đạt" className="m-0 mt-1.5 flex list-none flex-col gap-1 p-0">
-                  {check.checks.filter((c) => c.status !== "ok").map((c) => (
-                    <li key={c.name} className="flex items-start gap-2">
-                      <XCircle aria-hidden="true" className="mt-px size-4 flex-none" />
-                      <span className="min-w-0"><span className="font-semibold">{c.label}</span> · {c.detail}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {side === "buy" && check.ok && (
-              <ExitPresets base={kind === "LO" && priceK != null ? priceK : check.quote.ref} value={preset} onChange={setPreset}
-                open={presetOpen} onOpenChange={setPresetOpen} />
-            )}
-            {check.ok && (
-              <p className="m-0 text-xs text-muted">
-                {tagLabel ? `Lý do: ${tagLabel} · ` : ""}
-                {side === "buy" ? `Phong tỏa ${fmtMoney(check.lock_vnd)} (gồm phí)` : `Phong tỏa ${fmtInt(check.lock_shares)} cổ phiếu`} tới
-                khi khớp. Tiền ảo, không phải lệnh thật.
+            : overSell ? (
+              <p className="m-0 flex flex-wrap items-center gap-x-2 text-neg">
+                <span>Vượt số cổ phiếu khả dụng ({fmtInt(pos?.available ?? 0)} cp).</span>
+                {maxQty > 0 && <button type="button" onClick={fillMax} className={FIX_BTN}>Đặt {fmtInt(maxQty)} cp</button>}
               </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setConfirming(false)}>Quay lại</Button>
-              <Button disabled={busy || !check.ok} onClick={place}>Xác nhận đặt lệnh</Button>
-            </div>
-          </Modal>
-        )}
-      </form>
-    </div>
+            )
+            : overBudget && est ? (
+              <p title={`Cần tiền mặt ${fmtMoney(cashUse)}, khả dụng ${fmtMoney(account.available_cash)}.`} className="m-0 flex flex-wrap items-center gap-x-2 text-neg">
+                <span>Vượt sức mua: thiếu {fmtMoney(cashUse - account.available_cash)}.</span>
+                {maxQty > 0 && <button type="button" onClick={fillMax} className={FIX_BTN}>Đặt {fmtInt(maxQty)} cp</button>}
+              </p>
+            )
+            : trial ? <p className="m-0 text-muted">Chơi thử khớp sau phiên (từ 15:10). <Link href="/dang-ky" className="font-semibold text-pos underline underline-offset-2">Đăng ký</Link> để khớp trong phiên.</p>
+            : <p className="m-0 text-muted">{quote ? `Áp dụng phiên ${fmtDate(quote.session_day)}. Tiền ảo, không gửi lên sàn.` : "Tiền ảo, không gửi lên sàn."}</p>}
+        </div>
+        <Button type="submit" variant={side === "sell" ? "danger" : "primary"} disabled={busy || blocked}
+          className={cx("w-full short:h-10! max-wide:h-12!", blocked && "disabled:cursor-not-allowed! disabled:opacity-45!")}>
+          {busy ? "Đang kiểm tra…" : `Đặt lệnh ${word}`}
+        </Button>
+      </div>
+    </form>
   );
 });
+
+/** Một dòng tóm tắt: nhãn trái, số phải, cao cố định. `dim`: số của đầu vào trước, đang chờ số mới. */
+function Row({ k, children, strong = false, tone, note, dim = false, help }: {
+  k: string; children: React.ReactNode; strong?: boolean; tone?: string; note?: string; dim?: boolean; help?: React.ReactNode;
+}) {
+  return (
+    <div className="flex h-[18px] items-center justify-between gap-3">
+      <dt className={cx("flex min-w-0 items-center gap-1 truncate", strong ? "font-semibold text-fg" : "text-muted")}>{k}{note && <span className="text-muted">({note})</span>}{help}</dt>
+      <dd className={cx("m-0 flex-none text-right font-mono whitespace-nowrap tabular-nums transition-opacity duration-150", strong ? "text-sm font-semibold text-fg" : tone ?? "text-fg", dim && "opacity-50")}>{children}</dd>
+    </div>
+  );
+}
+
+/** Trước → sau; chưa có số thì "—". */
+function Arrow({ a, b }: { a: string | null; b: string | null }) {
+  if (a == null || b == null) return <>—</>;
+  return <span className="inline-flex items-center gap-1"><span className="text-muted">{a}</span><ArrowRight aria-label="thành" className="size-3 text-muted" />{b}</span>;
+}
+
+/** Bước xem lại trước khi gửi, thay chỗ phiếu: lệnh, tài khoản trước và sau, tiêu chí server đã kiểm tra, lý do vào lệnh. */
+function OrderReview({ ref, check, side, kind, symbol, qty, priceK, est, preset, tags, tag, onTag, busy, onBack, onPlace, close, feePct }: {
+  ref: React.Ref<HTMLElement>;
+  check: PaperCheck; side: PaperSide; kind: PaperKind; symbol: string; qty: number; priceK: number | null;
+  est: ReturnType<typeof estimateOrder> | null; preset: ExitPreset;
+  tags: { id: string; label: string }[]; tag: string | null; onTag: (t: string | null) => void;
+  busy: boolean; onBack: () => void; onPlace: () => void; close: React.ReactNode; feePct: number;
+}) {
+  const buy = side === "buy";
+  const x = check.impact;
+  const failed = check.checks.filter((c) => c.status !== "ok");
+  const money: [string, string | null, string | null][] = x ? [
+    ["Tiền mặt", fmtMoney(x.cash_before), fmtMoney(x.cash_after)],
+    ...(buy ? [] : [[`${symbol} khả dụng`, `${fmtInt(x.available_before)} cp`, `${fmtInt(x.available_after)} cp`] as [string, string, string]]),
+    [`Tỷ trọng ${symbol}`, fmtWeight(x.weight_before ?? 0), fmtWeight(x.weight_after ?? 0)],
+    ["Giá vốn", fmtBoardPrice(x.avg_cost_before), fmtBoardPrice(x.avg_cost_after)],
+  ] : [];
+  return (
+    <section ref={ref} tabIndex={-1} aria-label="Xác nhận lệnh giả lập" className="flex h-full min-h-0 flex-col outline-none"
+      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onBack(); } }}>
+      <div className="flex h-[46px] flex-none items-center border-b border-line pl-3.5 short:h-10 max-wide:h-12">
+        <h2 className="m-0 min-w-0 flex-1 text-sm font-semibold">Kiểm tra lại lệnh</h2>
+        {close}
+      </div>
+      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3 text-xs">
+        <div className={cx("rounded-md border-l-[3px] px-3 py-2.5", buy ? "border-pos bg-pos-soft" : "border-neg bg-neg-soft")}>
+          <p className="m-0 text-base font-semibold text-fg"><span className={buy ? "text-pos" : "text-neg"}>{buy ? "Mua" : "Bán"}</span> <span className="tabular-nums">{fmtInt(qty)}</span> {symbol}</p>
+          <p className="m-0 mt-0.5 text-[13px] text-fg-2">{kind === "LO" && priceK != null ? <>Giá đặt <span className="font-mono tabular-nums">{fmtBoardPrice(priceK)}</span> (LO)</> : `Theo giá ${kind}`}, phiên <span className="tabular-nums">{fmtDate(check.quote.session_day)}</span></p>
+        </div>
+        {/* Không đạt: nêu đủ từng tiêu chí; đạt hết: một dòng */}
+        {!check.ok ? (
+          <div role="alert" className="rounded-md border border-neg/40 bg-neg/10 px-3 py-2.5 text-neg">
+            <p className="m-0 font-semibold">Lệnh chưa đạt điều kiện, quay lại sửa trước khi đặt:</p>
+            <ul aria-label="Tiêu chí không đạt" className="m-0 mt-1.5 flex list-none flex-col gap-1 p-0">
+              {failed.map((c) => (
+                <li key={c.name} className="flex items-start gap-2">
+                  <XCircle aria-hidden="true" className="mt-px size-4 flex-none" />
+                  <span className="min-w-0"><span className="font-semibold">{c.label}</span> · {c.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="m-0 flex items-center gap-1.5 text-fg-2"><Check aria-hidden="true" className="size-4 flex-none text-pos" /> Đạt cả {fmtInt(check.checks.length)} tiêu chí kiểm tra lệnh.</p>
+        )}
+        <dl className="m-0 flex flex-col gap-1">
+          <Row k="Giá trị lệnh">{est ? fmtMoney(est.value) : "—"}</Row>
+          <Row k={buy ? `Phí (${fmtRate(feePct)})` : "Phí và thuế"}>{est ? fmtMoney(est.fee + est.tax) : "—"}</Row>
+          {buy && check.margin_vnd > 0 && <Row k="Vay Margin" tone="text-ref">{fmtMoney(check.margin_vnd)}</Row>}
+          <Row k={buy ? "Phong tỏa tới khi khớp" : "Tiền nhận về dự kiến"} strong>{buy ? fmtMoney(check.lock_vnd) : est ? fmtMoney(est.total) : "—"}</Row>
+        </dl>
+        {x && (
+          <table className="w-full border-collapse">
+            <caption className="pb-1 text-left text-[13px] font-semibold text-fg">Nếu lệnh khớp hết</caption>
+            <thead><tr className="text-muted">
+              <th scope="col" className="py-1 text-left font-medium"><span className="sr-only">Chỉ tiêu</span></th>
+              <th scope="col" className="py-1 text-right font-medium">Trước</th><th scope="col" className="py-1 text-right font-medium">Sau</th>
+            </tr></thead>
+            <tbody>
+              {money.map(([k, a, b]) => (
+                <tr key={k} className="border-t border-line">
+                  <th scope="row" className="py-1.5 text-left font-normal text-muted">{k}</th>
+                  <td className="py-1.5 pl-2 text-right font-mono whitespace-nowrap text-muted tabular-nums">{a}</td>
+                  <td className="py-1.5 pl-2 text-right font-mono font-medium whitespace-nowrap text-fg tabular-nums">{b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {x && buy && (
+          <dl className="m-0 flex flex-col gap-1">
+            <Row k="Giá hòa vốn">{fmtBoardPrice(x.breakeven)}</Row>
+            {([["Chốt lỗ", x.loss, "-"], ["Chốt lãi", x.profit, "+"]] as const).map(([k, v, sign]) => v && (
+              <Row key={k} k={`${k} ${sign}${fmtRate(v.pct)} ở ${fmtBoardPrice(v.trigger)}`} tone={pnlTone(v.pnl_vnd)}>{fmtMoney(v.pnl_vnd, true)}</Row>
+            ))}
+          </dl>
+        )}
+        {x && !buy && x.realized_vnd != null && <dl className="m-0"><Row k="Lãi lỗ chốt dự kiến" tone={pnlTone(x.realized_vnd)}>{fmtPnl(x.realized_vnd, x.realized_pct)}</Row></dl>}
+        {check.ok && tags.length > 0 && (
+          <div role="group" aria-label="Lý do vào lệnh" className="flex flex-col gap-1.5">
+            <span className="flex items-center gap-1 text-muted">Lý do vào lệnh (tùy chọn) <Term k="reason" float /></span>
+            <span className="flex flex-wrap gap-1.5">
+              {tags.map((t) => (
+                <button key={t.id} type="button" aria-pressed={tag === t.id} onClick={() => onTag(tag === t.id ? null : t.id)}
+                  className={cx("min-h-7 cursor-pointer rounded-full border px-2.5 transition-colors max-wide:min-h-9", tag === t.id ? "border-attn bg-attn-soft font-semibold text-fg" : "border-line-strong text-fg-2 hover:border-muted hover:text-fg")}>
+                  {t.label}
+                </button>
+              ))}
+            </span>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-none flex-col gap-2 border-t border-line px-3.5 py-2 max-wide:pb-[max(8px,env(safe-area-inset-bottom))]">
+        <p className="m-0 text-xs text-muted">{presetText(preset) ? `Đặt kèm quy tắc bán: ${presetText(preset)}. ` : ""}Tiền ảo, không phải lệnh thật.</p>
+        <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2">
+          <Button variant="ghost" onClick={onBack} className="short:h-10! max-wide:h-12!">Sửa</Button>
+          <Button variant={buy ? "primary" : "danger"} disabled={busy || !check.ok} onClick={onPlace} className="px-2! short:h-10! max-wide:h-12!">{busy ? "Đang gửi…" : "Xác nhận đặt lệnh"}</Button>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -19,7 +19,7 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
 | Tab | Đường dẫn | Nội dung |
 |---|---|---|
 | Bảng giá | `/dau-tu-gia-lap/bang-gia` | Giá cuối phiên kiểu bảng điện, lọc nhóm, tìm mã; bấm một mã sang Đặt lệnh ([chi tiết](#bảng-giá)) |
-| Đặt lệnh | `/dau-tu-gia-lap` | 4 thẻ KPI, biểu đồ, danh mục, form đặt lệnh, lệnh trong ngày (trước 28/11/2026 tên là Tổng quan) |
+| Đặt lệnh | `/dau-tu-gia-lap` | Bàn giao dịch một màn hình: dải tài khoản, cột mã, biểu đồ, bước giá, phiếu lệnh, khay danh mục và lệnh ([bố cục](#bố-cục-trang-đặt-lệnh)) |
 | Sổ lệnh | `/dau-tu-gia-lap/so-lenh` | Mọi lệnh, lọc theo trạng thái, hủy lệnh chờ |
 | Lịch sử | `/dau-tu-gia-lap/lich-su` | Sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt, xuất CSV |
 | Tài sản | `/dau-tu-gia-lap/tai-san` | Biến động tổng tài sản theo kỳ so với VN-Index, cơ cấu tài sản, nguồn gốc lãi lỗ, biến động theo phiên ([chi tiết](#tài-sản)) |
@@ -28,17 +28,6 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
 - Trang Giả lập mua bán cũ (#60, vị thế nhập tay) bỏ khỏi giao diện, không chuyển sang menu mới. Bảng `ft_positions`, `ft_rules` giữ trong database, không xóa. `/danh-muc/kiem-tra-quy-tac-ban` chuyển hướng sang `/dau-tu-gia-lap`.
 - Mọi người dùng đã đăng nhập, không phân gói.
 - Màn hẹp dưới 1280px: hàng tab ở đầu trang như Danh mục (#71).
-- Hàng đầu trang (`web/components/paper/PaperHeader.tsx`, chung cho các tab): bên trái tiêu đề "Đầu tư giả lập" (tên giải
-  khi xem tài khoản giải) kèm icon (?) `HelpCircle`, rê chuột hoặc bấm hiện lời giải thích cách khớp lệnh và ngày tiền,
-  cổ phiếu về; bên phải ô chọn Tài khoản (#86, chỉ khi đã tham gia giải) và nút Đặt lại vốn (chỉ tab Đặt lệnh, tài
-  khoản tập luyện). Tab Đặt lệnh giao lời giải thích và nút qua `usePaperHeader`. Hàng tab Bảng giá | Đặt lệnh | Sổ lệnh |
-  Tài sản | Lịch sử ngay dưới (menu trái từ 1280px có mục con cùng thứ tự), đường kẻ là bóng trong (không `-mb-px`) để không sinh thanh cuộn dọc.
-- Ô chọn Tài khoản luôn ở mép phải; nút Đặt lại vốn hoặc nhãn "Trong giải · không đặt lại vốn" nằm bên trái nó nên đổi
-  tài khoản không làm ô chọn nhảy chỗ.
-- Hàng KPI của tab Đặt lệnh (28/11/2026): 4 thẻ `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`: Tài sản ròng (dòng phụ
-  Lãi/lỗ so với vốn bằng tiền và %), Lãi lỗ trong phiên (kèm %), Tiền khả dụng (dòng phụ Chờ về; phong tỏa giải thích
-  ở (?)), Giá trị cổ phiếu (dòng phụ Vay Margin và trạng thái tỷ lệ ký quỹ An toàn / Cảnh báo / Giải chấp, `MarginStatus`;
-  tài khoản giải ghi không dùng Margin). Bảng tiền dự kiến ở form lệnh hiện `0 đ` màu chữ phụ khi chưa nhập giá, KL.
 - Tài khoản giải chưa tới ngày thi đấu (`status` "upcoming", 27/11/2026): nhãn đổi sang vàng cam `bg-ref/15 text-ref`
   "Sắp diễn ra · Mở từ 01/12/2026" (giải đã kết thúc: xám "Giải đã kết thúc · chỉ xem"; đang diễn ra: xanh "Trong giải ·
   không đặt lại vốn"; `contestBadge`). Tab Tổng quan có thanh báo ngay trên hàng KPI (`border-ref/30 bg-ref/10`):
@@ -50,10 +39,8 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
   tải trước các tài khoản còn lại trong ô chọn, nên lần đổi sau hiện ngay rồi tải lại ngầm. Biểu đồ giữ nguyên (cùng
   mã, cùng nến), chỉ vẽ lại giá vốn, lệnh chờ, dấu khớp của tài khoản mới. Đang đổi thì tạm không hỏi lại lệnh khớp.
   Tab Sổ lệnh, Lịch sử vẫn tải lại trang khi đổi.
-- Bấm một dòng Danh mục: đổi mã và cuộn mượt ngay tới khung Biểu đồ (`smoothScrollTo` ở `web/lib/scroll.ts`, easeInOutCubic
-  450ms, chừa `scroll-mt-4`; bật giảm chuyển động thì nhảy thẳng), không chờ số liệu. Biểu đồ lưu cache theo (tài
-  khoản, mã) trong trang và tải trước các mã đang giữ, nên đổi mã trong Danh mục hiện ngay rồi tải lại ngầm; mã chưa có
-  trong cache thì giữ biểu đồ cũ mờ `opacity-50` tới khi số liệu mới về (không xóa trắng).
+- Bấm một dòng ở cột mã, Nắm giữ hay sổ lệnh: đổi mã ngay, trang không cuộn. Biểu đồ lưu cache theo (tài khoản, mã) và tải
+  trước các mã đang giữ; mã chưa có trong cache thì giữ biểu đồ cũ mờ `opacity-50` tới khi số liệu mới về (không xóa trắng).
 - Tải nhanh trang Đặt lệnh (22/12/2026). Gói JS: `page.tsx` chỉ kéo view của tab trên URL; tab khác (`lazyViews.tsx`), hộp sửa
   lệnh và thêm quy tắc bán (`lazyDialogs.tsx`), thư viện biểu đồ (`PaperChartPane.tsx`), tab Quy tắc bán là gói riêng, tải trước
   lần lượt lúc trang rảnh (`idleQueue` ở `web/lib/whenIdle.ts`). Báo giá, biểu đồ của mã đang giữ và các tài khoản khác cũng tải
@@ -72,6 +59,51 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
   cột Phí + thuế đệm phải rộng. Sổ cái tiền thêm cột Chi tiết cạnh Khoản: `Mua 400 VRE @ 23.20`, `Phí giao dịch VRE`,
   `Thuế bán VRE`, `Cấp vốn khởi tạo`, `Bù giá điều chỉnh quyền HPG`. `PaperStore.ledger` trả thêm `symbol`, `side`,
   `quantity`, `price` của lần khớp (dòng điều chỉnh quyền chỉ có `symbol`, ghép với `paper_rights` theo ngày và số tiền).
+
+## Bố cục trang Đặt lệnh
+
+Thiết kế lại ngày 22/12/2026 (mockup đã duyệt). Từ 1081px trang vừa đúng một màn hình, từng vùng cuộn riêng, nút Đặt lệnh luôn
+nhìn thấy. Lưới ở khối "Bàn giao dịch" của `web/app/globals.css` (`.desk`, `.desk-grid`), dựng ở `PaperOverviewView.tsx`. Các mục
+cũ bên dưới nói "4 thẻ KPI", "hộp Xác nhận", "tab con Đặt lệnh / Khớp lệnh / Thông tin" là bản trước; khác nhau thì theo mục này.
+
+| Vùng | Component | Nội dung |
+|---|---|---|
+| Dải tài khoản | `PaperAccountStrip` | Ô chọn tài khoản, nhãn Tiền ảo, Đặt lại vốn; Tài sản ròng, Lãi lỗ trong phiên, Sức mua, Đang phong tỏa, Giá trị cổ phiếu, Vay Margin, dồn về bên phải (màn hẹp ẩn bớt từ phải) |
+| Cột mã | `PaperWatchPanel` | Từ 1360px, ẩn hiện bằng nút ở biểu đồ: nhóm mã, tìm mã, sắp xếp, đường giá 30 phiên (`/api/paper/sparks`) |
+| Biểu đồ | `PaperChartPane`, `PaperChart` | Giá, khung thời gian, EMA 20 và 50, Trần / TC / Sàn, đường lệnh kéo được |
+| Bước giá | `DepthColumn` (`PaperDepth.tsx`) | 3 mức giá, dư mua bán, lệnh khớp theo thời gian hoặc mức giá; bấm giá để điền vào phiếu |
+| Phiếu lệnh | `PaperTicket` | Mục [Phiếu lệnh và bước xem lại](#phiếu-lệnh-và-bước-xem-lại) |
+| Khay dưới | `PaperDock` | Nắm giữ, Chờ khớp, Đã khớp hôm nay, Quy tắc bán, Thông tin mã; ba cỡ thấp, vừa, cao |
+
+- **Điện thoại (dưới 1081px):** tab Biểu đồ, Bước giá, Danh mục; hai nút Bán, Mua ghim đáy mở phiếu lệnh trượt từ dưới lên. Esc, nút
+  × hoặc chạm nền để đóng; đặt lệnh xong thì phiếu tự thu lại.
+- **Phím tắt:** `M` mua, `B` bán, `/` vào ô tìm mã. Không chạy khi đang gõ hoặc đang mở hộp thoại.
+- **Hàng tab chung và lời mời mở tài khoản thật** không có ở trang này để dành chỗ. Chơi thử vẫn có hàng chơi thử; trang đo vị trí
+  bắt đầu (`--desk-top`) để vẫn vừa màn hình.
+- **Lệnh vừa khớp** báo ở góc dưới trái, kèm nút đặt quy tắc bán khi mã chưa có quy tắc.
+
+### Phiếu lệnh và bước xem lại
+
+- Từ trên xuống: Mua / Bán, loại lệnh, dải giá Sàn – Thấp – TC – Cao – Trần có thanh kéo (`PriceBand`), Giá, Khối lượng, 25–100%,
+  Sức mua và nguồn vốn, quy tắc bán kèm lệnh, bảng ảnh hưởng của lệnh, vùng thông báo cao cố định, nút Đặt lệnh.
+- Quy tắc bán kèm lệnh mặc định thu gọn, bấm tiêu đề để mở; thu gọn khi đã chọn thì mức đã chọn vẫn hiện.
+- Không mức Chốt lỗ, Chốt lãi nào được chọn sẵn. Quy tắc chỉ báo khi đạt, hệ thống không tự bán.
+- Bấm Đặt lệnh thì phiếu đổi sang bước xem lại ngay tại chỗ (vùng "Xác nhận lệnh giả lập", không phải hộp thoại): kết quả kiểm tra của
+  server, tiền phong tỏa, bảng trước và sau lệnh, lý do vào lệnh. Bấm Xác nhận đặt lệnh mới gửi.
+
+### Ảnh hưởng của lệnh
+
+`POST /api/paper/orders/check` trả thêm `impact` (`wyckoff/paper/impact.py`), tính khi lệnh khớp hết ở giá đặt: tiền mặt, khối lượng, giá
+vốn, tỷ trọng của mã trước và sau, giá hòa vốn (gồm phí, thuế) và lãi lỗ nếu bán ở mức Chốt lỗ, Chốt lãi đang chọn. Mọi số do server
+tính bằng cùng hàm phí, thuế với OMS; giao diện chỉ hiển thị. Bán thì tiền bán trả nợ Margin trước (cả nợ của mã khác). Giá
+sai bước hoặc ngoài trần sàn thì `impact` là `null`. Lời gọi này không lưu lệnh.
+
+### Đường lệnh trên biểu đồ
+
+- Nhập giá ở phiếu thì biểu đồ có đường giá đặt kèm nhãn; kéo nhãn để đổi giá. Giá thả ra luôn đúng bước giá, nằm trong trần sàn.
+  Bàn phím: mũi tên lên, xuống đổi một bước giá. Mức Chốt lỗ, Chốt lãi đang chọn có đường chấm riêng, không kéo được.
+- Phiếu và biểu đồ trao đổi qua `orderDraft.ts` (kho nhỏ ngoài state của trang) nên kéo giá không vẽ lại cả trang.
+- EMA 20, 50 do server tính (`ema` của `/api/paper/chart/{mã}`), chỉ để xem.
 
 ## Giai đoạn
 

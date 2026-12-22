@@ -72,6 +72,34 @@ def read_tail(path: Path) -> Tail | None:
     return tail
 
 
+SPARK_SESSIONS = 30       # số phiên của đường giá nhỏ ở cột mã trang Đặt lệnh
+_SPARKS: dict[str, tuple[float, list[float]]] = {}
+
+
+def read_closes(path: Path, sessions: int = SPARK_SESSIONS) -> list[float]:
+    """Đóng cửa `sessions` phiên cuối của file nến ngày (đệm theo mtime), cũ trước mới sau. File thiếu hay hỏng thì rỗng."""
+    try:
+        mtime = os.path.getmtime(path)
+        hit = _SPARKS.get(str(path))
+        if hit is not None and hit[0] == mtime:
+            return hit[1][-sessions:]
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - SPARK_SESSIONS * 160))
+            lines = f.read().decode("utf-8", "replace").splitlines()[1:]    # dòng đầu có thể bị cắt giữa chừng (hoặc là tiêu đề)
+    except OSError:
+        return []
+    out = [r[1] for r in (_parse(x) for x in lines) if r is not None][-SPARK_SESSIONS:]
+    _SPARKS[str(path)] = (mtime, out)
+    return out[-sessions:]
+
+
+def sparks(cache_dir: str | Path, symbols: Iterable[str]) -> dict[str, list[float]]:
+    """Đường giá nhỏ theo mã; mã chưa có nến thì không có trong kết quả."""
+    rows = {s: read_closes(cache_path(cache_dir, s)) for s in symbols}
+    return {s: v for s, v in rows.items() if len(v) > 1}
+
+
 def board(cache_dir: str | Path, symbols: Iterable[str], exchange_of: dict[str, str],
           names: dict[str, str] | None = None) -> dict[str, Any]:
     """Một dòng mỗi mã có nến trong `cache_dir`. `exchange_of`: sàn theo mã (HOSE, HNX, UPCOM); thiếu thì không có Trần,

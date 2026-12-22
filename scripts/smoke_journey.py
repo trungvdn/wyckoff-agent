@@ -157,7 +157,7 @@ def place_order(page, sym: str) -> None:
     form.get_by_role("button", name=re.compile(r"^Điền giá trần \d")).click()
     form.get_by_label("Khối lượng (cổ phiếu)").fill(str(QUANTITY))
     form.get_by_role("button", name="Đặt lệnh Mua").click()
-    page.get_by_role("dialog", name="Xác nhận lệnh giả lập").get_by_role("button", name="Xác nhận đặt lệnh").click()
+    page.get_by_role("region", name="Xác nhận lệnh giả lập").get_by_role("button", name="Xác nhận đặt lệnh").click()
     expect(page.get_by_role("status").filter(has_text="Đã nhận lệnh")).to_contain_text(f"{QUANTITY} {sym}")
     say(True, f"Đặt lệnh LO mua {QUANTITY} {sym} ở giá trần")
 
@@ -173,7 +173,7 @@ def add_rule(page, sym: str) -> None:
     box = form.get_by_role("textbox", name="Mã", exact=True)
     box.fill(sym)
     box.press("Enter")
-    form.get_by_role("button", name="Bán", exact=True).click()
+    form.get_by_role("group", name="Chiều lệnh").get_by_role("button", name="Bán", exact=True).click()
     page.get_by_role("region", name=f"Quy tắc bán của {sym}").get_by_role("button", name="Thêm quy tắc").click()
     dialog = page.get_by_role("dialog", name="Thêm quy tắc bán")
     dialog.get_by_label("Loại quy tắc").select_option(RULE_KIND)

@@ -22,12 +22,13 @@ from wyckoff.paper.assets import Closes, analytics
 from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, merge_depth
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
+from wyckoff.paper.impact import EMA_PERIODS, ema_values, order_impact
 from wyckoff.paper.lists import HELD_ID, MAX_LISTS, MAX_SYMBOLS, NAME_MAX, ListError, ListStore, PaperList
 from wyckoff.paper.live import LiveMark, PaperLive
 from wyckoff.paper.margin import MarginState, daily_interest, marginable
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
-from wyckoff.paper.rules import price_band, ratio_pct
+from wyckoff.paper.rules import OrderCheck, price_band, ratio_pct
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import (MAX_RULES, _lock_of, AccountClosed, Balance, FillRow, ModifyError, NeedBars, Order,
                                  OrderNotFound, OrderRejected, PaperStore, QuoteUnavailable)
@@ -37,6 +38,7 @@ RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> 
 CheckRule = Callable[[str, "float | None", float, int, int], "float | None"]   # kiểm tra, chuẩn hóa giá trị quy tắc
 
 MAX_QTY = 10_000_000
+SPARK_MAX = 100      # số mã một lần hỏi đường giá nhỏ
 
 
 class PaperOrderBody(BaseModel):
@@ -53,6 +55,12 @@ class PaperOrderBody(BaseModel):
         if not valid_tag(self.side, self.tag):
             raise ValueError("Lý do vào lệnh không hợp lệ.")
         return self
+
+
+class PaperCheckBody(PaperOrderBody):
+    """Kiểm tra lệnh; hai mức quy tắc bán định đặt kèm (% so với giá vốn) chỉ để ước tính lãi lỗ, không lưu."""
+    loss_pct: float | None = Field(default=None, gt=0, lt=100)
+    profit_pct: float | None = Field(default=None, gt=0, le=1000)
 
 
 class PaperListBody(BaseModel):
@@ -214,11 +222,14 @@ def summary(bal: Balance, capital: int, closes: Callable[[str], float | None], *
                      "ref": ref, "floor": floor, "ceiling": ceiling,
                      "price_state": price_state(price, ref, floor, ceiling) if p.quantity else None,
                      "market_value": value if p.quantity else 0,
+                     "weight_pct": None,     # điền sau khi có tổng tài sản
                      "unrealized_vnd": unrealized, "unrealized_pct": ratio_pct(unrealized, p.cost_vnd),
                      "realized_vnd": p.realized_vnd, "realized_pct": ratio_pct(p.realized_vnd, p.sold_cost_vnd),
                      "day_pnl_vnd": day, "day_pnl_pct": ratio_pct(day, day_base),
                      "day_session": mark.session if mark and day is not None else None})
     total = bal.cash + stock_value - bal.debt      # NAV: tiền vay Margin nằm trong tiền mặt nên trừ dư nợ
+    for row in rows:
+        row["weight_pct"] = ratio_pct(row["market_value"], total) if row["quantity"] else None   # tỷ trọng trong tổng tài sản
     return {"capital": capital, "cash": bal.cash, "locked": bal.locked, "pending_cash": bal.pending_cash,
             "available_cash": bal.available_cash,   # sức mua tiền mặt, gồm tiền bán chờ về T+2
             "withdrawable_cash": bal.withdrawable_cash,   # chỉ tiền đã về, không gồm tiền chờ về
@@ -245,6 +256,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                  board_depth: Callable[[list[dict[str, Any]]], dict[str, tuple[dict[str, Any], bool]]] = lambda rows: {},
                  lists: Callable[[], ListStore] | None = None,
                  minutes: Callable[[str, date], list[Any]] = lambda sym, day: [],
+                 sparks: Callable[[list[str]], dict[str, list[float]]] = lambda syms: {},
                  ) -> APIRouter:
     """`my_store(account)`: tài khoản tập luyện khi `account` trống, tài khoản giải `account` (mã giải, #86) khi có.
     Mọi route đọc, ghi tài khoản nhận `?account=`; tài khoản giải đã kết thúc hay lệnh sau phiên cuối trả 409.
@@ -252,6 +264,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
     `index_closes()`: (mã chỉ số, đóng cửa tăng dần) cho đường so sánh của tab Tài sản; rỗng thì không có đường.
     `board_source()`: giá cuối phiên mọi mã trong `cache/` cho tab Bảng giá (`wyckoff/paper/board.py`).
     `board_depth(rows)`: Bước giá theo mã cho các dòng đó, `(dữ liệu, trong phiên)`; route ghép bằng `merge_depth`.
+    `sparks(mã)`: đóng cửa các phiên gần nhất cho đường giá nhỏ ở cột mã của trang Đặt lệnh.
     `lists()`: danh mục tự tạo của người đang đăng nhập (`wyckoff/paper/lists.py`); thiếu thì không có route danh mục."""
     r = APIRouter()
 
@@ -419,15 +432,33 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         return {**_quote_dict(q), "margin_ratio_pct": margin_ratio(q.symbol)}
 
     @r.post("/api/paper/orders/check")
-    def paper_check(body: PaperOrderBody, account: str | None = None) -> dict[str, Any]:
+    def paper_check(body: PaperCheckBody, account: str | None = None) -> dict[str, Any]:
+        """Kiểm tra lệnh, không lưu lệnh. `impact`: tài khoản trước và sau lệnh (`wyckoff/paper/impact.py`)."""
         q = get_quote(clean_symbol(body.symbol), body.kind)
+        mine, now = my_store(account), clock()
         try:
-            check = my_store(account).check(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity,
-                                            ref_k=q.ref_k, now=clock(), margin=body.margin)
+            check = mine.check(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity,
+                               ref_k=q.ref_k, now=now, margin=body.margin)
+            bal = mine.balance(now)
         except AccountClosed as exc:
             raise closed(exc) from None
         return {"checks": check.checks, "ok": check.ok, "lock_vnd": check.lock_vnd, "lock_shares": check.lock_shares,
-                "margin_vnd": check.margin_vnd, "quote": {**_quote_dict(q), "margin_ratio_pct": margin_ratio(q.symbol)}}
+                "margin_vnd": check.margin_vnd, "impact": impact_of(mine, bal, q, body, check),
+                "quote": {**_quote_dict(q), "margin_ratio_pct": margin_ratio(q.symbol)}}
+
+    def impact_of(mine: PaperStore, bal: Balance, q: Quote, body: PaperCheckBody, check: OrderCheck) -> dict[str, Any] | None:
+        """Tổng tài sản tính như ở `/api/paper` (cùng nguồn giá). Lệnh LO thiếu giá, sai bước giá hoặc ngoài trần sàn thì
+        không ước tính: lệnh đó không thể khớp."""
+        price = body.price if body.kind == "LO" else (q.ceiling_k if body.side == "buy" else q.ref_k)
+        if price is None or any(c["name"] in ("tick", "band") and c["status"] == "fail" for c in check.checks):
+            return None
+        held = {s for s, p in bal.positions.items() if p.quantity} | {q.symbol}
+        marks = day_marks(mine, live() if live_on() else None, held)
+        nav = summary(bal, 0, last_close, marks=marks)["total"]
+        mark = marks(q.symbol, last_close(q.symbol))
+        return order_impact(bal, nav_vnd=nav, symbol=q.symbol, side=body.side, price_k=price,
+                            mark_k=mark.price if mark else None, quantity=body.quantity, lock_vnd=check.lock_vnd,
+                            exchange=q.exchange, cfg=cfg, loss_pct=body.loss_pct, profit_pct=body.profit_pct)
 
     @r.post("/api/paper/orders", status_code=201)
     def paper_place(body: PaperOrderBody, account: str | None = None) -> dict[str, Any]:
@@ -781,6 +812,13 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
     def paper_export_fills(account: str | None = None) -> Response:
         return csv_file(paper_fills_csv(list(reversed(my_store(account).fills()))), "dau-tu-gia-lap-lenh-khop")
 
+    @r.get("/api/paper/sparks")
+    def paper_sparks(symbols: str = Query(max_length=1200)) -> dict[str, Any]:
+        """Đóng cửa các phiên gần nhất theo mã (`?symbols=HPG,FPT`, tối đa 100 mã); mã không có nến thì bỏ. Giá thị trường,
+        không có dữ liệu tài khoản."""
+        asked = list(dict.fromkeys(s.strip().upper() for s in symbols.split(",") if s.strip()))[:SPARK_MAX]
+        return {"sparks": sparks([s for s in asked if s.isalnum() and len(s) <= 10])}
+
     @r.get("/api/paper/chart/{symbol}")
     def paper_chart(symbol: str, account: str | None = None) -> dict[str, Any]:
         sym = clean_symbol(symbol)
@@ -796,14 +834,16 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         pos = bal.positions.get(sym)
         fills = [{"session_date": f.session_date, "side": f.side, "price": f.price, "quantity": f.quantity,
                   "filled_at": f.filled_at} for f in mine.fills() if f.symbol == sym]
-        pending = [{"id": o.id, "side": o.side, "kind": o.kind, "price": o.price}
+        pending = [{"id": o.id, "side": o.side, "kind": o.kind, "price": o.price, "quantity": o.remaining}
                    for o in mine.orders(limit=200) if o.symbol == sym and o.status == "pending" and o.price]
         try:
             q: dict[str, Any] | None = _quote_dict(quote(sym, "LO", now, closes=closes, secdef=secdef(),
                                                           holidays=holidays))
         except QuoteError:
             q = None
+        line = [b["c"] for b in rows]
         return {"symbol": sym, "bars": [{k: b[k] for k in ("t", "o", "h", "l", "c", "v")} for b in rows],
+                "ema": [{"period": n, "values": ema_values(line, n)} for n in EMA_PERIODS],
                 "fills": fills, "pending": pending, "avg_cost": pos.avg_cost_k if pos else None, "quote": q}
 
     @r.get("/api/paper/accounts")

@@ -1,30 +1,31 @@
 "use client";
 
-// Cột Danh mục bên trái tab Đặt lệnh (05/12/2026): lưới 2 cột nút nhóm như thanh lọc của Bảng giá (VN30, HNX30, Theo dõi, Nắm
-// giữ, rồi các danh mục tự tạo ở Bảng giá), mỗi nhóm một màu nhận diện (token `list-*` trong globals.css) ở chấm màu, nút
-// đang chọn và vạch đầu danh sách. Bấm một nhóm thì xổ ra bảng gọn Mã, Giá, +/- %, KL lấy từ /api/paper/board (cùng số
-// với Bảng giá, giá bảng điện `25.45`, màu theo `price_state` của API); bấm lại nhóm đang mở thì thu gọn. Bấm một mã thì
-// chọn mã đó cho biểu đồ và khung Mua / Bán. Nhóm đang mở tự tải lại 30 giây một lần khi trang đang hiện. Cột chỉ có từ 1360px
-// (PaperTradeCard) nên màn hẹp hơn không gọi API; tab Đặt lệnh đang ẩn (`active` false) thì tạm dừng, quay lại mà số chưa quá
-// 30 giây thì dùng tiếp.
+// Cột mã bên trái trang Đặt lệnh: ô tìm mã, ô chọn nhóm (VN30, HNX30, Theo dõi, Nắm giữ, các danh mục tự tạo ở Bảng giá; mỗi
+// nhóm một màu nhận diện, token `list-*`), rồi danh sách mã: khối lượng, nét giá 30 phiên, giá và % thay đổi lấy từ
+// /api/paper/board (cùng số với Bảng giá, màu theo `price_state` của API) và /api/paper/sparks. Bấm một mã thì đổi biểu đồ,
+// bước giá, phiếu lệnh. Tự tải lại 30 giây một lần khi trang đang hiện. Cột chỉ có từ 1360px nên màn hẹp hơn không gọi API; tab
+// Đặt lệnh đang ẩn (`active` false) thì tạm dừng, quay lại mà số chưa quá 30 giây thì dùng tiếp.
 import { Check, ChevronDown, ChevronUp, Star } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cx } from "@/components/ui/Card";
-import { getPaperBoard, getPaperLists, getWatchedSymbols } from "@/lib/api";
+import { SymbolSearch } from "@/components/search/SymbolSearch";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { getPaperBoard, getPaperLists, getPaperSparks, getWatchedSymbols } from "@/lib/api";
 import { fmtBoardPrice, fmtBoardVolume, fmtInt, fmtPct2 } from "@/lib/format";
 import type { PaperBoardRow } from "@/lib/types";
 import { PRICE_STATE_CLS } from "./labels";
+import { LoadError } from "./LoadError";
 
 const REFRESH_MS = 30_000;
 
 type Tone = "vn30" | "hnx30" | "watch" | "held" | "own";
-/** Class tĩnh theo màu nhóm (Tailwind cần tên class đầy đủ): chấm màu, nút đang chọn, vạch đầu danh sách */
-const TONE: Record<Tone, { dot: string; on: string; bar: string; line: string }> = {
-  vn30: { dot: "bg-list-vn30", on: "bg-list-vn30/15 text-list-vn30 ring-list-vn30/50", bar: "border-l-list-vn30", line: "border-b-list-vn30" },
-  hnx30: { dot: "bg-list-hnx30", on: "bg-list-hnx30/15 text-list-hnx30 ring-list-hnx30/50", bar: "border-l-list-hnx30", line: "border-b-list-hnx30" },
-  watch: { dot: "bg-list-watch", on: "bg-list-watch/15 text-list-watch ring-list-watch/50", bar: "border-l-list-watch", line: "border-b-list-watch" },
-  held: { dot: "bg-list-held", on: "bg-list-held/15 text-list-held ring-list-held/50", bar: "border-l-list-held", line: "border-b-list-held" },
-  own: { dot: "bg-list-own", on: "bg-list-own/15 text-list-own ring-list-own/50", bar: "border-l-list-own", line: "border-b-list-own" },
+/** Class tĩnh của chấm màu nhóm (Tailwind cần tên class đầy đủ) */
+const TONE: Record<Tone, { dot: string }> = {
+  vn30: { dot: "bg-list-vn30" },
+  hnx30: { dot: "bg-list-hnx30" },
+  watch: { dot: "bg-list-watch" },
+  held: { dot: "bg-list-held" },
+  own: { dot: "bg-list-own" },
 };
 
 /** Một nhóm của cột: `vn30`, `hnx30`, `watch` (Theo dõi), `held` (Nắm giữ) hoặc danh mục tự tạo (`list:<id>`). */
@@ -56,7 +57,21 @@ function GroupMark({ g, on }: { g: Group; on: boolean }) {
 
 const tone = (x: number | null) => (x == null ? "text-muted" : x > 0 ? "text-pos" : x < 0 ? "text-neg" : "text-ref");
 
-/** Cùng mốc với `min-[1360px]:block` của cột ở PaperTradeCard. */
+const SPARK_MAX = 100;      // giới hạn số mã một lần của /api/paper/sparks
+
+/** Nét giá đóng cửa 30 phiên, co giãn theo cao thấp của chính mã; chỉ để thấy hình dáng, số nằm ở cột giá. */
+const Spark = memo(function Spark({ v, cls }: { v: number[] | undefined; cls: string }) {
+  if (!v || v.length < 2) return <span />;
+  const lo = Math.min(...v), span = Math.max(...v) - lo || 1;
+  return (
+    <svg aria-hidden="true" viewBox="0 0 60 24" preserveAspectRatio="none" className={cx("h-6 w-full", cls)}>
+      <polyline fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
+        points={v.map((x, i) => `${(i / (v.length - 1)) * 60},${22 - ((x - lo) / span) * 20}`).join(" ")} />
+    </svg>
+  );
+});
+
+/** Cùng mốc với `min-[1360px]:block` của cột ở PaperOverviewView. */
 const WIDE = "(min-width: 1360px)";
 function subscribeWide(f: () => void) {
   const q = window.matchMedia(WIDE);
@@ -83,6 +98,7 @@ export const PaperWatchPanel = memo(function PaperWatchPanel({ account, symbol, 
   const [open, setOpen] = useState<string | null>("vn30");
   const [rows, setRows] = useState<{ key: string; rows: PaperBoardRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);   // tăng khi bấm Thử lại
   const loadedAt = useRef({ key: "", at: 0 });
   const live = wide && active;
   useEffect(() => {
@@ -101,7 +117,7 @@ export const PaperWatchPanel = memo(function PaperWatchPanel({ account, symbol, 
     };
     next(age >= REFRESH_MS ? REFRESH_MS : REFRESH_MS - age);
     return () => { ctl.abort(); window.clearTimeout(id); };
-  }, [open, account, live]);
+  }, [open, account, live, attempt]);
 
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -128,102 +144,104 @@ export const PaperWatchPanel = memo(function PaperWatchPanel({ account, symbol, 
       return (x === y ? a.symbol.localeCompare(b.symbol) : x < y ? -1 : 1) * dir;
     });
   }, [shown, sort]);
+  // Nét giá: tải theo từng nhóm, mã nào đã có thì không hỏi lại; lỗi thì chỉ thiếu nét, giá vẫn đủ
+  const [sparks, setSparks] = useState<Record<string, number[]>>({});
+  const missing = shown ? shown.map((x) => x.symbol).filter((x) => !sparks[x]).slice(0, SPARK_MAX).join(",") : "";
+  useEffect(() => {
+    if (!missing || !live) return;
+    const ctl = new AbortController();
+    const asked = missing.split(",");
+    getPaperSparks(asked, ctl.signal)
+      // Mã không có dữ liệu ghi mảng rỗng để không hỏi lại
+      .then((x) => setSparks((cur) => ({ ...cur, ...Object.fromEntries(asked.map((k) => [k, x.sparks[k] ?? []])) })))
+      .catch(() => undefined);
+    return () => ctl.abort();
+  }, [missing, live]);
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s?.key !== key ? { key, desc: key !== "symbol" } : s.desc === (key !== "symbol") ? { key, desc: !s.desc } : null));
-  const th = (key: SortKey, label: string, cls: string) => (
-    <th scope="col" aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : "none"} className={cx("py-2 font-medium", cls)}>
-      <button type="button" onClick={() => toggleSort(key)}
-        className={cx("relative inline-flex cursor-pointer items-center uppercase tracking-wide before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] hover:text-fg focus-visible:outline-2 focus-visible:outline-pos", sort?.key === key && "text-fg")}>
-        {label}
-        {/* Mũi tên nằm ngoài dòng chữ để mép tiêu đề khớp mép số bên dưới */}
-        <span aria-hidden="true" className={cx("absolute left-full ml-0.5 flex", sort?.key !== key && "invisible")}>
-          {sort?.desc ? <ChevronDown className="size-3" /> : <ChevronUp className="size-3" />}
-        </span>
-      </button>
-    </th>
+  const sortBtn = (key: SortKey, label: string) => (
+    <button key={key} type="button" aria-pressed={sort?.key === key} aria-label={`Xếp theo ${label}${sort?.key === key ? (sort.desc ? ", đang giảm dần" : ", đang tăng dần") : ""}`}
+      onClick={() => toggleSort(key)}
+      className={cx("inline-flex h-6 cursor-pointer items-center gap-0.5 rounded px-1 hover:text-fg focus-visible:outline-2 focus-visible:outline-pos", sort?.key === key ? "font-semibold text-fg" : "text-muted")}>
+      {label}
+      {sort?.key === key && (sort.desc ? <ChevronDown aria-hidden="true" className="size-3" /> : <ChevronUp aria-hidden="true" className="size-3" />)}
+    </button>
   );
   return (
-    <section aria-labelledby="paper-watch-h" className="flex min-w-0 flex-col rounded-lg border border-line bg-surface">
-      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
-        <h2 id="paper-watch-h" className="m-0 text-xs font-semibold tracking-wide text-muted uppercase">Danh mục</h2>
-        <span className="font-mono text-xs text-muted tabular-nums">{sorted ? `${fmtInt(sorted.length)} mã` : ""}</span>
-      </div>
-      {/* Ô chọn danh mục dạng thanh sổ: mọi nhóm (kể cả Nắm giữ và danh mục tự tạo) đều thấy trong danh sách */}
-      <div ref={menuRef} className="relative border-b border-line px-3 pb-3">
-        <button type="button" aria-haspopup="listbox" aria-expanded={menu} onClick={() => setMenu((m) => !m)}
-          className={cx("flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border bg-sunken px-2.5 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-pos",
-            menu ? "border-line-strong" : "border-line hover:border-line-strong")}>
-          {current ? <GroupMark g={current} on /> : <span className="size-1.5 shrink-0 rounded-full bg-faint" />}
-          <span className="min-w-0 flex-1 truncate font-semibold text-fg">{current?.label ?? "Chọn danh mục"}</span>
-          <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 text-muted transition-transform", menu && "rotate-180")} />
-        </button>
-        {menu && (
-          <ul role="listbox" aria-label="Danh sách danh mục" className="absolute inset-x-3 top-full z-30 m-0 mt-1 max-h-64 list-none overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-lg [scrollbar-width:thin]">
-            {groups.map((g) => {
-              const on = open === g.key;
-              return (
-                <li key={g.key} role="option" aria-selected={on}>
-                  <button type="button" onClick={() => { setOpen(g.key); setMenu(false); }}
-                    className={cx("flex h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-sunken",
-                      on ? "font-semibold text-fg" : "text-fg-2")}>
-                    <GroupMark g={g} on={on} />
-                    <span className="min-w-0 flex-1 truncate">{g.label}</span>
-                    {on && <Check aria-hidden="true" className="size-4 shrink-0 text-pos" strokeWidth={2.5} />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-      {current && (
-        <div className="flex min-h-0 flex-col">
-          <div className="max-h-[calc(100dvh-20rem)] min-h-40 overflow-y-auto [scrollbar-width:thin]">
-            {error && !sorted ? <p role="alert" className="m-0 px-3 py-3 text-xs text-neg">{error}</p>
-              : !sorted ? <p className="m-0 px-3 py-3 text-xs text-muted">Đang tải…</p>
-                : sorted.length === 0 ? <p className="m-0 px-3 py-3 text-xs text-muted">{current.key === "watch" ? "Chưa theo dõi mã nào. Bấm ngôi sao ở Bảng giá để thêm." : "Chưa có mã nào."}</p>
-                  : (
-                    <table className="w-full border-collapse font-mono text-xs tabular-nums">
-                      <thead className="sticky top-0 z-10 bg-surface font-sans text-xs text-muted shadow-[0_1px_0_var(--color-line)]">
-                        <tr>
-                          {th("symbol", "Mã", "pl-3 text-left")}
-                          {th("price", "Giá", "px-1 text-right")}
-                          {th("change_pct", "+/-%", "px-1 text-right")}
-                          {th("volume", "KL", "pr-4 text-right")}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sorted.map((r) => {
-                          const cls = r.price_state ? PRICE_STATE_CLS[r.price_state] : "text-fg";
-                          const sel = r.symbol === symbol;
-                          return (
-                            <tr key={r.symbol} onClick={() => onPick(r.symbol)} aria-selected={sel}
-                              className={cx("cursor-pointer border-b border-line/50 transition-colors last:border-b-0 hover:bg-raised",
-                                sel && "bg-pos-soft shadow-[inset_3px_0_0_var(--color-pos)] hover:bg-pos-soft")}>
-                              <td className="py-[7px] pl-3">
-                                {/* Nút thật cho bàn phím; cả dòng bấm được bằng chuột */}
-                                <button type="button" onClick={(e) => { e.stopPropagation(); onPick(r.symbol); }}
-                                  title={r.name ?? undefined}
-                                  className={cx("cursor-pointer font-sans text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-pos", sel ? "text-pos" : cls)}>
-                                  {r.symbol}
-                                </button>
-                              </td>
-                              <td className={cx("px-1 py-[7px] text-right font-medium", cls)}>{fmtBoardPrice(r.price)}</td>
-                              <td className="px-1 py-[7px] text-right">
-                                <span className={cx("inline-block min-w-[3.9rem] rounded px-1 py-0.5 text-right bg-current/10", tone(r.change_pct))}>
-                                  {r.change_pct == null ? "—" : fmtPct2(r.change_pct)}
-                                </span>
-                              </td>
-                              <td className="py-[7px] pr-4 text-right text-fg-2">{fmtBoardVolume(r.volume)}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-          </div>
+    <section aria-labelledby="paper-watch-h" className="flex h-full min-h-0 min-w-0 flex-col">
+      <h2 id="paper-watch-h" className="sr-only">Danh mục</h2>
+      {/* z-20: danh sách gợi ý và danh sách nhóm nằm trên các dòng mã; gợi ý rộng hơn cột, đè sang biểu đồ */}
+      <div className="relative z-20 flex flex-none flex-col gap-2 border-b border-line p-2.5 pb-1.5">
+        <div data-desk-search=""><SymbolSearch compact placeholder="Tìm mã (phím /)" onSelect={onPick} className="w-full! focus-within:w-full!" /></div>
+        <div ref={menuRef} className="relative">
+          <button type="button" aria-haspopup="listbox" aria-expanded={menu} aria-label={`Nhóm mã: ${current?.label ?? "chưa chọn"}`} onClick={() => setMenu((m) => !m)}
+            className={cx("flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border bg-transparent px-2.5 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-pos",
+              menu ? "border-line-strong" : "border-line hover:border-line-strong")}>
+            {current && <GroupMark g={current} on />}
+            <span className="min-w-0 flex-1 truncate font-semibold text-fg">{current?.label ?? "Chọn danh mục"}</span>
+            <span className="font-mono text-xs text-muted tabular-nums">{sorted ? fmtInt(sorted.length) : ""}</span>
+            <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 text-muted transition-transform", menu && "rotate-180")} />
+          </button>
+          {menu && (
+            <ul role="listbox" aria-label="Danh sách danh mục" className="scroll-thin absolute inset-x-0 top-full z-30 m-0 mt-1 max-h-64 list-none overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-lg">
+              {groups.map((g) => {
+                const on = open === g.key;
+                return (
+                  <li key={g.key} role="option" aria-selected={on}>
+                    <button type="button" onClick={() => { setOpen(g.key); setMenu(false); }}
+                      className={cx("flex h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-sunken",
+                        on ? "font-semibold text-fg" : "text-fg-2")}>
+                      <GroupMark g={g} on={on} />
+                      <span className="min-w-0 flex-1 truncate">{g.label}</span>
+                      {on && <Check aria-hidden="true" className="size-4 shrink-0 text-pos" strokeWidth={2.5} />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
+        <div role="group" aria-label="Sắp xếp" className="flex items-center justify-between text-xs">
+          {sortBtn("symbol", "Mã")}{sortBtn("volume", "KL")}{sortBtn("price", "Giá")}{sortBtn("change_pct", "+/-%")}
+        </div>
+      </div>
+      {/* Tải lại lỗi mà đã có danh sách: giữ số cũ nhưng nói rõ là số cũ */}
+      {error && sorted && (
+        <p role="status" className="m-0 flex flex-none items-center justify-between gap-2 border-b border-line bg-ref/10 px-2.5 py-1 text-xs text-ref">
+          Chưa cập nhật được giá
+          <button type="button" onClick={() => { loadedAt.current = { key: "", at: 0 }; setAttempt((n) => n + 1); }} className="h-6 cursor-pointer rounded px-1.5 font-semibold underline underline-offset-2">Thử lại</button>
+        </p>
       )}
+      <div className={cx("scroll-thin min-h-0 flex-1 overflow-y-auto", error && sorted && "opacity-60")}>
+        {error && !sorted ? <div className="p-2.5"><LoadError message={error} className="text-xs" onRetry={() => { setError(null); setAttempt((n) => n + 1); }} /></div>
+          : !sorted ? <div role="status" className="flex flex-col gap-3 p-2.5"><span className="sr-only">Đang tải danh mục…</span>{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="h-8" />)}</div>
+            : sorted.length === 0 ? <p className="m-0 px-3 py-6 text-center text-[13px] text-muted">{current?.key === "watch" ? "Chưa theo dõi mã nào. Bấm ngôi sao ở Bảng giá để thêm." : current?.key === "held" ? "Chưa nắm giữ mã nào." : "Danh mục này chưa có mã. Thêm mã ở Bảng giá."}</p>
+              : (
+                <ul className="m-0 list-none p-0">
+                  {sorted.map((r) => {
+                    const cls = r.price_state ? PRICE_STATE_CLS[r.price_state] : "text-fg";
+                    const sel = r.symbol === symbol;
+                    return (
+                      <li key={r.symbol}>
+                        <button type="button" aria-pressed={sel} title={r.name ?? undefined} onClick={() => onPick(r.symbol)}
+                          className={cx("grid h-11 w-full cursor-pointer grid-cols-[50px_minmax(0,1fr)_64px] items-center gap-2 px-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos",
+                            sel ? "bg-pos-soft shadow-[inset_3px_0_0_var(--color-pos)]" : "hover:bg-raised")}>
+                          <span className="min-w-0">
+                            <span className="block text-[13px] leading-[18px] font-semibold text-fg">{r.symbol}</span>
+                            <span className="block font-mono text-xs leading-4 whitespace-nowrap text-muted tabular-nums">{fmtBoardVolume(r.volume)}</span>
+                          </span>
+                          <Spark v={sparks[r.symbol]} cls={tone(r.change_pct)} />
+                          <span className="text-right font-mono tabular-nums">
+                            <span className={cx("block text-[13px] leading-[18px] font-semibold", cls)}>{fmtBoardPrice(r.price)}</span>
+                            <span className={cx("block text-xs leading-4", tone(r.change_pct))}>{r.change_pct == null ? "—" : fmtPct2(r.change_pct)}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+      </div>
     </section>
   );
 });

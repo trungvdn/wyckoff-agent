@@ -93,7 +93,7 @@ Chế độ này không thay thế mục 4 khi có sẵn trình duyệt. Nếu c
 
 ### Khung Đặt lệnh (Order Panel Stability Rules)
 
-Áp dụng khi thay đổi chạm `PaperTicket.tsx`, `PaperDepth.tsx` (thẻ `PaperTradeCard`), `portfolio/OrderTicket.tsx` hoặc
+Áp dụng khi thay đổi chạm `PaperTicket.tsx`, `PaperDepth.tsx` (`DepthColumn`), `portfolio/OrderTicket.tsx` hoặc
 khung đặt lệnh mới; quy tắc đầy đủ ở `.claude/rules/web.md`. Vi phạm là lỗi **Chặn**.
 
 - Đổi mã không reset: giá trị, badge, trạng thái phụ thuộc API (sàn, Tham chiếu/Trần/Sàn, badge Margin, công tắc Dùng
