@@ -84,7 +84,9 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
   return (
     <ReportCtx.Provider value={setReport}>
       <ChartFocusProvider resetKey={dataKey ?? key}>
-        <div className={`wy-terminal ${WORKSPACE_FONT_CLASS} pb-16`}>
+        {/* `data-ws-error`: trang đang hiện bảng lỗi / chỉ DEMO / hết lượt xem, không có thanh mã -> globals.css hiện lại
+            hàng tiêu đề chung (ô mã, Mua / Bán) */}
+        <div className={`wy-terminal ${WORKSPACE_FONT_CLASS} pb-16`} data-ws-error={report && !report.data ? "" : undefined}>
           <TripleWorkspace measureKey={dataKey ?? undefined} left={<WorkspaceWatchlist symbol={watchSymbol} tf={watchTf} asOf={asOf} />}>
             {children}
             {data ? (

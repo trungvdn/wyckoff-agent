@@ -902,8 +902,9 @@ body:has([data-support-docked]) .support-fab { display: none; }
   background: var(--color-bg);
 }
 /* Chart-first (21/12/2026): trang Phương pháp Wyckoff bỏ hàng tiêu đề lớn "Phương pháp Wyckoff" + ô mã; ô mã, Theo dõi
-   nằm trong thanh mã của trang (StockHeader). Ẩn bằng CSS để không nhảy bố cục lúc tải. */
-:root:has(.wy-terminal) [data-stock-title] {
+   nằm trong thanh mã của trang (StockHeader). Ẩn bằng CSS để không nhảy bố cục lúc tải. Trang mã đang hiện bảng lỗi
+   (`data-ws-error` của WorkspaceLayout: không có thanh mã) thì hàng này hiện lại để còn ô mã, nút Mua / Bán. */
+:root:has(.wy-terminal:not([data-ws-error])) [data-stock-title] {
   display: none;
 }
 /* Chữ và số đều dùng Inter (số kèm tabular-nums) như mockup. `font-sans`, `font-mono` của Tailwind ghi thẳng giá trị font
