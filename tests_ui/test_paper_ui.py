@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date, datetime
 from decimal import Decimal
 
 from playwright.sync_api import Page, expect
@@ -280,3 +281,49 @@ def test_dien_thoai_phieu_lenh_truot_tu_day(page: Page) -> None:
     form.get_by_role("button", name="Đóng phiếu lệnh").click()
     page.get_by_role("tab", name="Danh mục").click()
     expect(page.get_by_role("region", name="Danh mục và lệnh trong ngày")).to_be_visible()
+
+
+def test_lich_su_chua_co_thuong_vu(page: Page) -> None:
+    """Tab Lịch sử khi chưa có lệnh khớp: nói rõ chưa có gì và dẫn sang Đặt lệnh, không hiện số 0 giả."""
+    page.goto(f"{PATH}/lich-su")
+    expect(page.get_by_text("Chưa có thương vụ nào để xem lại")).to_be_visible()
+    expect(page.get_by_text("Lãi lỗ đã chốt")).to_have_count(0)
+    page.get_by_role("link", name="Đặt lệnh đầu tiên").click()
+    page.wait_for_url(f"**{PATH}")
+
+
+def test_lich_su_xem_lai_thuong_vu_va_luu_ghi_chu(page: Page, server_env: dict[str, str]) -> None:
+    """Thương vụ mở được bằng bàn phím, các khoản tiền cộng đúng, ghi chú còn nguyên sau khi tải lại trang."""
+    from wyckoff.db import open_database
+    from wyckoff.paper.calendar import TZ, load_holidays
+    from wyckoff.paper.matching import MinuteBar
+    from wyckoff.paper.settings import load_paper_config
+    from wyckoff.paper.store import PaperStore
+
+    db = open_database(server_env["WYCKOFF_DATABASE_URL"])
+    store = PaperStore(db, "demo@example.test", load_paper_config(), load_holidays())
+    acc = store.reset(datetime(2026, 11, 20, 9, 0, tzinfo=TZ))
+    try:
+        for day, side, price in ((23, "buy", 27.0), (27, "sell", 29.0)):
+            store.place("DEMO", "HOSE", side, "LO", price, 100, ref_k=28.0, now=datetime(2026, 11, day, 8, 30, tzinfo=TZ))
+            bar = MinuteBar(datetime(2026, 11, day, 9, 15, tzinfo=TZ), price, price, price, price, 50_000)
+            store.settle_session(date(2026, 11, day), "DEMO", [bar], now=datetime(2026, 11, day, 15, 30, tzinfo=TZ))
+        with db.connect(write=True) as c:
+            c.execute("UPDATE paper_accounts SET created = ? WHERE id = ?", ("2026-11-20T09:00:00+07:00", acc.id))
+        page.goto(f"{PATH}/lich-su")
+        # Bán 2.900.000 − phí 4.350 − thuế 2.900; vốn 2.700.000 + phí 4.050
+        expect(page.get_by_role("region", name="Lãi lỗ đã chốt")).to_contain_text("+188.700 đ")
+        row = page.get_by_role("row", name=re.compile("^Thương vụ DEMO mua 23.11.2026"))
+        row.focus()
+        page.keyboard.press("Enter")
+        drawer = page.get_by_role("dialog", name=re.compile("^Thương vụ DEMO"))
+        expect(drawer).to_contain_text("+188.700 đ (+6,98%)")
+        drawer.get_by_label("Ghi chú của bạn").fill("Bán theo kế hoạch")
+        drawer.get_by_role("button", name="Lưu ghi chú").click()
+        expect(drawer.get_by_text("Đã lưu ghi chú.")).to_be_visible()
+        page.reload()
+        expect(row).to_contain_text("Có ghi chú")
+        page.get_by_role("button", name="Sổ cái tiền").click()
+        expect(page.get_by_role("table", name="Sổ cái tiền theo ngày")).to_contain_text("Vốn ban đầu")
+    finally:
+        store.reset(datetime.now(TZ))              # test khác dùng tài khoản mới, chưa có lệnh

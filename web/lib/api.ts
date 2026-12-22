@@ -18,7 +18,7 @@ import type { ReplayRoundResponse } from "./games/replay";
 import type { WorldRes, WorldSeries } from "./macroWorld";
 import type { FeedbackStatus } from "./types";
 import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, FacebookPending, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
-import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketBreadth, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
+import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketBreadth, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -1238,9 +1238,24 @@ export function getPaperAssets(period: PaperAssetPeriod, account?: string | null
   return request<PaperAssets>(withPaperAccount(`${base()}/api/paper/assets?period=${period}`, account), { cache: "no-store", signal });
 }
 
-export function getPaperHistory(account?: string | null) {
-  return request<PaperHistory>(withPaperAccount(`${base()}/api/paper/history`, account), { cache: "no-store" });
+const historyQuery = (period: PaperHistoryPeriod, symbol: string | null) => `?period=${period}${symbol ? `&symbol=${enc(symbol)}` : ""}`;
+
+export function getPaperHistory(account?: string | null, period: PaperHistoryPeriod = "all", symbol: string | null = null, signal?: AbortSignal) {
+  return request<PaperHistory>(withPaperAccount(`${base()}/api/paper/history${historyQuery(period, symbol)}`, account), { cache: "no-store", signal });
 }
+
+/** Một thương vụ kèm giá đóng cửa quanh lúc giữ, cho ngăn chi tiết của tab Lịch sử. */
+export function getPaperTrade(id: number, account?: string | null, signal?: AbortSignal) {
+  return request<PaperTradeDetail>(withPaperAccount(`${base()}/api/paper/trades/${id}`, account), { cache: "no-store", signal });
+}
+
+/** Lưu ghi chú của thương vụ; chuỗi trống là xóa. */
+export function savePaperTradeNote(id: number, note: string, account?: string | null) {
+  return request<{ id: number; note: string | null }>(withPaperAccount(`${base()}/api/paper/trades/${id}/note`, account), jsonBody("PUT", { note }));
+}
+
+export const paperTradesCsv = (period: PaperHistoryPeriod, symbol: string | null, account?: string | null) =>
+  withPaperAccount(`/api/paper/export/trades${historyQuery(period, symbol)}`, account);
 
 export function resetPaper() {
   return request<{ resets: number }>(`${base()}/api/paper/reset`, jsonBody("POST", { confirm: true }));

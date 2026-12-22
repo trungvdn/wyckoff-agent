@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from wyckoff import telemetry
 from wyckoff.dnse_trading import to_vnd
-from wyckoff.export_csv import paper_assets_csv, paper_fills_csv, paper_orders_csv
+from wyckoff.export_csv import paper_assets_csv, paper_fills_csv, paper_orders_csv, paper_trades_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.indicators.ticks import tick_bands
 from wyckoff.paper.assets import Closes, analytics
@@ -32,13 +32,21 @@ from wyckoff.paper.rules import OrderCheck, price_band, ratio_pct
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import (MAX_RULES, _lock_of, AccountClosed, Balance, FillRow, ModifyError, NeedBars, Order,
                                  OrderNotFound, OrderRejected, PaperStore, QuoteUnavailable)
+from wyckoff.paper.trades import build_trades, review, statement, trade_detail
 from wyckoff.portfolio import NEAR_RULE_PCT, Rule
 
 RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> nến 1D có chỉ báo
 CheckRule = Callable[[str, "float | None", float, int, int], "float | None"]   # kiểm tra, chuẩn hóa giá trị quy tắc
 
+HistoryPeriod = Literal["1m", "3m", "quarter", "all"]
+
 MAX_QTY = 10_000_000
+TRADE_NOTE_MAX = 500     # ký tự của ghi chú thương vụ ở tab Lịch sử
 SPARK_MAX = 100      # số mã một lần hỏi đường giá nhỏ
+
+
+class PaperTradeNoteBody(BaseModel):
+    note: str = Field(max_length=TRADE_NOTE_MAX)     # chuỗi trống là xóa ghi chú
 
 
 class PaperOrderBody(BaseModel):
@@ -679,21 +687,65 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             orders = [o for o in orders if o.status != "pending"]
         return {"orders": _order_dicts(orders, cfg, my_store(account).fills())}
 
+    def trades_of(mine: PaperStore, fills: list[FillRow], closed_at: str | None, now: datetime) -> tuple[list[dict[str, Any]], date]:
+        """Mọi thương vụ của tài khoản và ngày cuối của kỳ (tài khoản giải đã kết thúc: ngày đóng)."""
+        today = now.astimezone(TZ).date()
+        if closed_at:
+            today = min(today, datetime.fromisoformat(closed_at).astimezone(TZ).date())
+        return build_trades(fills, mine.rights(), mine.order_tags(), lambda s: bars_until(s, today), today=today,
+                            holidays=holidays, notes=mine.trade_notes()), today
+
+    def bars_until(sym: str, day: date) -> list[dict[str, Any]]:
+        return [b for b in bars(sym) if str(b["t"])[:10] <= day.isoformat()]
+
+    def review_of(mine: PaperStore, period: str, symbol: str | None) -> tuple[Any, dict[str, Any]]:
+        now = clock()
+        try:
+            st = mine.state(now)
+        except AccountClosed as exc:
+            raise closed(exc) from None
+        rows, today = trades_of(mine, st.fills, st.account.closed_at, now)
+        opened = datetime.fromisoformat(st.account.created).astimezone(TZ).date()
+        return st, review(trades=rows, fills=st.fills, sold=st.balance.sold, period=period,
+                          symbol=clean_symbol(symbol) if symbol else None, opened=opened, today=today)
+
     @r.get("/api/paper/history")
-    def paper_history(account: str | None = None) -> dict[str, Any]:
+    def paper_history(period: HistoryPeriod = "all", symbol: str | None = Query(default=None, max_length=10),
+                      account: str | None = None) -> dict[str, Any]:
+        """Tab Lịch sử. `review`: số liệu và thương vụ theo kỳ, mã (`wyckoff/paper/trades.py`); lệnh khớp, sổ cái trả đủ."""
+        mine = my_store(account)
+        st, view = review_of(mine, period, symbol)
+        acc, bal, ledger = st.account, st.balance, mine.ledger()
+        realized = [{"symbol": s, "realized_vnd": p.realized_vnd, "realized_pct": ratio_pct(p.realized_vnd, p.sold_cost_vnd),
+                     "sold_cost_vnd": p.sold_cost_vnd} for s, p in sorted(bal.positions.items()) if p.realized_vnd]
+        realized_total = sum(x["realized_vnd"] for x in realized)
+        return {"account": asdict(acc), "rights": mine.rights(), "ledger": ledger, "fills": [asdict(f) for f in st.fills],
+                "realized": realized, "realized_total": realized_total,
+                "realized_total_pct": ratio_pct(realized_total, sum(x["sold_cost_vnd"] for x in realized)),
+                "reasons": mine.reason_stats(), "margin_rate_pct": cfg.margin_rate_pct,
+                "review": view, "statement": statement(ledger), "as_of": clock().isoformat(timespec="seconds")}
+
+    @r.get("/api/paper/trades/{order_id}")
+    def paper_trade(order_id: int, account: str | None = None) -> dict[str, Any]:
+        """Một thương vụ (mã lệnh mua) kèm giá đóng cửa quanh lúc giữ, cho ngăn chi tiết của tab Lịch sử."""
         mine, now = my_store(account), clock()
         try:
             st = mine.state(now)
         except AccountClosed as exc:
             raise closed(exc) from None
-        acc, bal = st.account, st.balance
-        realized = [{"symbol": s, "realized_vnd": p.realized_vnd, "realized_pct": ratio_pct(p.realized_vnd, p.sold_cost_vnd),
-                     "sold_cost_vnd": p.sold_cost_vnd} for s, p in sorted(bal.positions.items()) if p.realized_vnd]
-        realized_total = sum(x["realized_vnd"] for x in realized)
-        return {"account": asdict(acc), "rights": mine.rights(), "ledger": mine.ledger(), "fills": [asdict(f) for f in st.fills],
-                "realized": realized, "realized_total": realized_total,
-                "realized_total_pct": ratio_pct(realized_total, sum(x["sold_cost_vnd"] for x in realized)),
-                "reasons": mine.reason_stats(), "margin_rate_pct": cfg.margin_rate_pct}
+        rows, today = trades_of(mine, st.fills, st.account.closed_at, now)
+        row = next((t for t in rows if t["id"] == order_id), None)
+        if row is None:
+            raise HTTPException(404, "Không có thương vụ này.")
+        return trade_detail(row, lambda s: bars_until(s, today))
+
+    @r.put("/api/paper/trades/{order_id}/note")
+    def paper_trade_note(order_id: int, body: PaperTradeNoteBody, account: str | None = None) -> dict[str, Any]:
+        """Ghi chú của người dùng cho một thương vụ của chính mình. Dữ liệu riêng: không gửi LLM, không vào cảnh báo."""
+        note = body.note.replace("\x00", "").strip()      # Postgres không lưu ký tự NUL
+        if not my_store(account).set_trade_note(order_id, note, clock()):
+            raise HTTPException(404, "Không có thương vụ này.")
+        return {"id": order_id, "note": note or None}
 
     @r.post("/api/paper/reset")
     def paper_reset(body: PaperConfirm) -> dict[str, Any]:
@@ -823,6 +875,12 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
     @r.get("/api/paper/export/fills")
     def paper_export_fills(account: str | None = None) -> Response:
         return csv_file(paper_fills_csv(list(reversed(my_store(account).fills()))), "dau-tu-gia-lap-lenh-khop")
+
+    @r.get("/api/paper/export/trades")
+    def paper_export_trades(period: HistoryPeriod = "all", symbol: str | None = Query(default=None, max_length=10),
+                            account: str | None = None) -> Response:
+        return csv_file(paper_trades_csv(review_of(my_store(account), period, symbol)[1]["trades"]),
+                        "dau-tu-gia-lap-thuong-vu")
 
     @r.get("/api/paper/export/assets")
     def paper_export_assets(period: Literal["7d", "1m", "3m", "quarter", "all"] = "all",

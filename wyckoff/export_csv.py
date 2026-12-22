@@ -154,6 +154,21 @@ def paper_fills_csv(fills: list[Any]) -> bytes:
     return to_csv(PAPER_FILLS_HEADER, out)
 
 
+PAPER_TRADES_HEADER = ["Mã", "Trạng thái", "Ngày mua", "Giá mua (nghìn đồng)", "Khối lượng mua", "Ngày bán gần nhất",
+                       "Giá bán bình quân (nghìn đồng)", "Khối lượng đã bán", "Số phiên giữ", "Lý do mua", "Lý do bán",
+                       "Lãi lỗ đã chốt (đồng)", "Lãi lỗ đã chốt (%)", "Cao nhất khi giữ (%)", "Thấp nhất khi giữ (%)", "Ghi chú"]
+TRADE_STATUS = {"open": "Đang giữ", "partial": "Bán một phần", "closed": "Đã đóng"}
+
+
+def paper_trades_csv(trades: list[dict[str, Any]]) -> bytes:
+    """Thương vụ của tab Lịch sử (`wyckoff/paper/trades.py`): lãi lỗ theo FIFO, sau phí và thuế."""
+    out = [[t["symbol"], TRADE_STATUS[t["status"]], day(t["buy_date"]), num(t["buy_price"]), num(t["quantity"], 0),
+            day(t["sell_date"]), num(t["sell_price"]), num(t["sold_quantity"], 0), num(t["held"], 0), t["reason"],
+            ", ".join(dict.fromkeys(s["reason"] for s in t["sells"])), num(t["realized_vnd"], 0), num(t["realized_pct"]),
+            num(t["high_pct"]), num(t["low_pct"]), text(t["note"])] for t in trades]
+    return to_csv(PAPER_TRADES_HEADER, out)
+
+
 PAPER_ASSETS_HEADER = ["Phiên", "Tài sản ròng cuối phiên (đồng)", "Thay đổi (đồng)", "Thay đổi (%)",
                        "Từ đầu kỳ (%)", "VN-Index từ đầu kỳ (%)", "Thấp hơn đỉnh (%)"]
 

@@ -7,7 +7,7 @@ Chỉ mô tả kết quả của chính người dùng, không xếp hạng hay 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Iterable
 
 from wyckoff.paper.rules import ratio_pct
@@ -53,6 +53,14 @@ class _Lot:
 
 
 @dataclass
+class LotSale:
+    """Phần của một lần bán khớp vào một lô mua."""
+    fill: Any                # `FillRow` của lần bán
+    quantity: int            # số cổ phiếu của lô này trong lần bán
+    realized_vnd: float      # lãi lỗ của phần đó, sau phí và thuế
+
+
+@dataclass
 class ClosedLot:
     """Một lệnh mua đã bán (một phần hoặc hết) theo FIFO: lãi lỗ đã chốt, giá vốn phần đã bán (đồng)."""
     order_id: int
@@ -61,6 +69,7 @@ class ClosedLot:
     sold: str                # phiên bán cuối cùng chạm lô này
     realized_vnd: float = 0.0
     cost_vnd: float = 0.0
+    parts: list[LotSale] = field(default_factory=list)   # các lần bán chạm lô, cũ trước
 
     @property
     def pct(self) -> float | None:
@@ -100,6 +109,7 @@ def closed_lots(fills: Iterable[Any], rights: Iterable[dict[str, Any]]) -> tuple
             done.realized_vnd += net_per_share * q - cost
             done.cost_vnd += cost
             done.sold = f.session_date
+            done.parts.append(LotSale(f, q, net_per_share * q - cost))
             lot.cost -= cost
             lot.quantity -= q
             left -= q

@@ -19,7 +19,7 @@ import type { PaperSide } from "@/lib/types";
 import { idleQueue } from "@/lib/whenIdle";
 import { LoadError } from "./LoadError";
 import { usePaperAccount } from "./PaperAccount";
-import { AssetsSkeleton, PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton, paperTabJobs, preloadPaperTab } from "./lazyViews";
+import { AssetsSkeleton, HistorySkeleton, PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton, paperTabJobs, preloadPaperTab } from "./lazyViews";
 
 const TABS: PaperTab[] = ["board", "overview", "orders", "assets", "history"];
 export const PAPER_TAB_HREF: Record<PaperTab, string> = { board: PAPER_BOARD_HREF, overview: PAPER_HREF, orders: PAPER_ORDERS_HREF, history: PAPER_HISTORY_HREF, assets: PAPER_ASSETS_HREF };
@@ -111,7 +111,7 @@ function LazyTab<T extends PaperTab>({ tab, account }: { tab: T; account: string
     const load: Promise<unknown> = tab === "board" ? getPaperBoard(cachedPaperTab("board", account)?.group ?? PAPER_BOARD_DEFAULT_GROUP, account)
       : tab === "overview" ? getPaper(undefined, account)
       : tab === "orders" ? getPaperOrders("all", undefined, account).then((r) => r.orders)
-        : tab === "history" ? getPaperHistory(account)
+        : tab === "history" ? getPaperHistory(account, cachedPaperTab("history", account)?.review.period, cachedPaperTab("history", account)?.review.symbol)
           : getPaperAssets(cachedPaperTab("assets", account)?.period ?? PAPER_ASSETS_DEFAULT_PERIOD, account);
     load.then((d) => { if (alive) setState({ data: d as PaperTabData[T], fresh: true }); })
       .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : "Không tải được dữ liệu."); });
@@ -121,17 +121,17 @@ function LazyTab<T extends PaperTab>({ tab, account }: { tab: T; account: string
   if (!data) {
     return error
       ? <LoadError message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />
-      : tab === "assets" ? <AssetsSkeleton /> : <TabSkeleton />;
+      : tab === "assets" ? <AssetsSkeleton /> : tab === "history" ? <HistorySkeleton /> : <TabSkeleton />;
   }
   if (tab === "overview") {
     // Tổng quan không dựng lại khi số mới về (giữ biểu đồ): nhận số mới qua `latest`
     return <PaperOverviewView initial={data as PaperTabData["overview"]} latest={fresh ? data as PaperTabData["overview"] : null} />;
   }
-  // Sổ lệnh, Lịch sử không có biểu đồ: bản cache rồi bản mới dựng lại một lần (key)
+  // Sổ lệnh không có biểu đồ: bản cache rồi bản mới dựng lại một lần (key)
   if (tab === "board") return <PaperBoardView initial={data as PaperTabData["board"]} latest={fresh ? data as PaperTabData["board"] : null} />;
   if (tab === "orders") return <PaperOrdersView key={fresh ? "fresh" : "cache"} initial={data as PaperTabData["orders"]} />;
-  if (tab === "history") return <PaperHistoryView key={fresh ? "fresh" : "cache"} data={data as PaperTabData["history"]} />;
-  // Tài sản có biểu đồ: không dựng lại khi số mới về, nhận qua `latest` như Tổng quan
+  // Lịch sử, Tài sản có biểu đồ: không dựng lại khi số mới về, nhận qua `latest` như Tổng quan
+  if (tab === "history") return <PaperHistoryView initial={data as PaperTabData["history"]} latest={fresh ? data as PaperTabData["history"] : null} />;
   return <PaperAssetsView initial={data as PaperTabData["assets"]} latest={fresh ? data as PaperTabData["assets"] : null} />;
 }
 

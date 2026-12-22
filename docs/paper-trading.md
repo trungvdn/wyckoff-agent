@@ -21,7 +21,7 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
 | Bảng giá | `/dau-tu-gia-lap/bang-gia` | Dải chỉ số, bảng giá ba kiểu xem và ngăn chi tiết mã trên một màn hình; Mua, Bán hoặc bấm ô giá sang Đặt lệnh ([chi tiết](#bảng-giá)) |
 | Đặt lệnh | `/dau-tu-gia-lap` | Bàn giao dịch một màn hình: dải tài khoản, cột mã, biểu đồ, bước giá, phiếu lệnh, khay danh mục và lệnh ([bố cục](#bố-cục-trang-đặt-lệnh)) |
 | Sổ lệnh | `/dau-tu-gia-lap/so-lenh` | Mọi lệnh, lọc theo trạng thái, hủy lệnh chờ |
-| Lịch sử | `/dau-tu-gia-lap/lich-su` | Sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt, xuất CSV |
+| Lịch sử | `/dau-tu-gia-lap/lich-su` | Xem lại từng thương vụ, so sánh khi lãi và khi lỗ, lệnh đã khớp, sổ cái tiền, ghi chú, xuất CSV ([chi tiết](#lịch-sử)) |
 | Tài sản | `/dau-tu-gia-lap/tai-san` | Biến động tổng tài sản theo kỳ so với VN-Index, cơ cấu tài sản, nguồn gốc lãi lỗ, biến động theo phiên ([chi tiết](#tài-sản)) |
 
 - Mục menu "Đầu tư giả lập" ngang hàng Danh mục; Danh mục bỏ mục con Giả lập mua bán (còn Nắm giữ, Theo dõi, Sổ lệnh DNSE).
@@ -54,10 +54,8 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
   `labels.ts`): Khớp hết, Khớp một phần xanh `bg-pos/15`; Chờ khớp, Chờ hủy vàng `bg-ref/15`; Đã hủy, Hết hạn, Đã sửa
   xám `bg-raised`; lý do (hủy giữa phiên, giá ở trần hoặc sàn cả phiên...) ghi nhỏ dưới pill. Lệnh có phần khớp thì
   bấm pill mở phí, thuế; lệnh chờ có nút Sửa (chỉ LO) và Hủy cuối dòng.
-- Tab Lịch sử: thẻ Lãi lỗ đã chốt bằng 0 màu chữ thường, khác 0 mới xanh / đỏ. Kết quả theo lý do vào lệnh giải thích
-  cách tính FIFO trong tooltip (?) cạnh tiêu đề; dưới bảng chỉ còn dòng nhắc khi chưa đủ lệnh để kết luận. Lệnh đã khớp:
-  cột Phí + thuế đệm phải rộng. Sổ cái tiền thêm cột Chi tiết cạnh Khoản: `Mua 400 VRE @ 23.20`, `Phí giao dịch VRE`,
-  `Thuế bán VRE`, `Cấp vốn khởi tạo`, `Bù giá điều chỉnh quyền HPG`. `PaperStore.ledger` trả thêm `symbol`, `side`,
+- Tab Lịch sử: làm lại ngày 22/12/2026, xem [Lịch sử](#lịch-sử). Lãi lỗ đã chốt bằng 0 màu chữ thường, khác 0 mới xanh / đỏ.
+  `PaperStore.ledger` trả thêm `symbol`, `side`,
   `quantity`, `price` của lần khớp (dòng điều chỉnh quyền chỉ có `symbol`, ghép với `paper_rights` theo ngày và số tiền).
 
 ## Bố cục trang Đặt lệnh
@@ -451,10 +449,27 @@ Thu gọn một dòng "+ Thêm lý do vào lệnh (không bắt buộc)" ngay tr
 | Bán | Chốt lãi, Cắt lỗ, Bán theo quy tắc, Tập đặt lệnh, Khác |
 
 - Lưu ở cột `paper_orders.reason_tag` (migration `paper` số 4). Lệnh trả `tag`, `tag_label`; Sổ lệnh hiện nhãn dưới chiều lệnh; CSV sổ lệnh thêm cột Lý do vào lệnh.
-- Tab Lịch sử có thẻ **Kết quả theo lý do vào lệnh**: mỗi lý do của lệnh mua có số lệnh mua đã khớp, số lệnh đã bán (một phần hoặc hết), lãi lỗ đã chốt, số lệnh có lãi.
+- Tab Lịch sử có thẻ **Theo lý do mua** ([Lịch sử](#lịch-sử)): mỗi lý do có số thương vụ đã bán, số có lãi, lãi lỗ đã chốt. API giữ thêm `reasons` theo cách cũ.
 - Lãi lỗ gán theo FIFO: phần bán khớp vào lô mua cũ nhất trước, có phí mua, phí bán, thuế bán; tiền bù điều chỉnh quyền chia đều theo cổ phiếu vào các lô đang mở. Tổng có thể lệch nhẹ so với lãi lỗ đã chốt theo giá vốn bình quân, thẻ có ghi chú.
-- Dưới 5 lệnh mua đã bán thì thẻ ghi "chưa đủ để kết luận". Thẻ chỉ mô tả kết quả của chính người dùng, không xếp hạng, không gợi ý.
+- Dưới 5 lệnh mua đã bán thì thẻ Khi lãi và khi lỗ ghi "chưa đủ để kết luận". Các thẻ chỉ mô tả kết quả của chính người dùng, không xếp hạng, không gợi ý.
 - Lý do là dữ liệu riêng: không gửi LLM, không vào bảng giải đấu.
+
+## Lịch sử
+
+Làm lại ngày 22/12/2026: đơn vị xem lại là **thương vụ**, một lệnh mua đã khớp từ lúc mua tới lúc bán. Tính ở `wyckoff/paper/trades.py`
+(hàm thuần), trả trong `review` và `statement` của `/api/paper/history?period=1m|3m|quarter|all&symbol=`; giao diện ở `web/components/paper/PaperHistoryView.tsx` và `web/components/paper/history/`.
+
+- **Ghép mua bán:** FIFO như [Lý do vào lệnh](#lý-do-vào-lệnh) (`closed_lots`, thêm `parts` là phần từng lần bán chạm lô). Bán chưa hết thì trạng thái Bán một phần, số tiền chỉ tính phần đã bán.
+- **Lãi lỗ đã chốt ở đầu trang** tính theo giá vốn bình quân để khớp tab Tài sản, tách trước phí thuế, phí (gồm phần phí mua của số đã bán), thuế. Mã có nhiều lệnh mua giá khác nhau thì tổng các thương vụ lệch với số này; `fifo_gap` khác 0 thì cuối trang ghi rõ mức lệch. Thương vụ bán nhiều lần vắt qua đầu kỳ có phần đã chốt trước kỳ báo riêng ở `earlier_vnd`.
+- **Thuộc kỳ nào:** theo phiên bán gần nhất. Thương vụ đang giữ luôn hiện. Kỳ không bắt đầu trước lúc mở tài khoản.
+- **Đường đi:** % của giá đóng cửa trong `cache/` so với giá vốn (gồm phí mua) sau từng phiên giữ, dừng ở phiên bán; điểm cuối là % đã chốt. Mã có điều chỉnh quyền trong lúc giữ, hoặc giá khớp nằm ngoài cao thấp của phiên trong `cache/` (giá cũ đã điều chỉnh sau đó), thì không có đường đi (`path_note: adjusted`): so với giá mua sẽ sai. Lãi lỗ vẫn đúng.
+- **Khi lãi và khi lỗ:** bình quân của hai nhóm; hòa vốn tính vào nhóm lỗ. Tỷ lệ cần có lãi để hòa vốn = lỗ bình quân / (lãi bình quân + lỗ bình quân). Dưới 5 thương vụ đã bán thì chỉ ghi chưa đủ để kết luận.
+- **Hành trình giá** trong bảng dùng một thang chung, đủ cho 80% số thương vụ; vượt thang thì vẽ mũi tên ở mép.
+- **Sổ cái tiền** dạng sao kê (`statement`): phí, thuế gộp vào dòng mua, bán của cùng lần khớp, có số dư sau từng dòng; lãi vay Margin các ngày liền nhau trong cùng tháng gộp một dòng.
+- **Ngăn chi tiết** (`GET /api/paper/trades/{id}`): giá từ 15 phiên trước lúc mua tới 10 phiên sau lúc bán, các khoản tiền cộng đúng bằng lãi lỗ đã chốt.
+- **Ghi chú của bạn** (`PUT /api/paper/trades/{id}/note`, bảng `paper_trade_notes`, migration `paper` số 12): tối đa 500 ký tự, để trống là xóa. Dữ liệu riêng: chỉ chủ tài khoản đọc, không gửi LLM, không vào cảnh báo hay bảng giải; đi theo khi nhận tài khoản chơi thử, xóa khi dọn tài khoản.
+
+Trang chỉ mô tả giao dịch đã qua, không xếp hạng, không gợi ý mua bán.
 
 ## Tab Thông tin
 
@@ -860,12 +875,13 @@ chọn. Route `GET /api/paper/assets?period=7d|1m|3m|quarter|all&account=<mã gi
 
 ## Xuất CSV
 
-Nút Xuất CSV ở tab Sổ lệnh và ở thẻ Lệnh đã khớp của tab Lịch sử, cùng định dạng với #66 (UTF-8 có BOM, `;`, số kiểu `1.725,36`, ngày `24/11/2026`; [forward-test.md](forward-test.md#xuất-csv)). Chỉ tài khoản ảo đang mở của người đăng nhập; tên file không có dữ liệu.
+Nút Xuất CSV ở tab Sổ lệnh và ở tab Lịch sử (thương vụ theo kỳ và mã đang chọn; lệnh đã khớp), cùng định dạng với #66 (UTF-8 có BOM, `;`, số kiểu `1.725,36`, ngày `24/11/2026`; [forward-test.md](forward-test.md#xuất-csv)). Chỉ tài khoản ảo đang mở của người đăng nhập; tên file không có dữ liệu.
 
 | File | Cột |
 |---|---|
 | `dau-tu-gia-lap-so-lenh-<ngày>.csv` | Ngày đặt, Giờ đặt, Phiên, Mã, Sàn, Chiều, Loại lệnh, Giá đặt (nghìn đồng), Khối lượng, Đã khớp, Trạng thái, Lý do, Lý do vào lệnh |
 | `dau-tu-gia-lap-lenh-khop-<ngày>.csv` | Phiên, Giờ khớp, Mã, Chiều, Khối lượng, Giá khớp (nghìn đồng), Giá trị, Phí, Thuế (đồng), Về tài khoản |
+| `dau-tu-gia-lap-thuong-vu-<ngày>.csv` | Mã, Trạng thái, Ngày mua, Giá mua, Khối lượng mua, Ngày bán gần nhất, Giá bán bình quân, Khối lượng đã bán, Số phiên giữ, Lý do mua, Lý do bán, Lãi lỗ đã chốt (đồng, %), Cao nhất và Thấp nhất khi giữ (%), Ghi chú |
 | `dau-tu-gia-lap-tai-san-<ngày>.csv` (nút ở tab Tài sản) | Phiên, Tài sản ròng cuối phiên, Thay đổi (đồng), Thay đổi (%), Từ đầu kỳ (%), VN-Index từ đầu kỳ (%), Thấp hơn đỉnh (%) |
 
 ## Đo lường
