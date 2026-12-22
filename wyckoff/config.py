@@ -80,13 +80,15 @@ class RangeConfig:
     # #52 (docs/stage-definitions.md#biên-trading-range): pivot = biên là swing cao/thấp nhất của cửa sổ (hành vi cũ);
     # structural = Structural Boundary, biên là High cao nhất và Low thấp nhất của mọi phiên trong cửa sổ;
     # close = close cao nhất và thấp nhất của mọi phiên trong cửa sổ (râu ngoài biên là cú xuyên bị từ chối);
-    # close_support = support theo close thấp nhất, resistance theo High cao nhất
+    # close_support = support theo close thấp nhất, resistance theo High cao nhất;
+    # cluster = support như close_support, resistance là vùng High cao nhất được chạm từ 2 lần tách biệt (bỏ râu đơn lẻ)
     boundary: str = "pivot"
+    cluster_min_gap: int = 5                 # boundary cluster: hai lần chạm cách nhau tối thiểu 5 phiên; sai số touch_tolerance_atr
     acceptance_quantile: float = 0.2         # Acceptance Boundary (chỉ ghi nhận): phân vị 20% và 80% của close trong range
 
 
 PIVOT_SOURCES = ("close", "high_low")
-RANGE_BOUNDARIES = ("pivot", "structural", "close", "close_support")
+RANGE_BOUNDARIES = ("pivot", "structural", "close", "close_support", "cluster")
 
 
 @dataclass(frozen=True)
@@ -352,6 +354,18 @@ class RevisionConfig:
     acc_absorb_vol_ratio: float = 1.5 # hấp thụ cung: phiên volume >= 1,5x TB20 ở nửa dưới range, giá không giảm tương ứng
     acc_hold_bars: int = 10           # giữ hỗ trợ: tối thiểu 10 phiên sau breakout không sâu quá lps_max_depth dưới resistance
     acc_demand_bars: int = 5          # pha D không cần SOS: 5 phiên liên tiếp cầu chiếm ưu thế, ở nửa trên range, có đáy cao hơn
+    # Đồng bộ cấu trúc, pha và giai đoạn (22/12/2026, docs/revision-rules.md#đồng-bộ-cấu-trúc-và-pha); mặc định tắt
+    acc_breakdown_rejects: bool = False   # True: `ranges.exit_bars` close liên tiếp dưới support - `ranges.exit_atr` ATR, hoặc close dưới
+                                          # support khi có SOW breakdown còn hiệu lực, bác bỏ Accumulation / Re-accumulation chưa xác
+                                          # nhận; lấy lại support thì mở lại từ mức tiềm năng (v3: true)
+    redistribution: bool = False          # True: range sau Markdown có thêm giả thuyết Re-distribution, đối trọng Accumulation (v3: true)
+    phase_alignment: bool = False         # True: pha hiển thị khớp giai đoạn: trong Markdown / Markup là E (chờ xác nhận thì "potential"),
+                                          # range đang hoạt động chưa phân định bên vẫn có pha A, B (v3: true)
+    phase_c_max_bars: int = 0             # pha C hết hạn sau N phiên từ Spring / Test / UT / UTAD gần nhất mà chưa có D: về pha B;
+                                          # 0 = không hết hạn (v3: 60, bằng lifecycle.watch_bars)
+    phase_d_fades: bool = False           # True: `acc_demand_bars` close liên tiếp ở nửa đối diện của range thì bỏ mốc pha D trước đó (v3: true)
+    psy_events: bool = False              # True: nhận diện PSY (Preliminary Supply), đối xứng với PS trước BC (v3: true)
+    psy_min_rise: float = 0.20            # PSY, bối cảnh tăng: close cao hơn close thấp nhất 60 phiên từ 20% (BC: 30%); ngưỡng khác theo ps_*
     evidence_high: float = 0.7        # mức bằng chứng cao: tỷ lệ điều kiện đạt từ 70%; đây là độ đầy đủ, không phải xác suất
     evidence_medium: float = 0.5      # mức bằng chứng trung bình: từ 50%
     # SC (docs/event-definitions.md): ngưỡng nhận diện ứng viên dùng chung với `sc`

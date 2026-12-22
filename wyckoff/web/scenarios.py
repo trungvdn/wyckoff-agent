@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from wyckoff.revision import CONFIRMED, DEVELOPING, POTENTIAL, REJECTED
+from wyckoff.revision import CONFIRMED, DEVELOPING, POTENTIAL, REDISTRIBUTION, REJECTED
 
 DISCLAIMER = "Các diễn biến engine đang theo dõi, mô tả bằng lời; không phải dự báo hay khuyến nghị mua bán."
 CURRENT_BADGE = "Engine đang theo dõi"
@@ -141,6 +141,14 @@ DIST_PATH = {
 }
 
 
+# Re-distribution: range sau Markdown, không có đà tăng trước đó
+REDIST_PATH = {
+    **{p: "Giá tạm đi ngang sau nhịp giảm trong khi nguồn cung tiếp tục được bán ra ở các nhịp hồi. Có thể có nhịp vượt kháng cự "
+          "giả (UT) rồi thủng hỗ trợ với lực bán mạnh (SOW) và Markdown tiếp diễn." for p in (None, "A", "B")},
+    "C": DIST_PATH["C"], "D": DIST_PATH["D"],
+}
+
+
 def _range(stage: dict[str, Any], phase: str | None) -> list[dict[str, Any]]:
     acc, dist = stage.get("accumulation"), stage.get("distribution")
     primary = stage.get("primary") or "accumulation"
@@ -155,7 +163,7 @@ def _range(stage: dict[str, Any], phase: str | None) -> list[dict[str, Any]]:
                                        _ev("SOS hoặc breakout đáng tin cậy", None)],
         current=primary == "accumulation", badge=LEVEL_BADGE.get((acc or {}).get("level")))
     dist_s = _scenario(
-        "distribution", f"{dist_type} rồi Markdown", DIST_PATH.get(dist_phase, DIST_PATH[None]),
+        "distribution", f"{dist_type} rồi Markdown", (REDIST_PATH if dist_type == REDISTRIBUTION else DIST_PATH).get(dist_phase, DIST_PATH[None]),
         _from_conditions(dist_cond) or [_ev("Đà tăng suy yếu", None), _ev("Cung chiếm ưu thế", None),
                                         _ev("Phá hỗ trợ", None)],
         current=primary == "distribution", badge=LEVEL_BADGE.get((dist or {}).get("level")))

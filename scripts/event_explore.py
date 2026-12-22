@@ -13,6 +13,9 @@
     python scripts/event_explore.py --event restart --cache-dir output/h8/cache     # Spring thất bại vì đáy mới, phiên đáy mới là cú xuyên mới: bật so với tắt
     python scripts/event_explore.py --event springtest --cache-dir output/h8/cache  # Spring tại phiên low thấp nhất, Spring Test xuyên hỗ trợ: bật so với tắt
     python scripts/event_explore.py --event scmulti --cache-dir output/h8/cache     # SC nhiều phiên: bật so với tắt
+    python scripts/event_explore.py --event psy --cache-dir output/h8/cache         # PSY trước BC
+    python scripts/event_explore.py --event redist --cache-dir output/h8/cache      # range sau Markdown: Re-distribution so với Accumulation
+    python scripts/event_explore.py --event clusterbound --cache-dir output/h8/cache  # kháng cự theo cụm High so với biên lai của v3
     python scripts/event_explore.py --event stspring --cache-dir output/h8/cache    # ST trùng phiên Spring đã xác nhận
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
@@ -43,7 +46,7 @@ from wyckoff.config import load_config  # noqa: E402
 from wyckoff.data.cache import load_cache  # noqa: E402
 from wyckoff.detectors.models import Event, EventStatus, EventType  # noqa: E402
 from wyckoff.pipeline import analyze  # noqa: E402
-from wyckoff.revision import CONFIRMED, REJECTED  # noqa: E402
+from wyckoff.revision import CONFIRMED, DEVELOPING, REJECTED  # noqa: E402
 
 CONFIG = ROOT / "config" / "v3.yaml"
 PATHS = {"phản ứng giảm mạnh": "phản ứng giảm mạnh", "có Automatic Reaction": "AR(d)", "giá ngừng tăng": "ngừng tăng"}
@@ -741,7 +744,8 @@ def _ar_compare_rows(res, off, horizon: int) -> list[dict]:  # noqa: ANN001
 _CLOSEBOUND_KINDS = {EventType.SPRING: "Spring", EventType.SOS: "SOS", EventType.LPS: "LPS", EventType.TEST: "Test", EventType.UTAD: "UTAD"}
 
 
-_BOUNDARY_LABELS = {"close": "biên theo close", "close_support": "biên lai (hỗ trợ theo close, kháng cự theo High)"}
+_BOUNDARY_LABELS = {"close": "biên theo close", "close_support": "biên lai (hỗ trợ theo close, kháng cự theo High)",
+                    "cluster": "biên kháng cự theo cụm"}
 
 
 def closebound_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
@@ -751,6 +755,64 @@ def closebound_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
 def hybridbound_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     """Biên lai (`boundary: close_support`, 16/11/2026): support theo close, resistance theo High."""
     return _boundary_rows(res, horizon, "close_support")
+
+
+def clusterbound_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """Kháng cự theo cụm High được chạm từ 2 lần (`boundary: cluster`, 22/12/2026), so với biên lai của v3."""
+    return [{**r, "base": "biên lai của v3"} for r in _boundary_rows(res, horizon, "cluster")]
+
+
+def psy_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """PSY (22/12/2026). `lost`: close vượt high phiên PSY trong `horizon` phiên sau xác nhận."""
+    rv, d = res.revision, res.df
+    close, high = d["close"].to_numpy(dtype=float), d["high"].to_numpy(dtype=float)
+    psys = [e for e in rv.events if e.kind == EventType.PSY and d.index[e.idx] >= START]
+    days = {e.details["bc_date"] for e in psys}
+    return [{"group": "psy", "later_rejected": rv.status_of(e) == REJECTED, "gap": e.details["bars_before_bc"],
+             **_after(close, e.confirmed_idx, float(high[e.idx]), horizon)} for e in psys] \
+        + [{"group": "bc", "has_psy": f"{e.date:%Y-%m-%d}" in days} for e in rv.events if e.kind == EventType.BC and d.index[e.idx] >= START]
+
+
+def psy_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    df = df.reindex(columns=list(dict.fromkeys([*df.columns, "full", "lost", "ret", "later_rejected", "gap", "has_psy"])))
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         f"| Dữ liệu | PSY | BC có PSY (%) | PSY tới BC, trung vị (phiên) | Về sau bị bác bỏ (%) | Close vượt high PSY (%) | Lợi suất {horizon} phiên (%) |",
+         "|---|---|---|---|---|---|---|"]
+    for name in ("thật", "placebo"):
+        x, bc = (df[(df["data"] == name) & (df["group"] == g)] for g in ("psy", "bc"))
+        full = x[x["full"] == True]  # noqa: E712
+        L.append(f"| {name} | {_n(len(x))} | {_pct(bc['has_psy'])} | {x['gap'].median():.0f} | {_pct(x['later_rejected'])} | {_pct(full['lost'])} | {_pct(full['ret'])} |")
+    return L
+
+
+def redist_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """Range sau Markdown (22/12/2026): mức đạt được của Accumulation, Re-distribution và hướng thoát về sau. `lost`: close dưới
+    support trong `horizon` phiên từ phiên đầu tiên đạt Developing."""
+    rv, close = res.revision, res.df["close"].to_numpy(dtype=float)
+    rows: list[dict] = []
+    for r in res.ranges:
+        dist, acc = rv.distribution_verdicts.get(r.range_id), rv.range_verdicts.get(r.range_id)
+        if r.confirmed_date < START or not ((dist is not None and dist.is_redistribution) or (acc is not None and not acc.is_reaccumulation)):
+            continue
+        for name, v in (("all", None), ("acc", acc), ("redist", dist)):
+            i = r.confirmed_idx if name == "all" else next((h.idx for h in v.history if h.status == DEVELOPING), None) if v is not None else None
+            if i is not None and (r.end_confirmed_idx is None or i < r.end_confirmed_idx):
+                rows.append({"group": name, "down": None if r.exit_direction is None else r.exit_direction == "down",
+                             "pos": float((close[i] - r.support) / r.height), **_after(close, i, r.support, horizon, below=True)})
+    return rows
+
+
+def redist_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    L = [f"Cache {n_syms} mã, range sau Markdown xác nhận từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Đo từ phiên đầu tiên đạt "
+         f"Đang hình thành (dòng đầu: từ phiên xác nhận range), trong {horizon} phiên.", "",
+         f"| Nhóm | n, thật / placebo | Vị trí trong range, thật / placebo (%) | Range thoát xuống, thật / placebo (%) | Close dưới support, thật / placebo (%) | Lợi suất {horizon} phiên, thật / placebo (%) |",
+         "|---|---|---|---|---|---|"]
+    for g, name in (("all", "Mọi range sau Markdown"), ("acc", "Accumulation đang hình thành"), ("redist", "Re-distribution đang hình thành")):
+        a, b = (df[(df["data"] == d) & (df["group"] == g)] for d in ("thật", "placebo"))
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        L.append(f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(a['pos']), _pct(b['pos']))} | {_pair(_pct(a['down']), _pct(b['down']))} | "
+                 f"{_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(_pct(fa['ret']), _pct(fb['ret']))} |")
+    return L
 
 
 def _boundary_rows(res, horizon: int, boundary: str) -> list[dict]:  # noqa: ANN001
@@ -796,8 +858,9 @@ def closebound_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
          "| Sự kiện | Nhóm | n, thật / placebo | Còn xác nhận, thật / placebo (%) | Mất mốc, thật / placebo (%) | "
          f"Lợi suất {horizon} phiên, thật / placebo (%) |", "|---|---|---|---|---|---|"]
     label = df["label"].dropna().iloc[0]
-    groups = (("structural", None, "biên cấu trúc, tất cả"), ("close", None, f"{label}, tất cả"),
-              ("close", False, f"chỉ có với {label}"), ("structural", False, "chỉ có với biên cấu trúc"))
+    base = df["base"].dropna().iloc[0] if "base" in df.columns else "biên cấu trúc"
+    groups = (("structural", None, f"{base}, tất cả"), ("close", None, f"{label}, tất cả"),
+              ("close", False, f"chỉ có với {label}"), ("structural", False, f"chỉ có với {base}"))
     for kind in _CLOSEBOUND_KINDS.values():
         for variant, shared, name in groups:
             a, b = sel(real, kind, variant, shared), sel(plc, kind, variant, shared)
@@ -814,7 +877,7 @@ EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": s
           "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows,
           "scvol": scvol_rows, "sclowvol": sclowvol_rows, "armargin": armargin_rows,
           "shallowexit": shallowexit_rows, "deepnegate": deepnegate_rows, "scinrange": scinrange_rows, "closebound": closebound_rows,
-          "hybridbound": hybridbound_rows}
+          "hybridbound": hybridbound_rows, "clusterbound": clusterbound_rows, "psy": psy_rows, "redist": redist_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -1195,7 +1258,8 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report, "deepnegate": deepnegate_report, "scinrange": scinrange_report, "closebound": closebound_report, "hybridbound": closebound_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report, "deepnegate": deepnegate_report, "scinrange": scinrange_report, "closebound": closebound_report, "hybridbound": closebound_report,
+           "clusterbound": closebound_report, "psy": psy_report, "redist": redist_report}
 
 
 def main() -> None:

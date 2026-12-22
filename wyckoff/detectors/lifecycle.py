@@ -32,7 +32,7 @@ _EPS = 1e-9
 _CODE = {
     EventType.SC: "SC", EventType.SC_FAILED: "SCFAIL", EventType.SPRING: "SPRING", EventType.TEST: "TEST",
     EventType.SOS: "SOS", EventType.PS: "PS", EventType.AR: "AR", EventType.ST: "ST", EventType.LPS: "LPS",
-    EventType.UTAD: "UTAD", EventType.UT: "UT", EventType.BC: "BC", EventType.BC_FAILED: "BCFAIL",
+    EventType.UTAD: "UTAD", EventType.UT: "UT", EventType.PSY: "PSY", EventType.BC: "BC", EventType.BC_FAILED: "BCFAIL",
     EventType.AR_D: "ARD", EventType.ST_D: "STD", EventType.SOW: "SOW", EventType.LPSY: "LPSY",
 }
 

@@ -41,6 +41,7 @@ class EventType(str, Enum):
     UTAD = "UTAD"
     UT = "UT"
     # Phía phân phối (wyckoff/detectors/distribution.py): chỉ ghi nhận, không vào `result.events`
+    PSY = "PSY"
     BC = "BC"
     BC_FAILED = "BC failed"
     AR_D = "AR(d)"

@@ -35,6 +35,34 @@ Trên biểu đồ hồi cứu: Spring liên quan đến cú thoát đã xác nh
 
 Xu hướng kết thúc mà chưa đủ điều kiện thì giữ nguyên tiềm năng. Volume và độ sâu khi thoát xuống chỉ ghi vào `details` (`breakdown`), không dùng để quyết định nhãn.
 
+## Đồng bộ cấu trúc và pha
+
+Bật trong `config/v3.yaml` từ 22/12/2026, `Config()` để tắt. Mục đích là nhãn cấu trúc, pha và sự kiện mới nhất không nói ngược nhau. Lớp này chỉ ghi nhận: nhật ký sự kiện, pha của nhật ký, điểm tin cậy và backtest không đổi (`tests/test_structure_sync.py::test_chi_ghi_nhan`).
+
+| Khóa `revision` | Quy tắc |
+|---|---|
+| `acc_breakdown_rejects` | Accumulation, Re-accumulation chưa xác nhận bị bác bỏ khi `ranges.exit_bars` close liên tiếp dưới support quá `ranges.exit_atr` ATR, hoặc close dưới support khi có SOW phá hỗ trợ còn hiệu lực. Lấy lại support thì mở lại từ mức tiềm năng |
+| `redistribution` | Range sau Markdown có thêm giả thuyết Re-distribution ([định nghĩa](stage-definitions.md#re-distribution)). Mức cao hơn được gọi tên; cùng mức và không nghiêng bên nào thì ghi "Trading Range chưa phân định" |
+| `phase_alignment` | Trong Markdown, Markup: pha E khi đã xác nhận, "chờ xác nhận" khi chưa. Range chưa rõ bên có pha A, B, C trung tính. Close cuối vượt biên quá `ranges.exit_atr` ATR thì chờ xác nhận, trừ khi cùng phía cấu trúc và đã ở pha D, E |
+| `phase_c_max_bars: 60` | Pha C không có D sau 60 phiên thì về pha B |
+| `phase_d_fades` | Giá đóng cửa ở nửa đối diện của range đủ `acc_demand_bars` phiên liên tiếp thì bỏ mốc pha D |
+| `psy_events` | Nhận diện [PSY](event-definitions.md#psy-preliminary-supply) |
+
+Râu nến xuyên biên mà close còn trong range không đổi cấu trúc hay pha.
+
+**Số nhãn trước và sau**, 402 mã trong `cache/`, mỗi mã đo tại phiên cuối (21/12/2026) và 40 phiên trước đó, 804 mẫu, chạy ngày 22/12/2026. Đây là phép đếm mâu thuẫn hiển thị, không phải đo hiệu quả dự báo:
+
+| Tình trạng | Trước | Sau |
+|---|---|---|
+| Nhãn phía tăng khi close đã dưới support | 58 (7,2%) | 16 (2,0%) |
+| Như trên, sâu hơn 0,5 ATR | 36 (4,5%) | 5 (0,6%) |
+| Đang trong range mà không có pha | 59 (7,3%) | 0 |
+| "Chưa có cấu trúc" | 90 (11,2%) | 13 (1,6%) |
+| "Cấu trúc vô hiệu" | 95 (11,8%) | 3 (0,4%) |
+| "Trading Range chưa phân định" (nhãn mới) | 0 | 145 (18,0%) |
+
+Trong 16 mẫu còn lại, 11 mẫu thủng nông hơn 0,5 ATR (chưa coi là phá biên); 5 mẫu sâu hơn thì pha ghi "Dưới hỗ trợ, chờ xác nhận".
+
 ## Biên range theo close
 
 `ranges.pivot_source: close` trong `config/v3.yaml`, dùng cho dashboard và `run.py`. Từ 16/11/2026 (#52), pivot của close chỉ dùng để tìm cửa sổ range; biên là High cao nhất, Low thấp nhất của cửa sổ (`ranges.boundary: structural`, [định nghĩa](stage-definitions.md#biên-trading-range)). Số đo khám phá bên dưới đo trước ngày đó. `Config()` và `config/default.yaml` giữ `high_low`, nên `backtest.py`, `config/h*.yaml` và test tái lập như cũ. Muốn dashboard dùng cấu hình mặc định: đặt `WYCKOFF_CONFIG` rỗng.

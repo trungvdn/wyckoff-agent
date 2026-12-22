@@ -47,3 +47,10 @@ revision:
   sc_low_vol_min_ratio: 1.5
   ar_extend_min_atr: 0.5
   st_spring_conflict: true
+  # 22/12/2026, docs/revision-rules.md#đồng-bộ-cấu-trúc-và-pha: nhãn cấu trúc theo cú thoát thực tế, pha khớp giai đoạn
+  acc_breakdown_rejects: true
+  redistribution: true
+  phase_alignment: true
+  phase_c_max_bars: 60
+  phase_d_fades: true
+  psy_events: true

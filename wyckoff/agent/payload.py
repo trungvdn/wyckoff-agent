@@ -187,8 +187,8 @@ def _revision_block(result: AnalysisResult, range_id: int | None) -> dict[str, A
     if rng is not None:
         own += [e for e in rv.events if e.kind in (EventType.SC, EventType.BC) and rv.status_of(e) == "confirmed"
                 and rng.start_date - pd.Timedelta(days=45) <= e.date <= rng.confirmed_date]
-        # PS, AR, ST của cao trào mở cấu trúc thuộc cấu trúc dù chưa gắn với range nào
-        own += [e for e in rv.events if e.kind in (EventType.PS, EventType.AR, EventType.AR_D, EventType.ST, EventType.ST_D) and rv.status_of(e) == "confirmed"
+        # PS, PSY, AR, ST của cao trào mở cấu trúc thuộc cấu trúc dù chưa gắn với range nào
+        own += [e for e in rv.events if e.kind in (EventType.PS, EventType.PSY, EventType.AR, EventType.AR_D, EventType.ST, EventType.ST_D) and rv.status_of(e) == "confirmed"
                 and rng.start_date - pd.Timedelta(days=45) <= pd.Timestamp(e.details.get("sc_date") or e.details["bc_date"]) <= rng.confirmed_date]
     stage = result.current_stage()
     live = result.live_structure()

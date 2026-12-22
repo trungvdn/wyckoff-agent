@@ -42,7 +42,8 @@ BACK_WINDOW = 30
 DATASETS = ("thật",) + tuple(name for name, _, _ in STANDARD_PLACEBOS)
 
 
-LABELS = {"pivot": "hiện tại", "structural": "cấu trúc", "close": "theo close", "close_support": "lai (hỗ trợ theo close)"}
+LABELS = {"pivot": "hiện tại", "structural": "cấu trúc", "close": "theo close", "close_support": "lai (hỗ trợ theo close)",
+          "cluster": "lai, kháng cự theo cụm"}
 VARIANTS = ("pivot", "structural")   # `--variants`: biến thể đầu để tìm ca thoát sai, biến thể sau để so
 
 

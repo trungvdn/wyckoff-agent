@@ -786,9 +786,10 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
     // Gắn sau dải pha để nằm đè lên; viền giúp vùng giao dịch nổi trên mọi màu pha
     if (layers.range) candles.attachPrimitive(
       new RangeBoxes(d.ranges.map((r) => {
-        // Range tô theo cấu trúc của dải giai đoạn trùng nó (cùng màu dải ở đáy): tích lũy vàng, tái tích lũy xanh, phân phối đỏ
+        // Range tô theo cấu trúc của dải giai đoạn trùng nó (cùng màu dải ở đáy): tích lũy vàng, tái tích lũy xanh, phân phối và tái phân phối đỏ,
+        // chưa phân định vàng nhạt
         const st = rangeStructure(r, d.stage_segments);
-        const c = st?.kind === "distribution" ? color("neg") : st?.kind === "accumulation" ? color("event") : color("pos");
+        const c = st?.kind === "distribution" ? color("neg") : st?.kind === "accumulation" ? color("event") : st ? color("pos") : color("event-dim");
         return {
           ...r, color: c, opacity: r.current ? 0.07 : 0.035, borderOpacity: r.current ? 0.7 : 0.3,
           label: narrow ? undefined : `TR#${r.id}${st ? ` · ${st.label}` : ""}`,
@@ -842,7 +843,8 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
       up: color("pos"), down: color("neg"), up_potential: color("pos"), down_potential: color("neg"),
       range: color("event-dim"), accumulation: color("event"), accumulation_developing: color("event"), accumulation_potential: color("event"),
       reaccumulation: color("pos"), reaccumulation_developing: color("pos"), reaccumulation_potential: color("pos"),
-      distribution: color("neg"), distribution_developing: color("neg"), distribution_potential: color("neg"), none: color("pending"),
+      distribution: color("neg"), distribution_developing: color("neg"), distribution_potential: color("neg"),
+      redistribution: color("neg"), redistribution_developing: color("neg"), redistribution_potential: color("neg"), none: color("pending"),
     };
     if (layers.phase) candles.attachPrimitive(new StageStrip(
       d.stage_segments.map((s) => ({ ...s, color: stageColor[s.kind], alpha: s.kind.endsWith("_potential") || s.kind.endsWith("_developing") ? POTENTIAL_STRIP_ALPHA : STAGE_STRIP_ALPHA })),

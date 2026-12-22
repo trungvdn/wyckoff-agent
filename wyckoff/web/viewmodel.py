@@ -12,8 +12,8 @@ from wyckoff.phases import Structure
 from wyckoff.phases_distribution import DistStructure
 from wyckoff.pipeline import AnalysisResult
 from wyckoff.pnf import cause_effect_target, cause_effect_target_down
-from wyckoff.revision import CONFIRMED, DEVELOPING, PHASE_POTENTIAL, POTENTIAL, REJECTED, structure_title
-from wyckoff.web.diagnosis import build_diagnosis
+from wyckoff.revision import CONFIRMED, DEVELOPING, DISTRIBUTION_TYPES, PHASE_POTENTIAL, POTENTIAL, REJECTED, structure_title
+from wyckoff.web.diagnosis import TR_UNDECIDED, build_diagnosis
 from wyckoff.web.vsa import volume_notes
 from wyckoff.web.scenarios import build_scenarios
 
@@ -37,6 +37,7 @@ EVENT_TEXT = {
     EventType.SC_FAILED.value: "Thủng đáy SC: vùng climax kéo dài",
     EventType.AR.value: "Hồi phục tự động, xác lập kháng cự",
     EventType.ST.value: "Kiểm định lại vùng đáy SC",
+    EventType.PSY.value: "Cung sơ bộ sau nhịp tăng",
     EventType.AR_D.value: "Phản ứng giảm sau BC, xác lập hỗ trợ",
     EventType.ST_D.value: "Kiểm định lại vùng đỉnh BC",
     EventType.SPRING.value: "Thủng hỗ trợ rồi đóng cửa quay lại",
@@ -51,10 +52,13 @@ EXTENDED_SPRING_TEXT = "Xuyên hỗ trợ nhiều phiên rồi quay lại (Sprin
 QUICK_SPRING_TEXT = "Xuyên hỗ trợ rồi hồi nhanh (Spring hồi phục nhanh)"
 LPS_TEXT = "Điều chỉnh về hỗ trợ, cung yếu đi, cầu quay lại"
 PHASE_POTENTIAL_TITLE = "Thoát xuống, chờ xác nhận"
+PHASE_POTENTIAL_UP_TITLE = "Thoát lên, chờ xác nhận"
+PHASE_BREAKING_TITLE = "Dưới hỗ trợ, chờ xác nhận"        # còn trong range, chưa đủ điều kiện thoát
+PHASE_BREAKING_UP_TITLE = "Trên kháng cự, chờ xác nhận"
 STATUS_VN_LABEL = {POTENTIAL: " (tiềm năng)", DEVELOPING: " (đang hình thành)", CONFIRMED: "", REJECTED: " (đã bác bỏ)"}
 # Sự kiện gắn nhãn phía trên nến; còn lại phía dưới
 EVENTS_ABOVE = {EventType.AR.value, EventType.SOS.value, EventType.UTAD.value, EventType.UT.value}
-REVISED_ABOVE = EVENTS_ABOVE | {EventType.BC.value, EventType.ST_D.value, EventType.LPSY.value}   # sự kiện của lớp đánh giá lại
+REVISED_ABOVE = EVENTS_ABOVE | {EventType.PSY.value, EventType.BC.value, EventType.ST_D.value, EventType.LPSY.value}   # sự kiện của lớp đánh giá lại
 
 
 def _f(x: Any, d: int = 2) -> float | None:
@@ -107,6 +111,8 @@ def stage_segments(result: AnalysisResult) -> list[dict[str, Any]]:
     hyp_by_start = {h.start_idx: h for h in result.revision.hypotheses}
     out = []
     range_label: dict[int, str] = {}
+    aligned = result.cfg.revision.phase_alignment
+    contested = {r.range_id for r in result.ranges if aligned and result.revision.contested(r.range_id)}
     range_seg_end: dict[int, int] = {}   # đoạn của range trong nhật ký kéo đến trước phiên xác nhận thoát
     for g in result.stages.segments:
         if g.range_id is not None:
@@ -117,11 +123,11 @@ def stage_segments(result: AnalysisResult) -> list[dict[str, Any]]:
             short = STAGE_SHORT.get(name, "TR ?") if status != REJECTED else "TR ?"
             # Nhãn tích lũy chỉ lấy từ mức Accumulation của range, không suy từ hướng thoát
             verdict = result.revision.primary_of(g.range_id)[0]
-            if short in ("Acc", "Re-acc", "Dist"):
+            if short in ("Acc", "Re-acc", "Dist") or (short == "Re-dist" and result.cfg.revision.redistribution):
                 short = "TR ?"
             kind, label = "range", f"{short}?" if status == POTENTIAL and short != "TR ?" else short
-            if verdict is not None and verdict.status == POTENTIAL:
-                label = "Dist?" if verdict.is_distribution else "Re-acc?" if verdict.is_reaccumulation else "Acc?"
+            if verdict is not None and verdict.status == POTENTIAL and g.range_id not in contested:
+                label = "Re-dist?" if verdict.is_redistribution else "Dist?" if verdict.is_distribution else "Re-acc?" if verdict.is_reaccumulation else "Acc?"
             range_label[g.range_id] = label
             range_seg_end[g.range_id] = g.end_idx
         elif g.stage in TREND_STAGES:
@@ -148,9 +154,9 @@ def stage_segments(result: AnalysisResult) -> list[dict[str, Any]]:
     # Distribution từ BC tới LPSY đầu tiên; không có thì từ đầu range đến trước Markup / Markdown (`RangeVerdict.band`)
     for rid in sorted(set(result.revision.range_verdicts) | set(result.revision.distribution_verdicts)):
         v, decided = result.revision.primary_of(rid)
-        if v is None:
+        if v is None or rid in contested:
             continue
-        name = "distribution" if v.is_distribution else "reaccumulation" if v.is_reaccumulation else "accumulation"
+        name = "redistribution" if v.is_redistribution else "distribution" if v.is_distribution else "reaccumulation" if v.is_reaccumulation else "accumulation"
         short = v.structure_type.replace("Initial ", "")
         i0, i1 = v.band
         # LPS / LPSY giữa range: cấu trúc chưa kết thúc, dải vẫn kéo tới điểm cuối cũ (trước Markup / Markdown)
@@ -205,7 +211,7 @@ def primary_hypothesis(acc: dict[str, Any] | None, dist: dict[str, Any] | None, 
     Cấu trúc còn hiệu lực thì theo cấu trúc đó. Không thì: mức cao hơn (xác nhận > đang hình thành > ứng viên), rồi tỷ lệ
     điều kiện đạt cao hơn, rồi hướng range đang nghiêng về; vẫn bằng thì phía tích lũy. Giả thuyết đã bác bỏ không được chọn."""
     if structure is not None:
-        return "distribution" if structure["structure_type"] == "Distribution" else "accumulation"
+        return "distribution" if structure["structure_type"] in DISTRIBUTION_TYPES else "accumulation"
 
     def score(v: dict[str, Any] | None) -> tuple[int, float]:
         if v is None or v["level"] not in _LEVEL_RANK:
@@ -217,7 +223,14 @@ def primary_hypothesis(acc: dict[str, Any] | None, dist: dict[str, Any] | None, 
     if a != d:
         return "distribution" if d > a else "accumulation"
     leaning = (acc or {}).get("leaning") or (dist or {}).get("leaning")
-    return "distribution" if leaning == "Distribution" and d[0] > 0 else "accumulation"
+    return "distribution" if leaning in DISTRIBUTION_TYPES and d[0] > 0 else "accumulation"
+
+
+def potential_title(stage: dict[str, Any], close: float, resistance: float | None) -> str:
+    """Tên của pha "potential" theo phía giá đang đi: đã thoát (thẻ giai đoạn là xu hướng) hay còn trong range."""
+    if stage["view"] == "range":
+        return PHASE_BREAKING_UP_TITLE if resistance is not None and close > resistance else PHASE_BREAKING_TITLE
+    return PHASE_POTENTIAL_UP_TITLE if stage["stage"] == "Markup" else PHASE_POTENTIAL_TITLE
 
 
 def stage_view(current: dict[str, Any], history: list[dict[str, Any]], trend: dict[str, Any] | None = None,
@@ -367,10 +380,11 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     ]
     events.sort(key=lambda e: e["date"])
     exchange = result.cfg.data.exchange
+    aligned = result.cfg.revision.phase_alignment
     # Có cấu trúc còn hiệu lực: mục tiêu theo cấu trúc đó và pha của lớp đánh giá lại, không theo xu hướng trong nhật ký
     live = revision["structure"]
-    up_side = live["structure_type"] != "Distribution" if live else stage_name != "Markdown"
-    down_side = live["structure_type"] == "Distribution" if live else stage_name != "Markup"
+    up_side = live["structure_type"] not in DISTRIBUTION_TYPES if live else stage_name != "Markdown"
+    down_side = live["structure_type"] in DISTRIBUTION_TYPES if live else stage_name != "Markup"
     s_target = replace(s, phase=revision["phase"]["phase"]) if live and s is not None else s
     target = cause_effect_target(df, s_target, result.cfg.pnf, exchange) if s_target is not None and up_side else None
     target_down = cause_effect_target_down(df, d, result.cfg.pnf, exchange) if d is not None and down_side else None
@@ -385,10 +399,24 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     stage["market"] = revision["market"]
     # Thẻ Giai đoạn chỉ hiện một giả thuyết; giả thuyết còn lại nằm trong phần gập
     stage["primary"] = primary_hypothesis(stage["accumulation"], stage["distribution"], revision["structure"])
+    cur_range = payload["current_stage"]["range_id"]
+    if aligned and revision["structure"] is None and cur_range is not None:
+        drawn = rv.primary_of(cur_range)[0]       # cùng phía với pha và dải giai đoạn trên biểu đồ
+        if drawn is not None:
+            stage["primary"] = "distribution" if drawn.is_distribution else "accumulation"
     if stage["view"] == "range" and revision["structure"] is None:
-        chosen = stage[stage["primary"]]
-        stage["title"] = (chosen or {}).get("label") or (stage["candidates"][0] if stage["candidates"] else stage["title"])
+        contested = aligned and cur_range is not None and rv.contested(cur_range)
+        chosen = None if contested else stage[stage["primary"]]
+        # Chưa phân định bên nào: không lấy ứng viên đầu của nhật ký làm tên, vì tên trơn được đọc là đã xác nhận
+        undecided = TR_UNDECIDED if aligned else stage["candidates"][0] if stage["candidates"] else stage["title"]
+        stage["title"] = (chosen or {}).get("label") or undecided
     phase_info = phase_view(revision["phase"]["phase"])
+    if aligned and revision["phase"]["phase"] == PHASE_POTENTIAL:
+        phase_info["title"] = potential_title(stage, close, cp["resistance"])
+    if aligned and stage["view"] == "range" and stage["primary"] == "distribution":
+        # Pha phía cung trên mọi khối theo lớp đánh giá lại, cùng nguồn với dải pha trên biểu đồ
+        stage["distribution_phase"] = {**phase_info, "since": revision["phase"]["since"], "reason": revision["phase"]["reason"],
+                                       "events": (stage["distribution_phase"] or {}).get("events", [])}
     if revision["phase"]["phase"] is None and stage["view"] == "range":
         phase_info["title"] = "Trading Range chưa xác định"
     dist_phase = (stage["distribution_phase"] or {}).get("phase")

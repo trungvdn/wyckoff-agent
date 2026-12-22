@@ -161,7 +161,9 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 ## Edge Cases
 
 - **Chưa có cấu trúc**: tiêu đề "Chưa có cấu trúc", không có bước pha hiện tại, danh sách sự kiện "Chưa có sự kiện nào thuộc cấu trúc hiện tại", mục tiêu "Chưa đủ điều kiện".
-- **Cấu trúc vô hiệu** (UTAD, thoát xuống, thủng Spring): tiêu đề "Cấu trúc vô hiệu", tin cậy "không áp dụng".
+- **Cấu trúc vô hiệu** (UTAD, thoát xuống, thủng Spring): tiêu đề "Cấu trúc vô hiệu", tin cậy "không áp dụng". Từ 22/12/2026 thoát xuống không còn hiện nhãn này: đang Markdown thì là pha E hoặc "Thoát xuống, chờ xác nhận".
+- **Giá ra ngoài biên range** (`phase` = `potential`): tiêu đề "Dưới hỗ trợ, chờ xác nhận", "Trên kháng cự, chờ xác nhận", "Thoát xuống, chờ xác nhận" hoặc "Thoát lên, chờ xác nhận".
+- **Trading Range chưa phân định:** hai giả thuyết ngang nhau; thẻ, thanh tiến trình và khung range dùng màu trung tính, dải ghi "TR ?".
 - **Mã sai / không có dữ liệu**: 422 (sai định dạng, thiếu nến), 404 (không có dữ liệu), 502 (nguồn vnstock lỗi). Thông báo tiếng Việt từ server hiện trong vùng biểu đồ.
 - **Thiếu dữ liệu chỉ số**: banner "bỏ qua bối cảnh thị trường"; phân tích vẫn chạy.
 - **Chữ dài**: điều kiện kịch bản (mono) `overflow-wrap: anywhere`; câu trả lời agent ≤ 1.200 ký tự (server kiểm tra); câu hỏi ≤ 500 ký tự.
@@ -440,7 +442,7 @@ Lượt quét cũ hơn phiên giá mới nhất của thị trường hoặc dan
 |---|---|---|
 | Tóm tắt | Điểm chỉ số, thay đổi phiên, nhãn xu hướng, ngày bắt đầu và số phiên | Thiếu lịch sử: "Chưa đủ dữ liệu", ẩn hai thẻ điều kiện |
 | Bốn ô số | Lợi suất 20/60/120 phiên; giảm so với đỉnh 250 phiên | Đỉnh tính theo `high`, cùng định nghĩa với bối cảnh thị trường ở trang cổ phiếu |
-| Biểu đồ | Nến, EMA9 và EMA21 (chỉ để vẽ, không thuộc quy tắc xu hướng), SMA50, SMA200, dấu đỉnh, khối lượng (xanh/đỏ theo nến) kèm TB20, dải xu hướng dưới cùng (`stage_segments`; dải Accumulation từ SC tới LPS đầu tiên, Distribution từ BC tới LPSY đầu tiên, `docs/stage-definitions.md`). Sự kiện SOS, SOW trong range ghi nhãn "SOS nội bộ", "SOW nội bộ" | Mặc định 1N, 6T khi vùng vẽ hẹp hơn 560px; không có logo nổi vì che dải xu hướng, ghi công TradingView bằng dòng chữ có link |
+| Biểu đồ | Nến, EMA9 và EMA21 (chỉ để vẽ, không thuộc quy tắc xu hướng), SMA50, SMA200, dấu đỉnh, khối lượng (xanh/đỏ theo nến) kèm TB20, dải xu hướng dưới cùng (`stage_segments`; dải Accumulation từ SC tới LPS đầu tiên, Distribution từ BC tới LPSY đầu tiên, Re-distribution là loại `redistribution*` cùng màu Distribution, `docs/stage-definitions.md`). Sự kiện SOS, SOW trong range ghi nhãn "SOS nội bộ", "SOW nội bộ" | Mặc định 1N, 6T khi vùng vẽ hẹp hơn 560px; không có logo nổi vì che dải xu hướng, ghi công TradingView bằng dòng chữ có link |
 | Thẻ điều kiện | Giảm: "Vì sao là xu hướng giảm" và "Điều kiện đảo chiều tăng" kèm khoảng cách và mốc gần nhất. Tăng: đối xứng. Đi ngang: điều kiện của cả hai chiều | Đây là quy tắc đặt nhãn của `market_regime`, trang ghi rõ chưa phải tín hiệu đã kiểm định |
 
 Chưa đưa pha Wyckoff của chỉ số vào trang vì ngưỡng detector chưa hiệu chỉnh cho chỉ số. `WYCKOFF_NO_MARKET` hoặc `market.enabled: false`: API trả 404, trang hiện thông báo lỗi.

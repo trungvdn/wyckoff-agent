@@ -21,6 +21,8 @@ import { useLearnMode } from "./LearnMode";
 const STEP_NAMES = {
   accumulation: ["Dừng giảm", "Xây nguyên nhân", "Spring / Test", "SOS / LPS", "Markup"],
   distribution: ["Dừng tăng", "Xây nguyên nhân", "UTAD", "SOW / LPSY", "Markdown"],
+  redistribution: ["Dừng giảm", "Xây nguyên nhân", "UTAD", "SOW / LPSY", "Markdown"],
+  unclear: ["Dừng đà cũ", "Xây nguyên nhân", "Kiểm tra biên", "SOS / SOW", "Thoát range"],
 } as const;
 
 const PHASE_HELP: Record<string, string> = {
@@ -65,42 +67,50 @@ function Panel({ id, title, aside, children }: { id: string; title: string; asid
 function Progress({ d, learn }: { d: Analysis; learn: boolean }) {
   const diag = d.diagnosis;
   const dist = diag.side === "distribution";
-  const names = STEP_NAMES[dist ? "distribution" : "accumulation"];
+  // Trong range mà hai giả thuyết còn ngang nhau: không gọi tên bên nào, không tô màu tăng / giảm
+  const unclear = d.stage.view === "range" && d.stage.title.includes("chưa phân định");
+  const names = STEP_NAMES[unclear ? "unclear" : !dist ? "accumulation" : d.stage.title.startsWith("Re-distribution") ? "redistribution" : "distribution"];
+  const tone = unclear
+    ? { text: "text-fg-2", bar: "bg-line-strong", done: "bg-raised text-fg-2", ring: "border-line-strong text-fg" }
+    : dist
+      ? { text: "text-stage-dist", bar: "bg-stage-dist", done: "bg-stage-dist text-bg", ring: "border-stage-dist text-stage-dist" }
+      : { text: "text-pos", bar: "bg-pos", done: "bg-pos text-on-pos", ring: "border-pos text-pos" };
   const cur = diag.phase ? "ABCDE".indexOf(diag.phase) : -1;
   return (
     <Panel
       id="diag-progress-h"
       title="Giai đoạn"
-      aside={<span className={cx("rounded px-1.5 py-0.5 text-[11px] font-semibold", dist ? "bg-raised text-stage-dist" : "bg-pos-soft text-pos")}>{d.stage.title}</span>}
+      aside={<span className={cx("rounded px-1.5 py-0.5 text-[11px] font-semibold", unclear ? "bg-raised text-fg-2" : dist ? "bg-raised text-stage-dist" : "bg-pos-soft text-pos")}>{d.stage.title}</span>}
     >
-      <ol aria-label={`Pha hiện tại: ${diag.phase ?? "chưa xác định"}`} className="m-0 flex list-none items-start p-0">
+      <ol aria-label={`Pha hiện tại: ${cur >= 0 ? diag.phase : d.phase.title}`} className="m-0 flex list-none items-start p-0">
         {names.map((name, i) => {
           const state = i < cur ? "done" : i === cur ? "current" : "pending";
           return (
             <li key={name} aria-current={state === "current" ? "step" : undefined} className="relative flex flex-1 flex-col items-center gap-1.5">
               {i > 0 && (
-                <span aria-hidden="true" className={cx("absolute top-[11px] right-1/2 h-0.5 w-full", i <= cur ? (dist ? "bg-stage-dist" : "bg-pos") : "bg-line")} />
+                <span aria-hidden="true" className={cx("absolute top-[11px] right-1/2 h-0.5 w-full", i <= cur ? tone.bar : "bg-line")} />
               )}
               <span
                 className={cx(
                   "relative z-[1] grid size-6 place-items-center rounded-full text-[11px] font-bold",
-                  state === "done" && (dist ? "bg-stage-dist text-bg" : "bg-pos text-on-pos"),
-                  state === "current" && `border-2 bg-bg ${dist ? "border-stage-dist text-stage-dist" : "border-pos text-pos"}`,
+                  state === "done" && tone.done,
+                  state === "current" && `border-2 bg-bg ${tone.ring}`,
                   state === "pending" && "bg-raised text-faint",
                 )}
               >
                 {"ABCDE"[i]}
               </span>
-              <span className={cx("text-center text-[10px] leading-tight", state === "current" ? (dist ? "font-semibold text-stage-dist" : "font-semibold text-pos") : state === "done" ? "text-fg-2" : "text-faint")}>
+              <span className={cx("text-center text-[10px] leading-tight", state === "current" ? cx("font-semibold", tone.text) : state === "done" ? "text-fg-2" : "text-faint")}>
                 {name}
               </span>
             </li>
           );
         })}
       </ol>
+      {cur < 0 && d.phase.phase === "potential" && <p className="m-0 text-xs font-medium text-fg-2">{d.phase.title}</p>}
       {learn && diag.phase && PHASE_HELP[diag.phase] && <p className="m-0 text-xs leading-relaxed text-muted">{PHASE_HELP[diag.phase]}</p>}
       <div className="rounded-lg border border-line bg-sunken px-3 py-2.5">
-        <div className={cx("mb-1 flex items-center gap-1.5 text-[11px] font-semibold", dist ? "text-stage-dist" : "text-pos")}>
+        <div className={cx("mb-1 flex items-center gap-1.5 text-[11px] font-semibold", tone.text)}>
           <CircleUser aria-hidden="true" className="size-3.5" strokeWidth={2} />
           Composite Man đang làm gì?
         </div>
