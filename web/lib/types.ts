@@ -2799,6 +2799,89 @@ export interface PaperHistory {
   reasons: PaperReasonStats;
   /** Lãi vay Margin năm (config), cho dòng Lãi vay Margin của sổ cái */
   margin_rate_pct: number;
+  /** Số liệu và thương vụ theo kỳ, mã đang chọn (wyckoff/paper/trades.py) */
+  review: PaperReview;
+  /** Sổ cái dạng sao kê, mới nhất trước: phí, thuế gộp vào dòng mua, bán, kèm số dư sau từng dòng */
+  statement: PaperStatementRow[];
+  as_of: string;
+}
+
+/** Kỳ của tab Lịch sử: 1 tháng, 3 tháng, từ đầu quý, từ lúc mở tài khoản. */
+export type PaperHistoryPeriod = "1m" | "3m" | "quarter" | "all";
+
+export interface PaperTradeSale { date: string; at: string; price: number; quantity: number; value: number; fee: number; tax: number; realized: number; reason: string }
+
+/** Một thương vụ: một lệnh mua và các phần đã bán khớp vào nó (FIFO). Tiền bằng đồng, giá bằng nghìn đồng. */
+export interface PaperTrade {
+  id: number;
+  symbol: string;
+  status: "open" | "partial" | "closed";
+  quantity: number;
+  sold_quantity: number;
+  buy_date: string;
+  buy_at: string;
+  buy_price: number;
+  buy_value: number;
+  buy_fee: number;
+  sell_date: string | null;
+  sell_price: number | null;
+  /** Số phiên từ lúc mua tới lần bán gần nhất (đang giữ thì tới nay) */
+  held: number;
+  realized_vnd: number | null;
+  realized_pct: number | null;
+  cost_vnd: number;
+  /** Đang giữ: % tạm tính theo giá đóng cửa gần nhất */
+  open_pct: number | null;
+  /** % so với giá vốn sau từng phiên, từ phiên mua; null khi không so được (xem `path_note`) */
+  path: number[] | null;
+  path_note: "adjusted" | "no_price" | null;
+  high_pct: number | null;
+  low_pct: number | null;
+  reason: string;
+  sells: PaperTradeSale[];
+  /** Các khoản của phần đã bán, cộng lại bằng `realized_vnd` */
+  money: { buy: number; buy_fee: number; sell: number; sell_fee: number; tax: number; rights: number } | null;
+  note: string | null;
+}
+
+export interface PaperTradeDetail extends PaperTrade {
+  prices: { date: string; close: number }[];
+  unit_cost: number;
+  after: { sessions: number; pct: number } | null;
+}
+
+export interface PaperTradeSide {
+  count: number; avg_vnd: number | null; avg_pct: number | null; max_vnd: number | null;
+  avg_held: number | null; avg_high_pct: number | null; avg_low_pct: number | null;
+}
+
+export interface PaperTradeGroup { label: string; count: number; wins: number; realized_vnd: number; realized_pct: number | null }
+
+export interface PaperReview {
+  period: PaperHistoryPeriod;
+  symbol: string | null;
+  from: string;
+  to: string;
+  symbols: string[];
+  traded: boolean;
+  /** Theo giá vốn bình quân, khớp tab Tài sản */
+  total: { realized_vnd: number; realized_pct: number | null; gross_vnd: number; fee_vnd: number; tax_vnd: number; sells: number };
+  /** Các lần bán của kỳ: tính theo FIFO trừ theo giá vốn bình quân; 0 khi hai cách bằng nhau */
+  fifo_gap: number;
+  /** Lãi lỗ của phần đã bán trước kỳ trong các thương vụ của kỳ */
+  earlier_vnd: number;
+  stats: { count: number; min_closed: number; win: PaperTradeSide; loss: PaperTradeSide; payoff: number | null; breakeven_win_pct: number | null; win_pct: number | null };
+  cumulative: { date: string; change: number; total: number; symbols: string[] }[];
+  trades: PaperTrade[];
+  by_reason: PaperTradeGroup[];
+  by_hold: PaperTradeGroup[];
+}
+
+export interface PaperStatementRow {
+  at: string; kind: PaperLedgerRow["kind"]; amount: number; costs: number; balance: number;
+  symbol: string | null; quantity: number | null; price: number | null; margin_symbol: string | null;
+  /** Lãi vay Margin gộp các ngày liền nhau: ngày đầu và số ngày */
+  since: string; days: number;
 }
 
 /** Kỳ của tab Tài sản: 7 ngày, 1 tháng, 3 tháng, từ đầu quý, từ lúc mở tài khoản. */

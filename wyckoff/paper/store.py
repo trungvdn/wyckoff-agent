@@ -199,6 +199,15 @@ MIGRATIONS = [
                  created TEXT NOT NULL,
                  PRIMARY KEY (rule_id, opened, met_day))""",
              "CREATE INDEX IF NOT EXISTS paper_rule_hits_account ON paper_rule_hits (account_id, side)"),
+    sql_step(12, "đầu tư giả lập: ghi chú của người dùng cho từng thương vụ ở tab Lịch sử (#85)",
+             # Mỗi lệnh mua một ghi chú, sửa tại chỗ; để trống thì xóa dòng. Chữ tự do của người dùng: dữ liệu riêng
+             """CREATE TABLE IF NOT EXISTS paper_trade_notes (
+                 account_id BIGINT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 order_id BIGINT NOT NULL,
+                 note TEXT NOT NULL,
+                 updated TEXT NOT NULL,
+                 PRIMARY KEY (account_id, order_id))"""),
 ]
 
 RULE_STATES = ("none", "near", "met")   # thứ tự tăng dần: chỉ báo khi lên bậc
@@ -1093,6 +1102,40 @@ class PaperStore:
                                                        "AND side = 'buy' AND filled > 0", (acc.id,)).fetchall()}
         return reason_stats(tags, self.fills(), self.rights())
 
+    def order_tags(self) -> dict[int, str | None]:
+        """Lý do của mọi lệnh đã khớp (cả mua và bán) của tài khoản đang xem, theo id lệnh."""
+        with self._connect() as c:
+            acc = self._account(c, datetime.now(TZ), create=False)
+            if acc is None:
+                return {}
+            return {int(r[0]): r[1] for r in c.execute("SELECT id, reason_tag FROM paper_orders WHERE account_id = ? "
+                                                       "AND filled > 0", (acc.id,)).fetchall()}
+
+    def trade_notes(self) -> dict[int, str]:
+        """Ghi chú thương vụ của tài khoản đang xem, theo id lệnh mua."""
+        with self._connect() as c:
+            acc = self._account(c, datetime.now(TZ), create=False)
+            if acc is None:
+                return {}
+            return {int(r[0]): r[1] for r in c.execute("SELECT order_id, note FROM paper_trade_notes WHERE account_id = ? "
+                                                       "AND user_key = ?", (acc.id, self.user)).fetchall()}
+
+    def set_trade_note(self, order_id: int, note: str, now: datetime) -> bool:
+        """Ghi, sửa ghi chú của một lệnh mua đã khớp; chuỗi trống thì xóa. False: lệnh không thuộc tài khoản đang xem."""
+        with self._connect(write=True) as c:
+            acc = self._account(c, now, create=False)
+            if acc is None or c.execute("SELECT 1 FROM paper_fills WHERE account_id = ? AND order_id = ? AND side = 'buy' "
+                                        "LIMIT 1", (acc.id, order_id)).fetchone() is None:
+                return False
+            if note:
+                c.execute("INSERT INTO paper_trade_notes (account_id, user_key, order_id, note, updated) "
+                          "VALUES (?, ?, ?, ?, ?) ON CONFLICT (account_id, order_id) DO UPDATE "
+                          "SET note = excluded.note, updated = excluded.updated",
+                          (acc.id, self.user, order_id, note, _iso(now)))
+            else:
+                c.execute("DELETE FROM paper_trade_notes WHERE account_id = ? AND order_id = ?", (acc.id, order_id))
+        return True
+
     def ledger(self) -> list[dict[str, Any]]:
         """Sổ cái tiền, cũ trước. Dòng mua, bán, phí, thuế kèm mã, chiều, KL, giá (nghìn đồng) của lần khớp; dòng điều
         chỉnh quyền kèm mã (ghép với `paper_rights` theo ngày không hưởng quyền và số tiền); dòng khác các trường này
@@ -1285,7 +1328,7 @@ class PaperStore:
     # ------------------------------------------------------------------ chơi thử (#88)
 
     USER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_ledger", "paper_rules", "paper_rule_alerts",
-                   "paper_rule_states", "paper_rule_hits", "paper_rights", "user_notifications")
+                   "paper_rule_states", "paper_rule_hits", "paper_rights", "paper_trade_notes", "user_notifications")
 
     def claim(self, source: str, now: datetime) -> bool:
         """Chuyển dữ liệu của người dùng `source` (phiên chơi thử) sang người dùng của store. Chỉ khi tài khoản ảo đang mở

@@ -31,6 +31,20 @@ export function AssetsSkeleton() {
   );
 }
 
+/** Khung giữ chỗ của tab Lịch sử: hàng tổng, biểu đồ | so sánh, nhật ký, cùng lưới với nội dung thật. */
+export function HistorySkeleton() {
+  return (
+    <main aria-busy="true" className="flex flex-col gap-4 sm:gap-5">
+      <div className="flex min-h-[282px] flex-col gap-2 sm:min-h-[160px]"><Skeleton className="h-9 w-full sm:w-96" /><Skeleton className="mt-3 h-5 w-32" /><Skeleton className="h-12 w-72 max-w-full" /><Skeleton className="h-5 w-96 max-w-full" /></div>
+      <div className="grid gap-4 sm:gap-5 wide:grid-cols-12">
+        <Card className="min-h-[470px] wide:col-span-8"><Skeleton className="h-9 w-full" /><Skeleton className="h-[320px] w-full flex-1" /></Card>
+        <Card className="min-h-[470px] wide:col-span-4"><Skeleton className="h-6 w-40" /><Skeleton className="h-[360px] w-full flex-1" /></Card>
+      </div>
+      <Card className="min-h-[600px]"><Skeleton className="h-9 w-72 max-w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></Card>
+    </main>
+  );
+}
+
 const load = {
   board: () => import("./PaperBoardView").then((m) => m.PaperBoardView),
   overview: () => import("./PaperOverviewView").then((m) => m.PaperOverviewView),
@@ -43,7 +57,7 @@ export const PaperBoardView = dynamic(load.board, { loading: TabSkeleton });
 export const PaperOverviewView = dynamic(load.overview, { loading: TabSkeleton });
 export const PaperOrdersView = dynamic(load.orders, { loading: TabSkeleton });
 export const PaperAssetsView = dynamic(load.assets, { loading: AssetsSkeleton });
-export const PaperHistoryView = dynamic(load.history, { loading: TabSkeleton });
+export const PaperHistoryView = dynamic(load.history, { loading: HistorySkeleton });
 
 /** Tải gói JS của một tab (song song với số liệu của tab đó). */
 export function preloadPaperTab(tab: PaperTab): Promise<unknown> {

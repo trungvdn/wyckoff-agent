@@ -6,7 +6,7 @@
 import { SetStatus } from "@/components/layout/StatusContext";
 import { cachedPaperTab, type PaperTab } from "@/lib/paperTabCache";
 import { usePaperAccount } from "./PaperAccount";
-import { AssetsSkeleton, PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton } from "./lazyViews";
+import { AssetsSkeleton, HistorySkeleton, PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton } from "./lazyViews";
 
 const STATUS: Record<PaperTab, string> = {
   board: "Đang tải bảng giá…",
@@ -34,7 +34,7 @@ function Cached({ tab, account }: { tab: PaperTab; account: string | null }) {
     return d && <PaperAssetsView initial={d} />;
   }
   const d = cachedPaperTab("history", account);
-  return d && <PaperHistoryView data={d} />;
+  return d && <PaperHistoryView initial={d} />;
 }
 
 export function PaperTabLoading({ tab }: { tab: PaperTab }) {
@@ -43,7 +43,7 @@ export function PaperTabLoading({ tab }: { tab: PaperTab }) {
   return (
     <>
       <SetStatus kind="loading" text={STATUS[tab]} />
-      {cached ?? (tab === "assets" ? <AssetsSkeleton /> : <TabSkeleton />)}
+      {cached ?? (tab === "assets" ? <AssetsSkeleton /> : tab === "history" ? <HistorySkeleton /> : <TabSkeleton />)}
     </>
   );
 }

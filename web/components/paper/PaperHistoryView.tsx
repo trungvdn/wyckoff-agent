@@ -1,385 +1,169 @@
 "use client";
 
-// Tab Lịch sử của Đầu tư giả lập (#85): sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt của tài khoản ảo hiện tại.
-// Component phía trình duyệt: đọc tài khoản đang chọn (`usePaperAccount`) cho link xuất CSV.
-import { useEffect, useState, type ReactNode } from "react";
-import { vnToday } from "@/lib/today";
+// Tab Lịch sử của Đầu tư giả lập (#85, docs/paper-trading.md#lịch-sử): xem lại giao dịch theo thương vụ, từ lúc mua tới lúc bán.
+// Mọi con số do /api/paper/history tính (wyckoff/paper/trades.py), giao diện chỉ định dạng. Các thẻ ở components/paper/history/:
+// - Hàng đầu: kỳ, mã (áp cho cả trang), lãi lỗ đã chốt tách phí và thuế.
+// - Đường đi từng thương vụ hoặc cộng dồn | so sánh khi lãi và khi lỗ; nhật ký; kết quả theo lý do mua, thời gian giữ.
+// Tab giữ sống (PaperTabShell): đổi kỳ, mã, tài khoản thì làm mờ số cũ tới khi số mới về; quay lại tab thì tải lại ngầm.
+import { useEffect, useState } from "react";
 import { ExportLink } from "@/components/forward/ForwardTestView";
-import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
-import { PAPER_EXPORT_FILLS, getPaperHistory, withPaperAccount } from "@/lib/api";
-import { fmtBoardPrice, fmtDate, fmtDateTime, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtRate } from "@/lib/format";
-import { HelpTip } from "@/components/ui/HelpTip";
+import { Card, cx } from "@/components/ui/Card";
+import { getPaperHistory, paperTradesCsv, withPaperAccount } from "@/lib/api";
+import { fmtDate, fmtDateTime, fmtInt, fmtMoney, fmtPct2 } from "@/lib/format";
+import { PAPER_HREF } from "@/lib/market";
 import { rememberPaperTab } from "@/lib/paperTabCache";
-import type { PaperFill, PaperHistory, PaperLedgerRow } from "@/lib/types";
-import { GLOSSARY, Term } from "./glossary";
-import { LEDGER, SIDE, pnlTone } from "./labels";
+import type { PaperHistory, PaperHistoryPeriod, PaperReview } from "@/lib/types";
+import { Segmented } from "./assets/parts";
+import { Term } from "./glossary";
+import { Journal } from "./history/Journal";
+import { realizedTone } from "./history/parts";
+import { GroupCard, WinLossCard } from "./history/SummaryCards";
+import { TradeChartCard } from "./history/TradeCharts";
+import { TradeDrawer } from "./history/TradeDrawer";
+import { LoadError } from "./LoadError";
 import { usePaperAccount } from "./PaperAccount";
-import { usePaperTabActivated } from "./PaperTabShell";
-import { SideBadge } from "./ui/Badges";
-import { DetailList, Drawer } from "./ui/Drawer";
+import { onPaperTabClick, usePaperTabActivated, usePaperTabActive } from "./PaperTabShell";
 import { EmptyState } from "./ui/EmptyState";
-import { FIELD, Segmented } from "./ui/Filters";
-import { KpiCard, KpiGrid } from "./ui/Kpi";
-import { T_HEAD, T_TABLE, T_WRAP, TD, TD_MUTED, TD_NUM, TH, TH_NUM, TR, TR_CLICK } from "./ui/table";
+import { FIELD } from "./ui/Filters";
 
-const tone = pnlTone;
-/** Thẻ Lãi lỗ đã chốt: bằng 0 thì màu chữ thường (chưa chốt gì), khác 0 mới xanh / đỏ. */
-const realizedTone = (x: number) => (x === 0 ? "text-fg" : pnlTone(x));
+const PERIODS: { id: PaperHistoryPeriod; label: string; title: string }[] = [
+  { id: "1m", label: "1T", title: "1 tháng gần nhất" },
+  { id: "3m", label: "3T", title: "3 tháng gần nhất" },
+  { id: "quarter", label: "Quý", title: "Từ đầu quý này" },
+  { id: "all", label: "Tất cả", title: "Từ lúc mở tài khoản" },
+];
 
-/** Cột Chi tiết của Sổ cái tiền: giao dịch của mã nào, từ số API trả về (không tính lại). */
-function ledgerDetail(r: PaperLedgerRow, ratePct: number): string {
-  switch (r.kind) {
-    case "capital": return "Cấp vốn khởi tạo";
-    case "buy":
-    case "sell":
-      return r.symbol && r.quantity != null && r.price != null
-        ? `${SIDE[r.kind]} ${fmtInt(r.quantity)} ${r.symbol} @ ${fmtBoardPrice(r.price)}` : "—";
-    case "fee": return r.symbol ? `Phí giao dịch ${r.symbol}` : "Phí giao dịch";
-    case "tax": return r.symbol ? `Thuế bán ${r.symbol}` : "Thuế bán";
-    case "rights": return r.symbol ? `Bù giá điều chỉnh quyền ${r.symbol}` : "Bù giá điều chỉnh quyền";
-    case "margin_draw": return r.symbol ? `Giải ngân Margin cho lệnh mua ${r.symbol}` : "Giải ngân Margin trả lãi vay";
-    case "margin_repay":
-      // Tiền bán trả nợ của chính mã trước; còn dư thì trả nợ chung (vay trả lãi) và nợ của mã khác
-      if (!r.symbol) return "Trả nợ gốc Margin";
-      if (r.margin_symbol === r.symbol) return `Trả nợ gốc Margin của ${r.symbol} từ tiền bán`;
-      return r.margin_symbol
-        ? `Trả nợ gốc Margin của ${r.margin_symbol} từ tiền bán ${r.symbol}`
-        : `Trả nợ gốc Margin (nợ chung) từ tiền bán ${r.symbol}`;
-    case "margin_interest": return `Lãi vay Margin (${fmtRate(ratePct)}/năm) ngày ${fmtDate(r.at)}`;
-    default: return "—";
-  }
-}
+type Query = { account: string | null; period: PaperHistoryPeriod; symbol: string | null };
+const same = (a: Query, b: Query) => a.account === b.account && a.period === b.period && a.symbol === b.symbol;
 
-const PAGE_SIZE = 12;
-
-type DateRange = { from: string; to: string };
-
-const FILTER_FIELD = FIELD;
-
-/** "2026-12-03" -> "2026-11-03"; ngày không có ở tháng trước thì lấy ngày cuối tháng ("2026-03-31" -> "2026-02-28"). */
-function monthBefore(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const py = m === 1 ? y - 1 : y;
-  const pm = m === 1 ? 12 : m - 1;
-  const last = new Date(Date.UTC(py, pm, 0)).getUTCDate();
-  return `${py}-${String(pm).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
-}
-
-/** Mặc định 1 tháng gần nhất theo giờ Việt Nam. */
-function defaultRange(): DateRange {
-  const to = vnToday();
-  return { from: monthBefore(to), to };
-}
-
-/** Giờ API là giờ Việt Nam ("2026-12-03T10:15:00"), so theo phần ngày; ô trống là không giới hạn đầu đó. */
-function inRange(at: string, r: DateRange): boolean {
-  const day = at.slice(0, 10);
-  return (!r.from || day >= r.from) && (!r.to || day <= r.to);
-}
-
-/** Hàng lọc Từ ngày – Đến ngày (kèm ô lọc khác nếu có) và nút về 1 tháng gần nhất. */
-function FilterBar({ range, onRange, idPrefix, children }: {
-  range: DateRange; onRange: (r: DateRange) => void; idPrefix: string; children?: ReactNode;
-}) {
-  const def = defaultRange();
-  const isDefault = range.from === def.from && range.to === def.to;
-  return (
-    <div className="flex min-h-14 flex-wrap items-end gap-x-3 gap-y-2">
-      <label htmlFor={`${idPrefix}-from`} className="flex flex-col gap-1 text-xs text-muted">
-        Từ ngày
-        <input id={`${idPrefix}-from`} type="date" value={range.from} max={range.to || undefined}
-          onChange={(e) => onRange({ ...range, from: e.target.value })} className={FILTER_FIELD} />
-      </label>
-      <label htmlFor={`${idPrefix}-to`} className="flex flex-col gap-1 text-xs text-muted">
-        Đến ngày
-        <input id={`${idPrefix}-to`} type="date" value={range.to} min={range.from || undefined}
-          onChange={(e) => onRange({ ...range, to: e.target.value })} className={FILTER_FIELD} />
-      </label>
-      {children}
-      <button type="button" disabled={isDefault} onClick={() => onRange(def)}
-        className="h-9 rounded-lg px-2 text-sm text-muted hover:text-fg disabled:invisible max-sm:disabled:hidden">
-        1 tháng gần nhất
-      </button>
-    </div>
-  );
-}
-
-export function PaperHistoryView({ data }: { data: PaperHistory }) {
+/** `latest`: số mới do PaperTabShell tải sau khi đã hiện bản cache (không dựng lại biểu đồ). */
+export function PaperHistoryView({ initial, latest = null }: { initial: PaperHistory; latest?: PaperHistory | null }) {
   const account = usePaperAccount();
-  // Tab giữ sống (PaperTabShell): quay lại tab hoặc đổi tài khoản thì tải lại; lần đầu dùng số server gửi
-  const [view, setView] = useState({ d: data, account });
-  const d = view.d;
+  const active = usePaperTabActive("history");
+  const [filter, setFilter] = useState({ period: initial.review.period, symbol: initial.review.symbol });
+  const [view, setView] = useState<{ d: PaperHistory; q: Query }>({ d: initial, q: { account, ...filter } });
+  const [error, setError] = useState(false);
   const [tick, setTick] = useState(0);
-  usePaperTabActivated("history", () => setTick((t) => t + 1));
+  const [hover, setHover] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const [drafts, setDrafts] = useState<Record<number, string>>({});     // ghi chú đang gõ dở, giữ khi đóng ngăn
+  usePaperTabActivated("history", () => { setOpen(null); setTick((n) => n + 1); });
+  const [prevAccount, setPrevAccount] = useState(account);
+  if (account !== prevAccount) {      // tài khoản khác: bỏ mã đang lọc, ngăn đang mở, lỗi của tài khoản trước
+    setPrevAccount(account);
+    setFilter({ period: filter.period, symbol: null });
+    setOpen(null);
+    setError(false);
+  }
+  const query: Query = { account, ...filter };
+  const [prevLatest, setPrevLatest] = useState(latest);
+  if (latest !== prevLatest) {
+    setPrevLatest(latest);
+    if (latest && same({ account, period: latest.review.period, symbol: latest.review.symbol }, query)) setView({ d: latest, q: query });
+  }
+  const stale = !same(view.q, query);
+  const { period, symbol } = filter;
   useEffect(() => {
-    if (tick === 0 && view.account === account) return;
-    let alive = true;
-    getPaperHistory(account).then((next) => { if (alive) setView({ d: next, account }); }).catch(() => undefined);
-    return () => { alive = false; };
+    if (tick === 0 && !stale) return;
+    const ctl = new AbortController();
+    getPaperHistory(account, period, symbol, ctl.signal)
+      .then((d) => { setView({ d, q: { account, period, symbol } }); setError(false); })
+      .catch(() => { if (!ctl.signal.aborted) setError(true); });
+    return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick, account]);
+  }, [tick, account, period, symbol]);
   // Bản cho loading.tsx khi quay lại tab (lib/paperTabCache.ts)
-  useEffect(() => { rememberPaperTab("history", account, d); }, [account, d]);
-  // Lọc theo ngày (mặc định 1 tháng gần nhất), theo mã và chiều, trên dữ liệu API đã trả về; chuỗi giờ là giờ Việt Nam
-  const [fillRange, setFillRange] = useState(defaultRange);
-  const [fillSymbol, setFillSymbol] = useState("");
-  const [fillSide, setFillSide] = useState<"all" | "buy" | "sell">("all");
-  const [ledgerRange, setLedgerRange] = useState(defaultRange);
-  const [detail, setDetail] = useState<PaperFill | null>(null);
-  // Nhật ký giao dịch gộp Lệnh đã khớp và Sổ cái tiền thành hai tab, phân trang để trang không dài vô tận; đổi tab, bộ lọc thì về trang 1
-  const [journal, setJournal] = useState<"fills" | "ledger">("fills");
-  const [pageAt, setPageAt] = useState({ sig: "", n: 0 });
-  const fillSymbols = [...new Set(d.fills.map((f) => f.symbol))].sort();
-  const allFills = [...d.fills].reverse();
-  const fills = allFills.filter((f) => inRange(f.filled_at, fillRange) && (!fillSymbol || f.symbol === fillSymbol)
-    && (fillSide === "all" || f.side === fillSide));
-  const allLedger = [...d.ledger].reverse();
-  const ledger = allLedger.filter((r) => inRange(r.at, ledgerRange));
-  const sig = [journal, fillRange.from, fillRange.to, fillSymbol, fillSide, ledgerRange.from, ledgerRange.to, account].join("|");
-  const total = journal === "fills" ? fills.length : ledger.length;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(pageAt.sig === sig ? pageAt.n : 0, pages - 1);
-  const setPage = (n: number) => setPageAt({ sig, n });
-  const pageFills = fills.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const pageLedger = ledger.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  // Số đếm cho thẻ thống kê (đếm dòng API trả, không tính tiền)
-  const buys = d.fills.filter((f) => f.side === "buy").length;
-  const closed = d.reasons.rows.reduce((n, x) => n + x.closed, 0);
-  const wins = d.reasons.rows.reduce((n, x) => n + x.wins, 0);
+  useEffect(() => { rememberPaperTab("history", view.q.account, view.d); }, [view]);
+  const { d } = view;
+  const r = d.review;
+  const pick = (next: Partial<typeof filter>) => {
+    // Đang báo lỗi thì ô lọc hiện theo số cũ: đổi tiếp từ đúng cái đang thấy, không giữ ngầm lựa chọn vừa tải hỏng
+    setFilter((f) => ({ ...(error ? { period: r.period, symbol: r.symbol } : f), ...next }));
+    if (error) { setError(false); setTick((n) => n + 1); }
+  };
+  const saved = (id: number, note: string | null) => {
+    setDrafts((x) => Object.fromEntries(Object.entries(x).filter(([k]) => Number(k) !== id)));
+    setView((v) => ({ ...v, d: { ...v.d, review: { ...v.d.review, trades: v.d.review.trades.map((t) => (t.id === id ? { ...t, note } : t)) } } }));
+  };
+  const loading = stale && !error;
+  const wrongAccount = view.q.account !== account;
+  const shownPeriod = PERIODS.find((p) => p.id === r.period)?.label ?? "";
   return (
-    <main className="flex flex-col gap-4 sm:gap-5">
-      <KpiGrid label="Thống kê giao dịch">
-        <KpiCard label={<>Lãi lỗ đã chốt <Term k="realized" /></>} value={fmtPnl(d.realized_total)} tone={realizedTone(d.realized_total)}
-          sub={d.realized_total_pct == null ? "Chưa bán mã nào" : `${fmtPct2(d.realized_total_pct)} trên giá vốn đã bán`}
-          subTone={d.realized_total_pct == null ? undefined : realizedTone(d.realized_total)} />
-        <KpiCard label="Lần khớp" value={fmtInt(d.fills.length)} sub={`${fmtInt(buys)} mua · ${fmtInt(d.fills.length - buys)} bán`} />
-        <KpiCard label="Mã đã giao dịch" value={fmtInt(fillSymbols.length)} sub={`${fmtInt(d.realized.length)} mã đã bán`} />
-        <KpiCard label="Lệnh mua đã bán có lãi" value={closed ? `${fmtInt(wins)}/${fmtInt(closed)}` : "—"}
-          sub={closed ? "Tính theo FIFO, sau phí, thuế" : "Chưa có lệnh mua đã bán"} />
-      </KpiGrid>
-      <div className="grid min-w-0 items-stretch gap-4 sm:gap-5 xl:grid-cols-5">
-        <Card labelledBy="paper-realized-h" className="xl:col-span-2">
-          <CardHeader>
-            <span className="flex items-center gap-1"><Eyebrow id="paper-realized-h">Lãi lỗ đã chốt</Eyebrow><Term k="realized" /></span>
-            <span className={cx("font-mono text-base font-semibold tabular-nums", realizedTone(d.realized_total))}>{fmtPnl(d.realized_total, d.realized_total_pct)}</span>
-          </CardHeader>
-          {d.realized.length > 0 && (
-            <ul className="m-0 flex max-h-64 list-none flex-col gap-2 overflow-y-auto p-0 text-sm">
-              {d.realized.map((r) => (
-                <li key={r.symbol} className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-sunken/50 px-3 py-2">
-                  <span className="font-mono font-semibold">{r.symbol}</span>
-                  <span className={cx("font-mono text-[13px] tabular-nums", realizedTone(r.realized_vnd))}>{fmtPnl(r.realized_vnd, r.realized_pct)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="m-0 mt-auto text-xs text-muted">Sau phí mua, phí bán và thuế bán, tính trên giá vốn bình quân. Tài khoản mở ngày {fmtDate(d.account.created)}.</p>
-        </Card>
-        <ReasonCard data={d} className="xl:col-span-3" />
-      </div>
-      <Card labelledBy="paper-journal-h">
-        <CardHeader className="min-h-11">
-          <h2 id="paper-journal-h" className="sr-only">Nhật ký giao dịch</h2>
-          <Segmented label="Chọn nhật ký" value={journal} onChange={setJournal} options={[
-            { id: "fills", label: "Lệnh đã khớp", count: fills.length },
-            { id: "ledger", label: "Sổ cái tiền", count: ledger.length },
-          ]} />
-          {journal === "fills" && allFills.length > 0 && <ExportLink compact href={withPaperAccount(PAPER_EXPORT_FILLS, account)} title="Tải mọi lệnh đã khớp kèm phí, thuế, dạng CSV" />}
-        </CardHeader>
-        {/* Nhiều trang thì khóa chiều cao vùng bảng bằng đúng 12 dòng, trang cuối ngắn hơn không kéo thẻ co lại */}
-        <div className={cx("flex flex-col gap-3", pages > 1 && "min-h-[600px]")}>
-        {journal === "fills" ? (
-          <>
-            {allFills.length > 0 && (
-              <FilterBar range={fillRange} onRange={setFillRange} idPrefix="paper-fills">
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  Mã
-                  <select value={fillSymbol} onChange={(e) => setFillSymbol(e.target.value)} className={cx(FILTER_FIELD, "font-mono")}>
-                    <option value="">Tất cả mã</option>
-                    {fillSymbols.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </label>
-                <span className="flex flex-col gap-1 text-xs text-muted">
-                  Chiều
-                  <Segmented label="Lọc theo chiều lệnh" value={fillSide} onChange={setFillSide} options={[
-                    { id: "all", label: "Tất cả" }, { id: "buy", label: "Mua" }, { id: "sell", label: "Bán" },
-                  ]} />
-                </span>
-              </FilterBar>
-            )}
-            {fills.length === 0 ? (
-              allFills.length === 0
-                ? <EmptyState title="Chưa có lệnh khớp" text="Lệnh khớp sau phiên (khoảng 15:10) hoặc trong phiên sẽ hiện ở đây kèm phí, thuế." />
-                : <EmptyState compact title="Không có lệnh khớp trong khoảng đã chọn" text="Đổi khoảng ngày, mã hoặc chiều lệnh." />
-            ) : (
-          <div className={T_WRAP}>
-            <table className={cx(T_TABLE, "min-w-[760px]")}>
-              <caption className="sr-only">Lệnh đã khớp, bấm một dòng để xem chi tiết</caption>
-              <thead>
-                <tr className={T_HEAD}>
-                  <th className={TH}>Giờ khớp</th>
-                  <th className={TH}>Mã</th>
-                  <th className={TH}>Chiều</th>
-                  <th className={TH_NUM}>KL</th>
-                  <th className={TH_NUM}>Giá</th>
-                  <th className={TH_NUM}>Giá trị</th>
-                  <th className={TH_NUM}><span className="inline-flex items-center gap-1">Phí + thuế <Term k="feeTax" /></span></th>
-                  <th className={TH}>Về khả dụng</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageFills.map((f) => (
-                  <tr key={f.id} tabIndex={0} className={TR_CLICK} aria-label={`Lần khớp ${SIDE[f.side]} ${f.symbol}, mở chi tiết`}
-                    onClick={() => setDetail(f)}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setDetail(f); } }}>
-                    <td className={cx(TD_MUTED, "font-mono text-[13px] tabular-nums")}>{fmtDateTime(f.filled_at)}</td>
-                    <td className={cx(TD, "font-mono font-semibold")}>{f.symbol}</td>
-                    <td className={TD}><SideBadge side={f.side} /></td>
-                    <td className={TD_NUM}>{fmtInt(f.quantity)}</td>
-                    <td className={TD_NUM}>{fmtBoardPrice(f.price)}</td>
-                    <td className={TD_NUM}>{fmtMoney(f.value)}</td>
-                    <td className={cx(TD_NUM, "text-fg-2")}>{fmtMoney(f.fee + f.tax)}</td>
-                    <td className={cx(TD_MUTED, "font-mono text-[13px] tabular-nums")}>{fmtDateTime(f.available_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+    <main className="flex flex-col gap-4 sm:gap-5" aria-busy={loading || undefined}>
+      {error && <LoadError onRetry={() => { setError(false); setTick((n) => n + 1); }}
+        message={wrongAccount ? "Không tải được lịch sử của tài khoản này. Bên dưới vẫn là số của tài khoản trước."
+          : `Chưa cập nhật được lịch sử. Đang hiện kỳ ${shownPeriod}${r.symbol ? `, mã ${r.symbol}` : ""}, số lúc ${fmtDateTime(d.as_of)}.`} />}
+      {!r.traded ? <Card><EmptyState title="Chưa có thương vụ nào để xem lại"
+        text="Khi một lệnh mua khớp rồi được bán ra, trang này vẽ lại đường đi của giá từ lúc mua tới lúc bán, cùng phí, thuế và lãi lỗ."
+        action={<a href={withPaperAccount(PAPER_HREF, account)} onClick={(e) => onPaperTabClick(e, PAPER_HREF)}
+          className="mt-2 inline-flex h-11 items-center rounded-lg bg-pos px-[18px] text-sm font-semibold text-on-pos no-underline transition-colors hover:bg-pos-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos">Đặt lệnh đầu tiên</a>} /></Card> : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            <Segmented label="Chọn kỳ" value={error ? r.period : period} onChange={(p) => pick({ period: p })} options={PERIODS} />
+            <select aria-label="Lọc theo mã" value={(error ? r.symbol : symbol) ?? ""} onChange={(e) => pick({ symbol: e.target.value || null })} className={cx(FIELD, "max-sm:h-11 max-sm:flex-1")}>
+              <option value="">Tất cả mã</option>
+              {r.symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <ExportLink size="sm" href={paperTradesCsv(r.period, r.symbol, account)} title="Tải thương vụ của kỳ và mã đang chọn, kèm ghi chú, dạng CSV" className="max-sm:h-11 max-sm:flex-1" />
           </div>
-            )}
-          </>
-        ) : (
-          <>
-            <FilterBar range={ledgerRange} onRange={setLedgerRange} idPrefix="paper-ledger" />
-            {ledger.length === 0 ? <EmptyState compact title="Không có khoản nào trong khoảng đã chọn" /> : (
-        <div className={T_WRAP}>
-          <table className={cx(T_TABLE, "min-w-[600px]")}>
-            <thead>
-              <tr className={T_HEAD}>
-                <th className={TH}>Lúc</th>
-                <th className={TH}>Khoản</th>
-                <th className={TH}>Chi tiết</th>
-                <th className={TH_NUM}>Số tiền</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageLedger.map((r, i) => (
-                <tr key={`${r.at}-${page * PAGE_SIZE + i}`} className={cx(TR, "hover:bg-raised/40")}>
-                  <td className={cx(TD_MUTED, "font-mono text-[13px] tabular-nums")}>{fmtDateTime(r.at)}</td>
-                  <td className={TD}>{LEDGER[r.kind] ?? r.kind}</td>
-                  <td className={cx(TD, r.kind === "buy" || r.kind === "sell" ? "font-mono text-[13px] text-fg-2 tabular-nums" : "text-muted")}>{ledgerDetail(r, d.margin_rate_pct)}</td>
-                  <td className={cx(TD_NUM, tone(r.amount))}>{fmtMoney(r.amount, true)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-            )}
-          </>
-        )}
-        </div>
-        <Pager page={page} pages={pages} total={total} onPage={setPage} />
-      </Card>
-      <Drawer open={detail != null} onClose={() => setDetail(null)}
-        title={detail ? `Lần khớp ${SIDE[detail.side]} ${detail.symbol}` : ""}
-        subtitle={detail && <span className="inline-flex items-center gap-2"><SideBadge side={detail.side} /> Lệnh #{detail.order_id}</span>}>
-        {detail && (
-          <>
-            <DetailList title="Khớp lệnh" rows={[
-              { label: "Giờ khớp", value: fmtDateTime(detail.filled_at) },
-              { label: "Phiên", value: fmtDate(detail.session_date) },
-              { label: "Khối lượng", value: fmtInt(detail.quantity) },
-              { label: "Giá khớp", value: fmtBoardPrice(detail.price) },
-            ]} />
-            <DetailList title="Tiền" rows={[
-              { label: "Giá trị khớp", value: fmtMoney(detail.value) },
-              { label: "Phí giao dịch", value: fmtMoney(detail.fee) },
-              ...(detail.side === "sell" ? [{ label: "Thuế bán", value: fmtMoney(detail.tax) }] : []),
-            ]} />
-            <DetailList title="Thanh toán" rows={[
-              { label: detail.side === "buy" ? "Cổ phiếu về khả dụng" : "Tiền bán về khả dụng", value: fmtDateTime(detail.available_at) },
-            ]} />
-            <p className="m-0 text-xs text-muted">
-              {detail.side === "buy"
-                ? "Phí mua cộng vào giá vốn. Cổ phiếu mua về tài khoản ngày T+2."
-                : "Phí bán và thuế bán trừ vào tiền nhận về. Tiền bán dùng mua ngay được, về khả dụng để rút ngày T+2."}
-            </p>
-          </>
-        )}
-      </Drawer>
+          {r.total.sells > 0 ? (
+            <>
+              <Hero r={r} dim={loading} />
+              <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-12">
+                <TradeChartCard r={r} hover={hover} onHover={setHover} onOpen={setOpen} dim={loading} />
+                <WinLossCard r={r} dim={loading} />
+              </div>
+            </>
+          ) : <Card><EmptyState compact title={r.period === "all" && !r.symbol ? "Chưa bán thương vụ nào" : "Chưa bán thương vụ nào trong kỳ này"}
+            text={r.period === "all" && !r.symbol ? "Lãi lỗ và đường đi của giá hiện ở đây sau lần bán đầu tiên." : "Chọn kỳ dài hơn hoặc mã khác để xem lại."} /></Card>}
+          <Journal d={d} account={account} hover={hover} onHover={setHover} onOpen={setOpen} dim={loading} />
+          {r.by_reason.length > 0 && (
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-2">
+              <GroupCard id="paper-by-reason-h" title="Theo lý do mua" note="Lý do bạn chọn khi đặt lệnh mua" rows={r.by_reason} dim={loading} />
+              <GroupCard id="paper-by-hold-h" title="Theo thời gian giữ" note="Từ phiên mua tới lần bán gần nhất" rows={r.by_hold} dim={loading} />
+            </div>
+          )}
+          <p className="m-0 max-w-[90ch] text-[13px] text-muted">
+            Mỗi thương vụ là một lệnh mua; phần bán tính vào lệnh mua cũ nhất trước (FIFO), đã trừ phí và thuế.
+            {r.fifo_gap !== 0 && <> Tổng ở đầu trang tính theo giá vốn bình quân như tab Tài sản, nên cộng các thương vụ lệch <span className="font-mono tabular-nums">{fmtMoney(r.fifo_gap, true)}</span>.</>}
+            {r.earlier_vnd !== 0 && <> Có thương vụ bán nhiều lần đã chốt <span className="font-mono tabular-nums">{fmtMoney(r.earlier_vnd, true)}</span> trước kỳ này; số đó nằm trong lãi lỗ của thương vụ, không nằm trong tổng của kỳ.</>}
+            {" "}Trang này mô tả giao dịch đã qua của bạn, không phải khuyến nghị mua bán.
+          </p>
+        </>
+      )}
+      {/* Ngăn vẽ ở body nên không ẩn theo tab: tab khác đang hiện thì đóng */}
+      <TradeDrawer t={!active || wrongAccount ? null : r.trades.find((t) => t.id === open) ?? null} account={account} draft={open == null ? undefined : drafts[open]}
+        onDraft={(id, text) => setDrafts((x) => ({ ...x, [id]: text }))} onSaved={saved} onClose={() => setOpen(null)} />
     </main>
   );
 }
 
-/** Thanh phân trang của nhật ký: "1–12 / 83" và nút Trước, Sau; ẩn khi chỉ có một trang. Chiều cao khóa để không giật khi đổi tab. */
-function Pager({ page, pages, total, onPage }: { page: number; pages: number; total: number; onPage: (n: number) => void }) {
-  const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
-  const to = Math.min(total, (page + 1) * PAGE_SIZE);
-  const btn = "h-8 max-sm:h-10 cursor-pointer rounded-lg border border-line-strong px-3 text-[13px] text-fg-2 transition-colors hover:border-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40";
+function Hero({ r, dim }: { r: PaperReview; dim: boolean }) {
+  const t = r.total;
+  const n = r.stats.count;
   return (
-    <div className={cx("flex min-h-8 items-center justify-between gap-3 border-t border-line pt-3 text-xs text-muted", total === 0 && "invisible")}>
-      <span className="font-mono tabular-nums">{fmtInt(from)}–{fmtInt(to)} / {fmtInt(total)}</span>
-      {pages > 1 && (
-        <nav aria-label="Phân trang" className="flex items-center gap-2">
-          <button type="button" className={btn} disabled={page === 0} onClick={() => onPage(page - 1)}>Trước</button>
-          <span className="font-mono tabular-nums">{fmtInt(page + 1)}/{fmtInt(pages)}</span>
-          <button type="button" className={btn} disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>Sau</button>
-        </nav>
-      )}
-    </div>
+    <section aria-labelledby="paper-realized-h" className={cx("flex flex-wrap items-end justify-between gap-x-10 gap-y-4 transition-opacity", dim && "opacity-60")}>
+      <div className="min-w-0">
+        <h2 id="paper-realized-h" className="m-0 flex items-center gap-1 text-[15px] font-medium text-muted">Lãi lỗ đã chốt{r.symbol && ` của ${r.symbol}`} <Term k="realized" /></h2>
+        <p className={cx("m-0 text-[34px] leading-tight font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-[50px]", realizedTone(t.realized_vnd))}>{fmtMoney(t.realized_vnd, true)}</p>
+        <p className="m-0 mt-1 text-sm text-muted tabular-nums">
+          {fmtInt(n)} thương vụ đã bán từ {fmtDate(r.from)}, {fmtInt(r.stats.win.count)} có lãi. Trên giá vốn đã bán: <span className={cx("font-mono font-semibold", realizedTone(t.realized_vnd))}>{fmtPct2(t.realized_pct)}</span>
+        </p>
+      </div>
+      <dl className="m-0 flex flex-wrap gap-x-7 gap-y-2 max-sm:w-full max-sm:justify-between max-sm:gap-x-3">
+        <Part label="Trước phí, thuế" value={fmtMoney(t.gross_vnd, true)} tone={realizedTone(t.gross_vnd)} />
+        <Part label="Phí giao dịch" value={fmtMoney(-t.fee_vnd)} />
+        <Part label="Thuế bán" value={fmtMoney(-t.tax_vnd)} />
+      </dl>
+    </section>
   );
 }
 
-/** Lãi lỗ đã chốt theo lý do của lệnh mua (khớp FIFO ở server). Chỉ mô tả kết quả của chính người dùng. */
-function ReasonCard({ data: d, className }: { data: PaperHistory; className?: string }) {
-  const r = d.reasons;
-  const closed = r.rows.reduce((n, x) => n + x.closed, 0);
+function Part({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <Card labelledBy="paper-reasons-h" className={className}>
-      {/* Cách tính (FIFO) ở tooltip của (?) cạnh tiêu đề thay cho đoạn chữ dưới bảng */}
-      <span className="flex items-center gap-1">
-        <Eyebrow id="paper-reasons-h">Kết quả theo lý do vào lệnh</Eyebrow>
-        <HelpTip term="Kết quả theo lý do vào lệnh">
-          {GLOSSARY.reason[1]}{" "}
-          Phần bán được tính vào lệnh mua cũ nhất trước (FIFO), có phí và thuế, nên tổng
-          {r.rows.length > 0 ? ` ${fmtPnl(r.realized_total, r.realized_total_pct)}` : ""} có thể lệch nhẹ so với lãi lỗ đã
-          chốt theo giá vốn bình quân ở thẻ trên.
-        </HelpTip>
-      </span>
-      {r.rows.length === 0 ? (
-        <p className="m-0 text-sm text-muted">Chưa có lệnh mua khớp. Chọn lý do vào lệnh ở khung Đặt lệnh để xem lại tại đây.</p>
-      ) : (
-        <div className={T_WRAP}>
-          <table className={cx(T_TABLE, "min-w-[480px]")}>
-            <thead>
-              <tr className={T_HEAD}>
-                <th className="py-2 pr-3 font-medium">Lý do</th>
-                <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Lệnh mua</th>
-                <th className="py-2 pr-3 text-right font-medium whitespace-nowrap" title="Lệnh mua đã bán một phần hoặc hết">Đã bán</th>
-                <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Lãi lỗ đã chốt</th>
-                <th className="py-2 text-right font-medium">Có lãi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.rows.map((x) => (
-                <tr key={x.tag} className={TR}>
-                  <td className={cx("py-2 pr-3", x.tag === "none" && "text-muted")}>{x.label}</td>
-                  <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtInt(x.orders)}</td>
-                  <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtInt(x.closed)}</td>
-                  <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", x.closed ? tone(x.realized_vnd) : "text-muted")}>
-                    {x.closed ? fmtPnl(x.realized_vnd, x.realized_pct) : "—"}
-                  </td>
-                  <td className="py-2 text-right font-mono tabular-nums text-muted">{x.closed ? `${fmtInt(x.wins)}/${fmtInt(x.closed)}` : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {r.rows.length > 0 && closed < r.min_closed && (
-        <p className="m-0 text-xs text-muted">
-          Mới có {fmtInt(closed)} lệnh mua đã bán, ít hơn {fmtInt(r.min_closed)} lệnh thì chưa đủ để kết luận.
-        </p>
-      )}
-    </Card>
+    <div className="min-w-0">
+      <dt className="text-[13px] text-muted">{label}</dt>
+      <dd className={cx("m-0 font-mono text-[13px] font-semibold whitespace-nowrap tabular-nums sm:text-[17px]", tone ?? "text-fg")}>{value}</dd>
+    </div>
   );
 }

@@ -6,7 +6,7 @@ import { ApiError, getPaperHistory } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Lịch sử giả lập" };
 
-/** /dau-tu-gia-lap/lich-su: sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt (#85). */
+/** /dau-tu-gia-lap/lich-su: thương vụ, lệnh đã khớp, sổ cái tiền (#85). */
 type Props = { searchParams: Promise<{ "tai-khoan"?: string }> };
 
 export default async function PaperHistoryPage({ searchParams }: Props) {
@@ -16,5 +16,5 @@ export default async function PaperHistoryPage({ searchParams }: Props) {
     throw err;
   });
   if (data instanceof ApiError) return <ErrorPanel title="Không tải được lịch sử giả lập" message={data.message} />;
-  return <PaperChildTab tab="history"><PaperHistoryView data={data} /></PaperChildTab>;
+  return <PaperChildTab tab="history"><PaperHistoryView initial={data} /></PaperChildTab>;
 }
