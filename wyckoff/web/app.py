@@ -71,6 +71,7 @@ from wyckoff.web.auth import (valid_email, ACTIVATE_TTL, COOKIE_NAME, AuthConfig
 from wyckoff import email_templates
 from wyckoff import facebook_oauth, google_oauth
 from wyckoff import mfa as mfa_lib
+from wyckoff.web.quick import fundamental_quick, wyckoff_quick
 from wyckoff.web.reading import build_reading, lock_reading
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
@@ -4411,6 +4412,20 @@ def create_app(settings: Settings | None = None,
         view = None if mine is None else entry.view if t == "1D" else store.get(s, "1D").view
         return {**reading, "my_plan": mine.view(plan_state(mine, view, engine_id(cfg))) if mine and view else None}
 
+    @app.get("/api/analysis/{symbol}/quick")
+    def analysis_quick(symbol: str) -> dict[str, Any]:
+        """Popup Phân tích Wyckoff trên biểu đồ Đặt lệnh, khung ngày. Lượt xem và phần khóa theo gói như Hồ sơ Wyckoff."""
+        user, s = current_user(), _symbol(symbol)
+        require_demo([s])
+        entry = store.get(s, "1D")
+        claim_analysis([s])
+        info = symbol_names.get(s)
+        reading = build_reading(entry.view, entry.payload, (info.exchange if info else "") or cfg.data.exchange, index=is_index(s, store.cfg))
+        if s != DEMO_SYMBOL and not access.allows(user, "wyckoff_reading"):
+            reading = lock_reading(reading)
+        # `metered`: hạng giới hạn số mã mỗi ngày, giao diện không tự tải mã khác khi người dùng chỉ đổi mã
+        return {**wyckoff_quick(entry.view, reading), "metered": access.tier(user).analysis_max is not None}
+
     def _plan_symbol(symbol: str) -> str:
         """Mã được lập kế hoạch: cùng điều kiện với bước 3 tới 6 của Hồ sơ Wyckoff."""
         s = _symbol(symbol)
@@ -4530,6 +4545,17 @@ def create_app(settings: Settings | None = None,
         if period not in ("quarter", "year"):
             raise HTTPException(422, "period phải là quarter hoặc year.")
         return financial_view(financial_store.report(sym), annual=period == "year")
+
+    @app.get("/api/stocks/{symbol}/financials/quick")
+    def stock_financials_quick(symbol: str) -> dict[str, Any]:
+        """Popup Phân tích cơ bản trên biểu đồ Đặt lệnh: rút gọn từ báo cáo quý và P/E của `/summary`."""
+        sym = _symbol(symbol)
+        require_demo([sym])
+        try:
+            summary = stock_summary(sym)
+        except HTTPException:   # mã chưa có nến trong cache: vẫn xem được báo cáo, chỉ thiếu P/E
+            summary = {}
+        return {"symbol": sym, **fundamental_quick(financial_view(financial_store.report(sym)), summary)}
 
     @app.post("/api/ask")
     def ask(body: AskBody) -> dict[str, Any]:

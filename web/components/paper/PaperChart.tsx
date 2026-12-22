@@ -128,12 +128,14 @@ const candleData = (d: PaperChartData) => d.bars.map((b) => ({ time: b.t.slice(0
 const volumeData = (d: PaperChartData, color: (name: string) => string) =>
   d.bars.map((b) => ({ time: b.t.slice(0, 10) as Time, value: b.v, color: color(b.c >= b.o ? "pos-dim" : "neg-dim") }));
 
-export function PaperChart({ data: d, realtime, draft: store = null, leading }: {
+export function PaperChart({ data: d, realtime, draft: store = null, leading, trailing }: {
   data: PaperChartData; realtime?: RealtimeBar | null;
   /** Lệnh đang soạn ở phiếu: vẽ đường kéo được khi cùng mã */
   draft?: DraftStore | null;
   /** Nút đứng đầu thanh công cụ (ẩn, hiện cột mã) */
   leading?: ReactNode;
+  /** Nhóm nút ghim ở cuối thanh công cụ, không cuộn theo (phân tích nhanh) */
+  trailing?: ReactNode;
 }) {
   const drafted = useSyncExternalStore(store?.subscribe ?? noSub, store?.get ?? noDraft, noDraft);
   const draft = drafted?.symbol === d.symbol ? drafted : null;
@@ -403,16 +405,19 @@ export function PaperChart({ data: d, realtime, draft: store = null, leading }: 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Thanh công cụ một hàng cao 36px; màn hẹp thì cuộn ngang, không xuống dòng */}
-      <div className="no-scrollbar flex h-9 flex-none items-center gap-0.5 overflow-x-auto border-b border-line px-2.5 text-xs">
-        {leading}
-        <div role="group" aria-label="Khoảng thời gian hiển thị" className="flex flex-none gap-0.5">
-          {PRESETS.map((o) => (
-            <button key={o.id} type="button" aria-pressed={preset === o.id} onClick={() => selectPreset(o.id)} className={toolCls(preset === o.id)}>{o.label}</button>
-          ))}
+      <div className="flex h-9 flex-none items-center border-b border-line max-sm:h-11">
+        <div className="no-scrollbar flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pl-2.5 text-xs">
+          {leading}
+          <div role="group" aria-label="Khoảng thời gian hiển thị" className="flex flex-none gap-0.5">
+            {PRESETS.map((o) => (
+              <button key={o.id} type="button" aria-pressed={preset === o.id} onClick={() => selectPreset(o.id)} className={toolCls(preset === o.id)}>{o.label}</button>
+            ))}
+          </div>
+          <span aria-hidden="true" className="mx-1.5 h-4 w-px flex-none bg-line-strong" />
+          <button type="button" aria-pressed={ema} onClick={() => setEma((x) => !x)} title="Đường trung bình lũy thừa của giá đóng cửa 20 và 50 phiên" className={toolCls(ema)}>EMA 20 · 50</button>
+          <button type="button" aria-pressed={bands} onClick={() => setBands((x) => !x)} disabled={!d.quote} title="Giá trần, tham chiếu và sàn của phiên áp dụng" className={toolCls(bands)}>Trần / TC / Sàn</button>
         </div>
-        <span aria-hidden="true" className="mx-1.5 h-4 w-px flex-none bg-line-strong" />
-        <button type="button" aria-pressed={ema} onClick={() => setEma((x) => !x)} title="Đường trung bình lũy thừa của giá đóng cửa 20 và 50 phiên" className={toolCls(ema)}>EMA 20 · 50</button>
-        <button type="button" aria-pressed={bands} onClick={() => setBands((x) => !x)} disabled={!d.quote} title="Giá trần, tham chiếu và sàn của phiên áp dụng" className={toolCls(bands)}>Trần / TC / Sàn</button>
+        {trailing}
       </div>
       <div className="relative min-h-0 flex-1">
         <div

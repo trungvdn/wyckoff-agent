@@ -206,6 +206,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/auth/logout` | Xóa phiên và cookie; trả 204 |
 | GET | `/api/analysis/{symbol}?tf=1D\|1W&refresh=` | View model: `bars`, `view_from`, `ranges`, `chart_events`, `phase`, `confidence`, `events`, `scenarios`, `levels`, `target`, `market`, `notices`, `warnings` |
 | GET | `/api/analysis/{symbol}/reading?tf=1D\|1W` | Hồ sơ Wyckoff sáu bước (#106): `steps`, `context`, `structure`, `supply`, `sessions`, `composite`, `decision`, `hypotheses`, `log`, `plans`, `bars`, `locked` ([wyckoff-reading.md](wyckoff-reading.md)) |
+| GET | `/api/analysis/{symbol}/quick` | Popup Phân tích Wyckoff ở biểu đồ Đặt lệnh: `headline`, `meter`, `line`, `band`, `marks`, `phase`, `rows`, `next`, `locked`, `metered`; tính lượt xem như `/reading` ([chi tiết](paper-trading.md#phân-tích-nhanh)) |
+| GET | `/api/stocks/{symbol}/financials/quick` | Popup Phân tích cơ bản: `status` (`ok`, `missing`, `unsupported`), `headline`, `quarters`, `rows`, `note` ([chi tiết](paper-trading.md#phân-tích-nhanh)) |
 | GET | `/api/wyckoff/overview` | Toàn cảnh Wyckoff (#106): `zones` (số mã từng vùng chu kỳ), `totals`, `rows`, `index`, `changes` (đổi trạng thái giữa hai lượt quét cùng bộ quy tắc), `plans` (kế hoạch của bạn), `locked`; hạng có `analysis_max` không nhận tên mã chưa xem ([chi tiết](wyckoff-overview.md)) |
 | POST | `/api/analysis/{symbol}/position-size` | Khối lượng theo mức lỗ chịu được, thân `{entry, stop, capital_vnd, risk_pct}`; chỉ tính, không lưu |
 | PUT, DELETE | `/api/analysis/{symbol}/plan` | Lưu, xóa Kế hoạch của bạn theo tài khoản, thân `{entry, stop, risk_pct, notify_confirm, notify_stop, notify_change}`, không vốn; đọc ở `my_plan` của `/reading` ([chi tiết](wyckoff-reading.md#lưu-và-báo-tin)) |

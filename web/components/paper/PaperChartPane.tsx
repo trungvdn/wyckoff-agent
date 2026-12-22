@@ -15,8 +15,11 @@ import { fmtBoardPrice, fmtPct2, fmtRate } from "@/lib/format";
 import type { PaperChartData, RealtimeBar, SymbolItem } from "@/lib/types";
 import { useFlash } from "@/lib/useFlash";
 import { useRealtime } from "@/lib/useRealtime";
+import type { QuickKind } from "@/lib/quick";
 import { idleQueue } from "@/lib/whenIdle";
 import { LoadError } from "./LoadError";
+import { usePaperTrial } from "./PaperHeader";
+import { QuickAnalysis, QuickButtons } from "./quick/QuickAnalysis";
 import type { DraftStore } from "./orderDraft";
 
 /** Giữ chỗ đúng thanh công cụ 36px và vùng nến của PaperChart nên biểu đồ hiện ra không đẩy gì. */
@@ -24,7 +27,7 @@ function ChartSkeleton() {
   return (
     <div role="status" className="flex h-full flex-col">
       <span className="sr-only">Đang tải biểu đồ…</span>
-      <div className="flex h-9 flex-none items-center gap-2 border-b border-line px-3"><Skeleton className="h-5 w-40" /><Skeleton className="h-5 w-24" /></div>
+      <div className="flex h-9 flex-none items-center gap-2 border-b border-line px-3 max-sm:h-11"><Skeleton className="h-5 w-40" /><Skeleton className="h-5 w-24" /></div>
       <div className="min-h-0 flex-1 p-3"><Skeleton className="h-full" /></div>
     </div>
   );
@@ -188,8 +191,20 @@ export const PaperChartPane = memo(function PaperChartPane({ symbol, account, he
   const headSymbol = chartError ? symbol : pane.chart?.symbol ?? symbol;
   // Số realtime đang hiện là của mã đang chọn mà lần hỏi gần nhất lỗi hoặc quá lâu chưa có số mới
   const rtStale = ready && realtime.stale;
+  // Popup phân tích nhanh; đóng thì trả con trỏ về nút đã mở
+  const trial = usePaperTrial();
+  const sectionRef = useRef<HTMLElement>(null);
+  const [quick, setQuick] = useState<QuickKind | null>(null);
+  const quickRef = useRef<QuickKind | null>(null);
+  useEffect(() => { quickRef.current = quick; });
+  const closeQuick = useCallback(() => {
+    const kind = quickRef.current;
+    const inside = document.activeElement?.closest(".quick-pop") != null;
+    setQuick(null);
+    if (inside) sectionRef.current?.querySelector<HTMLElement>(`[data-quick="${kind}"]`)?.focus({ preventScroll: true });
+  }, []);
   return (
-    <section aria-labelledby="paper-chart-h" className="flex h-full min-h-0 flex-col">
+    <section ref={sectionRef} aria-labelledby="paper-chart-h" className="flex h-full min-h-0 flex-col">
       {/* Mất kết nối realtime thì giữ giá cuối nhưng làm mờ, badge ghi rõ giờ của số */}
       <ChartHead symbol={headSymbol} chart={pane.chart && !chartError ? pane.chart : null} rt={realtime.on ? pane.rt : null}
         dim={!(ready && !rtStale)} marginAllowed={marginAllowed} onSelect={onSelect}
@@ -200,11 +215,13 @@ export const PaperChartPane = memo(function PaperChartPane({ symbol, account, he
       <div className={cx("relative min-h-0 wide:flex-1 max-wide:h-[max(300px,calc(100dvh_-_384px))]", hiddenOnPhone && "max-wide:hidden")}>
         {pane.chart && !chartError ? (
           <div aria-busy={!ready} className={cx("h-full transition-opacity duration-150", ready ? "opacity-100" : "opacity-50")}>
-            <PaperChart data={pane.chart} realtime={pane.rt} draft={draft} leading={leading} />
+            <PaperChart data={pane.chart} realtime={pane.rt} draft={draft} leading={leading}
+              trailing={<QuickButtons open={quick} onToggle={(k) => setQuick((x) => (x === k ? null : k))} />} />
           </div>
         ) : chartError ? (
           <div className="grid h-full place-items-center p-4"><LoadError message={chartError} onRetry={() => { setChartView(null); setAttempt((x) => x + 1); }} /></div>
         ) : <ChartSkeleton />}
+        {quick && active && <QuickAnalysis kind={quick} symbol={symbol} trial={trial} anchor={sectionRef} onClose={closeQuick} onSwitch={setQuick} />}
         {/* Màn hẹp không đủ chỗ cho badge ở đầu khung: mất kết nối thì báo ngay trên biểu đồ, không đẩy bố cục */}
         {realtime.on && rtStale && !chartError && (
           <div role="status" className="pointer-events-none absolute inset-x-0 bottom-9 flex justify-center lg:hidden"><LiveBadge rt={pane.rt} stale className="bg-raised" /></div>
