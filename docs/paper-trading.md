@@ -54,6 +54,14 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
   450ms, chừa `scroll-mt-4`; bật giảm chuyển động thì nhảy thẳng), không chờ số liệu. Biểu đồ lưu cache theo (tài
   khoản, mã) trong trang và tải trước các mã đang giữ, nên đổi mã trong Danh mục hiện ngay rồi tải lại ngầm; mã chưa có
   trong cache thì giữ biểu đồ cũ mờ `opacity-50` tới khi số liệu mới về (không xóa trắng).
+- Tải nhanh trang Đặt lệnh (22/12/2026). Gói JS: `page.tsx` chỉ kéo view của tab trên URL; tab khác (`lazyViews.tsx`), hộp sửa
+  lệnh và thêm quy tắc bán (`lazyDialogs.tsx`), thư viện biểu đồ (`PaperChartPane.tsx`), tab Quy tắc bán là gói riêng, tải trước
+  lần lượt lúc trang rảnh (`idleQueue` ở `web/lib/whenIdle.ts`). Báo giá, biểu đồ của mã đang giữ và các tài khoản khác cũng tải
+  trước lúc rảnh, sau khi mã đang xem đã hiện. Số nhảy theo giây nằm ở component nhỏ: giá trực tiếp ở `PaperChartPane`, bước giá ở
+  `DepthProvider` (`PaperDepth.tsx`), dòng danh mục, lệnh khớp là `memo`; form chỉ nhận `TicketAccount` (sức mua, Margin, khả dụng,
+  phí) nên không vẽ lại khi giá đổi. Thêm số realtime mới thì đọc ở component lá, không đưa vào `PaperOverviewView`.
+- Tab Đặt lệnh đang ẩn (đang ở Bảng giá, Tài sản...) thì tạm dừng hỏi giá, bước giá, tài khoản; quay lại thì hỏi ngay một lần và
+  vẫn báo lệnh khớp thêm trong lúc ẩn (`check` của `useLiveFills`). Server vẫn khớp lệnh và lưu lệnh khớp như thường.
 - Bảng lệnh (Lệnh trong ngày ở Tổng quan và tab Sổ lệnh, `OrderRows`): cột Phiên ghi `11:11 · 26/11/2026` (giờ đặt ·
   ngày phiên áp dụng, font mono); cột KL / khớp đệm phải rộng; Trạng thái là pill nền mờ (`statusParts`, `STATUS_PILL` ở
   `labels.ts`): Khớp hết, Khớp một phần xanh `bg-pos/15`; Chờ khớp, Chờ hủy vàng `bg-ref/15`; Đã hủy, Hết hạn, Đã sửa

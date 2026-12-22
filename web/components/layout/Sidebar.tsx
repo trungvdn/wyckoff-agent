@@ -10,7 +10,7 @@ import { TopbarRealAccount } from "@/components/referral/RealAccountEntry";
 import { QuickSearch } from "@/components/search/QuickSearch";
 import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { HoverTip } from "@/components/ui/HoverTip";
-import { getSession, getSubscription } from "@/lib/api";
+import { sharedSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isPortfolioPage, normalizeSymbol, PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
 import { PROFILE_CHANGED_EVENT } from "@/lib/profile";
@@ -40,8 +40,9 @@ export function Sidebar() {
   // Phân tích cổ phiếu chỉ mở mã DEMO (chờ hợp đồng nguồn dữ liệu): mục menu mở, mã mặc định là DEMO
   const [demoOnly, setDemoOnly] = useState(false);
   useEffect(() => {
-    const ctrl = new AbortController();
-    getSession(ctrl.signal).then((s) => {
+    let alive = true;
+    sharedSession().then((s) => {
+      if (!alive) return;
       setCanLogout(s.enabled && s.authenticated);
       setLogin(s.enabled ? (s.email ?? s.username) : null);
       setProfile(s.profile ?? null);
@@ -52,21 +53,24 @@ export function Sidebar() {
     }).catch(() => {});
     const onProfile = (e: Event) => setProfile((e as CustomEvent<UserProfile>).detail);
     window.addEventListener(PROFILE_CHANGED_EVENT, onProfile);
-    return () => { ctrl.abort(); window.removeEventListener(PROFILE_CHANGED_EVENT, onProfile); };
+    return () => { alive = false; window.removeEventListener(PROFILE_CHANGED_EVENT, onProfile); };
   }, []);
   // Hạn dùng của gói (#35): tải khi mở trang và khi trang Gói dịch vụ báo vừa thanh toán xong
   const [sub, setSub] = useState<SubscriptionWithAccess | null>(null);
   // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ. Danh mục khóa với bản miễn phí từ 29/11/2026
   const soon = sub != null && sub.sales_open !== true;   // chưa mở bán gói: mục khóa ghi "Sắp ra mắt"
   const locked = (f: "screener" | "portfolio") => sub != null && !sub.access.features[f];
+  // Theo mục đang mở, không theo từng đường dẫn: đổi tab trong Đầu tư giả lập không hỏi lại gói
+  const bare = isBarePage(pathname);
+  const section = pathname.split("/")[1];
   useEffect(() => {
-    if (isBarePage(pathname) || trial !== false) return; // người chơi thử không có gói
+    if (bare || trial !== false) return; // người chơi thử không có gói
     const ctrl = new AbortController();
     const load = () => { getSubscription(ctrl.signal).then(setSub).catch(() => {}); };
     load();
     window.addEventListener(BILLING_CHANGED_EVENT, load);
     return () => { ctrl.abort(); window.removeEventListener(BILLING_CHANGED_EVENT, load); };
-  }, [pathname, trial]);
+  }, [bare, section, trial]);
   // Mục Trò chơi (#103, gồm Đấu trí bảng điện là Giải đấu cũ): luôn hiện với thành viên, chơi thử thì không
   const showGames = trial === false;
   // Sổ lệnh trong mục con Danh mục cùng điều kiện với tab của #20: chỉ hỏi API khi là admin
@@ -79,7 +83,7 @@ export function Sidebar() {
     pathname, trial, soonPages, stocksOpen, showGames, salesSoon: soon, trading, stockSymbol,
     locked: { portfolio: locked("portfolio"), screener: locked("screener") },
   });
-  if (isBarePage(pathname)) return null;
+  if (bare) return null;
   const member = trial === false;
   return (
     // Ghim ở đỉnh từ 1280px (cao 104px: dải chỉ số 40px + menu 64px, các trang ghim phần tử của mình ở `xl:top-26`);

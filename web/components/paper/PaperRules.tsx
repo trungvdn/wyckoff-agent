@@ -8,14 +8,14 @@ import { ChevronRight, Plus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { RuleBadges, StatusChip } from "@/components/portfolio/RulesPanel";
 import { cx } from "@/components/ui/Card";
-import { errMessage } from "@/components/portfolio/OrderTicket";
+import { errMessage } from "@/components/portfolio/orderFormBits";
 import { deletePaperRule, getPaperRules } from "@/lib/api";
 import { fmtBoardPrice, fmtDate } from "@/lib/format";
 import { SYMBOL_RE } from "@/lib/market";
 import { ruleThresholdText } from "@/lib/today";
 import type { PaperRules as PaperRulesData } from "@/lib/types";
 import { usePaperAccount } from "./PaperAccount";
-import { PaperRuleDialog } from "./PaperRuleDialog";
+import { PaperRuleDialog } from "./lazyDialogs";
 
 export function PaperRules({ symbol, version = 0, onChanged, open, onOpenChange }: {
   symbol: string;

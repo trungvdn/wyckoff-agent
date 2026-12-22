@@ -13,7 +13,7 @@
 import { ArrowDownRight, ChevronDown, Pencil, Plus, ShieldAlert, Trash2, TrendingUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { StatusChip } from "@/components/portfolio/RulesPanel";
-import { errMessage } from "@/components/portfolio/OrderTicket";
+import { errMessage } from "@/components/portfolio/orderFormBits";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
@@ -23,7 +23,7 @@ import { ruleThresholdText } from "@/lib/today";
 import type { PaperRulesOverview, PaperRulesPosition, RuleItem } from "@/lib/types";
 import { exitPnlVnd } from "./estimate";
 import { pnlTone } from "./labels";
-import { PaperRuleDialog } from "./PaperRuleDialog";
+import { PaperRuleDialog } from "./lazyDialogs";
 import { Segmented } from "./ui/Filters";
 
 type Editing = { symbol: string; rule: RuleItem | null };

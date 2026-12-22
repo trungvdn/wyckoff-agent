@@ -4,9 +4,11 @@
 // giữ, rồi các danh mục tự tạo ở Bảng giá), mỗi nhóm một màu nhận diện (token `list-*` trong globals.css) ở chấm màu, nút
 // đang chọn và vạch đầu danh sách. Bấm một nhóm thì xổ ra bảng gọn Mã, Giá, +/- %, KL lấy từ /api/paper/board (cùng số
 // với Bảng giá, giá bảng điện `25.45`, màu theo `price_state` của API); bấm lại nhóm đang mở thì thu gọn. Bấm một mã thì
-// chọn mã đó cho biểu đồ và khung Mua / Bán. Nhóm đang mở tự tải lại 30 giây một lần khi trang đang hiện.
+// chọn mã đó cho biểu đồ và khung Mua / Bán. Nhóm đang mở tự tải lại 30 giây một lần khi trang đang hiện. Cột chỉ có từ 1360px
+// (PaperTradeCard) nên màn hẹp hơn không gọi API; tab Đặt lệnh đang ẩn (`active` false) thì tạm dừng, quay lại mà số chưa quá
+// 30 giây thì dùng tiếp.
 import { Check, ChevronDown, ChevronUp, Star } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cx } from "@/components/ui/Card";
 import { getPaperBoard, getPaperLists, getWatchedSymbols } from "@/lib/api";
 import { fmtBoardPrice, fmtBoardVolume, fmtInt, fmtPct2 } from "@/lib/format";
@@ -54,30 +56,52 @@ function GroupMark({ g, on }: { g: Group; on: boolean }) {
 
 const tone = (x: number | null) => (x == null ? "text-muted" : x > 0 ? "text-pos" : x < 0 ? "text-neg" : "text-ref");
 
-export function PaperWatchPanel({ account, symbol, onPick }: { account: string | null; symbol: string; onPick: (s: string) => void }) {
+/** Cùng mốc với `min-[1360px]:block` của cột ở PaperTradeCard. */
+const WIDE = "(min-width: 1360px)";
+function subscribeWide(f: () => void) {
+  const q = window.matchMedia(WIDE);
+  q.addEventListener("change", f);
+  return () => q.removeEventListener("change", f);
+}
+const wideSnapshot = () => window.matchMedia(WIDE).matches;
+
+export const PaperWatchPanel = memo(function PaperWatchPanel({ account, symbol, onPick, active = true }: {
+  account: string | null; symbol: string; onPick: (s: string) => void; active?: boolean;
+}) {
+  const wide = useSyncExternalStore(subscribeWide, wideSnapshot, () => false);
   const [groups, setGroups] = useState<Group[]>(FIXED);
   useEffect(() => {
+    if (!wide) return;
     const ctl = new AbortController();
     // Danh mục tự tạo ở Bảng giá (Nắm giữ là danh mục khóa của hệ thống, đã có nút riêng)
     getPaperLists(account, ctl.signal).then((r) => {
       setGroups([...FIXED, ...r.lists.filter((l) => !l.locked).map((l) => ({ key: `list:${l.id}`, label: l.name, tone: "own" as const }))]);
     }).catch(() => { /* chơi thử hoặc lỗi mạng: chỉ còn các nhóm cố định */ });
     return () => ctl.abort();
-  }, [account]);
+  }, [account, wide]);
 
   const [open, setOpen] = useState<string | null>("vn30");
   const [rows, setRows] = useState<{ key: string; rows: PaperBoardRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loadedAt = useRef({ key: "", at: 0 });
+  const live = wide && active;
   useEffect(() => {
-    if (!open) return;
+    if (!open || !live) return;
     const ctl = new AbortController();
+    const key = `${account ?? ""}|${open}`;
     const load = () => loadRows(open, account, ctl.signal)
-      .then((r) => { setRows({ key: open, rows: r }); setError(null); })
+      .then((r) => { loadedAt.current = { key, at: Date.now() }; setRows({ key: open, rows: r }); setError(null); })
       .catch((e: unknown) => { if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : "Không tải được danh mục."); });
-    load();
-    const id = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, REFRESH_MS);
-    return () => { ctl.abort(); window.clearInterval(id); };
-  }, [open, account]);
+    // Số của đúng nhóm này còn mới (vừa sang tab khác rồi quay lại): đợi hết 30 giây rồi mới tải, không gọi lại ngay
+    const age = loadedAt.current.key === key ? Date.now() - loadedAt.current.at : Infinity;
+    if (age >= REFRESH_MS) load();
+    let id = 0;
+    const next = (ms: number) => {
+      id = window.setTimeout(() => { if (document.visibilityState === "visible") load(); next(REFRESH_MS); }, ms);
+    };
+    next(age >= REFRESH_MS ? REFRESH_MS : REFRESH_MS - age);
+    return () => { ctl.abort(); window.clearTimeout(id); };
+  }, [open, account, live]);
 
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -202,4 +226,4 @@ export function PaperWatchPanel({ account, symbol, onPick }: { account: string |
       )}
     </section>
   );
-}
+});

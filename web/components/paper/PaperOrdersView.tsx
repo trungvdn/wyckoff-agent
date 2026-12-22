@@ -4,7 +4,7 @@
 // theo trạng thái, lọc theo trạng thái, chiều, mã, ngày phiên ngay trên trình duyệt; bấm một dòng mở ngăn chi tiết.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExportLink } from "@/components/forward/ForwardTestView";
-import { errMessage } from "@/components/portfolio/OrderTicket";
+import { errMessage } from "@/components/portfolio/orderFormBits";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { PAPER_EXPORT_ORDERS, cancelPaperOrder, getPaperOrders, withPaperAccount } from "@/lib/api";
@@ -13,7 +13,7 @@ import { rememberPaperTab } from "@/lib/paperTabCache";
 import type { PaperOrder } from "@/lib/types";
 import { SIDE } from "./labels";
 import { CancelOrderDialog } from "./CancelOrder";
-import { ModifyOrderDialog } from "./ModifyOrder";
+import { ModifyOrderDialog } from "./lazyDialogs";
 import { OrderDetailDrawer } from "./OrderDetail";
 import { usePaperAccount } from "./PaperAccount";
 import { usePaperTabActivated } from "./PaperTabShell";
