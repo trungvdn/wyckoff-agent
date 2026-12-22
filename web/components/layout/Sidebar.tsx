@@ -13,7 +13,7 @@ import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { HoverTip } from "@/components/ui/HoverTip";
 import { sharedSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
-import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isPortfolioPage, normalizeSymbol, PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isPortfolioPage, isReadingPage, normalizeSymbol, PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
 import { PROFILE_CHANGED_EVENT } from "@/lib/profile";
 import type { SubscriptionWithAccess, UserProfile } from "@/lib/types";
 import { MarketTicker } from "./MarketTicker";
@@ -87,15 +87,16 @@ export function Sidebar() {
   if (bare) return null;
   const member = trial === false;
   const canSearch = member && !soonPages && !demoOnly;
+  const askTarget = symbol && !isReadingPage(pathname);   // Hồ sơ Wyckoff không có ô hỏi agent
   return (
     // Ghim ở đỉnh từ 1280px (cao 104px: dải chỉ số 40px + menu 64px, các trang ghim phần tử của mình ở `xl:top-26`);
     // màn hẹp cuộn theo trang như trước
     <div className="relative z-30 has-[[data-nav-panel]]:z-50 xl:sticky xl:top-0">
       <a
-        href={symbol ? "#ask-question" : "#content"}
+        href={askTarget ? "#ask-question" : "#content"}
         className="absolute top-2 -left-[9999px] z-50 rounded-lg bg-pos px-3 py-2 text-on-pos focus:left-2"
       >
-        {symbol ? "Bỏ qua tới ô hỏi agent" : "Bỏ qua tới nội dung"}
+        {askTarget ? "Bỏ qua tới ô hỏi agent" : "Bỏ qua tới nội dung"}
       </a>
       <MarketTicker />
       <TopNav

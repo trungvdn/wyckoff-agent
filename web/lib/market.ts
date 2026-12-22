@@ -93,6 +93,15 @@ export const STOCKS_HREF = "/co-phieu";
 /** Đoạn cuối đường dẫn của mục con Phân tích cơ bản: `/co-phieu/HPG/co-ban` (mặc định của menu, `/co-phieu` chuyển tới đây).
  *  Mục con Phương pháp Wyckoff là `/co-phieu/HPG`. */
 export const FUNDAMENTAL_SEGMENT = "co-ban";
+/** Hồ sơ Wyckoff sáu bước `/co-phieu/HPG/ho-so` (docs/wyckoff-reading.md): trang mở từ mục Phương pháp Wyckoff của menu;
+ *  biểu đồ đầy đủ (công cụ vẽ, Watchlist, Hỏi Agent) vẫn ở `/co-phieu/HPG`. */
+export const READING_SEGMENT = "ho-so";
+export function readingHref(symbol: string, tf: Timeframe = "1D"): string {
+  return `${STOCKS_HREF}/${symbol}/${READING_SEGMENT}${tf === "1D" ? "" : `?tf=${tf}`}`;
+}
+export function isReadingPage(pathname: string): boolean {
+  return isStocksPage(pathname) && pathname.endsWith(`/${READING_SEGMENT}`);
+}
 /** Trang Phân tích cổ phiếu (cả hai mục con). */
 export function isStocksPage(pathname: string): boolean {
   return pathname === STOCKS_HREF || pathname.startsWith(`${STOCKS_HREF}/`);

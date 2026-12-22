@@ -18,7 +18,7 @@ import { onPaperTabClick } from "@/components/paper/PaperTabShell";
 import {
   CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, VALUATION_GAME_HREF, GOVERNOR_GAME_HREF, SIGNAL_GAME_HREF, GAMES_HREF, isGamePage, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, fundamentalHref, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
   JOURNEY_HREF, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF,
-  PAPER_HISTORY_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, symbolHref, TODAY_HREF,
+  PAPER_HISTORY_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, readingHref, TODAY_HREF,
   WATCHLIST_HREF,
 } from "@/lib/market";
 
@@ -134,7 +134,7 @@ export function buildNav(c: NavContext): NavGroup[] {
             label: "Mục con Công cụ",
             items: [
               { href: fundamentalHref(c.stockSymbol), label: "Phân tích cơ bản", active: inStocks && inFundamental },
-              { href: symbolHref(c.stockSymbol), label: "Phương pháp Wyckoff", active: inStocks && !inFundamental },
+              { href: readingHref(c.stockSymbol), label: "Phương pháp Wyckoff", active: inStocks && !inFundamental },
               // Lọc cổ phiếu: mục con của Công cụ; tài khoản còn "Sắp ra mắt" (proxy.ts chuyển hướng) thì không hiện
               ...(!c.soonPages ? [{ href: SCREENER_HREF, label: "Lọc cổ phiếu", active: inScreener }] : []),
             ],

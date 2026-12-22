@@ -83,7 +83,7 @@ def test_khong_co_goi_chi_dung_phan_mien_phi(tmp_path, db_url):
     assert c.get("/api/analysis/DEMO").status_code == 200
     sub = c.get("/api/subscription").json()
     assert sub["access"] == {"tier": "free", "tier_name": "Miễn phí", "course_chapters": [1],
-                             "features": {"portfolio": False, "screener": False, "exercises": False, "broker": False},
+                             "features": {"portfolio": False, "screener": False, "exercises": False, "broker": False, "wyckoff_reading": False},
                              "portfolio_max": 1, "watchlist_max": 10, "analysis_max": 5, "analysis_today": []}
     assert c.get("/api/usage").json()["day"]["limit"] == 5
     free = c.get("/api/billing").json()["free"]          # cột Miễn phí của bảng giá

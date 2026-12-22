@@ -34,6 +34,7 @@ FEATURES = {
     "screener": "Lọc cổ phiếu",
     "exercises": "Bài tập đánh dấu sự kiện",
     "broker": "Kết nối DNSE",
+    "wyckoff_reading": "Hồ sơ Wyckoff đầy đủ sáu bước",   # chặn trong route: hạng khác vẫn nhận hai bước đầu
 }
 COURSE = "course"   # yêu cầu đọc một chương khóa học; không khai báo trong `features`
 FREE_COURSES = frozenset({"nhap-mon", "co-ban"})   # khóa mở cho mọi tài khoản, không tính theo chương của gói
