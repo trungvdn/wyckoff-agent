@@ -99,6 +99,7 @@ Roadmap #36. Mỗi gói thuộc một **hạng** (`tier` của gói trong `confi
 | Hôm nay, Thị trường, trang cổ phiếu (1D, 1W), mục lục khóa học | ✓ | ✓ | ✓ |
 | Hỏi Agent mỗi ngày / mỗi tháng | 5 / 50 | 10 / 300 | 50 / 1.000 |
 | Phân tích Wyckoff: số mã khác nhau mỗi ngày (`analysis_max`, #94) | 5 | Không giới hạn | Không giới hạn |
+| Hồ sơ Wyckoff: bước 3 tới 6 và hai kế hoạch (`wyckoff_reading`, #106, [wyckoff-reading.md](wyckoff-reading.md)); bước 1, 2 và mã DEMO mở cho mọi hạng | — | ✓ | ✓ |
 | Khóa học: chương 1 (slide, video, quiz, kiểm tra cuối chương) | ✓ | ✓ | ✓ |
 | Khóa học: chương 2 trở đi | — | — | ✓ |
 | Danh mục Nắm giữ, quy tắc bán, cảnh báo Nắm giữ qua Telegram và email (`portfolio`) | — (từ 29/11/2026) | ✓ | ✓ |

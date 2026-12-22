@@ -6,7 +6,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { TradeButtons } from "@/components/portfolio/TradeButtons";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
-import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, GEM_SHOP_HREF, isFundamentalPage, JOURNEY_HREF, MARKET_HREF, NOTIFICATIONS_HREF, isBarePage, isGamePage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
+import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, GEM_SHOP_HREF, isFundamentalPage, isReadingPage, readingHref, JOURNEY_HREF, MARKET_HREF, NOTIFICATIONS_HREF, isBarePage, isGamePage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
 import { beginWorkspaceNav } from "@/lib/workspaceNav";
 import { useStatus } from "./StatusContext";
@@ -15,8 +15,8 @@ import { useStatus } from "./StatusContext";
  *  `compact`: ô gọn (cao 36px) để nằm cùng hàng với tiêu đề trang, không chiếm một hàng riêng.
  *  `terminal`: ô hẹp trong thanh mã của Phương pháp Wyckoff (StockHeader), cao 32px ở màn rộng; `inputId` riêng để không
  *  trùng id với ô ở hàng tiêu đề trang (hàng đó ẩn bằng CSS trên trang này). */
-export function TickerForm({ current, tf, fundamental = false, compact = false, terminal = false, inputId = "ticker" }: {
-  current: string; tf: Timeframe; fundamental?: boolean; compact?: boolean; terminal?: boolean; inputId?: string;
+export function TickerForm({ current, tf, fundamental = false, reading = false, compact = false, terminal = false, inputId = "ticker" }: {
+  current: string; tf: Timeframe; fundamental?: boolean; reading?: boolean; compact?: boolean; terminal?: boolean; inputId?: string;
 }) {
   const router = useRouter();
   const { setStatus } = useStatus();
@@ -38,7 +38,7 @@ export function TickerForm({ current, tf, fundamental = false, compact = false, 
       return;
     }
     if (s === current) return;
-    const href = fundamental ? fundamentalHref(s) : symbolHref(s, tf);
+    const href = fundamental ? fundamentalHref(s) : reading ? readingHref(s, tf) : symbolHref(s, tf);
     beginWorkspaceNav(href); // trang Wyckoff: tô mã mới ở Watchlist, làm mờ dữ liệu cũ trong lúc chờ
     startTransition(() => router.push(href));
   }
@@ -140,7 +140,7 @@ export function StockBar() {
   return (
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
       {!fundamental && <StatusPill inline quietOk />}
-      <TickerForm current={symbol} tf={parseTimeframe(search.get("tf") ?? undefined)} fundamental={fundamental} compact />
+      <TickerForm current={symbol} tf={parseTimeframe(search.get("tf") ?? undefined)} fundamental={fundamental} reading={isReadingPage(pathname)} compact />
       {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh. Không gắn key={symbol}: như ô mã, bản production giữ lại
           nút cũ khi đổi mã trong transition nên header hiện hai cặp Mua, Bán */}
       <TradeButtons symbol={symbol} />

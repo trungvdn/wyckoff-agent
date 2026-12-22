@@ -42,7 +42,7 @@ paths:
 
 ## Nội dung
 
-- Chỉ mô tả trạng thái và quy tắc người dùng đặt đã đạt hay chưa. Không xếp hạng "mã tốt nhất", không khuyến nghị mua bán, kể cả trong tin Telegram và kết quả quét.
+- Chỉ mô tả trạng thái và quy tắc người dùng đặt đã đạt hay chưa. Không xếp hạng "mã tốt nhất", không khuyến nghị mua bán, kể cả trong tin Telegram và kết quả quét. Ngoại lệ duy nhất: vùng mua, cắt lỗ ở khung Kế hoạch của hệ thống của Hồ sơ Wyckoff (bất biến 6 trong `CLAUDE.md`).
 
 ## Đăng nhập và tài khoản (`wyckoff/web/auth.py`, docs/accounts.md)
 

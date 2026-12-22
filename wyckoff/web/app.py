@@ -21,12 +21,12 @@ from contextvars import ContextVar
 from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Literal
+from typing import Annotated, Any, AsyncIterator, Callable, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator
 
 from wyckoff.admin import AdminStore
 from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS, MAX_SYMBOLS, Turn, answer_question,
@@ -69,6 +69,7 @@ from wyckoff.web.auth import (valid_email, ACTIVATE_TTL, COOKIE_NAME, AuthConfig
 from wyckoff import email_templates
 from wyckoff import facebook_oauth, google_oauth
 from wyckoff import mfa as mfa_lib
+from wyckoff.web.reading import build_reading, lock_reading
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
 from wyckoff.paper.lists import ListStore
@@ -96,6 +97,7 @@ from wyckoff.market_indices import FINAL_AFTER, INDICES, IndexDaily, IndexIntrad
 from wyckoff.paper.minutes import MinuteSource, dnse_minutes
 from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
+from wyckoff.position_size import position_size
 from wyckoff.paper.settings import VN30, load_paper_config
 from wyckoff.paper.store import PaperStore
 from wyckoff.partners import BANNER_MIN_FILLED_ORDERS, PartnerCatalog, Placement, ReferralStore
@@ -237,6 +239,22 @@ def trial_allows(method: str, path: str, realtime: bool = False) -> bool:
 MFA_FREE_PATHS = CONSENT_FREE_PATHS | {"/api/account", "/api/account/settings", "/api/account/mfa",
                                        "/api/account/mfa/setup", "/api/account/mfa/enable", "/api/auth/reauth",
                                        "/api/subscription", "/api/usage"}   # hai route sau: trang Tài khoản, thanh bên
+
+
+def _finite(v: Any) -> Any:
+    """NaN, Infinity trong JSON thành None để trả 422; phản hồi lỗi không ghi được hai giá trị này."""
+    return None if isinstance(v, float) and not math.isfinite(v) else v
+
+
+Finite = Annotated[float, BeforeValidator(_finite)]
+
+
+class PositionSizeBody(BaseModel):
+    """Kế hoạch của bạn ở Hồ sơ Wyckoff: giá nghìn đồng, vốn đồng. Gửi bằng thân JSON để vốn không nằm trong URL."""
+    entry: Finite = Field(ge=0.01, le=100_000)
+    stop: Finite = Field(ge=0.01, le=100_000)
+    capital_vnd: Annotated[int, BeforeValidator(_finite)] = Field(gt=0, le=10**13)
+    risk_pct: Finite = Field(gt=0, le=100)
 
 
 class SettingsBody(BaseModel):
@@ -4339,6 +4357,35 @@ def create_app(settings: Settings | None = None,
         view = store.get(s, t, refresh=refresh).view   # mã không có dữ liệu: báo lỗi trước, không tính lượt xem
         claim_analysis([s])
         return view
+
+    @app.get("/api/analysis/{symbol}/reading")
+    def analysis_reading(symbol: str, tf: str = Query("1D")) -> dict[str, Any]:
+        """Hồ sơ Wyckoff sáu bước (docs/wyckoff-reading.md). Tính lượt xem như `/api/analysis`; hạng không có
+        `wyckoff_reading` chỉ nhận hai bước đầu, trừ mã DEMO. Vùng mua của hệ thống chỉ trả khi `WYCKOFF_SYSTEM_PLANS=1` hoặc admin."""
+        user = current_user()
+        s, t = _symbol(symbol), _tf(tf)
+        require_demo([s])
+        entry = store.get(s, t)
+        claim_analysis([s])
+        info = symbol_names.get(s)
+        reading = {**build_reading(entry.view, entry.payload, (info.exchange if info else "") or cfg.data.exchange, index=is_index(s, store.cfg)),
+                   "plans_open": settings.system_plans or is_admin(user), "name": info.name if info else None, "exchange": info.exchange if info else None}
+        if not reading["plans_open"]:
+            reading["plans"] = None
+        return reading if s == DEMO_SYMBOL or access.allows(user, "wyckoff_reading") else lock_reading(reading)
+
+    @app.post("/api/analysis/{symbol}/position-size")
+    def analysis_position_size(symbol: str, body: PositionSizeBody) -> dict[str, Any]:
+        """Khối lượng theo mức lỗ chịu được; chỉ tính, không lưu."""
+        s = _symbol(symbol)
+        require_demo([s])
+        if s != DEMO_SYMBOL and not access.allows(current_user(), "wyckoff_reading"):
+            raise CodedError(403, access.message("wyckoff_reading", None, plans), "plan_required")
+        if body.stop >= body.entry:
+            raise HTTPException(422, "Mức cắt lỗ phải thấp hơn giá vào.")
+        info = symbol_names.get(s)
+        return position_size(body.entry, body.stop, body.capital_vnd, body.risk_pct, exchange=(info.exchange if info else "") or cfg.data.exchange,
+                             fee_pct=paper_cfg.fee_pct, sell_tax_pct=paper_cfg.sell_tax_pct)
 
     @app.get("/api/explanation/{symbol}")
     def explanation(symbol: str, tf: str = Query("1D")) -> dict[str, Any]:

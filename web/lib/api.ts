@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ACCOUNT_SECURITY_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import { nextPaperSeq, publishPaper } from "./paperSummary";
 import { shareInflight } from "./shareInflight";
+import type { PositionSize, WyckoffReading } from "./reading";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
@@ -218,6 +219,18 @@ export function logout() {
 export function getAnalysis(symbol: string, tf: Timeframe, opts: { refresh?: boolean; signal?: AbortSignal } = {}) {
   const q = `tf=${tf}${opts.refresh ? "&refresh=true" : ""}`;
   return request<Analysis>(`${base()}/api/analysis/${enc(symbol)}?${q}`, { cache: "no-store", signal: opts.signal });
+}
+
+/** Hồ sơ Wyckoff sáu bước (docs/wyckoff-reading.md) */
+export function getReading(symbol: string, tf: Timeframe) {
+  return request<WyckoffReading>(`${base()}/api/analysis/${enc(symbol)}/reading?tf=${tf}`, { cache: "no-store" });
+}
+
+/** Khối lượng theo mức lỗ chịu được: vốn gửi bằng thân JSON, máy chủ không lưu */
+export function postPositionSize(symbol: string, body: { entry: number; stop: number; capital_vnd: number; risk_pct: number }, signal?: AbortSignal) {
+  return request<PositionSize>(`${base()}/api/analysis/${enc(symbol)}/position-size`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  });
 }
 
 export function getMarket(signal?: AbortSignal) {

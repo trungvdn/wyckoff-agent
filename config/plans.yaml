@@ -58,18 +58,18 @@ tiers:
   basic:
     name: Gói ngày
     ask_quota: {per_day: 10, per_month: 300}
-    features: [portfolio, screener, exercises]
+    features: [portfolio, screener, exercises, wyckoff_reading]
     course_chapters: [1]
     watchlist_max: 30
   paid:
     name: Đầy đủ
     ask_quota: {per_day: 50, per_month: 1000}
-    features: [portfolio, screener, exercises]
+    features: [portfolio, screener, exercises, wyckoff_reading]
     course_chapters: all
     watchlist_max: 100
   guest:
     name: Khách mời
     ask_quota: {per_day: 20, per_month: 300}
-    features: [portfolio, screener, exercises]
+    features: [portfolio, screener, exercises, wyckoff_reading]
     course_chapters: all
     watchlist_max: 100

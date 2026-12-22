@@ -1881,7 +1881,7 @@ export interface Subscription {
 }
 
 /** Tính năng cần gói (#36, wyckoff/access.py: FEATURES) */
-export type PlanFeature = "portfolio" | "screener" | "exercises" | "broker";
+export type PlanFeature = "portfolio" | "screener" | "exercises" | "broker" | "wyckoff_reading";
 
 /** Quyền của người đang đăng nhập theo hạng gói (#36) */
 export interface Access {

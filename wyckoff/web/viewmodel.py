@@ -177,6 +177,22 @@ def stage_segments(result: AnalysisResult) -> list[dict[str, Any]]:
     return merged
 
 
+def range_outcome(rv: Any, r: Any) -> dict[str, Any]:
+    """Kết cục của một nền theo lớp đánh giá lại: hướng thoát, cấu trúc đại diện còn hiệu lực, và mức cao nhất từng đạt
+    của giả thuyết đã bị bác bỏ ở mỗi phía (để gọi đúng tên một lần tích lũy hay phân phối thất bại)."""
+    rank = (REJECTED, POTENTIAL, DEVELOPING, CONFIRMED)
+    main, decided = rv.primary_of(r.range_id)
+    named = main if main is not None and decided and main.status in (DEVELOPING, CONFIRMED) else None
+
+    def lost(v: Any) -> dict[str, str] | None:
+        if v is None or v.status != REJECTED:
+            return None
+        return {"type": v.structure_type.replace("Initial ", ""), "reached": max((h.status for h in v.history), key=rank.index)}
+
+    return {"exit": r.exit_direction, "structure": None if named is None else {"type": named.structure_type.replace("Initial ", ""), "status": named.status},
+            "lost_demand": lost(rv.range_verdicts.get(r.range_id)), "lost_supply": lost(rv.distribution_verdicts.get(r.range_id))}
+
+
 def _overlay_segment(segments: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for s in segments:
@@ -357,7 +373,7 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     ranges = [
         {"id": r.range_id, "support": _f(r.support), "resistance": _f(r.resistance),
          "i0": r.start_idx, "i1": len(df) - 1 if r.range_id == reopened else r.end_idx, "active": r.end_confirmed_idx is None,
-         "current": r.range_id == cur_rid, "context": r.context}
+         "current": r.range_id == cur_rid, "context": r.context, **range_outcome(rv, r)}
         for r in result.ranges
     ]
     cp = payload["current_phase"]

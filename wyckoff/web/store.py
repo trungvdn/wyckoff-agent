@@ -105,6 +105,8 @@ class Settings:
     soon_pages: bool = field(default_factory=lambda: _auth_env("WYCKOFF_SOON_PAGES").strip() != "0")
     # Phân tích cổ phiếu chỉ cho mã DEMO với người dùng không phải admin khi chưa có hợp đồng nguồn dữ liệu: trang
     # Phân tích cổ phiếu mở (không còn "Sắp ra mắt"), mã khác trả 403 `demo_only`. Mặc định bật; `0` mở mọi mã
+    # Vùng mua, cắt lỗ của hệ thống ở Hồ sơ Wyckoff: chờ rà soát pháp lý (#48) nên mặc định chỉ admin thấy
+    system_plans: bool = field(default_factory=lambda: _auth_env("WYCKOFF_SYSTEM_PLANS").strip() == "1")
     analysis_demo_only: bool = field(default_factory=lambda: _auth_env("WYCKOFF_ANALYSIS_DEMO_ONLY").strip() != "0")
     # Mở bán gói dịch vụ cho người dùng thường (docs/subscription.md#mở-bán): mặc định tắt, giao diện ghi "Sắp ra mắt";
     # admin luôn dùng được đầy đủ để kiểm thử. Bật bằng WYCKOFF_SALES_OPEN=1

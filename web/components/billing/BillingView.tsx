@@ -124,6 +124,7 @@ export const FEATURE_LABEL: Record<PlanFeature, string> = {
   screener: "Lọc cổ phiếu",
   exercises: "Bài tập khóa học",
   broker: "Kết nối DNSE",
+  wyckoff_reading: "Hồ sơ Wyckoff đủ sáu bước",
 };
 
 const limitText = (n: number | null, what: string) => (n == null ? `${what} không giới hạn` : `${what} tối đa ${fmtInt(n)} mã`);

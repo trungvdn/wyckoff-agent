@@ -295,3 +295,8 @@ export function fmtClock(seconds: Num): string {
 }
 
 export const readyText =(symbol: string, asOf: string) => `${symbol} · dữ liệu đến ${fmtDate(asOf)}`;
+
+/** Tháng/năm từ ngày ISO: "2026-02-03" -> "02/2026" */
+export function fmtMonthYear(iso: string): string {
+  return `${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+}
