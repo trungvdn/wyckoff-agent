@@ -1244,6 +1244,7 @@ export function getPaperRulesOverview(signal?: AbortSignal, account?: string | n
 /** Tải CSV (#66): link thường, trình duyệt gửi cookie phiên qua rewrite `/api/*`. */
 export const PAPER_EXPORT_ORDERS = "/api/paper/export/orders";
 export const PAPER_EXPORT_FILLS = "/api/paper/export/fills";
+export const PAPER_EXPORT_ASSETS = "/api/paper/export/assets";
 
 /** Giá đóng cửa 30 phiên của tối đa 100 mã, cho nét giá nhỏ ở cột mã của trang Đặt lệnh. */
 export function getPaperSparks(symbols: string[], signal?: AbortSignal) {

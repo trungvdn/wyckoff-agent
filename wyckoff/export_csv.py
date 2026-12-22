@@ -152,3 +152,18 @@ def paper_fills_csv(fills: list[Any]) -> bytes:
             num(f.price), num(f.value, 0), num(f.fee, 0), num(f.tax, 0),
             f"{day(f.available_at)} {_clock(f.available_at)}".strip()] for f in fills]
     return to_csv(PAPER_FILLS_HEADER, out)
+
+
+PAPER_ASSETS_HEADER = ["Phiên", "Tài sản ròng cuối phiên (đồng)", "Thay đổi (đồng)", "Thay đổi (%)",
+                       "Từ đầu kỳ (%)", "VN-Index từ đầu kỳ (%)", "Thấp hơn đỉnh (%)"]
+
+
+def paper_assets_csv(view: dict[str, Any]) -> bytes:
+    """Tài sản ròng từng phiên trong kỳ (kết quả `analytics` của `wyckoff/paper/assets.py`), mới nhất trước."""
+    points = {p["date"]: p for p in view["series"]}
+    out = []
+    for r in view["daily"]:
+        p = points[r["date"]]
+        out.append([day(r["date"]), num(r["nav"], 0), num(r["change"], 0), num(r["change_pct"]), num(p["pct"]),
+                    num(p["index_pct"]), num(p["drawdown_pct"])])
+    return to_csv(PAPER_ASSETS_HEADER, out)

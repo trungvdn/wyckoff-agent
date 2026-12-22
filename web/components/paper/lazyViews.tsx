@@ -17,6 +17,20 @@ export function TabSkeleton() {
   );
 }
 
+/** Khung giữ chỗ của tab Tài sản: cùng lưới và chiều cao với nội dung thật (hàng số tổng, biểu đồ 8 | 4, bảng nắm giữ). */
+export function AssetsSkeleton() {
+  return (
+    <main aria-busy="true" className="flex flex-col gap-4 sm:gap-5">
+      <div className="flex h-[184px] flex-col gap-2 sm:h-[108px]"><Skeleton className="h-5 w-28" /><Skeleton className="h-12 w-72 max-w-full" /><Skeleton className="h-5 w-96 max-w-full" /><Skeleton className="mt-auto h-11 w-full sm:hidden" /></div>
+      <div className="grid gap-4 sm:gap-5 wide:grid-cols-12">
+        <Card className="min-h-[688px] wide:col-span-8"><Skeleton className="h-9 w-full" /><Skeleton className="h-[380px] w-full flex-1" /><Skeleton className="h-16 w-full" /></Card>
+        <Card className="min-h-[688px] items-center wide:col-span-4"><Skeleton className="h-9 w-full" /><Skeleton className="size-[196px] rounded-full" /><Skeleton className="h-48 w-full" /></Card>
+      </div>
+      <Card className="min-h-[524px]"><Skeleton className="h-6 w-56" /><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></Card>
+    </main>
+  );
+}
+
 const load = {
   board: () => import("./PaperBoardView").then((m) => m.PaperBoardView),
   overview: () => import("./PaperOverviewView").then((m) => m.PaperOverviewView),
@@ -28,7 +42,7 @@ const load = {
 export const PaperBoardView = dynamic(load.board, { loading: TabSkeleton });
 export const PaperOverviewView = dynamic(load.overview, { loading: TabSkeleton });
 export const PaperOrdersView = dynamic(load.orders, { loading: TabSkeleton });
-export const PaperAssetsView = dynamic(load.assets, { loading: TabSkeleton });
+export const PaperAssetsView = dynamic(load.assets, { loading: AssetsSkeleton });
 export const PaperHistoryView = dynamic(load.history, { loading: TabSkeleton });
 
 /** Tải gói JS của một tab (song song với số liệu của tab đó). */

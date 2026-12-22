@@ -2647,6 +2647,9 @@ export interface PaperOverview {
   margin: PaperMargin;
   pnl_vnd: number;
   pnl_pct: number | null;
+  /** Lãi lỗ tạm tính của mọi mã đang giữ, % so với tổng giá vốn */
+  unrealized_vnd: number;
+  unrealized_pct: number | null;
   positions: PaperPosition[];
   account: { id: number; capital: number; created: string; contest_id: number | null; closed_at: string | null };
   resets: number;
@@ -2801,6 +2804,26 @@ export interface PaperHistory {
 /** Kỳ của tab Tài sản: 7 ngày, 1 tháng, 3 tháng, từ đầu quý, từ lúc mở tài khoản. */
 export type PaperAssetPeriod = "7d" | "1m" | "3m" | "quarter" | "all";
 
+/** Một điểm trên biểu đồ tab Tài sản: `pct`, `index_pct` từ đầu kỳ; `drawdown_pct` so với đỉnh trước đó trong kỳ. */
+export interface PaperAssetPoint {
+  date: string;
+  nav: number;
+  vnindex: number | null;
+  pct: number | null;
+  index_pct: number | null;
+  drawdown_pct: number;
+  index_drawdown_pct: number | null;
+}
+
+/** Thay đổi của một phiên; `index_change_pct` null khi VN-Index chưa có nến phiên đó. */
+export interface PaperAssetDay {
+  date: string;
+  nav: number;
+  change: number;
+  change_pct: number | null;
+  index_change_pct: number | null;
+}
+
 /** GET /api/paper/assets (#85, tab Tài sản): mọi con số tính ở server (wyckoff/paper/assets.py). */
 export interface PaperAssets {
   period: PaperAssetPeriod;
@@ -2809,7 +2832,26 @@ export interface PaperAssets {
   /** Mã chỉ số so sánh (VNINDEX); null khi máy chủ chưa có dữ liệu chỉ số */
   index_symbol: string | null;
   /** NAV cuối phiên; điểm đầu là mốc trước kỳ. `vnindex`: NAV đầu kỳ × VN-Index(t) / VN-Index(đầu kỳ) */
-  series: { date: string; nav: number; vnindex: number | null }[];
+  series: PaperAssetPoint[];
+  /** Ngày mở tài khoản; `traded`: đã có lệnh khớp nào chưa */
+  opened: string;
+  traded: boolean;
+  /** Lệnh khớp trong kỳ, gộp theo phiên, mã, chiều; giá bình quân (nghìn đồng) */
+  trades: { date: string; symbol: string; side: PaperSide; quantity: number; price: number }[];
+  /** Số ước lượng là null khi chưa đủ `min_sessions` phiên */
+  risk: {
+    sessions: number;
+    min_sessions: number;
+    volatility_pct: number | null;
+    index_volatility_pct: number | null;
+    beta: number | null;
+    up: number;
+    up_pct: number | null;
+    best: { date: string; pct: number } | null;
+    worst: { date: string; pct: number } | null;
+  };
+  /** Tiền bán, cổ phiếu mua chưa về tài khoản, sớm trước; `cash` null với lệnh mua */
+  incoming: { at: string; symbol: string; side: PaperSide; quantity: number; cash: number | null }[];
   kpi: {
     nav: number;
     capital: number;
@@ -2818,15 +2860,25 @@ export interface PaperAssets {
     peak: number;
     peak_date: string;
     max_drawdown_pct: number | null;
+    max_drawdown_date: string | null;
     index_change_pct: number | null;
+    /** Tài khoản trừ VN-Index từ đầu kỳ tới `index_date` (phiên gần nhất chỉ số có nến), điểm % */
+    gap_pct: number | null;
+    index_date: string | null;
+    /** Phiên mới nhất, không phụ thuộc kỳ */
+    day: PaperAssetDay | null;
   };
   allocation: {
+    /** Tỷ trọng ba mã lớn nhất trong tổng tài sản */
+    top3_pct: number | null;
+    /** Biểu đồ tròn theo từng mã: 6 mã lớn nhất, `other`, `cash`; cộng lại bằng `gross` */
+    by_symbol: { key: string; label: string; value: number; pct: number | null }[];
     /** Tổng tài sản trước nợ = tổng các lát */
     gross: number;
     debt: number;
     nav: number;
     slices: { key: "stock" | "cash" | "pending" | "locked"; label: string; value: number; pct: number | null }[];
-    holdings: { symbol: string; quantity: number; value: number; pct: number | null }[];
+    holdings: { symbol: string; name: string | null; quantity: number; value: number; pct: number | null }[];
   };
   attribution: {
     /** NAV − vốn ban đầu; bằng tổng các dòng `rows` */
@@ -2837,7 +2889,7 @@ export interface PaperAssets {
     by_symbol: { symbol: string; realized: number; unrealized: number; total: number; held: boolean }[];
   };
   /** Biến động theo phiên trong kỳ, mới nhất trước */
-  daily: { date: string; nav: number; change: number; change_pct: number | null }[];
+  daily: PaperAssetDay[];
   as_of: string;
 }
 

@@ -6,7 +6,7 @@
 import { SetStatus } from "@/components/layout/StatusContext";
 import { cachedPaperTab, type PaperTab } from "@/lib/paperTabCache";
 import { usePaperAccount } from "./PaperAccount";
-import { PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton } from "./lazyViews";
+import { AssetsSkeleton, PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton } from "./lazyViews";
 
 const STATUS: Record<PaperTab, string> = {
   board: "Đang tải bảng giá…",
@@ -43,7 +43,7 @@ export function PaperTabLoading({ tab }: { tab: PaperTab }) {
   return (
     <>
       <SetStatus kind="loading" text={STATUS[tab]} />
-      {cached ?? <TabSkeleton />}
+      {cached ?? (tab === "assets" ? <AssetsSkeleton /> : <TabSkeleton />)}
     </>
   );
 }

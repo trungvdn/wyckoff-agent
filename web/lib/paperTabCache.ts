@@ -5,7 +5,7 @@
 import type { PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperHistory, PaperOrder, PaperOverview } from "./types";
 
 /** Tab Tài sản: bản cache là kỳ đang chọn gần nhất; tải lần đầu theo kỳ mặc định. */
-export const PAPER_ASSETS_DEFAULT_PERIOD: PaperAssetPeriod = "1m";
+export const PAPER_ASSETS_DEFAULT_PERIOD: PaperAssetPeriod = "all";
 
 /** Tab Bảng giá: tải lần đầu theo nhóm mặc định. */
 export const PAPER_BOARD_DEFAULT_GROUP: PaperBoardGroup = "vn30";

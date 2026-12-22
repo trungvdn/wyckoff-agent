@@ -3547,7 +3547,8 @@ def create_app(settings: Settings | None = None,
         sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file,
         live=lambda: app.state.paper_live, index_closes=paper_index_closes, board_source=paper_board_source,
         board_depth=paper_board_depth, sparks=paper_sparks, lists=lambda: paper_lists.for_user(current_user()),
-        exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None)))
+        exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None),
+        name_of=lambda s: (symbol_names[s].name or None) if s in symbol_names else None))
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:
