@@ -11,7 +11,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { pnlTone, SIDE } from "@/components/paper/labels";
 import {
-  fmtBoardPrice, fmtDate, fmtDateTime, fmtDec2, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtRate, fmtWeight,
+  fmtBoardPrice, fmtDate, fmtDateTime, fmtDec2, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtPrice, fmtRate, fmtWeight,
 } from "@/lib/format";
 import { categoryLabel } from "@/lib/notifications";
 import type { NotificationDetail as Detail } from "@/lib/types";
@@ -121,6 +121,22 @@ function risk(d: Record<string, unknown>, kind: string): Parts {
             <Row label="Phiên">{fmtDate(str(d.day))}</Row>
           </Section>
         </>
+      ),
+    };
+  }
+  if (kind.startsWith("wyplan_")) {
+    return {
+      head: <Headline
+        left={<><Caption>Mã cổ phiếu</Caption><Code>{str(d.symbol) ?? "—"}</Code></>}
+        right={<><Caption>Đóng cửa</Caption><Figure small>{fmtPrice(num(d.close))}</Figure></>}
+      />,
+      rest: (
+        <Section title="Kế hoạch của bạn">
+          <Row label="Phiên">{fmtDate(str(d.day))}</Row>
+          {num(d.level) != null && <Row label={kind === "wyplan_stop" ? "Mức cắt lỗ" : "Mốc xác nhận"}>{fmtPrice(num(d.level))}</Row>}
+          {str(d.before) && <Row label="Trước đó" text>{str(d.before)}</Row>}
+          {str(d.after) && <Row label="Hiện tại" text>{str(d.after)}</Row>}
+        </Section>
       ),
     };
   }
@@ -279,6 +295,7 @@ function partsOf(item: Detail): Parts {
 }
 
 function linkLabel(item: Pick<Detail, "category" | "kind">): string {
+  if (item.kind.startsWith("wyplan_")) return "Mở Hồ sơ Wyckoff";
   if (item.category === "risk") return item.kind === "margin_call" ? "Xem tài sản" : "Mở Đặt lệnh";
   if (item.kind === "pulse_result") return "Mở Dự Đoán Phiên Mai";
   if (item.kind.startsWith("duel_")) return "Mở phòng thách đấu";

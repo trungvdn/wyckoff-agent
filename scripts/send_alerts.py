@@ -37,6 +37,8 @@ from wyckoff.paper.exits import note_met, unalerted  # noqa: E402
 from wyckoff.paper.settings import load_paper_config  # noqa: E402
 from wyckoff.paper.store import PaperStore  # noqa: E402
 from wyckoff.portfolio import LOCAL_USER, PortfolioStore  # noqa: E402
+from wyckoff.reading_plans import ReadingPlanStore, check_plans  # noqa: E402
+from wyckoff.scanner import engine_id  # noqa: E402
 
 logger = logging.getLogger("send_alerts")
 
@@ -93,6 +95,11 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     papers = PaperStore(db, owner, load_paper_config(), load_holidays())
     paper_users = set(papers.user_keys())
     now = datetime.now(tz)
+    # Kế hoạch ở Hồ sơ Wyckoff (#106): tài khoản có gói mở `wyckoff_reading`; hết hạn thì giữ nguyên kế hoạch, không kiểm
+    plan_store = ReadingPlanStore(db, owner)
+    active = {login for login, _ in users}
+    planners = {u: plan_store.for_user(u) for u in plan_store.users() if u in active and access.allows(u, "wyckoff_reading")}
+    plan_symbols = {p.symbol for mine in planners.values() for p in mine.list()}
     jobs = []
     for login, email in users:
         prefs = channel_store.for_user(login).settings()
@@ -108,14 +115,14 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
         if pp is not None:
             held = {s for s, p in pp.balance(now).positions.items() if p.quantity > 0}
             ft_symbols |= {r.symbol for r in pp.rules(now) if r.symbol in held}
-        if not allowed and not ft_symbols:
+        if not allowed and not ft_symbols and login not in planners:
             logger.info("Bỏ qua một tài khoản: gói không có cảnh báo danh mục, không có vị thế giả định cần báo")
             if dry_run:
                 print(f"== {login}: bỏ qua, không có gói mở cảnh báo danh mục ==")
             continue
         channels = user_channels(prefs, bot=bot, env_sender=env_sender if login == owner else None,
                                  mailer=None if isinstance(mailer, LogMailer) else mailer, email=email)
-        if channels or (dry_run and (symbols or ft_symbols)):   # chạy thử: xem được cả tài khoản chưa có kênh nhận
+        if channels or (dry_run and (symbols or ft_symbols or login in planners)):   # chạy thử: xem được cả tài khoản chưa có kênh nhận
             jobs.append((login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols, pp))
     # Chuông thông báo (docs/notifications.md): quy tắc bán đạt của mọi tài khoản Tập luyện, không cần kênh nhận hay công
     # tắc; tin gói sắp hết hạn, đã hết hạn của mọi tài khoản
@@ -132,12 +139,12 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
         plan_notices(NotificationStore(db, now=lambda: now), BillingStore(db, now=lambda: now),
                      [login for login, _ in users if not access.is_admin(login)], now, dry_run=dry_run)
 
-    if not jobs and not bell:
+    if not jobs and not bell and not planners:
         print("Chưa có tài khoản nào có kênh nhận: liên kết Telegram hoặc bật email trong Cài đặt thông báo, "
               "hoặc đặt TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong .env (docs/alerts.md).", file=sys.stderr)
         return 2
 
-    wanted = set().union(bell_symbols, *(job[4] | job[7] for job in jobs))
+    wanted = set().union(bell_symbols, plan_symbols, *(job[4] | job[7] for job in jobs))
     failed: set[str] = set()
     indices = index_symbols(cfg)
     if wanted and not no_update:   # tải giá một lần cho mọi tài khoản
@@ -148,6 +155,16 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     cfg = replace(cfg, data=replace(cfg.data, offline=True))
     store = AnalysisStore(settings, cfg, lambda: (None, "job cảnh báo không dùng LLM"))
     errors = 0
+    # Kiểm kế hoạch trước: ghi chuông cho mọi tài khoản, kể cả chưa có kênh nhận; dòng chưa gửi được thì lần sau gửi lại
+    fresh: dict[str, list[str]] = {}
+    for login, mine in planners.items():
+        try:
+            fresh[login] = check_plans(mine, lambda s: store.get(s, "1D").view, engine_id(cfg), now, dry_run=dry_run)
+        except Exception as exc:  # noqa: BLE001 - một tài khoản lỗi không dừng job
+            errors += 1
+            logger.error("Không kiểm được kế hoạch của một tài khoản: %s", type(exc).__name__)
+    if planners:
+        print(f"Kế hoạch ở Hồ sơ Wyckoff: {sum(map(len, fresh.values()))} tin mới ở {len(planners)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
     for login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols, pp in jobs:
         names = ", ".join(ch.name for ch in channels) or "chưa có kênh nhận"
         if len(jobs) > 1 or dry_run:
@@ -167,11 +184,15 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             paper_account, hits, paper_marks = unalerted(pp, now, tester.load_bars, tester.catalog, tester.sma_periods)
             paper = paper_lines(hits)
             ft_as_of = max([ft_as_of or "", *(h[3] or "" for h in hits)]) or None
+        waiting = planners[login].unsent(now) if login in planners else []
+        plan_lines = [line for _, line in waiting] + (fresh.get(login, []) if dry_run else [])
+        if plan_lines and ft_as_of is None:
+            ft_as_of = max((p.state["as_of"] for p in planners[login].list()), default=None)
         view = store.portfolio(holdings) if allowed else {"rows": []}
         try:
             result = run_alerts(view, holdings, None, channels=channels, dry_run=dry_run,
                                 include_near=prefs.near_enabled, extra_problems=problems, forward=lines, forward_as_of=ft_as_of,
-                                paper=paper)
+                                paper=paper, plans=plan_lines)
         except AlertSendError as exc:   # lỗi của một tài khoản không dừng các tài khoản khác; lần sau gửi lại
             errors += 1
             logger.error("Không gửi được cho một tài khoản (%s): %s", names, exc)
@@ -181,6 +202,8 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             ft.mark_alerted(alerted)
         if result.status == "sent" and paper_marks and pp is not None and paper_account is not None:
             pp.mark_alerted(paper_account, paper_marks, now.date())
+        if result.status == "sent" and waiting:
+            planners[login].mark_sent([i for i, _ in waiting], now)
         if result.status == "sent" and not dry_run:
             telemetry.track_event("alert_received", login, channels=len(channels))   # bước cuối hành trình beta; chỉ đếm
         logger.info("Kết quả (%s): %s", names, result.status)

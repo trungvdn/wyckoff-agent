@@ -37,6 +37,7 @@ export function OverviewView({ data }: { data: WyckoffOverview }) {
         <h1 className="m-0 text-[22px] leading-snug font-semibold tracking-tight">Chưa có lượt quét nào để vẽ bản đồ.</h1>
         <p className="m-0 max-w-[68ch] text-fg-2">Bản đồ đọc kết quả quét toàn thị trường, chạy tự động sau mỗi phiên. Quay lại sau 16:30 ngày giao dịch, hoặc đọc một mã ngay bây giờ.</p>
         <Link href="/co-phieu/DEMO/ho-so" className={cx(SECONDARY_BTN, "self-start")}>Đọc thử mã DEMO</Link>
+        <div className="max-w-[68ch]"><MyPlans plans={data.plans} /></div>
       </Frame>
     );
   }
@@ -68,7 +69,10 @@ export function OverviewView({ data }: { data: WyckoffOverview }) {
 
       <div ref={lists} className="grid scroll-mt-16 items-start gap-x-10 gap-y-8 border-t border-line pt-5 wide:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
         <ZoneList key={`${current.id}-${scope}`} zone={current} scope={scope} rows={inScope.filter((r) => r.zone === current.id)} locked={data.locked} />
-        <Changes data={data} scope={scope} />
+        <div className="flex min-w-0 flex-col gap-8">
+          <Changes data={data} scope={scope} />
+          <MyPlans plans={data.plans} />
+        </div>
       </div>
       <p className="m-0 text-xs text-muted">Mô tả trạng thái theo phương pháp Wyckoff, không phải khuyến nghị mua bán. Giá tính bằng nghìn đồng, đã điều chỉnh.</p>
     </Frame>
@@ -123,6 +127,43 @@ function ZoneList({ zone, scope, rows, locked }: { zone: CycleZone; scope: Scope
       ) : (!locked || zone.count[scope] === 0) && <p className="m-0 border-t border-line pt-3 text-sm text-fg-2">Chưa có mã nào ở vùng này trong phạm vi đang xem.{scope === "liquid" && " Chọn Tất cả để mở rộng."}</p>}
       {rows.length > 0 && <p className="mt-2 mb-0 text-xs text-muted">Mốc xác nhận là mức giá phía trên mà cấu trúc đang chờ để sang bước kế tiếp; mốc vô hiệu là mức làm cấu trúc không còn đúng. Dấu — là chưa có mốc. Bấm một mã để mở Hồ sơ Wyckoff.</p>}
       {rows.length > shown && <button type="button" onClick={() => setShown(rows.length)} className={cx(SECONDARY_BTN, "mt-3")}>Xem thêm {fmtInt(rows.length - shown)} mã</button>}
+    </section>
+  );
+}
+
+const PLAN_TONE = { open: "text-fg-2", confirm: "text-pos", stop: "text-neg" } as const;
+
+/** Kế hoạch đã lưu ở Hồ sơ Wyckoff và kết quả lần kiểm sau phiên gần nhất */
+function MyPlans({ plans }: { plans: WyckoffOverview["plans"] }) {
+  const [open, setOpen] = useState(false);
+  const list = open ? plans.rows : plans.rows.slice(0, 5);
+  return (
+    <section aria-labelledby="plans-h" className="min-w-0">
+      <h2 id="plans-h" className="m-0 text-[17px] font-semibold">Kế hoạch của bạn</h2>
+      {plans.locked ? (
+        <p className="mt-2 mb-0 rounded-lg bg-sunken px-3.5 py-3 text-[13.5px] text-fg-2 tabular-nums">
+          {plans.count > 0 ? `${fmtInt(plans.count)} kế hoạch của bạn vẫn được giữ, đang tạm dừng kiểm. Gói đầy đủ kiểm lại sau mỗi phiên. ` : "Lập kế hoạch cho từng mã và nhận tin khi lý do ban đầu không còn đúng. "}
+          <UpgradeLink variant="link">Xem các gói</UpgradeLink>
+        </p>
+      ) : !plans.rows.length ? (
+        <p className="mt-2 mb-0 text-[13.5px] text-fg-2">Chưa có kế hoạch nào. Mở hồ sơ một mã, tới khung Kế hoạch của bạn rồi bấm Lưu kế hoạch.</p>
+      ) : (
+        <>
+          <p className="mt-1 mb-0 text-[13px] text-muted">Kiểm lại sau mỗi phiên theo mức và trạng thái lúc bạn lập.</p>
+          <ul className="mt-2 mb-0 list-none border-t border-line p-0">
+            {list.map((p) => (
+              <li key={p.symbol} className="relative border-b border-grid py-2.5 text-[13px] tabular-nums transition-colors hover:bg-sunken">
+                <span className="flex flex-wrap items-baseline gap-x-2.5">
+                  <Link href={`${readingHref(p.symbol)}#ke-hoach`} className="text-sm font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-attn">{p.symbol}</Link>
+                  <span>vào {fmtPrice(p.entry)}, cắt lỗ {fmtPrice(p.stop)}</span>
+                </span>
+                <span className={cx("mt-0.5 block", PLAN_TONE[p.status])}>{p.note}</span>
+              </li>
+            ))}
+          </ul>
+          {plans.rows.length > list.length && <button type="button" onClick={() => setOpen(true)} className={cx(SECONDARY_BTN, "mt-3")}>Xem đủ {fmtInt(plans.rows.length)} kế hoạch</button>}
+        </>
+      )}
     </section>
   );
 }

@@ -1,4 +1,6 @@
 // Toàn cảnh Wyckoff (docs/wyckoff-overview.md): kiểu dữ liệu của `/api/wyckoff/overview` (wyckoff/cycle_map.py)
+import type { MyReadingPlan } from "./reading";
+
 export interface ScopeCount { liquid: number; all: number }
 export type Scope = keyof ScopeCount;
 
@@ -25,4 +27,6 @@ export interface WyckoffOverview {
   rows: OverviewRow[];
   index: { as_of: string; close: number; sma_pct: number; ret_pct: number } | null;
   changes: { since: string | null; reason: string | null; count: ScopeCount; rows: StateChange[] } | null;
+  /** Kế hoạch của bạn; `locked`: hạng không có Hồ sơ đầy đủ, chỉ nhận số kế hoạch đang giữ */
+  plans: { locked: boolean; count: number; rows: MyReadingPlan[] };
 }

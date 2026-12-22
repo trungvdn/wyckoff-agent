@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, BeforeValidator, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from wyckoff.admin import AdminStore
 from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS, MAX_SYMBOLS, Turn, answer_question,
@@ -56,7 +56,8 @@ from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, 
                                UnknownRuleSet, NOTE_MAX_CHARS, clean_note, evaluate_rule, normalize_rule_side, normalize_rule_value,
                                rule_label, validate_rule)
 from wyckoff.export_csv import closed_csv, forward_csv, holdings_csv
-from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
+from wyckoff.reading_plans import PLAN_MAX, PlanLimit, ReadingPlanStore, plan_state
+from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore, engine_id
 from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
                              load_ohlcv, run_analysis)
@@ -256,6 +257,17 @@ class PositionSizeBody(BaseModel):
     stop: Finite = Field(ge=0.01, le=100_000)
     capital_vnd: Annotated[int, BeforeValidator(_finite)] = Field(gt=0, le=10**13)
     risk_pct: Finite = Field(gt=0, le=100)
+
+
+class ReadingPlanBody(BaseModel):
+    """Lưu Kế hoạch của bạn. Không có trường vốn: vốn chỉ dùng để tính, không lưu."""
+    model_config = ConfigDict(extra="forbid")
+    entry: Finite = Field(ge=0.01, le=100_000)
+    stop: Finite = Field(ge=0.01, le=100_000)
+    risk_pct: Finite = Field(gt=0, le=100)
+    notify_confirm: bool = True
+    notify_stop: bool = True
+    notify_change: bool = True
 
 
 class SettingsBody(BaseModel):
@@ -746,8 +758,12 @@ def create_app(settings: Settings | None = None,
     def my_portfolio() -> PortfolioStore:
         return portfolios.for_user(current_user())
 
+    reading_plans = ReadingPlanStore(db, owner)   # kế hoạch ở Hồ sơ Wyckoff (#106, docs/wyckoff-reading.md)
     watchlists = WatchlistStore(db, owner)   # danh sách theo dõi (#43, docs/watchlist.md)
     paper_lists = ListStore(db, owner)       # danh mục tự tạo ở Bảng giá (#85)
+
+    def my_reading_plans() -> ReadingPlanStore:
+        return reading_plans.for_user(current_user())
 
     def my_watchlist() -> WatchlistStore:
         return watchlists.for_user(current_user())
@@ -3701,8 +3717,11 @@ def create_app(settings: Settings | None = None,
         viewed = analysis_today(user)
         latest, prev = scans.latest_two()
         index = index_view(load_cache(cache_path(settings.cache_dir, "VNINDEX")), latest["as_of"]) if latest else None
-        return overview(latest, prev, index, None if viewed is None else set(viewed),
-                        lambda s: symbol_names[s].name or None if s in symbol_names else None)
+        mine = my_reading_plans().list()
+        locked = not access.allows(user, "wyckoff_reading")   # hết hạn: giữ dữ liệu, chỉ báo số kế hoạch
+        return {**overview(latest, prev, index, None if viewed is None else set(viewed),
+                           lambda s: symbol_names[s].name or None if s in symbol_names else None),
+                "plans": {"locked": locked, "count": len(mine), "rows": [] if locked else [p.view() for p in mine]}}
 
     @app.post("/api/scan", status_code=202)
     def start_scan(body: StartScan) -> dict[str, Any]:
@@ -4383,10 +4402,48 @@ def create_app(settings: Settings | None = None,
         claim_analysis([s])
         info = symbol_names.get(s)
         reading = {**build_reading(entry.view, entry.payload, (info.exchange if info else "") or cfg.data.exchange, index=is_index(s, store.cfg)),
-                   "plans_open": settings.system_plans or is_admin(user), "name": info.name if info else None, "exchange": info.exchange if info else None}
+                   "plans_open": settings.system_plans or is_admin(user), "can_plan": not is_index(s, store.cfg), "name": info.name if info else None, "exchange": info.exchange if info else None}
         if not reading["plans_open"]:
             reading["plans"] = None
-        return reading if s == DEMO_SYMBOL or access.allows(user, "wyckoff_reading") else lock_reading(reading)
+        if s != DEMO_SYMBOL and not access.allows(user, "wyckoff_reading"):
+            return {**lock_reading(reading), "my_plan": None}
+        mine = my_reading_plans().get(s)
+        view = None if mine is None else entry.view if t == "1D" else store.get(s, "1D").view
+        return {**reading, "my_plan": mine.view(plan_state(mine, view, engine_id(cfg))) if mine and view else None}
+
+    def _plan_symbol(symbol: str) -> str:
+        """Mã được lập kế hoạch: cùng điều kiện với bước 3 tới 6 của Hồ sơ Wyckoff."""
+        s = _symbol(symbol)
+        require_demo([s])
+        if s != DEMO_SYMBOL and not access.allows(current_user(), "wyckoff_reading"):
+            raise CodedError(403, access.message("wyckoff_reading", None, plans), "plan_required")
+        return s
+
+    @app.put("/api/analysis/{symbol}/plan")
+    def save_reading_plan(symbol: str, body: ReadingPlanBody) -> dict[str, Any]:
+        """Lưu Kế hoạch của bạn theo tài khoản, mỗi mã một kế hoạch. Mốc xác nhận lấy từ bước Quyết định lúc lưu."""
+        s = _plan_symbol(symbol)
+        if is_index(s, store.cfg):
+            raise HTTPException(422, "Chỉ số không phải cổ phiếu mua được nên không lập kế hoạch.")
+        if body.stop >= body.entry:
+            raise HTTPException(422, "Mức cắt lỗ phải thấp hơn giá vào.")
+        entry = store.get(s, "1D")
+        claim_analysis([s])
+        info = symbol_names.get(s)
+        decision = build_reading(entry.view, entry.payload, (info.exchange if info else "") or cfg.data.exchange)["decision"]
+        try:
+            saved = my_reading_plans().save(s, entry=body.entry, stop=body.stop, risk_pct=body.risk_pct, confirm=decision["confirm"],
+                                            notify={"confirm": body.notify_confirm, "stop": body.notify_stop, "change": body.notify_change},
+                                            view=entry.view, engine=engine_id(cfg), now=datetime.now(ZoneInfo(cfg.data.timezone)))
+        except PlanLimit:
+            raise HTTPException(409, f"Mỗi tài khoản lưu tối đa {PLAN_MAX} kế hoạch. Xóa bớt kế hoạch cũ rồi lưu lại.") from None
+        return saved.view()
+
+    @app.delete("/api/analysis/{symbol}/plan", status_code=204)
+    def delete_reading_plan(symbol: str) -> None:
+        """Xóa kế hoạch của mình; hết hạn gói vẫn xóa được."""
+        if not my_reading_plans().delete(_symbol(symbol)):
+            raise HTTPException(404, "Mã này chưa có kế hoạch.")
 
     @app.post("/api/analysis/{symbol}/position-size")
     def analysis_position_size(symbol: str, body: PositionSizeBody) -> dict[str, Any]:

@@ -1,7 +1,7 @@
 "use client";
 
 // Hai khung kế hoạch của Hồ sơ Wyckoff: của hệ thống (quy tắc cố định) và của bạn (khối lượng theo mức lỗ chịu được, máy
-// chủ tính, không lưu vốn). Ghi nhớ kế hoạch chỉ ở trình duyệt này và không gồm vốn.
+// chủ tính, không lưu vốn). Kế hoạch lưu theo tài khoản và được kiểm lại sau phiên (SavedPlan.tsx).
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { UpgradeLink } from "@/components/billing/UpgradeLink";
@@ -10,8 +10,9 @@ import { cx } from "@/components/ui/Card";
 import { ApiError, postPositionSize } from "@/lib/api";
 import { fmtBoardPrice, fmtInt, fmtPct, fmtPrice, fmtMoney, fmtRate, fmtWeight } from "@/lib/format";
 import { PAPER_HREF } from "@/lib/market";
-import type { PositionSize, SystemPlan, WyckoffReading } from "@/lib/reading";
-import { Mark, PRIMARY_BTN, SECONDARY_BTN } from "./bits";
+import type { MyReadingPlan, PositionSize, SystemPlan, WyckoffReading } from "@/lib/reading";
+import { Mark, SECONDARY_BTN } from "./bits";
+import { SavedPlan } from "./SavedPlan";
 
 const STATUS: Record<SystemPlan["status"], string> = { in: "Giá đang trong vùng", above: "Giá đã cao hơn vùng", below: "Giá thấp hơn vùng", wait: "Chưa mở, đang chờ phiên SOS" };
 /** Giá điền vào ô nhập: không dấu chấm nghìn để `parsePrice` đọc lại được */
@@ -27,12 +28,13 @@ function Gate({ title, children }: { title: string; children: ReactNode }) {
 export function Plans({ data, planIndex, onPlanIndex }: { data: WyckoffReading; planIndex: number; onPlanIndex: (i: number) => void }) {
   const items = data.plans?.items ?? [];
   const plan = items[planIndex] ?? items[0] ?? null;
-  const [draft, setDraft] = useState<Draft>({ entry: priceInput(data.bars[data.bars.length - 1].c), stop: plan ? priceInput(plan.stop) : "" });
+  const [draft, setDraft] = useState<Draft>(data.my_plan ? { entry: priceInput(data.my_plan.entry), stop: priceInput(data.my_plan.stop) }
+    : { entry: priceInput(data.bars[data.bars.length - 1].c), stop: plan ? priceInput(plan.stop) : "" });
   if (data.locked) {
     return (
       <div className={cx("grid gap-4", data.plans_open && "wide:grid-cols-2")}>
         {data.plans_open && <Gate title="Kế hoạch của hệ thống">Xem vùng mua, mức cắt lỗ của từng kiểu vào lệnh Wyckoff, vì sao mức đó được chọn, điều kiện nào đã đạt và kết quả kiểm chứng trên dữ liệu cũ.</Gate>}
-        <Gate title="Kế hoạch của bạn">Tính số cổ phiếu theo mức lỗ bạn chịu được và xem trước rủi ro kẹt hàng T+2.</Gate>
+        <Gate title="Kế hoạch của bạn">Tính số cổ phiếu theo mức lỗ bạn chịu được, xem trước rủi ro kẹt hàng T+2, lưu kế hoạch và nhận tin sau phiên khi lý do ban đầu không còn đúng.</Gate>
       </div>
     );
   }
@@ -87,31 +89,34 @@ function SystemPlanCard({ items, plan, onPick, onCopy }: { items: SystemPlan[]; 
 }
 
 const parseVnd = (raw: string) => { const digits = raw.replace(/\D/g, ""); return digits ? Number(digits) : null; };
+/** Bản nhớ ở trình duyệt của phiên bản trước: chỉ đọc để điền sẵn ô nhập khi tài khoản chưa có kế hoạch */
 const storeKey = (symbol: string) => `wyckoff-plan:${symbol}`;
 
 function MyPlan({ data, plan, draft, setDraft }: { data: WyckoffReading; plan: SystemPlan | null; draft: Draft; setDraft: (d: Draft) => void }) {
   const [capital, setCapital] = useState("100.000.000");
-  const [risk, setRisk] = useState("1");
+  const [risk, setRisk] = useState(data.my_plan ? priceInput(data.my_plan.risk_pct).replace(/,?0+$/, "") : "1");
   const [result, setResult] = useState<{ key: string; data: PositionSize } | null>(null);
   const [failed, setFailed] = useState<{ key: string; text: string } | null>(null);
   const [retry, setRetry] = useState(0);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<MyReadingPlan | null>(data.my_plan);
   const entry = parsePrice(draft.entry), stop = parsePrice(draft.stop), money = parseVnd(capital), pct = parsePrice(risk);
-  const problem = entry == null ? "Nhập giá vào." : entry < 0.01 || entry > 100_000 ? "Giá vào chưa hợp lệ. Giá tính bằng nghìn đồng, ví dụ 13,80." : stop == null ? "Nhập mức cắt lỗ để tính số cổ phiếu." : stop < 0.01 ? "Mức cắt lỗ chưa hợp lệ." : stop >= entry ? "Mức cắt lỗ phải thấp hơn giá vào."
-    : money == null || money <= 0 ? "Nhập số vốn lớn hơn 0." : pct == null || pct <= 0 || pct > 100 ? "Mức lỗ tối đa là một số từ trên 0 tới 100." : null;
+  const planProblem = entry == null ? "Nhập giá vào." : entry < 0.01 || entry > 100_000 ? "Giá vào chưa hợp lệ. Giá tính bằng nghìn đồng, ví dụ 13,80." : stop == null ? "Nhập mức cắt lỗ để tính số cổ phiếu." : stop < 0.01 ? "Mức cắt lỗ chưa hợp lệ." : stop >= entry ? "Mức cắt lỗ phải thấp hơn giá vào."
+    : pct == null || pct <= 0 || pct > 100 ? "Mức lỗ tối đa là một số từ trên 0 tới 100." : null;
+  const problem = planProblem ?? (money == null || money <= 0 ? "Nhập số vốn lớn hơn 0." : null);   // vốn chỉ để tính, không cản việc lưu
   // Kết quả chỉ hiện khi đúng với số đang nhập, không để số tiền cũ đi kèm mức giá mới
   const key = `${data.symbol}|${entry}|${stop}|${money}|${pct}`;
 
-  // Kế hoạch đã nhớ ở trình duyệt này: đọc sau khi dựng xong để không lệch HTML của máy chủ
+  // Bản nhớ cũ ở trình duyệt: đọc sau khi dựng xong để không lệch HTML của máy chủ
   useEffect(() => {
+    if (data.my_plan) return;
     const t = setTimeout(() => {
       try {
         const v = JSON.parse(localStorage.getItem(storeKey(data.symbol)) ?? "null") as { entry?: string; stop?: string; risk?: string } | null;
-        if (v?.entry && v.stop) { setDraft({ entry: v.entry, stop: v.stop }); if (v.risk) setRisk(v.risk); setSaved(true); }
+        if (v?.entry && v.stop) { setDraft({ entry: v.entry, stop: v.stop }); if (v.risk) setRisk(v.risk); }
       } catch { /* trình duyệt chặn lưu trữ: bỏ qua */ }
     }, 0);
     return () => clearTimeout(t);
-  }, [data.symbol, setDraft]);
+  }, [data.symbol, data.my_plan, setDraft]);
 
   useEffect(() => {
     if (problem || entry == null || stop == null || money == null || pct == null) return;
@@ -128,13 +133,7 @@ function MyPlan({ data, plan, draft, setDraft }: { data: WyckoffReading; plan: S
     return () => { clearTimeout(t); ctrl.abort(); };
   }, [data.symbol, entry, stop, money, pct, problem, key, retry]);
 
-  function save() {
-    try {
-      localStorage.setItem(storeKey(data.symbol), JSON.stringify({ entry: draft.entry, stop: draft.stop, risk }));
-      setSaved(true);
-    } catch { setFailed({ key, text: "Trình duyệt đang chặn lưu trữ nên chưa ghi nhớ được." }); }
-  }
-  const edit = (patch: Partial<Draft>) => { setSaved(false); setDraft({ ...draft, ...patch }); };
+  const edit = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
   const error = failed?.key === key ? failed.text : null;
   const live = !problem && !error && result?.key === key ? result.data : null;
   const field = (id: string, label: string, unit: string, value: string, onChange: (v: string) => void, mode: "decimal" | "numeric" = "decimal") => (
@@ -151,7 +150,7 @@ function MyPlan({ data, plan, draft, setDraft }: { data: WyckoffReading; plan: S
       {field("plan-entry", "Giá vào", "nghìn đồng", draft.entry, (v) => edit({ entry: v }))}
       {field("plan-stop", "Cắt lỗ", "nghìn đồng", draft.stop, (v) => edit({ stop: v }))}
       {field("plan-capital", "Vốn", "đồng, chỉ dùng để tính, không lưu", capital, (v) => { const n = parseVnd(v); setCapital(n == null ? "" : fmtInt(Math.min(n, 1e13))); }, "numeric")}
-      {field("plan-risk", "Chịu lỗ tối đa", "% vốn", risk, (v) => { setSaved(false); setRisk(v); })}
+      {field("plan-risk", "Chịu lỗ tối đa", "% vốn", risk, setRisk)}
       <div aria-live="polite" className="min-h-[176px] border-t border-line pt-3">
         {problem ? <p className="m-0 text-[13.5px] text-muted">{problem}</p> : error ? (
           <div className="text-[13.5px]"><p className="mt-0 mb-2.5 text-neg">{error}</p><button type="button" onClick={() => { setFailed(null); setRetry((n) => n + 1); }} className={SECONDARY_BTN}>Thử lại</button></div>
@@ -166,7 +165,8 @@ function MyPlan({ data, plan, draft, setDraft }: { data: WyckoffReading; plan: S
         )}
       </div>
       {plan && !problem && entry != null && stop != null && <Compare plan={plan} entry={entry} stop={stop} />}
-      <button type="button" disabled={problem != null} onClick={save} className={PRIMARY_BTN}>{saved ? "Đã ghi nhớ trên trình duyệt này" : "Ghi nhớ trên trình duyệt này"}</button>
+      {data.can_plan && <SavedPlan data={data} entry={entry} stop={stop} risk={pct} invalid={planProblem != null} saved={saved}
+        onSaved={(p) => { setSaved(p); try { localStorage.removeItem(storeKey(data.symbol)); } catch { /* trình duyệt chặn lưu trữ */ } }} />}
       <Link href={`${PAPER_HREF}?ma=${data.symbol}${entry != null && !problem ? `&gia=${fmtBoardPrice(entry).replace(/,/g, "")}` : ""}`} className={cx(SECONDARY_BTN, "min-h-11")}>Thử bằng vốn ảo</Link>
     </section>
   );

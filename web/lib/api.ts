@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ACCOUNT_SECURITY_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import { nextPaperSeq, publishPaper } from "./paperSummary";
 import { shareInflight } from "./shareInflight";
-import type { PositionSize, WyckoffReading } from "./reading";
+import type { MyReadingPlan, PositionSize, WyckoffReading } from "./reading";
 import type { WyckoffOverview } from "./overview";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
@@ -237,6 +237,15 @@ export function postPositionSize(symbol: string, body: { entry: number; stop: nu
   return request<PositionSize>(`${base()}/api/analysis/${enc(symbol)}/position-size`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   });
+}
+
+/** Lưu Kế hoạch của bạn theo tài khoản; không gửi vốn */
+export function saveReadingPlan(symbol: string, body: { entry: number; stop: number; risk_pct: number; notify_confirm: boolean; notify_stop: boolean; notify_change: boolean }) {
+  return request<MyReadingPlan>(`${base()}/api/analysis/${enc(symbol)}/plan`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+export function deleteReadingPlan(symbol: string) {
+  return request<null>(`${base()}/api/analysis/${enc(symbol)}/plan`, { method: "DELETE" });
 }
 
 export function getMarket(signal?: AbortSignal) {
