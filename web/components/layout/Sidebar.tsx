@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { AccountMenu } from "@/components/account/AccountMenu";
-import { SeedWalletPill } from "@/components/games/arcade/SeedWalletPill";
+import { PaperAccountChip } from "@/components/account/PaperAccountChip";
+import { SeedWalletRow } from "@/components/games/arcade/SeedWalletRow";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { TopbarRealAccount } from "@/components/referral/RealAccountEntry";
-import { QuickSearch } from "@/components/search/QuickSearch";
+import { DrawerRealAccount } from "@/components/referral/RealAccountEntry";
+import { DrawerSearchButton, QuickSearch } from "@/components/search/QuickSearch";
 import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { HoverTip } from "@/components/ui/HoverTip";
 import { sharedSession, getSubscription } from "@/lib/api";
@@ -85,6 +86,7 @@ export function Sidebar() {
   });
   if (bare) return null;
   const member = trial === false;
+  const canSearch = member && !soonPages && !demoOnly;
   return (
     // Ghim ở đỉnh từ 1280px (cao 104px: dải chỉ số 40px + menu 64px, các trang ghim phần tử của mình ở `xl:top-26`);
     // màn hẹp cuộn theo trang như trước
@@ -100,24 +102,23 @@ export function Sidebar() {
         groups={groups}
         // Tìm mã nhanh mở trang cổ phiếu: chỉ khi Phân tích cổ phiếu mở đủ mã cho tài khoản này (không chơi thử, không
         // "Sắp ra mắt", không chỉ mã DEMO)
-        search={member && !soonPages && !demoOnly && <QuickSearch />}
-        // Ví Hạt Mầm của Sảnh Gieo Hạt: chỉ thành viên, từ 1280px (màn hẹp hơn nhường chỗ cho menu chính)
-        wallet={showGames && <SeedWalletPill className="max-xl:hidden" />}
-        realAccount={member && <TopbarRealAccount active />}
+        search={canSearch && <QuickSearch />}
+        drawerSearch={canSearch ? (close) => <DrawerSearchButton onOpen={close} /> : undefined}
+        // Số dư tài khoản giả lập, đổi tài khoản và mở tài khoản thật. Suspense: đọc `?tai-khoan=` (useSearchParams)
+        paper={trial !== null && <Suspense fallback={null}><PaperAccountChip member={member} /></Suspense>}
         notifications={trial !== null && <NotificationBell variant="top" tip={(label) => <HoverTip>{label}</HoverTip>} />}
-        account={trial ? <TrialAuthLinks className="max-md:hidden" /> : <AccountMenu compact login={login} profile={profile} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
+        account={trial ? <TrialAuthLinks className="max-md:hidden" /> : <AccountMenu compact wallet={showGames && <SeedWalletRow />} login={login} profile={profile} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
         // Nút chính như nút Trade của IBKR: mở khung Đặt lệnh của Đầu tư giả lập (mọi tài khoản, kể cả chơi thử); chỉ
         // hiện ở Bảng giá (05/12/2026), trang khác đã có mục Đặt lệnh trong menu
         cta={trial !== null && pathname === PAPER_BOARD_HREF && (
           <Link
             href={PAPER_HREF}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-fg px-3.5 text-[13px] font-semibold whitespace-nowrap text-nav-teal shadow-sm transition-colors hover:bg-fg/90 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:outline-none max-sm:hidden"
+            className="inline-flex h-10 items-center rounded-lg bg-fg px-4 text-sm font-semibold whitespace-nowrap text-nav-teal transition-colors hover:bg-fg/90 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:ring-offset-2 focus-visible:ring-offset-nav-teal focus-visible:outline-none max-lg:hidden"
           >
-            <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
             Đặt lệnh
           </Link>
         )}
-        drawerFooter={trial ? <TrialAuthLinks className="justify-center py-2" /> : member ? <TopbarRealAccount active variant="drawer" /> : undefined}
+        drawerFooter={trial ? <TrialAuthLinks className="justify-center py-2" /> : member ? <DrawerRealAccount active /> : undefined}
       />
     </div>
   );

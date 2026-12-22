@@ -44,7 +44,7 @@ const nunito = Nunito({
 // Chữ mục menu chính trên thanh điều hướng (hình học, gần Gotham của IBKR)
 const navFont = Montserrat({
   subsets: ["latin", "vietnamese"],
-  weight: ["500"],
+  weight: ["500", "600"],
   variable: "--font-nav",
   display: "swap",
 });

@@ -21,6 +21,24 @@ function typing(t: EventTarget | null) {
   return t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT";
 }
 
+/** Mở hộp tìm từ nơi khác (nút trong ngăn kéo điện thoại). */
+const OPEN_EVENT = "wyckoff:quick-search";
+
+/** Ô tìm ở đầu ngăn kéo điện thoại: dưới 768px thanh trên cùng nhường chỗ cho ô tài khoản. `onOpen` đóng ngăn kéo. */
+export function DrawerSearchButton({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={() => { onOpen(); window.dispatchEvent(new Event(OPEN_EVENT)); }}
+      className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-line-strong bg-sunken px-3 text-left text-sm text-fg-2 transition-colors hover:border-muted hover:text-fg"
+    >
+      <Search aria-hidden="true" className="size-[18px] flex-none" />
+      Tìm mã cổ phiếu
+    </button>
+  );
+}
+
 export function QuickSearch() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -44,8 +62,10 @@ export function QuickSearch() {
         setOpen(true);
       }
     };
+    const onOpen = () => setOpen(true);
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => { document.removeEventListener("keydown", onKey); window.removeEventListener(OPEN_EVENT, onOpen); };
   }, [open, close]);
 
   // Hộp đang mở: Esc đóng và trả focus về nút, khóa cuộn trang
@@ -70,16 +90,16 @@ export function QuickSearch() {
         aria-keyshortcuts="Control+K Meta+K /"
         aria-label="Tìm mã cổ phiếu"
         className={cx(
-          // Cao 36px như mọi phần tử vùng tiện ích, nền bán trong suốt hòa vào thanh (10/12/2026)
-          "group relative flex h-9 max-md:after:absolute max-md:after:-inset-1 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-nav-edge bg-fg/10 text-fg shadow-inner aria-expanded:border-fg/40 outline-none",
-          "transition-colors duration-150 hover:border-fg/40 hover:bg-fg/15 focus-visible:ring-2 focus-visible:ring-fg/70",
-          // Màn hẹp: chỉ còn kính lúp trong ô vuông; từ 1440px hiện chữ và phím tắt
-          "w-9 justify-center min-[1440px]:w-52 min-[1600px]:w-60 min-[1440px]:justify-start min-[1440px]:pr-2.5 min-[1440px]:pl-3.5",
+          // Ô lõm cao 40px, là phần tử duy nhất có nền sẵn cạnh nút chính (22/12/2026). Dưới 768px nút nằm trong ngăn kéo
+          "group relative hidden h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 text-fg-2 outline-none md:flex",
+          "transition-colors duration-150 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70",
+          // Dưới 1500px chỉ còn kính lúp không nền; rộng hơn hiện chữ và phím tắt
+          "w-10 justify-center bg-transparent hover:bg-nav-chip-hover min-[1500px]:w-[216px] min-[1500px]:justify-start min-[1500px]:bg-nav-well min-[1500px]:px-3 min-[1500px]:hover:bg-nav-well-hover",
         )}
       >
-        <Search aria-hidden="true" className="size-[17px] flex-none max-md:size-5" />
-        <span className="hidden flex-1 text-left text-[13px] font-medium text-fg min-[1440px]:inline">Tìm mã cổ phiếu</span>
-        <kbd className="hidden items-center rounded-md border border-nav-edge bg-nav-teal/70 px-1.5 py-1 font-sans text-[11px] leading-none font-semibold text-fg-2 min-[1440px]:inline-flex">
+        <Search aria-hidden="true" className="size-[18px] flex-none" />
+        <span className="hidden flex-1 text-left text-[13px] min-[1500px]:inline">Tìm mã cổ phiếu</span>
+        <kbd className="hidden font-sans text-[11px] font-medium text-fg-2 min-[1500px]:inline">
           {shortcut}
         </kbd>
       </button>

@@ -3,7 +3,7 @@
 // Thanh điều hướng trên cùng, kiểu Client Portal của IBKR (05/12/2026; bỏ dock trái, lib/dock.ts luôn "top"). Ba vùng:
 // logo; menu chính chỉ có chữ (nhóm Tổng quan, Đầu tư, Phân tích, Kiến thức ngăn bằng vạch mảnh, mục thiếu chỗ vào "Thêm"
 // theo `priority` của navItems.ts), mục có mục con xổ bảng menu con khi rê chuột hoặc focus bàn phím; vùng tiện ích (tìm,
-// mở tài khoản thật, thông báo, tài khoản, nút chính Đặt lệnh). Dưới 768px menu chính thành ngăn kéo mở bằng nút ☰ ở mép
+// số dư tài khoản giả lập, thông báo, tài khoản, nút chính Đặt lệnh). Dưới 768px menu chính thành ngăn kéo mở bằng nút ☰ ở mép
 // phải. Mục đang chọn tính từ đường dẫn (navItems.ts), không theo lần bấm.
 import { Menu, X } from "lucide-react";
 import Link from "next/link";
@@ -343,7 +343,7 @@ function PanelItem({ item, large = false }: { item: NavItem; large?: boolean }) 
 }
 
 /** Ngăn kéo điện thoại (dưới 768px, mở từ mép phải): đủ mục theo nhóm có tên nhóm, mục con của trang đang mở, `footer` ở đáy. */
-function MobileDrawer({ groups, open, onClose, footer, opener }: { groups: NavGroup[]; open: boolean; onClose: () => void; footer?: ReactNode; opener: RefObject<HTMLButtonElement | null> }) {
+function MobileDrawer({ groups, open, onClose, search, footer, opener }: { groups: NavGroup[]; search?: ReactNode; open: boolean; onClose: () => void; footer?: ReactNode; opener: RefObject<HTMLButtonElement | null> }) {
   const closeBtn = useRef<HTMLButtonElement>(null);
   // Gắn vào <body>: header có backdrop-filter thì phần tử fixed bên trong bị giới hạn trong header
   const mounted = useSyncExternalStore(noop, () => true, () => false);
@@ -383,6 +383,7 @@ function MobileDrawer({ groups, open, onClose, footer, opener }: { groups: NavGr
             <X size={18} aria-hidden="true" />
           </button>
         </div>
+        {search && <div className="shrink-0 px-3 pt-3">{search}</div>}
         <nav aria-label="Trang" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
           {groups.map((g) => (
             <div key={g.id} className="flex flex-col gap-0.5">
@@ -422,14 +423,14 @@ const noop = () => () => {};
 /** Nút icon của vùng tiện ích: cùng cỡ, cùng trạng thái rê chuột, focus. */
 export const UTILITY_BTN = "group relative grid size-9 max-md:after:absolute max-md:after:-inset-1 flex-none cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-fg-2 outline-none transition-colors duration-150 hover:bg-fg/10 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70 aria-expanded:bg-fg/15 aria-expanded:text-fg";
 
-/** Thanh trên cùng. `search`, `wallet`, `realAccount`, `notifications`, `account`, `cta`: phần tử của vùng tiện ích do
- *  Sidebar dựng (đã tự lo hiện ẩn theo tài khoản; `cta` là nút chính như nút Trade của IBKR). `drawerFooter`: đáy ngăn kéo
+/** Thanh trên cùng. `search`, `paper`, `notifications`, `account`, `cta`: phần tử của vùng tiện ích do
+ *  Sidebar dựng (đã tự lo hiện ẩn theo tài khoản; `cta` là nút chính như nút Trade của IBKR). `drawerSearch`: ô tìm ở đầu ngăn kéo; `drawerFooter`: đáy ngăn kéo
  *  điện thoại (mở tài khoản thật, đăng nhập của người chơi thử). */
-export function TopNav({ groups, search, wallet, realAccount, notifications, account, cta, drawerFooter }: {
+export function TopNav({ groups, search, drawerSearch, paper, notifications, account, cta, drawerFooter }: {
   groups: NavGroup[];
   search?: ReactNode;
-  wallet?: ReactNode;
-  realAccount?: ReactNode;
+  drawerSearch?: (close: () => void) => ReactNode;
+  paper?: ReactNode;
   notifications?: ReactNode;
   account?: ReactNode;
   cta?: ReactNode;
@@ -443,22 +444,20 @@ export function TopNav({ groups, search, wallet, realAccount, notifications, acc
   return (
     // Nền đặc (không làm mờ): bảng thả của chuông, tài khoản (fixed) không bị giới hạn trong header
     <header className="w-full border-b border-line bg-nav-teal">
-      <div className="flex h-16 items-center gap-2 px-4 sm:px-6 md:gap-3">
-        <Link href="/" aria-label="Paper2Pro – trang chủ" className="flex min-h-10 shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-pos/60 md:mr-4 xl:mr-10">
-          <Paper2ProLogo className="max-[365px]:[&>span]:hidden" />
+      <div className="flex h-16 items-center gap-2 px-4 max-[359px]:gap-1 max-[359px]:px-2 sm:px-6 md:gap-3">
+        <Link href="/" aria-label="Paper2Pro – trang chủ" className="flex min-h-10 shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-pos/60 md:mr-4 xl:mr-6 min-[1500px]:mr-10">
+          <Paper2ProLogo className="max-sm:[&>span]:hidden" />
         </Link>
         <div className="hidden h-full min-w-0 flex-1 md:flex">
           <PriorityNav groups={groups} />
         </div>
-        {/* Vùng tiện ích: nút cao 36px, thu gọn khoảng cách trên điện thoại. Nhóm 1: tìm mã, ví Hạt Mầm, mở tài khoản thật; nhóm 2: thông báo,
-            tài khoản; vạch mảnh ngăn hai nhóm từ 768px */}
-        <div className="ml-auto flex shrink-0 items-center gap-2 xl:gap-2.5 md:ml-0 md:pl-3">
+        {/* Vùng tiện ích: tìm mã, số dư tài khoản, thông báo, ảnh đại diện, nút chính. Không viền từng nút: chỉ nút chính và ô
+            tìm có nền, phần còn lại hiện nền khi rê chuột (22/12/2026) */}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[359px]:gap-0.5 md:ml-0">
           {search}
-          {wallet}
-          {realAccount}
-          <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-nav-divider md:block" />
+          {paper}
           {notifications}
-          {account}
+          <span className="ml-0.5 md:mr-1.5">{account}</span>
           {cta}
           <button
             ref={burger}
@@ -472,7 +471,7 @@ export function TopNav({ groups, search, wallet, realAccount, notifications, acc
           </button>
         </div>
       </div>
-      <MobileDrawer groups={groups} open={drawerOpen} onClose={closeDrawer} footer={drawerFooter} opener={burger} />
+      <MobileDrawer groups={groups} open={drawerOpen} onClose={closeDrawer} search={drawerSearch?.(closeDrawer)} footer={drawerFooter} opener={burger} />
     </header>
   );
 }

@@ -2,6 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { ACCOUNT_SECURITY_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
+import { nextPaperSeq, publishPaper } from "./paperSummary";
 import { shareInflight } from "./shareInflight";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
@@ -1085,7 +1086,9 @@ export function withPaperAccount(url: string, account?: string | null) {
 }
 
 export function getPaper(signal?: AbortSignal, account?: string | null) {
-  return request<PaperOverview>(withPaperAccount(`${base()}/api/paper`, account), { cache: "no-store", signal });
+  const n = nextPaperSeq();
+  return request<PaperOverview>(withPaperAccount(`${base()}/api/paper`, account), { cache: "no-store", signal })
+    .then((d) => { publishPaper(account, n, d); return d; });   // ô số dư ở thanh trên cùng dùng cùng bản số
 }
 
 export function getPaperAccounts(signal?: AbortSignal) {

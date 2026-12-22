@@ -83,12 +83,12 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
           aria-label={label}
           onClick={() => { setOnlyUnread(false); setOpenOn(open ? null : pathname); }}
           className={cx(
-            "group relative grid size-9 max-md:after:absolute max-md:after:-inset-1 cursor-pointer place-items-center rounded-full border border-nav-edge p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70",
-            open || here ? "bg-nav-chip-hover text-fg" : "bg-nav-chip text-fg hover:bg-nav-chip-hover hover:border-fg/40",
+            "group relative grid size-10 max-md:size-9 max-md:after:absolute max-md:after:-inset-1 cursor-pointer place-items-center rounded-lg border-0 p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70",
+            open || here ? "bg-nav-chip-hover text-fg" : "bg-transparent text-fg hover:bg-nav-chip-hover",
           )}
         >
           {BELL}
-          {badge("-top-1 -right-1")}
+          {badge("top-0.5 left-1/2 ml-0.5")}
           {!open && tip?.("Thông báo")}
         </button>
       ) : (
