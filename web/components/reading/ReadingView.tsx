@@ -42,7 +42,7 @@ export function ReadingView({ data }: { data: WyckoffReading }) {
   const hidden = (i: number) => state.practice && i < 5 && state.votes[i] == null;
   const reading = state.practice && [0, 1, 2, 3, 4].some(hidden);
   const mode: ChartMode = step.answer == null || hidden(state.step) ? (step.id === "context" ? "index" : "wait")
-    : step.id === "context" ? (state.sub === "alt" ? "rs" : state.sub === "main" && data.context.history ? "history" : "index")
+    : step.id === "context" ? (state.sub === "alt" ? "rs" : state.sub === "history" && data.context.history ? "history" : "index")
     : step.id === "structure" ? (state.sub === "alt" && data.structure.cause ? "cause" : "events")
     : step.id === "decision" ? (plan ? "plan" : "wait") : step.id;
   const b = data.bars[data.bars.length - 1], change = data.change_pct;

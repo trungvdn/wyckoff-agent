@@ -39,10 +39,10 @@ export function Evidence({ data }: { data: WyckoffReading }) {
         <h2 id="log-h" className="m-0 mb-3 text-[17px] font-semibold">Nhật ký bằng chứng</h2>
         {data.log.length === 0 ? <p className="m-0 text-[13.5px] text-muted">Chưa có lần xác nhận hay bác bỏ nào.</p> : (
           <ol className="m-0 list-none p-0">
-            {data.log.map((l) => {
+            {data.log.map((l, i) => {
               const s = LOG[l.status] ?? { text: "ở mức tiềm năng", dot: "bg-faint" };
               return (
-                <li key={`${l.date}-${l.subject}-${l.status}`} className="relative border-l border-line-strong pb-3.5 pl-4 text-[13px] last:pb-0">
+                <li key={i} className="relative border-l border-line-strong pb-3.5 pl-4 text-[13px] last:pb-0">
                   <span aria-hidden="true" className={cx("absolute top-1.5 -left-[4.5px] size-2 rounded-full", s.dot)} />
                   <time className="block text-xs text-muted tabular-nums">{fmtDate(l.date)}</time>
                   <b className="font-semibold">{l.subject} {s.text}</b><span className="block text-muted">{l.reason}</span>

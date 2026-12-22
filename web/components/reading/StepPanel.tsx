@@ -9,8 +9,8 @@ import type { History, Lean, WyckoffReading } from "@/lib/reading";
 import { LessonLink, Mark, PRIMARY_BTN, SECONDARY_BTN, Seg, TwoReads } from "./bits";
 import { indexName, LEAN_LABEL, LEAN_TONE, ROLES, SELF_CHECK, STEP_TEXT } from "./readingText";
 
-/** Bước Bối cảnh có thêm `index`: chính là chu kỳ trước đó, rồi chỉ số, rồi sức mạnh tương đối */
-export type Sub = "main" | "index" | "alt";
+/** Bước Bối cảnh: `main` là chỉ số chung (mặc định), `history` là chu kỳ trước đó, `alt` là sức mạnh tương đối */
+export type Sub = "main" | "history" | "alt";
 export interface PanelState {
   /** chặng đang chọn ở chu kỳ trước đó */
   chapter: number | null;
@@ -114,13 +114,13 @@ type Part = Pick<Props, "data" | "state" | "set">;
 
 function Context({ data, state, set }: Part) {
   const c = data.context, name = indexName(c.benchmark), d = c.divergence;
-  const sub: Sub = state.sub === "main" && !c.history ? "index" : state.sub;
+  const history = state.sub === "history" ? c.history : null;
   return (
     <>
-      <Seg label="Nội dung của bước Bối cảnh" value={sub} onChange={(x) => set({ sub: x })}
-        options={[...(c.history ? [{ id: "main" as const, label: "Chu kỳ trước" }] : []), { id: "index", label: name }, { id: "alt", label: "Sức mạnh giá" }]} />
-      {sub === "main" && c.history && <Chapters history={c.history} active={state.chapter} onPick={(chapter) => set({ chapter })} />}
-      {sub !== "main" && (
+      <Seg label="Nội dung của bước Bối cảnh" value={state.sub} onChange={(sub) => set({ sub })}
+        options={[{ id: "main", label: name }, ...(c.history ? [{ id: "history" as const, label: "Chu kỳ trước" }] : []), { id: "alt", label: "Sức mạnh giá" }]} />
+      {history && <Chapters history={history} active={state.chapter} onPick={(chapter) => set({ chapter })} />}
+      {!history && (
         <>
       <dl className="m-0">
         {!c.history && c.prior_pct != null && <Row label={`${data.symbol} trong ${fmtInt(c.prior_bars)} nến ${data.range ? "trước nền" : "gần nhất"}`} value={fmtPct(c.prior_pct)} cls={tone(c.prior_pct)} />}
@@ -132,7 +132,7 @@ function Context({ data, state, set }: Part) {
       {d && <p className="m-0 text-[13.5px] text-fg-2">Điểm cộng cho {data.symbol}: chỉ số tạo đáy thấp hơn ({fmtPrice(d.index_recent_low)} so với {fmtPrice(d.index_prior_low)}), còn {data.symbol} giữ đáy cao hơn ({fmtPrice(d.stock_recent_low)} so với {fmtPrice(d.stock_prior_low)}).</p>}
         </>
       )}
-      {sub === "main" && c.history && <p className="m-0 text-[13.5px] text-fg-2">{c.text}</p>}
+      {history && <p className="m-0 text-[13.5px] text-fg-2">{c.text}</p>}
     </>
   );
 }

@@ -123,6 +123,11 @@ def _sign(x: float) -> int:
     return (x > 0) - (x < 0)
 
 
+def _unique(changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Bỏ dòng giống hệt: hai sự kiện cùng loại, cùng ngày ở hai nền chồng nhau cho ra cùng một câu."""
+    return list({(c["date"], c["subject"], c["status"], c["reason"]): c for c in changes}.values())
+
+
 def _plain(text: str) -> str:
     """Chi tiết điều kiện của engine -> chữ cho người mới."""
     text = re.sub(r"(?<=\d)x\b", " lần", text)
@@ -726,7 +731,7 @@ def build_reading(view: dict[str, Any], payload: dict[str, Any] | None = None, e
                         "conditions": [{**c, "label": _plain(c["label"]), "detail": _plain(c["detail"])} for c in h["conditions"]]}
                        for k, h, m in (("demand", acc, am), ("supply", dist, dm)) if h],
         "note": _plain(view["stage"].get("note") or "") or None,
-        "log": [{**c, "subject": _plain(re.sub(r"^TR#\d+ là", "Giả thuyết", c["subject"])), "reason": _plain(c["reason"])} for c in view["revision_changes"][:8]],
+        "log": [{**c, "subject": _plain(re.sub(r"^TR#\d+ là", "Giả thuyết", c["subject"])), "reason": _plain(c["reason"])} for c in _unique(view["revision_changes"])[:8]],
         "plans": build_plans(view, rng, atr, (market or {}).get("trend"), exchange, index=index),
     }
     return out if view["timeframe"] == "1D" else _weekly(out)

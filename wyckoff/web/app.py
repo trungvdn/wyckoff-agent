@@ -34,6 +34,7 @@ from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS
 from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
+from wyckoff.cycle_map import index_view, overview
 from wyckoff.course import (FUNDAMENTAL_COURSE, CourseNotFound, CourseStore, chapter_quiz_key, chapter_quiz_path, grade_quiz, practice_target,
                             quiz_public)
 from wyckoff.course_progress import CourseProgressStore
@@ -3688,7 +3689,20 @@ def create_app(settings: Settings | None = None,
         if data is None:
             return {**base, "as_of": None, "rows": [], "failed": [], "universe": 0, "finished": None}
         rows = [{**r, "held": r["symbol"] in held_symbols} for r in data["rows"]]
-        return {**base, **data, "rows": rows}
+        return {**base, **{k: v for k, v in data.items() if k != "engine"}, "rows": rows}
+
+    @app.get("/api/wyckoff/overview")
+    def wyckoff_overview() -> dict[str, Any]:
+        """Toàn cảnh Wyckoff (wyckoff/cycle_map.py): mã theo vùng của chu kỳ từ lượt quét mới nhất. Hạng có `analysis_max` chỉ
+        nhận số mã từng vùng và các mã đã xem hôm nay; không tính lượt xem."""
+        user = current_user()
+        if demo_only():
+            raise CodedError(403, DEMO_ONLY_MESSAGE, "demo_only")
+        viewed = analysis_today(user)
+        latest, prev = scans.latest_two()
+        index = index_view(load_cache(cache_path(settings.cache_dir, "VNINDEX")), latest["as_of"]) if latest else None
+        return overview(latest, prev, index, None if viewed is None else set(viewed),
+                        lambda s: symbol_names[s].name or None if s in symbol_names else None)
 
     @app.post("/api/scan", status_code=202)
     def start_scan(body: StartScan) -> dict[str, Any]:

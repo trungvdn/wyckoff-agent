@@ -252,3 +252,9 @@ def test_dem_ca_nen_mo_dau_dung_phien_dinh():
     v["bars"].append(bar(90, 11, 11.2, 10.8, 11))
     h = rd._history(v, None)
     assert h["trend"]["i"] == 0 and "3 nền đi ngang, cả 3 đều thoát xuống" in h["trend"]["text"]
+
+
+def test_nhat_ky_khong_lap_dong_giong_het():
+    from wyckoff.web.reading import _unique
+    a = {"date": "2026-10-05", "subject": "Test 29/07/2026", "status": "rejected", "reason": "x"}
+    assert _unique([a, dict(a), {**a, "reason": "y"}]) == [a, {**a, "reason": "y"}]

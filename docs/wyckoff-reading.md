@@ -26,7 +26,7 @@ Mỗi bước có `lean`: -1 nghiêng về cung, 0 chưa rõ, 1 nghiêng về c�
 
 ### Chu kỳ trước đó (bước Bối cảnh)
 
-Bước 1 mở đầu bằng các nền đã qua và nhịp giá giữa chúng, để biết nền hiện tại xuất hiện sau điều gì. Biểu đồ vẽ đường giá đóng cửa với khung từng nền; danh sách bên cạnh có cùng số thứ tự, bấm để làm nổi. Tính ở `_history` trong `wyckoff/web/reading.py`, kết cục từng nền lấy từ `range_outcome` trong `wyckoff/web/viewmodel.py`.
+Bước 1 mở ở biểu đồ VN-Index. Nút Chu kỳ trước chuyển sang các nền đã qua và nhịp giá giữa chúng, để biết nền hiện tại xuất hiện sau điều gì. Biểu đồ vẽ đường giá đóng cửa với khung từng nền; danh sách bên cạnh có cùng số thứ tự, bấm để làm nổi. Tính ở `_history` trong `wyckoff/web/reading.py`, kết cục từng nền lấy từ `range_outcome` trong `wyckoff/web/viewmodel.py`.
 
 | Tên | Quy tắc |
 |---|---|
@@ -84,5 +84,4 @@ Bước 1 và 2 mở cho mọi hạng. Bước 3 tới 6 và hai kế hoạch c�
 
 - Báo tin sau phiên khi giá chạm mức của kế hoạch (có trong mockup, mục "Báo tôi sau phiên khi").
 - Lưu kế hoạch theo tài khoản.
-- Màn hình Toàn cảnh: vị trí các mã trong chu kỳ.
 - Kiểm định placebo cho các ngưỡng của sáu bước.
