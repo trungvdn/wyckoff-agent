@@ -23,6 +23,8 @@ export interface AccountMenuProps {
   sub: Subscription | null;
   /** Tên hiển thị và ảnh đại diện (trang Tài khoản); null thì chữ viết tắt của tên đăng nhập */
   profile?: UserProfile | null;
+  /** Ví Hạt Mầm, Giọt Sương dưới tên tài khoản (chỉ thành viên) */
+  wallet?: ReactNode;
 }
 
 /** Một dòng về gói: tên gói và số ngày còn lại; `warn` khi sắp hết hoặc đã hết hạn. */
@@ -51,7 +53,7 @@ function MenuLink({ href, icon, active, note, children }: { href: string; icon: 
   );
 }
 
-export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, compact = false }: AccountMenuProps & { compact?: boolean }) {
+export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, wallet, compact = false }: AccountMenuProps & { compact?: boolean }) {
   const pathname = usePathname();
   // Menu gắn với trang lúc mở: đổi trang (bấm một mục) thì tự đóng, không cần effect
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -105,13 +107,13 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, co
           aria-controls={panelId}
           aria-label={`Tài khoản: ${name}${plan ? `, ${plan.text}` : ""}`}
           onClick={() => setOpen(!open)}
-          // Avatar tròn 36px, không khung ngoài, không mũi tên xổ (10/12/2026): nền xanh ngọc nhạt, viền mảnh, chữ xanh ngọc
+          // Avatar tròn 36px, một viền mảnh màu chữ của thanh, không nền (22/12/2026)
           className={cx(
-            "relative grid size-9 max-md:after:absolute max-md:after:-inset-1 cursor-pointer place-items-center rounded-full border p-0 text-[13px] font-bold ring-1 ring-avatar-rim ring-offset-2 ring-offset-nav-teal outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:ring-offset-2 focus-visible:ring-offset-nav-teal",
-            open || here ? "border-avatar-rim-hi bg-avatar-bg-hi text-avatar-fg" : "border-avatar-rim bg-avatar-bg text-avatar-fg hover:border-avatar-rim-hi hover:bg-avatar-bg-hi",
+            "relative grid size-9 max-md:after:absolute max-md:after:-inset-1 cursor-pointer place-items-center rounded-full border-[1.5px] p-0 text-[13px] font-semibold text-fg outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:ring-offset-2 focus-visible:ring-offset-nav-teal",
+            open || here ? "border-fg bg-nav-chip-hover" : "border-fg/60 bg-transparent hover:border-fg hover:bg-nav-chip-hover",
           )}
         >
-          {login ? <ProfileAvatar profile={profile} login={login} className="size-full [--color-avatar-fg:var(--color-wallet-num)] [--color-avatar-bg:transparent]" /> : (
+          {login ? <ProfileAvatar profile={profile} login={login} className="size-full [--color-avatar-fg:var(--color-fg)] [--color-avatar-bg:transparent]" /> : (
             <span aria-hidden="true">
               <svg {...ICON} width={14} height={14}><rect x="3" y="4" width="18" height="12" rx="2" /><line x1="8" y1="20" x2="16" y2="20" /><line x1="12" y1="16" x2="12" y2="20" /></svg>
             </span>
@@ -187,6 +189,7 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, co
                 <X aria-hidden="true" className="size-5" />
               </button>
             </div>
+            {wallet}
             <MenuLink href={ACCOUNT_HREF} active={pathname === ACCOUNT_HREF} icon={<svg {...ICON}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}>
               Tài khoản
             </MenuLink>

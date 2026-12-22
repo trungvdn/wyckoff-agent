@@ -530,7 +530,7 @@ Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. **Chỉ 
 - **Giới hạn đã biết**: đáp án Thám Tử nằm trong bản build của trình duyệt, nên server chỉ chặn kết quả khai khống, không chặn người đọc mã nguồn; trần mỗi ngày là lớp bảo vệ còn lại. Muốn chặt hơn thì chuyển hồ sơ về server (như Vòng Quay).
 - **Cửa hàng** trừ Giọt Sương (`STORE`: Kính lúp ×5 giá 2, Vé VIP 5, Huy hiệu Nhà Tạo Lập 10, Case Study 15, Khiên Bảo Vệ Chuỗi 3, Thẻ Nhân Đôi Hạt Mầm 6, Radar Dòng Tiền Cá Mập 8, Khung Avatar "Bò Tót Phố Wall" 12). Đổi quà không trừ Hạt Mầm nên không tụt cấp.
 - **Quà chuyển đổi**: migration 3 tặng `LEGACY_DEW` = 3 Giọt Sương một lần cho người đã có Hạt Mầm ngoài quà khởi nghiệp (không tính vào trần ngày). Vật phẩm đã mua bằng Hạt Mầm giữ nguyên.
-- Giao diện: icon pha lê `DewIcon.tsx` (token `--color-dew`, `-deep`, `-soft`, `-rim`, `-on-dew`; khung viền `dew-frame`, vệt sáng `animate-dew-glint`); thanh trên cùng `SeedWalletPill` có hai ví (Hạt Mầm bên trái, Giọt Sương bên phải, rê chuột hiện giải thích); thẻ Thử thách Thực chiến có huy hiệu CƠ HỘI NHẬN GIỌT SƯƠNG, độ khó theo sao, "+1 đến +3 Giọt Sương" và cách đạt; `SeedReceipt` có dòng Giọt Sương cho trò thử thách.
+- Giao diện: icon pha lê `DewIcon.tsx` (token `--color-dew`, `-deep`, `-soft`, `-rim`, `-on-dew`; khung viền `dew-frame`, vệt sáng `animate-dew-glint`); bảng tài khoản ở thanh trên cùng có hai ví `SeedWalletRow` (Hạt Mầm bên trái, Giọt Sương bên phải, rê chuột hiện giải thích); thẻ Thử thách Thực chiến có huy hiệu CƠ HỘI NHẬN GIỌT SƯƠNG, độ khó theo sao, "+1 đến +3 Giọt Sương" và cách đạt; `SeedReceipt` có dòng Giọt Sương cho trò thử thách.
 
 ### Bố cục
 
@@ -615,5 +615,5 @@ Cả hai tắt khi người dùng bật giảm chuyển động (`MotionConfig r
 | `wyckoff/web/arcade_routes.py` | Route `/api/games/wallet`, `lobby`, `plays`, `quests`, `store`, `items`, `soon` |
 | `scripts/game_waitlist.py` | Số người chờ theo trò, báo trò ra mắt cho người bấm Nhắc tôi |
 | `web/lib/games/arcade.ts` | Kiểu dữ liệu, kho ví `useSeedWallet`, `reportPlay` |
-| `web/components/games/arcade/` | `ArcadeLobby`, `GameSubNav`, `ProfileCard`, `GoldenTree`, `QuestsCard`, `CoinFlight`, `GameShowcase`, `LockedDeck`, `SeedStore`, `BoardsTab`, `SeedReceipt`, `BackToLobby`, `levels.tsx`, `DewIcon`, `SeedWalletPill` |
+| `web/components/games/arcade/` | `ArcadeLobby`, `GameSubNav`, `ProfileCard`, `GoldenTree`, `QuestsCard`, `CoinFlight`, `GameShowcase`, `LockedDeck`, `SeedStore`, `BoardsTab`, `SeedReceipt`, `BackToLobby`, `levels.tsx`, `DewIcon`, `SeedWalletRow` |
 | `tests/test_arcade.py` | Cấp bậc, chuỗi ngày, quà khởi nghiệp, lượt chơi trùng, trần mỗi ngày, nhiệm vụ, cửa hàng, kính lúp, huy hiệu, Bảng Vàng, API; Giọt Sương (chỉ Thử thách, Thám Tử không có, chấm lại Đấu Trường, trần ngày, quà chuyển đổi) |

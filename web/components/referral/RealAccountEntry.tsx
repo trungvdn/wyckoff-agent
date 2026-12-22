@@ -6,7 +6,6 @@
 import { ArrowRight, ArrowUpRight, Crown, Flag, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
-import { HoverTip } from "@/components/ui/HoverTip";
 import { dismissPartnerBanner } from "@/lib/api";
 import { useReferralPartners, type ReferralPlacement } from "@/lib/referral";
 import type { PartnersInfo } from "@/lib/types";
@@ -68,15 +67,14 @@ export function SidebarRealAccount({ active, tip }: { active: boolean; tip: (lab
   );
 }
 
-/** Thanh trên cùng (layout/TopNav.tsx). `bar`: nút xanh ngọc (`bg-pos`) cao 36px, chữ đậm kèm mũi tên chéo, từ 768px
- *  (10/12/2026 thay nút vàng có vương miện); dưới 1440px chỉ còn mũi tên trong ô vuông (nhãn nổi khi rê chuột) để menu
- *  chính đủ chỗ. `drawer`: nút rộng ở đáy ngăn kéo điện thoại. */
-export function TopbarRealAccount({ active, variant = "bar" }: { active: boolean; variant?: "bar" | "drawer" }) {
+/** Nút rộng ở đáy ngăn kéo điện thoại (layout/TopNav.tsx). Trên thanh, lời mời nằm ở tab Thật của ô tài khoản
+ *  (account/PaperAccountChip.tsx). */
+export function DrawerRealAccount({ active }: { active: boolean }) {
   return (
     <RealAccountTrigger
       placement="sidebar"
       active={active}
-      render={(open) => variant === "drawer" ? (
+      render={(open) => (
         <button
           type="button"
           onClick={open}
@@ -85,23 +83,6 @@ export function TopbarRealAccount({ active, variant = "bar" }: { active: boolean
         >
           <Crown aria-hidden="true" className="size-4 text-medal-gold" />
           Mở tài khoản thật
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={open}
-          aria-haspopup="dialog"
-          aria-label="Mở tài khoản thật"
-          className={[
-            "group relative hidden h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-pos bg-linear-to-b from-fg/15 to-transparent px-4 md:inline-flex",
-            "text-[13px] font-semibold whitespace-nowrap text-on-pos shadow-sm ring-1 ring-inset ring-fg/15 outline-none transition-colors duration-150 hover:bg-pos-hover",
-            "focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:ring-offset-2 focus-visible:ring-offset-nav-teal",
-            "max-[1439px]:w-9 max-[1439px]:justify-center max-[1439px]:px-0",
-          ].join(" ")}
-        >
-          <span className="max-[1439px]:hidden">Mở tài khoản thật</span>
-          <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" strokeWidth={2.5} />
-          <span className="min-[1440px]:hidden"><HoverTip align="end">Mở tài khoản thật</HoverTip></span>
         </button>
       )}
     />

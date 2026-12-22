@@ -100,20 +100,17 @@
   --color-glass-edge: rgb(255 255 255 / 0.1);  /* viền kính mờ của dock menu trái */
   --color-ticker: #0A0B0D;       /* dải chỉ số trên cùng (MarketTicker), tối hơn nền trang */
   --color-nav-teal: #0F5F5A;     /* nền thanh điều hướng (Header), xanh ngọc đậm; bộ Sáng nhạt hơn */
-  /* Vùng tiện ích bên phải thanh điều hướng (TopNav): ô tìm mã, ví Hạt Mầm, chuông, thẻ tài khoản */
-  --color-nav-well: rgb(0 0 0 / 0.25);        /* nền ô lõm: nút Tìm mã, ví Hạt Mầm */
+  /* Vùng tiện ích bên phải thanh điều hướng (TopNav): ô tìm mã, ô tài khoản, chuông, ảnh đại diện */
+  --color-nav-well: rgb(0 0 0 / 0.25);        /* nền ô lõm: nút Tìm mã */
   --color-nav-well-hover: rgb(0 0 0 / 0.35);
-  --color-nav-chip: rgb(255 255 255 / 0.05);  /* nền nút vuông: chuông, thẻ tài khoản */
-  --color-nav-chip-hover: rgb(255 255 255 / 0.1);
-  --color-nav-edge: rgb(255 255 255 / 0.1);   /* viền mảnh của các nút trên */
-  --color-nav-divider: rgb(255 255 255 / 0.15); /* vạch dọc ngăn nhóm hành động với nhóm cá nhân */
-  --color-wallet-seed: #34D399;   /* icon Hạt Mầm trong viên ví trên thanh (xanh ngọc sáng) */
-  --color-wallet-dew: #7DD3FC;    /* icon Giọt Sương trong viên ví trên thanh (xanh dương nhạt) */
-  --color-wallet-num: #FFFFFF;    /* số Hạt Mầm, Giọt Sương trong viên ví trên thanh (trắng sáng) */
+  --color-nav-chip-hover: rgb(255 255 255 / 0.1);  /* nền khi rê chuột, đang mở: ô tài khoản, chuông, ảnh đại diện */
+  --color-nav-pos: #7CF5E1;       /* % lãi trong ô tài khoản, trên nền nav-teal */
+  --color-nav-neg: #FFC7C7;       /* % lỗ trong ô tài khoản, trên nền nav-teal */
+  --color-nav-ref: #FDE047;       /* % lãi lỗ bằng 0 trong ô tài khoản, trên nền nav-teal */
+  --color-wallet-seed: #34D399;   /* icon Hạt Mầm ở ví trong bảng tài khoản (xanh ngọc sáng) */
+  --color-wallet-dew: #7DD3FC;    /* icon Giọt Sương ở ví trong bảng tài khoản (xanh dương nhạt) */
   --color-avatar-bg: rgb(16 185 129 / 0.2);   /* ảnh đại diện tròn trên thanh: nền xanh ngọc nhạt */
-  --color-avatar-bg-hi: rgb(16 185 129 / 0.3); /* nền khi rê chuột, đang mở menu */
   --color-avatar-rim: rgb(16 185 129 / 0.4);  /* viền mảnh ảnh đại diện */
-  --color-avatar-rim-hi: rgb(16 185 129 / 0.7);
   --color-avatar-fg: #6EE7B7;     /* chữ cái đầu trong ảnh đại diện */
   --color-toggle-off: #334155;    /* nút gạt (Toggle) khi Tắt: rãnh xám; khi Bật dùng --color-pos */
   --color-toggle-thumb: #FFFFFF;  /* nút tròn của nút gạt, trắng ở mọi bộ màu */
@@ -787,17 +784,14 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-nav-teal: #99F6E4;
     --color-nav-well: rgb(15 26 34 / 0.08);
     --color-nav-well-hover: rgb(15 26 34 / 0.14);
-    --color-nav-chip: rgb(15 26 34 / 0.04);
     --color-nav-chip-hover: rgb(15 26 34 / 0.1);
-    --color-nav-edge: rgb(15 26 34 / 0.14);
-    --color-nav-divider: rgb(15 26 34 / 0.2);
+    --color-nav-pos: #0B5F56;
+    --color-nav-neg: #A31F1F;
+    --color-nav-ref: #6B4A05;
     --color-wallet-seed: #047857;
     --color-wallet-dew: #0369A1;
-    --color-wallet-num: #0F1A22;
     --color-avatar-bg: rgb(4 120 87 / 0.14);
-    --color-avatar-bg-hi: rgb(4 120 87 / 0.22);
     --color-avatar-rim: rgb(4 120 87 / 0.4);
-    --color-avatar-rim-hi: rgb(4 120 87 / 0.7);
     --color-avatar-fg: #065F46;
     --color-toggle-off: #CBD5E1;
     --color-toggle-thumb: #FFFFFF;
