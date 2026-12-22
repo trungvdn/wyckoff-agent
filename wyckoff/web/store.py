@@ -28,7 +28,7 @@ from wyckoff.forward_test import ForwardTester, bars_for
 from wyckoff.indicators.core import add_indicators
 from wyckoff.portfolio import Holding, PortfolioStore, Rule, RuleSet, error_row, holding_row, portfolio_view, rule_catalog
 from wyckoff.watchlist import Watch, error_watch_row, watch_row
-from wyckoff.scanner import ScanProgress, scan_row
+from wyckoff.scanner import ScanProgress, engine_id, scan_row
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, DataUnavailable, analyze_loaded, cached_symbols, is_index, load_market,
                              load_market_overview, load_ohlcv, prepare_index, run_analysis, update_symbol)
 from wyckoff.web.viewmodel import build_view
@@ -478,6 +478,7 @@ def scan_runner(settings: Settings, cfg: Config, *, update_prices: bool = True,
     """Chuẩn bị một lượt quét: danh sách mã (mặc định mọi cổ phiếu trong cache), hàm cập nhật giá, hàm phân tích.
     Máy chủ chạy offline thì không tải giá. Chỉ số so sánh được cập nhật và phân tích một lần cho cả lượt."""
     def make(progress: ScanProgress) -> ScanRunner:
+        progress.engine = engine_id(cfg)
         online = update_prices and not cfg.data.offline
 
         def on_wait(attempt: int, wait_s: float, exc: Exception) -> None:

@@ -17,7 +17,7 @@ import { onMarketTabClick } from "@/lib/marketTabNav";
 import { onPaperTabClick } from "@/components/paper/PaperTabShell";
 import {
   CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, VALUATION_GAME_HREF, GOVERNOR_GAME_HREF, SIGNAL_GAME_HREF, GAMES_HREF, isGamePage, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, fundamentalHref, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
-  JOURNEY_HREF, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF,
+  JOURNEY_HREF, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, OVERVIEW_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF,
   PAPER_HISTORY_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, readingHref, TODAY_HREF,
   WATCHLIST_HREF,
 } from "@/lib/market";
@@ -81,6 +81,7 @@ export function buildNav(c: NavContext): NavGroup[] {
   const inStocks = isStocksPage(p);
   const inFundamental = isFundamentalPage(p);
   const inScreener = p === SCREENER_HREF;
+  const inOverview = p === OVERVIEW_HREF;
   const inCourse = p.startsWith(COURSE_HREF);
   const inJourney = p === JOURNEY_HREF || p.startsWith(`${JOURNEY_HREF}/`);
   const marketTab = (href: string, label: string): NavSubItem => ({ href, label, active: p === href, onClick: (e) => onMarketTabClick(e, href) });
@@ -128,15 +129,15 @@ export function buildNav(c: NavContext): NavGroup[] {
       label: "Phân tích",
       items: [
         member && {
-          id: "stocks", label: "Công cụ", short: "Công cụ", href: STOCKS_HREF, icon: ChartCandlestick, active: inStocks || inScreener, priority: 2,
+          id: "stocks", label: "Công cụ", short: "Công cụ", href: STOCKS_HREF, icon: ChartCandlestick, active: inStocks || inScreener || inOverview, priority: 2,
           status: c.stocksOpen ? "open" : "soon",
           sub: c.stocksOpen ? {
             label: "Mục con Công cụ",
             items: [
               { href: fundamentalHref(c.stockSymbol), label: "Phân tích cơ bản", active: inStocks && inFundamental },
               { href: readingHref(c.stockSymbol), label: "Phương pháp Wyckoff", active: inStocks && !inFundamental },
-              // Lọc cổ phiếu: mục con của Công cụ; tài khoản còn "Sắp ra mắt" (proxy.ts chuyển hướng) thì không hiện
-              ...(!c.soonPages ? [{ href: SCREENER_HREF, label: "Lọc cổ phiếu", active: inScreener }] : []),
+              // Toàn cảnh Wyckoff, Lọc cổ phiếu: mục con của Công cụ; tài khoản còn "Sắp ra mắt" (proxy.ts chuyển hướng) thì không hiện
+              ...(!c.soonPages ? [{ href: OVERVIEW_HREF, label: "Toàn cảnh Wyckoff", active: inOverview }, { href: SCREENER_HREF, label: "Lọc cổ phiếu", active: inScreener }] : []),
             ],
           } : undefined,
         },

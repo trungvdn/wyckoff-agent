@@ -7,8 +7,8 @@ export const LEAN_TONE: Record<Lean, string> = { [-1]: "text-neg", 0: "text-even
 /** Câu hỏi và cách đọc của từng bước; `{ma}` thay bằng mã đang xem */
 export const STEP_TEXT: Record<StepId, { question: string; how: string }> = {
   context: {
-    question: "Trước đó, {ma} ở đâu trong chu kỳ?",
-    how: "Xem mã đã qua những nền nào và thoát hướng nào, rồi xem chỉ số chung. Hai nền giống hệt nhau có ý nghĩa ngược nhau nếu xu hướng trước đó khác nhau.",
+    question: "Thị trường chung và {ma} đang ở đâu trong chu kỳ?",
+    how: "Xem chỉ số chung trước, rồi xem mã đã qua những nền nào và thoát hướng nào. Hai nền giống hệt nhau có ý nghĩa ngược nhau nếu xu hướng trước đó khác nhau.",
   },
   structure: {
     question: "Giá đã đi qua những bài kiểm tra nào?",

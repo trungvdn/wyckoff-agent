@@ -123,10 +123,12 @@ export function practiceHref(symbol: string, tab: string, chart: string, lessonI
   return `${fundamentalHref(symbol)}?${q}`;
 }
 export const SCREENER_HREF = "/loc-co-phieu";
+/** Toàn cảnh Wyckoff: vị trí mọi mã trong chu kỳ (docs/wyckoff-overview.md) */
+export const OVERVIEW_HREF = "/toan-canh-wyckoff";
 /** Trang chưa mở cho người dùng (chỉ admin vào được): menu xám, hơ vào hiện "Sắp ra mắt", proxy chuyển về Bảng giá.
  *  `demoOnly` (phiên báo `analysis_demo_only`): Phân tích cổ phiếu đã mở, chỉ cho mã DEMO, nên không còn là trang khóa. */
 export function isSoonPage(pathname: string, demoOnly = false): boolean {
-  return [...(demoOnly ? [] : [STOCKS_HREF]), SCREENER_HREF, PORTFOLIO_HREF].some((href) => pathname === href || pathname.startsWith(`${href}/`));
+  return [...(demoOnly ? [] : [STOCKS_HREF]), SCREENER_HREF, OVERVIEW_HREF, PORTFOLIO_HREF].some((href) => pathname === href || pathname.startsWith(`${href}/`));
 }
 /** Mã dữ liệu tổng hợp, xem được khi Phân tích cổ phiếu chỉ mở mã DEMO (chờ hợp đồng nguồn dữ liệu). */
 export const DEMO_SYMBOL = "DEMO";
@@ -284,7 +286,7 @@ export function screenerFilterHref(id: number): string {
  *  Thị trường, Phân tích Wyckoff, Lọc cổ phiếu, Danh mục, Giới thiệu. Mọi trang khác nằm trong khung 1440px căn giữa (`app-frame`,
  *  FrameRoot đặt `data-frame`). */
 export function isWideFramePage(pathname: string): boolean {
-  return isPaperPage(pathname) || isPortfolioPage(pathname) || pathname === SCREENER_HREF || pathname === INTRO_HREF
+  return isPaperPage(pathname) || isPortfolioPage(pathname) || pathname === SCREENER_HREF || pathname === OVERVIEW_HREF || pathname === INTRO_HREF
     || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`)
     || (isStocksPage(pathname) && !isFundamentalPage(pathname));
 }

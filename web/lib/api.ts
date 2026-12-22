@@ -5,6 +5,7 @@ import { ACCOUNT_SECURITY_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOK
 import { nextPaperSeq, publishPaper } from "./paperSummary";
 import { shareInflight } from "./shareInflight";
 import type { PositionSize, WyckoffReading } from "./reading";
+import type { WyckoffOverview } from "./overview";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
@@ -224,6 +225,11 @@ export function getAnalysis(symbol: string, tf: Timeframe, opts: { refresh?: boo
 /** Hồ sơ Wyckoff sáu bước (docs/wyckoff-reading.md) */
 export function getReading(symbol: string, tf: Timeframe) {
   return request<WyckoffReading>(`${base()}/api/analysis/${enc(symbol)}/reading?tf=${tf}`, { cache: "no-store" });
+}
+
+/** Toàn cảnh Wyckoff: mã theo vùng của chu kỳ, từ lượt quét gần nhất */
+export function getWyckoffOverview() {
+  return request<WyckoffOverview>(`${base()}/api/wyckoff/overview`, { cache: "no-store" });
 }
 
 /** Khối lượng theo mức lỗ chịu được: vốn gửi bằng thân JSON, máy chủ không lưu */

@@ -6,18 +6,22 @@ vượt được kiểm định placebo, điều tra H8).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
 import pandas as pd
 
-from wyckoff.db import Conn, Database, IntegrityError, Migration, reset_identity, sql_step
+from wyckoff.config import Config
+from wyckoff.db import Conn, Database, IntegrityError, Migration, add_column_step, reset_identity, sql_step
 from wyckoff.portfolio import LOCAL_USER, PRICE_UNIT_VND, _named_levels
 
 logger = logging.getLogger(__name__)
@@ -30,6 +34,25 @@ VALUE_WINDOW = 20            # GTGD và KL trung bình 20 phiên
 HIGH_WINDOW = 250            # đỉnh 52 tuần ≈ 250 phiên
 RETURN_WINDOWS = (20, 60)
 MAX_FILTERS = 50
+# Mã nguồn quyết định giai đoạn và pha của một dòng quét: đổi file nào ở đây thì hai lượt quét không so sánh được với nhau
+_ENGINE_FILES = ("detectors/*.py", "indicators/*.py", "phases*.py", "pipeline.py", "revision.py", "stages.py", "strength.py", "evidence.py",
+                 "config.py", "scanner.py", "web/viewmodel.py")
+
+
+@lru_cache(maxsize=1)
+def _source_digest() -> str:
+    root, h = Path(__file__).resolve().parent, hashlib.sha256()
+    for p in sorted({p for pattern in _ENGINE_FILES for p in root.glob(pattern)}):
+        h.update(p.relative_to(root).as_posix().encode())
+        h.update(p.read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()
+
+
+def engine_id(cfg: Config) -> str:
+    """Dấu của bộ quy tắc (mã nguồn engine và ngưỡng, trừ nguồn dữ liệu) lưu kèm lượt quét, để biết mã đổi trạng thái do
+    giá hay do quy tắc."""
+    rules = {k: v for k, v in asdict(cfg).items() if k != "data"}
+    return hashlib.sha256(f"{_source_digest()}|{json.dumps(rules, sort_keys=True, default=str)}".encode()).hexdigest()[:16]
 
 
 def classify_stage(title: str) -> tuple[str, str | None]:
@@ -188,7 +211,8 @@ def copy_legacy(c: Conn, owner: str) -> None:
 
 def migrations(owner: str) -> list[Migration]:
     """Bước 3 gán các bộ lọc cũ (một người dùng) cho `owner`."""
-    return [*_LEGACY_STEPS, Migration(3, "chép bộ lọc cũ cho chủ dữ liệu", lambda c: copy_legacy(c, owner))]
+    return [*_LEGACY_STEPS, Migration(3, "chép bộ lọc cũ cho chủ dữ liệu", lambda c: copy_legacy(c, owner)),
+            add_column_step(4, "bộ quy tắc của lượt quét", "scans", "engine", "TEXT NOT NULL DEFAULT ''")]
 
 
 MIGRATIONS = migrations(LOCAL_USER)
@@ -215,15 +239,15 @@ class ScanStore:
             yield c
 
     def save_scan(self, rows: list[dict[str, Any]], failed: list[dict[str, str]], *, started: str, finished: str,
-                  universe: int) -> str | None:
+                  universe: int, engine: str = "") -> str | None:
         """Lưu một lượt quét dưới phiên mới nhất trong các dòng. Quét lại cùng phiên thì thay lượt cũ. Không có dòng -> None."""
         if not rows:
             return None
         as_of = max(r["as_of"] for r in rows)
         with self._connect(write=True) as conn:
             conn.execute("DELETE FROM scans WHERE as_of = ?", (as_of,))
-            conn.execute("INSERT INTO scans VALUES (?, ?, ?, ?, ?)",
-                         (as_of, started, finished, universe, json.dumps(failed, ensure_ascii=False)))
+            conn.execute("INSERT INTO scans (as_of, started, finished, universe, failed, engine) VALUES (?, ?, ?, ?, ?, ?)",
+                         (as_of, started, finished, universe, json.dumps(failed, ensure_ascii=False), engine))
             conn.executemany("INSERT INTO scan_rows VALUES (?, ?, ?)",
                              [(as_of, r["symbol"], json.dumps(r, ensure_ascii=False)) for r in rows])
         return as_of
@@ -236,7 +260,7 @@ class ScanStore:
         """Một lượt quét (mặc định lượt của phiên mới nhất). `symbols`: chỉ đọc dòng của các mã này (rổ VN30), không đọc
         và parse cả lượt."""
         with self._connect() as conn:
-            q = "SELECT as_of, started, finished, universe, failed FROM scans "
+            q = "SELECT as_of, started, finished, universe, failed, engine FROM scans "
             meta = conn.execute(q + ("WHERE as_of = ?" if as_of else "ORDER BY as_of DESC LIMIT 1"),
                                 (as_of,) if as_of else ()).fetchone()
             if meta is None:
@@ -249,7 +273,13 @@ class ScanStore:
             rows = [json.loads(d) for (d,) in
                     conn.execute(f"SELECT data FROM scan_rows {where} ORDER BY symbol", tuple(params)).fetchall()]
         return {"as_of": meta[0], "started": meta[1], "finished": meta[2], "universe": meta[3],
-                "failed": json.loads(meta[4]), "rows": rows}
+                "failed": json.loads(meta[4]), "engine": meta[5], "rows": rows}
+
+    def latest_two(self) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Lượt quét mới nhất và lượt liền trước."""
+        days = self.sessions()[:2]
+        scans = [self.scan(d) for d in days]
+        return (scans[0] if scans else None), (scans[1] if len(scans) > 1 else None)
 
     def filters(self) -> list[SavedFilter]:
         with self._connect() as conn:
@@ -300,10 +330,11 @@ class ScanProgress:
     stopped: bool = False
     as_of: str | None = None             # phiên vừa lưu
     error: str | None = None
+    engine: str = ""                     # bộ quy tắc của lượt quét (`engine_id`), không gửi ra giao diện
 
     def as_dict(self) -> dict[str, Any]:
         eta = (self.elapsed_s / self.done * (self.total - self.done)) if self.running and self.done else None
-        return {**self.__dict__, "failed": list(self.failed), "eta_s": None if eta is None else round(eta)}
+        return {**{k: v for k, v in self.__dict__.items() if k != "engine"}, "failed": list(self.failed), "eta_s": None if eta is None else round(eta)}
 
 
 def run_scan(symbols: Iterable[str], analyze: Callable[[str], dict[str, Any]], *,
@@ -379,7 +410,7 @@ class ScanJob:
             rows, failed = run_scan(symbols, analyze, update=update, progress=p, stop=self._stop)
             if not p.stopped:
                 p.as_of = self.store.save_scan(rows, failed, started=p.started or "", universe=len(symbols),
-                                               finished=datetime.now().isoformat(timespec="seconds"))
+                                               finished=datetime.now().isoformat(timespec="seconds"), engine=p.engine)
                 if p.as_of is None:
                     p.error = "Không quét được mã nào"
         except Exception as exc:  # noqa: BLE001 - báo lỗi cho giao diện thay vì làm chết luồng

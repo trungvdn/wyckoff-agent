@@ -65,7 +65,7 @@ def run_once(args: argparse.Namespace) -> int:
     db = database(settings)
     owner = settings.auth_user.strip() or "local"
     as_of = ScanStore(db, owner, owner).save_scan(rows, failed, started=progress.started or "", universe=len(universe),
-                                                     finished=datetime.now().isoformat(timespec="seconds"))
+                                                     finished=datetime.now().isoformat(timespec="seconds"), engine=progress.engine)
     for f in failed:
         logger.warning("%s: %s", f["symbol"], f["reason"])
         print(f"{f['symbol']}: {f['reason']}", file=sys.stderr)
