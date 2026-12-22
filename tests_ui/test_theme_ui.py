@@ -67,12 +67,22 @@ def test_chon_giao_dien_sang_va_theo_he_thong(page: Page) -> None:
     assert _body_bg(page) == DARK_BG
 
 
-def test_bieu_do_dung_lai_khi_doi_giao_dien(page: Page) -> None:
-    """Biểu đồ canvas đọc màu từ biến CSS lúc dựng: đổi giao diện thì dựng lại (canvas cũ bị gỡ), không cần tải trang."""
+def test_bieu_do_doi_mau_khi_doi_giao_dien(page: Page) -> None:
+    """Biểu đồ canvas đọc màu từ biến CSS: đổi giao diện thì vẽ lại bằng màu mới trên chính biểu đồ đang có (không gỡ canvas
+    cũ, tránh chớp trống), không cần tải trang."""
+    corner = """() => {
+      const c = document.querySelector('[data-chart-box] tr td:nth-child(2) canvas');
+      const s = document.createElement('canvas'); s.width = s.height = 1;
+      const x = s.getContext('2d'); x.drawImage(c, 2, 2, 1, 1, 0, 0, 1, 1);
+      const [r, g, b, a] = x.getImageData(0, 0, 1, 1).data;
+      return a === 255 ? (r + g + b) / 3 : null;
+    }"""
     page.goto("/co-phieu/DEMO")
     chart = page.get_by_role("img", name=re.compile("^Biểu đồ nến DEMO"))
     expect(chart.locator("canvas").first).to_be_attached()
+    page.wait_for_function(f"() => {{ const v = ({corner})(); return v !== null && v < 80; }}")
     chart.evaluate("el => { window.__oldCanvas = el.querySelector('canvas'); }")
     page.evaluate("document.documentElement.setAttribute('data-theme-choice', 'light'); window.__applyTheme()")
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
-    page.wait_for_function("!document.contains(window.__oldCanvas) && document.querySelector('[role=img] canvas') !== null")
+    page.wait_for_function(f"() => {{ const v = ({corner})(); return v !== null && v > 200; }}")
+    assert page.evaluate("document.contains(window.__oldCanvas)")

@@ -14,7 +14,7 @@ const current = (): Theme => (document.documentElement.getAttribute("data-theme"
 
 /**
  * Bộ màu đang dùng; đổi khi người dùng chọn giao diện khác, máy đổi Sáng / Tối hoặc lúc in. Biểu đồ canvas đọc màu
- * từ biến CSS một lần lúc dựng nên đưa giá trị này vào dependency của effect dựng biểu đồ.
+ * từ biến CSS một lần lúc dựng nên đưa giá trị này vào dependency của effect dựng biểu đồ (hoặc effect áp màu, như PriceChart).
  */
 export function useTheme(): Theme {
   return useSyncExternalStore(subscribe, current, () => "dark");
