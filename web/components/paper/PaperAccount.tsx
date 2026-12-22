@@ -55,12 +55,12 @@ export function PaperAccountPicker({ action }: { action?: ReactNode }) {
   const current = options.find((o) => o.code === account) ?? null;
   const badge = current ? contestBadge(current) : null;
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2 max-sm:contents">
       {badge ? (
-        <span className={cx("rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap", badge.cls)}>{badge.text}</span>
+        <span className={cx("rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap max-sm:order-last", badge.cls)}>{badge.text}</span>
       ) : action}
       <span className="flex items-center gap-2">
-        <label htmlFor="paper-account" className="text-sm text-muted">Tài khoản</label>
+        <label htmlFor="paper-account" className="text-sm text-muted max-sm:sr-only">Tài khoản</label>
         {/* Tài khoản Tập luyện (tiền ảo): ô chọn tô vàng (token ref), thay nhãn rời */}
         <span className="inline-flex">
           <select

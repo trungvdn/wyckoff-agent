@@ -114,6 +114,25 @@ export function fmtCompactVnd(vnd: Num, lower = false): string {
   return fmtMoney(vnd);
 }
 
+/** Lãi lỗ rút gọn cùng một đơn vị cho cả dãy hẹp (biểu đồ bậc thang trên điện thoại): 620000 -> "+0,62 Tr"; -1610000 -> "-1,61 Tr"; 0 -> "0 Tr". */
+export function fmtSignedMillions(vnd: Num): string {
+  if (vnd == null) return "—";
+  const s = C2.format(vnd / 1e6).replace(/^-0$/, "0");
+  return `${vnd > 0 && s !== "0" ? "+" : ""}${s}${NBSP}Tr`;
+}
+
+/** Tỷ lệ 1 chữ số thập phân, không dấu cộng: 9.43 -> "9,4%"; thiếu -> "—". */
+export function fmtShare1(x: Num): string {
+  return x == null ? "—" : `${fmtDec1(x)}%`;
+}
+
+/** % thay đổi 1 chữ số trong ô hẹp, bỏ ký hiệu %: 1.28 -> "+1,3"; -0.52 -> "-0,5"; 0.04 -> "0,0". */
+export function fmtChangeCell(x: Num): string {
+  if (x == null) return "—";
+  if (Math.abs(x) < 0.05) return fmtDec1(0);
+  return `${x > 0 ? "+" : ""}${fmtDec1(x)}`;
+}
+
 /** Số cổ phiếu rút gọn cho cột hẹp (Room ở Bảng giá): 1209500000 -> "1.209,5 tr" (từ 1 triệu, 1 chữ số thập phân,
  *  bỏ số 0 thừa: 5000000 -> "5 tr"); dưới 1 triệu đủ số: 850000 -> "850.000". */
 export function fmtCompactShares(x: Num): string {

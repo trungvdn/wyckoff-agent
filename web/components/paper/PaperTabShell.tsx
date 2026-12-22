@@ -19,7 +19,7 @@ import type { PaperSide } from "@/lib/types";
 import { idleQueue } from "@/lib/whenIdle";
 import { LoadError } from "./LoadError";
 import { usePaperAccount } from "./PaperAccount";
-import { PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton, paperTabJobs, preloadPaperTab } from "./lazyViews";
+import { AssetsSkeleton, PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton, paperTabJobs, preloadPaperTab } from "./lazyViews";
 
 const TABS: PaperTab[] = ["board", "overview", "orders", "assets", "history"];
 export const PAPER_TAB_HREF: Record<PaperTab, string> = { board: PAPER_BOARD_HREF, overview: PAPER_HREF, orders: PAPER_ORDERS_HREF, history: PAPER_HISTORY_HREF, assets: PAPER_ASSETS_HREF };
@@ -121,7 +121,7 @@ function LazyTab<T extends PaperTab>({ tab, account }: { tab: T; account: string
   if (!data) {
     return error
       ? <LoadError message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />
-      : <TabSkeleton />;
+      : tab === "assets" ? <AssetsSkeleton /> : <TabSkeleton />;
   }
   if (tab === "overview") {
     // Tổng quan không dựng lại khi số mới về (giữ biểu đồ): nhận số mới qua `latest`

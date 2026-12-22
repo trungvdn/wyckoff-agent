@@ -6,7 +6,9 @@ from datetime import date, datetime, time, timedelta
 import pytest
 
 from tests.test_paper_api import client
-from wyckoff.paper.assets import analytics, max_drawdown_pct, nav_series, period_start, window, Point
+from wyckoff.export_csv import paper_assets_csv
+from wyckoff.paper.assets import (Point, allocation, analytics, drawdowns, incoming, max_drawdown_pct, nav_series,
+                                  period_start, risk, window)
 from wyckoff.paper.calendar import TZ, load_holidays
 from wyckoff.paper.matching import MinuteBar
 from wyckoff.paper.settings import PaperConfig
@@ -46,12 +48,13 @@ def trade(store: PaperStore) -> None:
     store.settle_session(SELL_DAY, "HPG", bar(SELL_DAY, 29.0), now=at(SELL_DAY, 15, 30))
 
 
-def run(store: PaperStore, period: str = "all", now: datetime = at(SELL_DAY, 16, 0)) -> dict:
+def run(store: PaperStore, period: str = "all", now: datetime = at(SELL_DAY, 16, 0), index=VNI) -> dict:
     acc = store.account(now)
     s = summary(store.balance(now), acc.capital, lambda sym: CLOSES[sym][-1][1])
     return analytics(period=period, capital=acc.capital, opened=date.fromisoformat(acc.created[:10]),
                      today=now.date(), summary=s, ledger=store.ledger(), fills=store.fills(),
-                     closes=lambda sym: CLOSES[sym], index=VNI, index_symbol="VNINDEX")
+                     closes=lambda sym: CLOSES[sym], index=index, index_symbol="VNINDEX", now=now,
+                     name_of=lambda s: {"HPG": "Hòa Phát"}.get(s))
 
 
 def test_ky_loc():
@@ -140,3 +143,91 @@ def test_khong_co_lenh_van_co_diem_moc():
     body = analytics(period="1m", capital=CAP, opened=DAY, today=DAY + timedelta(days=3), summary=s, ledger=[],
                      fills=[], closes=lambda s: [], index=[], index_symbol=None)
     assert body["series"][0]["nav"] == CAP and body["index_symbol"] is None and body["kpi"]["max_drawdown_pct"] is None
+
+
+def test_sut_giam_tung_diem_khop_max_drawdown():
+    navs = [100, 120, 90, 130, 117]
+    assert drawdowns(navs) == [0.0, 0.0, -25.0, 0.0, -10.0]
+    assert min(drawdowns(navs)) == max_drawdown_pct(navs)
+
+
+def test_rui_ro_can_du_phien_va_beta_dung():
+    """NAV đổi đúng một nửa % chỉ số mỗi phiên thì beta là 0,5 và biến động bằng một nửa chỉ số."""
+    d0 = date(2026, 1, 5)
+    nav, idx, pts, vni = 1e9, 1000.0, [], []
+    for i in range(26):
+        if i:
+            r = 0.02 if i % 2 else -0.01
+            idx, nav = idx * (1 + r), nav * (1 + r / 2)
+        pts.append(Point(d0 + timedelta(days=i), round(nav)))
+        vni.append((d0 + timedelta(days=i), idx))
+    out = risk(pts, vni)
+    assert out["beta"] == 0.5 and out["volatility_pct"] == pytest.approx(out["index_volatility_pct"] / 2, abs=0.01)
+    assert (out["sessions"], out["up"]) == (25, 13)
+    assert out["best"]["pct"] == 1.0 and out["worst"]["pct"] == -0.5
+    few = risk(pts[:20], vni)                       # 19 phiên: chưa đủ 20
+    assert few["sessions"] == 19 and few["volatility_pct"] is None and few["beta"] is None
+    # Phiên cuối chưa có nến chỉ số: không ghép cặp với mức đứng giá
+    assert risk(pts[:21], vni[:20])["beta"] is None and risk(pts, [])["beta"] is None
+
+
+def test_lenh_khop_va_khoan_cho_ve(store):
+    trade(store)
+    body = run(store)
+    assert [(t["date"], t["side"], t["quantity"], t["price"]) for t in body["trades"]] == [
+        ("2026-11-23", "buy", 1000, 27.0), ("2026-11-27", "sell", 400, 29.0)]
+    inc = body["incoming"]                          # lệnh mua đã về 26/11, còn tiền bán
+    assert [(i["symbol"], i["side"], i["quantity"]) for i in inc] == [("HPG", "sell", 400)]
+    pending = next(x["value"] for x in body["allocation"]["slices"] if x["key"] == "pending")
+    assert inc[0]["cash"] == pending == 11_600_000 - 17_400 - 11_600
+    assert incoming(store.fills(), store.ledger(), at(date(2026, 12, 31), 9, 0)) == []
+
+
+def test_so_lieu_hien_thi_khop_nhau(store):
+    trade(store)
+    body = run(store)
+    k, last = body["kpi"], body["series"][-1]
+    assert last["pct"] == k["change_pct"] and last["index_pct"] == k["index_change_pct"]
+    assert k["gap_pct"] == round(k["change_pct"] - k["index_change_pct"], 2)
+    assert min(p["drawdown_pct"] for p in body["series"]) == k["max_drawdown_pct"]
+    assert k["day"] == body["daily"][0] and k["day"]["index_change_pct"] == round((1260 / 1220 - 1) * 100, 2)
+    a = body["allocation"]
+    assert sum(x["value"] for x in a["by_symbol"]) == a["gross"]
+    assert [x["key"] for x in a["by_symbol"]] == ["HPG", "cash"] and a["holdings"][0]["name"] == "Hòa Phát"
+
+
+def test_bieu_do_tron_gop_ma_nho():
+    pos = [{"symbol": f"M{i}", "quantity": 100, "market_value": (10 - i) * 1_000_000} for i in range(8)]
+    stock = sum(p["market_value"] for p in pos)
+    a = allocation({"cash": 5_000_000, "pending_cash": 0, "locked": 0, "stock_value": stock, "debt": 0,
+                    "total": stock + 5_000_000, "positions": pos})
+    assert [x["key"] for x in a["by_symbol"]] == ["M0", "M1", "M2", "M3", "M4", "M5", "other", "cash"]
+    assert a["by_symbol"][6]["label"] == "2 mã khác" and sum(x["value"] for x in a["by_symbol"]) == a["gross"]
+
+
+def test_csv_tai_san(store, tmp_path, db_url):
+    trade(store)
+    body = run(store)
+    lines = paper_assets_csv(body).decode("utf-8-sig").strip().split("\r\n")
+    assert len(lines) == 1 + len(body["daily"]) and lines[1].startswith("27/11/2026;")
+    c, _ = client(tmp_path, db_url)
+    r = c.get("/api/paper/export/assets")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+
+
+def test_chenh_lech_so_cung_phien_khi_chi_so_chua_co_nen(store):
+    """Trong phiên 27/11 chỉ số mới có tới 26/11: chênh lệch so tại 26/11, không lấy giá hôm nay trừ chỉ số hôm qua."""
+    trade(store)
+    body = run(store, index=VNI[:-1])
+    row = next(p for p in body["series"] if p["date"] == "2026-11-26")
+    k = body["kpi"]
+    assert body["to"] == "2026-11-27" and k["index_date"] == "2026-11-26"
+    assert k["gap_pct"] == round(row["pct"] - row["index_pct"], 2) and k["day"]["index_change_pct"] is None
+    assert run(store)["kpi"]["index_date"] == "2026-11-27"
+
+
+def test_xuat_csv_chi_cua_chinh_nguoi_dang_nhap(tmp_path, db_url):
+    c, _ = client(tmp_path, db_url)
+    assert c.get("/api/paper/export/assets?account=giai-khong-co").status_code == 404
+    c.cookies.clear()
+    assert c.get("/api/paper/export/assets").status_code == 401

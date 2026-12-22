@@ -3,7 +3,7 @@
 // Năm tab của Đầu tư giả lập (#85): Bảng giá, Đặt lệnh, Sổ lệnh, Tài sản, Lịch sử; chuyển tab bằng menu xổ Đầu tư giả lập
 // trên thanh menu (navItems.ts, giữ `?tai-khoan=`), không còn hàng tab con riêng (05/12/2026).
 // Bố cục kiểu Order Ticket của IBKR: Bảng giá không có phần đầu (bảng chiếm tối đa chỗ, nút Hướng dẫn ở thanh công cụ
-// của bảng), Đặt lệnh là bàn giao dịch kín màn hình nên cũng không có. Tab khác: dòng thông báo nhỏ, ô tài khoản, rồi tiêu đề.
+// của bảng), Đặt lệnh là bàn giao dịch kín màn hình nên cũng không có. Tab khác: dòng thông báo nhỏ, rồi tên tab và ô tài khoản cùng hàng.
 import { Info, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -59,11 +59,12 @@ export function PaperTabs() {
           </button>
         </div>
       )}
-      {/* Hàng giữa dòng chú thích và tiêu đề: ô Tài khoản, căn phải, có đường kẻ dưới; trống thì ẩn */}
-      <div className="flex min-h-9 min-w-0 items-center justify-end gap-3 border-b border-line pb-1.5 empty:hidden">
+      {/* Tên tab bên trái, ô Tài khoản bên phải cùng hàng; chiều cao cố định nên ô tài khoản tải xong không đẩy trang.
+          Màn hẹp thì nhãn trạng thái giải xuống dòng dưới, ô tài khoản vẫn cùng hàng tên tab */}
+      <div className="flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:min-h-[42px]">
+        <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
         <PaperHeaderControls />
       </div>
-      <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
     </div>
   );
 }

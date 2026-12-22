@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from wyckoff import telemetry
 from wyckoff.dnse_trading import to_vnd
-from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
+from wyckoff.export_csv import paper_assets_csv, paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.indicators.ticks import tick_bands
 from wyckoff.paper.assets import Closes, analytics
@@ -230,11 +230,15 @@ def summary(bal: Balance, capital: int, closes: Callable[[str], float | None], *
     total = bal.cash + stock_value - bal.debt      # NAV: tiền vay Margin nằm trong tiền mặt nên trừ dư nợ
     for row in rows:
         row["weight_pct"] = ratio_pct(row["market_value"], total) if row["quantity"] else None   # tỷ trọng trong tổng tài sản
+    held = [r for r in rows if r["quantity"]]
+    unrealized_total = sum(int(r["unrealized_vnd"] or 0) for r in held)
     return {"capital": capital, "cash": bal.cash, "locked": bal.locked, "pending_cash": bal.pending_cash,
             "available_cash": bal.available_cash,   # sức mua tiền mặt, gồm tiền bán chờ về T+2
             "withdrawable_cash": bal.withdrawable_cash,   # chỉ tiền đã về, không gồm tiền chờ về
             "stock_value": stock_value, "total": total, "debt": bal.debt,
             "pnl_vnd": total - capital, "pnl_pct": ratio_pct(total - capital, capital),
+            # Lãi lỗ tạm tính của mọi mã đang giữ, % so với tổng giá vốn (dòng Tổng của bảng nắm giữ ở tab Tài sản)
+            "unrealized_vnd": unrealized_total, "unrealized_pct": ratio_pct(unrealized_total, sum(r["cost_vnd"] for r in held)),
             "day_pnl_vnd": day_total if day_known else None,
             # % trong phiên so với tổng tài sản đầu phiên (mua bán trong phiên chỉ đổi tiền thành cổ phiếu)
             "day_pnl_pct": ratio_pct(day_total, total - day_total) if day_known else None,
@@ -251,6 +255,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                  accounts: Callable[[], list[dict[str, Any]]] = lambda: [],
                  live: Callable[[], PaperLive | None] = lambda: None,
                  exchange_of: Callable[[str], str | None] = lambda s: None,
+                 name_of: Callable[[str], str | None] = lambda s: None,
                  index_closes: Callable[[], tuple[str | None, Closes]] = lambda: (None, []),
                  board_source: Callable[[], dict[str, Any]] = lambda: {"session_day": None, "rows": []},
                  board_depth: Callable[[list[dict[str, Any]]], dict[str, tuple[dict[str, Any], bool]]] = lambda rows: {},
@@ -630,10 +635,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                 "liquidity": {"groups": list(LIQUID_GROUPS), "min_value_bn": LIQUID_MIN_VALUE_BN,
                               "sessions": LIQUID_SESSIONS}}
 
-    @r.get("/api/paper/assets")
-    def paper_assets(period: Literal["7d", "1m", "3m", "quarter", "all"] = "1m",
-                     account: str | None = None) -> dict[str, Any]:
-        """Tab Tài sản: NAV theo phiên (kèm VN-Index quy đổi), cơ cấu, nguồn gốc lãi lỗ, biến động theo phiên."""
+    def assets_of(period: str, account: str | None) -> dict[str, Any]:
         mine, now = my_store(account), clock()
         try:
             st = mine.state(now)
@@ -655,8 +657,15 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             today = min(today, datetime.fromisoformat(acc.closed_at).astimezone(TZ).date())
         opened = datetime.fromisoformat(acc.created).astimezone(TZ).date()
         return {**analytics(period=period, capital=acc.capital, opened=opened, today=today, summary=s,
-                            ledger=mine.ledger(), fills=fills, closes=closes, index=idx, index_symbol=idx_symbol),
+                            ledger=mine.ledger(), fills=fills, closes=closes, index=idx, index_symbol=idx_symbol,
+                            now=now, name_of=name_of),
                 "as_of": now.isoformat(timespec="seconds")}
+
+    @r.get("/api/paper/assets")
+    def paper_assets(period: Literal["7d", "1m", "3m", "quarter", "all"] = "1m",
+                     account: str | None = None) -> dict[str, Any]:
+        """Tab Tài sản: NAV theo phiên (kèm VN-Index quy đổi), cơ cấu, nguồn gốc lãi lỗ, rủi ro, biến động theo phiên."""
+        return assets_of(period, account)
 
     @r.get("/api/paper/orders")
     def paper_orders(status: Literal["all", "open", "done"] = "all", account: str | None = None) -> dict[str, Any]:
@@ -811,6 +820,11 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
     @r.get("/api/paper/export/fills")
     def paper_export_fills(account: str | None = None) -> Response:
         return csv_file(paper_fills_csv(list(reversed(my_store(account).fills()))), "dau-tu-gia-lap-lenh-khop")
+
+    @r.get("/api/paper/export/assets")
+    def paper_export_assets(period: Literal["7d", "1m", "3m", "quarter", "all"] = "all",
+                            account: str | None = None) -> Response:
+        return csv_file(paper_assets_csv(assets_of(period, account)), "dau-tu-gia-lap-tai-san")
 
     @r.get("/api/paper/sparks")
     def paper_sparks(symbols: str = Query(max_length=1200)) -> dict[str, Any]:

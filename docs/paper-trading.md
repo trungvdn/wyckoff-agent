@@ -789,7 +789,22 @@ Nút **＋ Danh mục** ở hàng nút lọc của Bảng giá (`web/components/
 
 Tab thứ tư (28/11/2026), cũng có mục con ở menu trái; giữ sống cùng ba tab kia (`PaperTabShell`), bản cache theo kỳ đang
 chọn. Route `GET /api/paper/assets?period=7d|1m|3m|quarter|all&account=<mã giải>` (mặc định `1m`), tính ở
-`wyckoff/paper/assets.py`; giao diện `web/components/paper/PaperAssetsView.tsx`.
+`wyckoff/paper/assets.py`; giao diện `web/components/paper/PaperAssetsView.tsx` và các thẻ ở `web/components/paper/assets/`
+(làm lại 22/12/2026). Giao diện mở sẵn kỳ Tất cả.
+
+- **Bố cục:** số tổng (tài sản ròng, lãi lỗ phiên gần nhất, từ vốn ban đầu, Xuất CSV, Đặt lệnh); biểu đồ | danh mục tài
+  sản dạng tròn; cổ phiếu nắm giữ; nguồn gốc lãi lỗ dạng bậc thang | lãi lỗ theo mã; lãi lỗ từng phiên | mức độ rủi ro.
+  Chưa có lệnh khớp (`traded` false) thì chỉ hiện số tổng và hướng dẫn; tải lỗi thì giữ số cũ, ghi giờ của số đó.
+- **Biểu đồ** có ba cách xem trên cùng `series`: Tài sản (đồng), Hiệu suất (`pct`, `index_pct` từ đầu kỳ), Sụt giảm
+  (`drawdown_pct`, `index_drawdown_pct` so với đỉnh trước đó trong kỳ). Dấu ▲ ▼ dưới trục là lệnh khớp (`trades`, gộp theo
+  phiên, mã, chiều, giá bình quân). Chênh lệch (`gap_pct`) là tài khoản trừ VN-Index từ đầu kỳ, đơn vị
+  điểm %, so ở phiên gần nhất chỉ số đã có nến (`index_date`); trong phiên thì đó là phiên trước và giao diện ghi rõ ngày.
+- **Biểu đồ tròn** (`allocation.by_symbol`): 6 mã lớn nhất, phần còn lại gộp "mã khác", tiền mặt là mọi loại tiền; cộng lại
+  bằng `gross`. Đổi được sang Loại tài sản (`slices`). `top3_pct` là tỷ trọng ba mã lớn nhất.
+- **Sắp về tài khoản** (`incoming`): tiền bán, cổ phiếu mua chưa qua T+2, sớm trước; tiền cộng lại bằng Tiền chờ về.
+- **Mức độ rủi ro** (`risk`, theo kỳ): biến động quy năm = độ lệch chuẩn % từng phiên × √252; beta = hiệp phương sai với
+  VN-Index chia phương sai VN-Index, chỉ ghép phiên cả hai có số. Dưới 20 phiên (`RISK_MIN_SESSIONS`) thì để trống và ghi
+  rõ còn thiếu. Số này mô tả quá khứ, không dự báo.
 
 - **NAV theo phiên** không lưu bảng riêng: dựng lại cuối mỗi phiên = tiền trong sổ cái tới hết ngày + số cổ phiếu khớp
   tới phiên đó × giá đóng cửa gần nhất trong `cache/` − dư nợ Margin tới hết ngày (cùng cách giải đấu xếp hạng). Mã chưa
@@ -810,7 +825,8 @@ chọn. Route `GET /api/paper/assets?period=7d|1m|3m|quarter|all&account=<mã gi
   nên ở đây cộng phí mua của phần đã bán (chia theo khối lượng như giá vốn bình quân), phí bán, thuế vào lãi đã chốt; tạm
   tính là phần còn lại (gồm tiền bù điều chỉnh quyền). Đóng góp theo mã là lãi lỗ đã chốt + tạm tính sau phí thuế, sắp
   theo giá trị; chỉ mô tả kết quả của chính người dùng.
-- **Biến động theo phiên:** NAV cuối phiên, thay đổi so với phiên trước bằng tiền và %, mới nhất trước, trong kỳ đang chọn.
+- **Biến động theo phiên:** NAV cuối phiên, thay đổi so với phiên trước bằng tiền và %, mới nhất trước, trong kỳ đang chọn,
+  kèm % VN-Index của phiên (`index_change_pct`, trống khi chỉ số chưa có nến). Xem dạng lịch theo tuần hoặc bảng.
 - **Giới hạn:** giá trong `cache/` là giá đã điều chỉnh, nên NAV các phiên trước ngày không hưởng quyền có thể thấp hơn lúc
   đó; tiền bù quyền vào sổ cái từ ngày không hưởng quyền.
 
@@ -822,6 +838,7 @@ Nút Xuất CSV ở tab Sổ lệnh và ở thẻ Lệnh đã khớp của tab L
 |---|---|
 | `dau-tu-gia-lap-so-lenh-<ngày>.csv` | Ngày đặt, Giờ đặt, Phiên, Mã, Sàn, Chiều, Loại lệnh, Giá đặt (nghìn đồng), Khối lượng, Đã khớp, Trạng thái, Lý do, Lý do vào lệnh |
 | `dau-tu-gia-lap-lenh-khop-<ngày>.csv` | Phiên, Giờ khớp, Mã, Chiều, Khối lượng, Giá khớp (nghìn đồng), Giá trị, Phí, Thuế (đồng), Về tài khoản |
+| `dau-tu-gia-lap-tai-san-<ngày>.csv` (nút ở tab Tài sản) | Phiên, Tài sản ròng cuối phiên, Thay đổi (đồng), Thay đổi (%), Từ đầu kỳ (%), VN-Index từ đầu kỳ (%), Thấp hơn đỉnh (%) |
 
 ## Đo lường
 
