@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 from wyckoff.agent.payload import current_phase_of, stage_conclusion
+from wyckoff.revision import DISTRIBUTION_TYPES
 
 DISCLAIMER = "Công cụ hỗ trợ phân tích, không phải lời khuyên đầu tư."
 
@@ -113,7 +114,7 @@ def template_explanation(payload: dict[str, Any]) -> dict[str, Any]:
     ph = conclusion["phase"] if conclusion else cp["phase"]
     phase_reason = (conclusion["phase_reason"] or conclusion["reason"]) if conclusion else cp["reason"]
     phase_since = conclusion["phase_since"] if conclusion else cp["since"]
-    is_dist = bool(conclusion) and conclusion["structure_type"] == "Distribution"
+    is_dist = bool(conclusion) and conclusion["structure_type"] in DISTRIBUTION_TYPES
     waiting = not conclusion and ph == "invalid" and (rv.get("phase") or {}).get("phase") == "potential"
     # Pha của nhật ký dựa trên sự kiện đã bị bác bỏ: không nêu pha đó như trạng thái hiện tại
     superseded = bool(cp.get("superseded"))

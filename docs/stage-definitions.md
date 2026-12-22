@@ -167,6 +167,17 @@ Lệnh: `python scripts/range_boundary_compare.py --cache-dir output/h8/cache --
 - **Bật trong `config/v3.yaml` từ 16/11/2026** (`boundary: close_support`) vì không số đo nào kém đi và biên khớp cách đọc biểu đồ (râu dưới bị từ chối không nới hỗ trợ). `Config()`, backtest và test giữ `boundary: pivot`.
 - **Ảnh hưởng tới các lớp sau trên dữ liệu thật** (sự kiện xác nhận từ 2018): SOS giảm 11,5%, LPS giảm 11,9%, Spring giảm 9,0%, Test giảm 7,2%, UTAD tăng 9,1%; phía phân phối SOW giảm 8,2%, LPSY giảm 7,8%. SC, AR, ST, PS, BC không đổi vì không dựa vào range. Pha giống nhau ở 71,2% số phiên, giai đoạn giống nhau ở 86,6% số phiên.
 
+### Biên kháng cự theo cụm (đo 22/12/2026, không bật)
+
+`boundary: cluster`: support như `close_support`, resistance là vùng High cao nhất được chạm từ 2 lần cách nhau ít nhất `cluster_min_gap` phiên, nên râu đơn lẻ không nới kháng cự. Tiêu chí đặt trước khi chạy: chỉ bật nếu trên dữ liệu thật tỷ lệ SOS mất mốc và tỷ lệ quay lại biên cũ đều không cao hơn biên lai.
+
+| Biên (dữ liệu thật) | Range | Chiều cao trung vị (ATR) | Quay lại biên cũ trong 30 phiên (%) | SOS mất mốc (%) | LPS mất mốc (%) | UTAD mất mốc (%) |
+|---|---|---|---|---|---|---|
+| lai (v3) | 6.773 | 4,20 | 47,5 | 58,9 | 72,3 | 57,4 |
+| kháng cự theo cụm | 6.970 | 3,82 | 47,3 | 59,3 | 73,8 | 59,3 |
+
+SOS mất mốc cao hơn (59,3% so với 58,9%), và nhóm SOS chỉ có với biên cụm kém hẳn (63,0%, placebo 58,5%): **không đạt tiêu chí, v3 giữ `close_support`**. Lệnh: `python scripts/range_boundary_compare.py --cache-dir output/h8/cache --variants close_support,cluster` và `python scripts/event_explore.py --event clusterbound --cache-dir output/h8/cache`.
+
 ## Markdown
 
 **Quy tắc quan trọng: không xác định Markdown chỉ vì giá giảm mạnh vài phiên.**
@@ -546,6 +557,26 @@ Trên thẻ giai đoạn, Market State và cấu trúc hiện tách riêng; riê
 **Số đo khám phá (cache H8, 311 mã, từ 2018):** 2.481 trên 7.765 range được xét Re-accumulation (32,0%; placebo 2.812 trên 8.413, 33,4%). Trong đó 1.104 từng Confirmed (44,5%; placebo 1.076, 38,3%). Lợi suất 60 phiên sau Confirmed +8,5% (placebo +3,8%). Chưa kiểm soát xu hướng chung của thị trường và các ca trùng thời điểm, nên chưa phải bằng chứng về lợi thế. "Nghiêng về" được tính đến cuối thời gian xét, có thể gồm cả phần sau breakout, nên chưa đo được khả năng dự báo hướng thoát.
 
 **Chưa làm:** pha A chưa dùng BC làm mốc mà bắt đầu từ đầu range. Markup sau Re-accumulation vẫn tính là đoạn mới nên có thể hiện Early Markup, chưa nối với xu hướng trước. Phân xử với Distribution: xem mục Distribution.
+
+## Re-distribution
+
+Từ 22/12/2026 (`revision.redistribution`, bật trong v3). Range hình thành sau Markdown mà cung vẫn áp đảo: quãng nghỉ trước khi giảm tiếp. Đối trọng của Accumulation như Distribution là đối trọng của Re-accumulation.
+
+- **Potential:** range sau Markdown, nhịp hồi trong range yếu, có cung xuất hiện.
+- **Developing, Confirmed:** cùng điều kiện với [Distribution](#ba-mức-3) (nhịp tăng yếu, cung áp đảo, thất bại ở kháng cự; rồi phá hỗ trợ có volume và spread). Confirmed thì Accumulation của range đó bị bác bỏ.
+- **Các pha:** A dừng giảm (PS, SC, AR), B xây nguyên nhân, C kiểm tra kháng cự (UT, UTAD, không bắt buộc), D SOW / LPSY, E Markdown tiếp diễn.
+- Dải giai đoạn có loại riêng (`redistribution*`), nên quy tắc bán "Giai đoạn là Distribution" của người dùng không đổi nghĩa.
+- Hai giả thuyết ngang nhau thì thẻ ghi "Trading Range chưa phân định", dải ghi "TR ?".
+
+**Số đo khám phá** (cache H8, 311 mã, từ 2018, placebo xáo trộn từng ngày seed 1, `python scripts/event_explore.py --event redist --cache-dir output/h8/cache`, chạy ngày 22/12/2026). Đo trong 60 phiên từ phiên đầu tiên đạt Đang hình thành (dòng đầu: từ phiên xác nhận range), thật / placebo:
+
+| Nhóm | n | Vị trí trong range (%) | Range thoát xuống (%) | Close dưới support (%) | Lợi suất 60 phiên (%) |
+|---|---|---|---|---|---|
+| Mọi range sau Markdown | 3.411 / 3.621 | 43,5 / 41,9 | 52,3 / 50,4 | 60,9 / 65,4 | 2,2 / 3,3 |
+| Accumulation đang hình thành | 2.284 / 2.485 | 50,5 / 55,7 | 48,1 / 44,9 | 56,2 / 59,5 | 2,9 / 2,7 |
+| Re-distribution đang hình thành | 1.640 / 1.843 | 28,9 / 30,9 | 57,7 / 57,7 | 65,7 / 70,0 | 2,5 / 3,5 |
+
+Range mang nhãn Re-distribution thoát xuống nhiều hơn range mang nhãn Accumulation, nhưng **placebo cũng vậy** (57,7% ở cả hai): phần chênh đến từ việc giá đang nằm thấp trong range lúc gắn nhãn (28,9% so với 50,5%). Nhãn mô tả trạng thái, không phải tín hiệu giảm.
 
 ## Distribution
 

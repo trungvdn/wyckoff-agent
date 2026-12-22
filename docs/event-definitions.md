@@ -1076,6 +1076,33 @@ Báo cáo so dữ liệu thật với placebo: số PS cũ và mới, tỷ lệ 
 
 ---
 
+## PSY (Preliminary Supply)
+
+Từ 22/12/2026 (`revision.psy_events`, bật trong v3). Đối xứng với PS: nguồn cung lớn đầu tiên xuất hiện trong nhịp tăng, trước BC.
+
+### Quy tắc
+
+- Bối cảnh: close cao hơn close thấp nhất 60 phiên từ `psy_min_rise` (20%; BC cần 30%). Các ngưỡng volume, từ chối giá cao, phản ứng giảm và khoảng cách dùng chung `ps_*` với PS, đảo chiều.
+- **Chỉ xác nhận cùng lúc với một BC cao hơn** xuất hiện sau đó; trước thời điểm ấy không hiện PSY. BC bị bác bỏ thì PSY cũng bị bác bỏ.
+- Chỉ ghi nhận: không vào nhật ký sự kiện, pha hay điểm tin cậy.
+
+### Số đo khám phá
+
+Cache H8, 311 mã, từ 2018, placebo xáo trộn từng ngày (seed 1), 60 phiên sau xác nhận. `python scripts/event_explore.py --event psy --cache-dir output/h8/cache`, chạy ngày 22/12/2026.
+
+| Dữ liệu | PSY | BC có PSY (%) | PSY tới BC, trung vị (phiên) | Về sau bị bác bỏ (%) | Close vượt high PSY (%) | Lợi suất 60 phiên (%) |
+|---|---|---|---|---|---|---|
+| thật | 319 | 25,7 | 15 | 21,3 | 89,5 | +8,0 |
+| placebo | 273 | 25,1 | 18 | 30,0 | 91,1 | +5,2 |
+
+Tỷ lệ BC có PSY gần bằng placebo, và giá thường vẫn vượt high của PSY. PSY chỉ giúp đọc lại quá trình hình thành đỉnh, không báo trước đỉnh.
+
+### Giới hạn
+
+- Định nghĩa và ngưỡng do Claude soạn theo PS, chưa được rà soát trên ca thật.
+
+---
+
 ## UT (Upthrust) và UTAD (Upthrust After Distribution)
 
 ### Định nghĩa

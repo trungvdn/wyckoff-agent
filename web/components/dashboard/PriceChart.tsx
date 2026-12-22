@@ -2,72 +2,31 @@
 
 // Biểu đồ nến + khối lượng tương tác (TradingView Lightweight Charts): zoom, kéo, co giãn trục.
 // Toàn bộ lịch sử nằm trong `bars`; khung nhìn mặc định bắt đầu từ `view_from`.
-import {
-  CandlestickSeries,
-  ColorType,
-  CrosshairMode,
-  HistogramSeries,
-  LineSeries,
-  LineStyle,
-  createChart,
-  createSeriesMarkers,
-  type CandlestickData,
-  type HistogramData,
-  type IChartApi,
-  type ISeriesApi,
-  type Logical,
-  type Time,
-} from "lightweight-charts";
+import type { Logical, Time } from "lightweight-charts";
 import { ChevronDown, ChevronLeft, ChevronRight, Eraser, HelpCircle, ListFilter, Maximize2, Minimize2, MoreHorizontal, Plus, Radio, ZoomIn, ZoomOut } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { SetQuote, type HeaderQuote } from "@/components/layout/QuoteContext";
 import { Card, cx } from "@/components/ui/Card";
 import { ScrollEdges } from "@/components/ui/ScrollEdges";
-import { fmtDate, fmtDateShort, fmtPct, fmtPrice, fmtRatio, fmtTime, fmtVolume } from "@/lib/format";
+import { fmtDateShort, fmtPrice, fmtTime } from "@/lib/format";
 import { useTheme } from "@/lib/useTheme";
-import type { Analysis, Bar, ChartEvent, RealtimeBar, RealtimeCandle, VolumeNote, VolumeNoteKind } from "@/lib/types";
+import type { Analysis, RealtimeBar } from "@/lib/types";
 import { useRealtime } from "@/lib/useRealtime";
 import { useScrollEdges } from "@/lib/useScrollEdges";
-import { useChartFocus } from "./ChartFocus";
-import { useLearnMode } from "./LearnMode";
-import { StateMark } from "./EventState";
-import { modelOf } from "./insight";
-import { baseKind, currentRange, KindBadge, kindToken, rangeStructure, StatusMark } from "./wyckoffUi";
-import { EventLabels, FocusMarker, PaneLabel, PhaseBands, RangeBoxes, StageStrip } from "./chartPrimitives";
-import { sameIsoWeek, tickLabel, timeToIso } from "./chartTime";
+import { useChartActive, useChartFocus } from "./ChartFocus";
+import { ChartHover, createHoverStore, LIVE_NOTE, type Live } from "./ChartHover";
+import {
+  applyData, applyOverlays, applyVolume, createPriceChart, resetPriceScale, resizeChart, RIGHT_GAP, setFocus, watchCanvas,
+  type LayerId, type Layers, type PriceChartHandle, type Span,
+} from "./priceChartEngine";
+import { baseKind, currentRange, KindBadge } from "./wyckoffUi";
+import type { FocusSpec } from "./chartPrimitives";
+import { sameIsoWeek } from "./chartTime";
 
-const RIGHT_GAP = 4;          // số ô trống bên phải nến cuối
-const DENSE_BARS = 160;       // nhìn rộng hơn: ẩn chữ sự kiện của các cấu trúc cũ để biểu đồ đỡ dày
 const MIN_VISIBLE_BARS = 10;
 const ZOOM_STEP = 1.25;
 
-/** Trạng thái vẽ của nhãn sự kiện theo mô hình thống nhất: đang hình thành nhạt hơn xác nhận, vô hiệu vẽ như bác bỏ. */
-function chartStatusOf(d: Analysis) {
-  const events = modelOf(d).events;
-  return (e: ChartEvent): "potential" | "developing" | "confirmed" | "rejected" => {
-    const m = e.current ? events.find((x) => x.e.date === e.t && x.kind === baseKind(e.kind)) : undefined;
-    if (!m) return e.status;
-    return m.state === "developing" ? "developing" : m.state === "confirmed" ? "confirmed" : m.state === "detected" ? "potential" : "rejected";
-  };
-}
-
-const phaseBandLabel = (phase: string) => (phase === "invalid" ? "Vô hiệu" : phase === "potential" ? "Chờ" : phase);
-const STAGE_STRIP_ALPHA = 0.3;
-const POTENTIAL_STRIP_ALPHA = 0.14;
-const VOLUME_PX = 150;        // chiều cao pane khối lượng (px, 10/12/2026) khi khung đủ cao
-const VOLUME_SHARE = 0.24;    // khung thấp (màn laptop 768px) thì pane khối lượng tối đa 24% vùng vẽ, nhường chỗ cho vùng giá
-const volumePx = (boxH: number) => Math.min(VOLUME_PX, Math.round((boxH - TIME_AXIS_PX) * VOLUME_SHARE));
-const TIME_AXIS_PX = 28;      // dải ngày ở đáy biểu đồ, không thuộc pane nào
-const MARGIN_TOP_PX = 64;     // lề trên vùng giá: dòng OHLCV nổi (~20px) + nhãn sự kiện trên nến
-const MARGIN_BOTTOM_PX = 48;  // lề dưới vùng giá: nhãn sự kiện dưới nến
-const SAME_LEVEL_PCT = 0.15;  // hai mức cách nhau dưới 0,15% coi là trùng, chỉ vẽ một đường
-
-type Span = { from: number; to: number };
-const LIVE_NOTE = "Nến đang hình thành, chưa dùng cho phân tích";
-
 /** Nến realtime trên biểu đồ. Khung tuần cùng tuần với nến cuối thì thay nến cuối (API đã gộp cả tuần), còn lại nối thêm. */
-type Live = { bar: RealtimeCandle; index: number; time: string };
-
 function placeLive(d: Analysis, rt: RealtimeBar | null): Live | null {
   if (rt?.status !== "live" || !rt.bar) return null;
   const last = d.bars[d.bars.length - 1];
@@ -114,17 +73,6 @@ function presetSpan(id: PresetId, d: Analysis): Span {
   return { from: Math.max(from, 0), to };
 }
 
-function LiveReadout({ d, live }: { d: Analysis; live: Live }) {
-  const bar = live.bar;
-  const prev = live.index > 0 ? d.bars[live.index - 1] : null;
-  return (
-    <span title={LIVE_NOTE} className={READOUT}>
-      {fmtDateShort(bar.t, "full")} <Ohlcv bar={bar} prev={prev} />
-      <span className="text-live"> · đang hình thành</span>
-    </span>
-  );
-}
-
 const LIVE_TEXT: Record<RealtimeBar["status"], ((rt: RealtimeBar) => string) | null> = {
   live: (rt) => `Trực tiếp · cập nhật ${fmtTime(rt.updated)}`,
   waiting: () => "Chờ lệnh khớp đầu tiên",
@@ -156,35 +104,6 @@ export function headerQuote(d: Analysis, rt: RealtimeBar | null, stale = false):
   };
 }
 
-/** O H L C, biến động và khối lượng một nến; chữ cái nhạt, số đậm như bảng giá. */
-function Ohlcv({ bar, prev }: { bar: Bar | RealtimeCandle; prev: Bar | null }) {
-  const chg = prev ? (bar.c / prev.c - 1) * 100 : null;
-  const k = (t: string) => <span className="text-muted">{t}</span>;
-  return (
-    <>
-      {k("O")} {fmtPrice(bar.o)} {k("H")} {fmtPrice(bar.h)} {k("L")} {fmtPrice(bar.l)} {k("C")} {fmtPrice(bar.c)}{" "}
-      {chg != null && <span className={chg >= 0 ? "text-pos" : "text-neg"}>{fmtPct(chg)}</span>} {k("KL")} {fmtVolume(bar.v)}
-    </>
-  );
-}
-
-const READOUT = "font-mono text-[11px] text-fg tabular-nums wide:text-xs";
-
-/** OHLCV của nến đang trỏ ở góc phải đầu biểu đồ. Bỏ mã, pha (đã có ở thanh mã và cột Chẩn đoán); EMA chỉ khi bật lớp EMA. */
-function Readout({ d, index, ema }: { d: Analysis; index: number; ema: boolean }) {
-  const bar: Bar = d.bars[index];
-  const prev = index > 0 ? d.bars[index - 1] : null;
-  return (
-    <span title={bar.vr != null ? `Khối lượng ${fmtRatio(bar.vr)} lần trung bình 20 phiên` : undefined} className={READOUT}>
-      <span className="text-muted">{fmtDateShort(bar.t, "full")}</span> <Ohlcv bar={bar} prev={prev} />
-      {ema && bar.ema_fast != null && <> <span className="text-ema-fast">EMA{d.ema_periods[0]} {fmtPrice(bar.ema_fast)}</span></>}
-      {ema && bar.ema_slow != null && <> <span className="text-ema-slow">EMA{d.ema_periods[1]} {fmtPrice(bar.ema_slow)}</span></>}
-    </span>
-  );
-}
-
-type LayerId = "range" | "phase" | "events" | "levels" | "ema" | "volume" | "vsa" | "rejected";
-type Layers = Record<LayerId, boolean>;
 // Mặc định chỉ TR, sự kiện và khối lượng để biểu đồ thoáng (10/12/2026); pha, mức giá, EMA bật bằng nút lớp
 const DEFAULT_LAYERS: Layers = { range: true, phase: false, events: true, levels: false, ema: false, volume: true, vsa: true, rejected: false };
 // Biểu đồ sạch: chỉ nến và khối lượng; khối lượng bật / tắt riêng
@@ -580,83 +499,6 @@ function PresetMenu({ preset, onSelect }: { preset: PresetId | null; onSelect: (
   );
 }
 
-const TIP_W = 248;
-
-// Giải nghĩa thuật ngữ khi bật Chế độ Giải thích (định nghĩa cố định, con số nằm trong câu của engine)
-const VSA_HELP: Record<VolumeNoteKind, string> = {
-  selling_climax: "Bán cao trào: phiên bán tháo khối lượng rất lớn sau nhịp giảm dài, thường đánh dấu lúc lực bán cạn dần.",
-  buying_climax: "Mua cao trào: phiên mua hưng phấn khối lượng rất lớn sau nhịp tăng dài, thường là lúc cầu muộn đổ vào.",
-  absorption: "Hấp thụ cung: khối lượng lớn nhưng giá không giảm sâu, nghĩa là có bên nhận hết lượng bán.",
-  selling_pressure: "Áp lực bán: giá vượt lên nhưng bị bán xuống đóng cửa thấp với khối lượng lớn.",
-  spike: "Khối lượng đột biến: khối lượng bất thường chưa rõ phía nào thắng, cần xem các phiên sau.",
-  no_supply: "Cạn cung: phiên giảm với khối lượng rất thấp, ít người còn muốn bán ở mức giá này.",
-  no_demand: "Cạn cầu: phiên tăng với khối lượng rất thấp, nhịp tăng thiếu người mua theo.",
-};
-const VSA_TONE: Record<VolumeNote["tone"], string> = { pos: "text-pos", neg: "text-neg", event: "text-event" };
-
-/** Thẻ giải thích nhãn khối lượng VSA của nến đang trỏ, đặt ngay trên pane khối lượng như mockup. */
-function VolumeTooltip({ note, x, width, learn, volH }: { note: VolumeNote; x: number; width: number; learn: boolean; volH: number }) {
-  const left = x + 16 + TIP_W > width ? Math.max(x - 16 - TIP_W, 4) : x + 16;
-  return (
-    <div role="tooltip" style={{ left, width: TIP_W, bottom: volH + TIME_AXIS_PX + 8 }} className="pointer-events-none absolute z-20 flex flex-col gap-1 rounded-lg border border-line-strong bg-raised/95 p-3 text-xs shadow-lg backdrop-blur-sm">
-      <span className="flex items-baseline gap-1.5">
-        <span className={cx("font-semibold", VSA_TONE[note.tone])}>{note.label}</span>
-        <span className="font-mono text-muted tabular-nums">· {fmtDate(note.t)}</span>
-      </span>
-      <span className="leading-snug text-fg-2 tabular-nums">{note.text}</span>
-      {learn && <span className="mt-1 border-t border-line pt-1.5 leading-snug text-muted">{VSA_HELP[note.kind]}</span>}
-    </div>
-  );
-}
-
-/** Tooltip khi con trỏ (chuột hoặc phím mũi tên) nằm trên nến có sự kiện: tên, trạng thái, ngày, giá, khối lượng và bằng
- *  chứng định lượng nếu sự kiện thuộc cấu trúc hiện tại (danh sách `events`). Không có sự kiện thì không hiện. */
-function EventTooltip({ d, index, x, showRejected, hidden, width }: { d: Analysis; index: number; x: number; showRejected: boolean; hidden: string[]; width: number }) {
-  const bar = d.bars[index];
-  if (!bar) return null;
-  const evs = d.chart_events.filter((e) => e.i === index && (showRejected || e.status !== "rejected") && !hidden.includes(baseKind(e.kind)));
-  if (!evs.length) return null;
-  const left = x + 16 + TIP_W > width ? Math.max(x - 16 - TIP_W, 4) : x + 16;
-  return (
-    <div role="tooltip" style={{ left, width: TIP_W }} className="pointer-events-none absolute top-8 z-20 flex flex-col gap-2 rounded-lg border border-line-strong bg-raised/95 p-3 text-xs shadow-lg backdrop-blur-sm">
-      {evs.map((e) => {
-        const detail = d.events.find((w) => w.kind === e.kind && w.date === e.t);
-        const me = detail ? modelOf(d).byId.get(detail.id) : undefined;
-        return (
-          <div key={`${e.kind}-${e.i}`} className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <KindBadge kind={e.kind} />
-              {me ? <StateMark state={me.state} /> : <StatusMark status={e.status} />}
-            </div>
-            {detail && <span className="text-[13px] leading-snug font-semibold text-fg">{detail.text}</span>}
-            {!e.current && <span className="text-muted">Thuộc cấu trúc trước</span>}
-          </div>
-        );
-      })}
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-line pt-2 font-mono tabular-nums">
-        <dt className="text-muted">Ngày</dt><dd className="m-0 text-right text-fg">{fmtDate(bar.t)}</dd>
-        <dt className="text-muted">Đóng cửa</dt><dd className="m-0 text-right text-fg">{fmtPrice(bar.c)}</dd>
-        <dt className="text-muted">Khối lượng</dt>
-        <dd className="m-0 text-right text-fg">{fmtVolume(bar.v)}{bar.vr != null && <span className="text-muted"> · {fmtRatio(bar.vr)}× TB20</span>}</dd>
-        {(() => {
-          const detail = evs.map((e) => d.events.find((w) => w.kind === e.kind && w.date === e.t)).find(Boolean);
-          if (!detail) return null;
-          return (
-            <>
-              <dt className="text-muted">Biên độ</dt><dd className="m-0 text-right text-fg">{fmtRatio(detail.spread_atr)}× ATR</dd>
-              <dt className="text-muted">Vị trí đóng cửa</dt><dd className="m-0 text-right text-fg">{fmtRatio(detail.close_pos)}</dd>
-              {detail.confirmed_date && detail.confirmed_date !== detail.date && (
-                <><dt className="text-muted">Ghi nhận</dt><dd className="m-0 text-right text-fg">{fmtDate(detail.confirmed_date)}</dd></>
-              )}
-            </>
-          );
-        })()}
-      </dl>
-      {evs.some((e) => d.events.some((w) => w.date === e.t)) && <span className="text-[11px] text-muted">Bấm vào nến để mở chi tiết sự kiện</span>}
-    </div>
-  );
-}
-
 /** Nến của một ngày: khớp đúng ngày, không thì nến cuối cùng trước ngày đó (khung tuần); -1 nếu ngoài dữ liệu. */
 function barIndexOf(d: Analysis, iso: string): number {
   let lo = 0;
@@ -674,255 +516,60 @@ function barIndexOf(d: Analysis, iso: string): number {
   return found;
 }
 
+/** Tô sáng sự kiện đang rê chuột / ghim ở danh sách. Tách thành thành phần riêng (không vẽ gì) để rê qua các nhãn sự kiện
+ *  không vẽ lại cả thẻ biểu đồ. */
+function FocusSync({ d, chartRef, specRef }: { d: Analysis; chartRef: RefObject<PriceChartHandle | null>; specRef: RefObject<FocusSpec | null> }) {
+  const target = useChartActive();
+  const index = target ? barIndexOf(d, target.date) : -1;
+  useEffect(() => {
+    specRef.current = target && index >= 0 ? { i: index, label: `${target.kind} · ${fmtDateShort(target.date, "full")}` } : null;
+    if (chartRef.current) setFocus(chartRef.current, specRef.current);
+  }, [chartRef, specRef, target, index]);
+  return null;
+}
+
 /** `footer`: phần chân thẻ biểu đồ (Nhật ký sự kiện), nằm trong thẻ để hai cột bên cao bằng thẻ. */
 export function PriceChart({ data: d, footer }: { data: Analysis; footer?: ReactNode }) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<{
-    chart: IChartApi;
-    candles: ISeriesApi<"Candlestick">;
-    volume: ISeriesApi<"Histogram"> | null;
-    base: { candles: CandlestickData<Time>[]; volume: HistogramData<Time>[] };
-    liveColor: string;
-    hollow: string;
-    applied: boolean;   // đang có nến realtime trên biểu đồ
-    focus: FocusMarker; // tô sáng phiên của sự kiện đang chọn ở danh sách bên phải
-  } | null>(null);
+  const chartRef = useRef<PriceChartHandle | null>(null);
+  const focusSpecRef = useRef<FocusSpec | null>(null);   // phiên đang tô sáng, có thể đặt trước khi biểu đồ dựng xong
   const viewRef = useRef<Span | null>(null);       // khung nhìn hiện tại, giữ lại khi dữ liệu được làm mới
   const shownRef = useRef("");                     // mã-khung đang vẽ: đổi mã thì bỏ khung nhìn của mã cũ
   const presetRef = useRef<PresetId | null>("default");
   const expectedRef = useRef<Span | null>(null);   // khung nhìn của nút đang chọn; người dùng zoom / kéo -> bỏ chọn
   const gestureRef = useRef(false);                // đã có thao tác trên biểu đồ (phân biệt với đổi kích thước)
   const cursorRef = useRef<number | null>(null);   // con trỏ điều khiển bằng bàn phím
-  const countRef = useRef(0);                        // số nến đang vẽ, kể cả nến realtime, cho crosshair
-  const [hover, setHover] = useState<number | null>(null);
-  const [tip, setTip] = useState<{ x: number; w: number } | null>(null);   // tọa độ x của nến dưới con trỏ và bề rộng biểu đồ, đặt tooltip sự kiện
+  const [hover] = useState(createHoverStore);        // nến dưới con trỏ, chỉ ChartHover nghe
   const [hiddenKinds, setHiddenKinds] = useState<string[]>([]);   // loại sự kiện đang tắt (lọc từng loại)
-  const theme = useTheme();   // đổi giao diện (#73): dựng lại biểu đồ với màu mới
+  const theme = useTheme();   // đổi giao diện (#73): áp màu mới lên biểu đồ đang có
   const [preset, setPreset] = useState<PresetId | null>("default");
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const focus = useChartFocus();
-  const { on: learn } = useLearnMode();
-  const [volH, setVolH] = useState(VOLUME_PX);
-  const noteAt = useMemo(() => new Map((d.volume_notes ?? []).map((v) => [v.i, v])), [d.volume_notes]);
   useEffect(() => {
     presetRef.current = preset;
   }, [preset]);
-  const focusRef = useRef(focus);       // biểu đồ dựng một lần theo dữ liệu, bấm marker đọc context mới nhất qua ref
   const layersBeforeClean = useRef<Layers>(DEFAULT_LAYERS);
-  useEffect(() => {
-    focusRef.current = focus;
-  }, [focus]);
   const realtime = useRealtime(d.symbol, d.timeframe);
   const live = placeLive(d, realtime.data);
   const n = d.bars.length;
   const count = n + (live && live.index === n ? 1 : 0);
+  const openDetail = focus?.openDetail;
+  // Các hàm nghe của biểu đồ gắn một lần lúc dựng, đọc dữ liệu và lựa chọn mới nhất qua ref
+  const latest = useRef({ d, count, layers, hiddenKinds, openDetail });
   useEffect(() => {
-    countRef.current = count;
-  }, [count]);
+    latest.current = { d, count, layers, hiddenKinds, openDetail };
+  }, [d, count, layers, hiddenKinds, openDetail]);
 
+  // Vòng đời: dựng biểu đồ đúng một lần, gỡ khi rời trang. Không thêm dependency vào effect này; đổi mã, lớp vẽ, giao diện,
+  // tab hay con trỏ chỉ đi qua các effect cập nhật bên dưới (priceChartEngine).
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return;
-    const css = getComputedStyle(box); // trong khung `.wy-terminal` thì lấy bộ màu của trang Wyckoff
-    const color = (name: string) => css.getPropertyValue(`--color-${name}`).trim();
-    const fontFamily = getComputedStyle(box).fontFamily;
-    const narrow = box.clientWidth < 560;
+    const c = createPriceChart(box);
+    const { chart } = c;
+    c.focusSpec = focusSpecRef.current;
+    chartRef.current = c;
 
-    const chart = createChart(box, {
-      width: box.clientWidth,
-      height: box.clientHeight,
-      layout: {
-        background: { type: ColorType.Solid, color: color("surface") },
-        textColor: color("muted"),
-        fontFamily,
-        fontSize: narrow ? 10 : 11,   // màn hẹp: trục giá hẹp hơn, nhường chỗ cho nến
-        panes: { separatorColor: color("line-strong"), separatorHoverColor: color("line") },
-      },
-      grid: { vertLines: { visible: false }, horzLines: { color: color("grid") } },
-      crosshair: {
-        mode: CrosshairMode.Normal,
-        vertLine: { color: color("fg-2"), labelBackgroundColor: color("raised") },
-        horzLine: { color: color("fg-2"), labelBackgroundColor: color("raised") },
-      },
-      // Chừa chỗ trên / dưới cho nhãn sự kiện: đặt theo px ở `fitMargins` khi biết chiều cao vùng giá
-      rightPriceScale: { borderColor: color("line-strong"), scaleMargins: { top: 0.14, bottom: 0.16 } },
-      timeScale: {
-        borderColor: color("line-strong"),
-        rightOffset: RIGHT_GAP,
-        minBarSpacing: 0.1,
-        fixLeftEdge: true,
-        tickMarkFormatter: tickLabel,
-      },
-      localization: { locale: "vi-VN", timeFormatter: (t: Time) => fmtDate(timeToIso(t)) },
-      // Vuốt dọc trên điện thoại vẫn cuộn trang; vuốt ngang để kéo biểu đồ
-      handleScroll: { vertTouchDrag: false },
-    });
-
-    const event = color("event");
-    const candles = chart.addSeries(CandlestickSeries, {
-      upColor: color("pos"),
-      downColor: color("neg"),
-      wickUpColor: color("pos"),
-      wickDownColor: color("neg"),
-      // Viền cùng màu thân để nến đã đóng trông như cũ; nến realtime thân rỗng, viền màu live
-      borderVisible: true,
-      borderUpColor: color("pos"),
-      borderDownColor: color("neg"),
-      // Giá hiện tại: nét liền mảnh, khác nét đứt của biên TR và nét chấm của các mức
-      priceLineVisible: layers.levels,
-      priceLineStyle: LineStyle.Solid,
-      priceLineWidth: 1,
-      priceLineColor: color("fg-2"),
-      priceFormat: { type: "custom", formatter: fmtPrice, minMove: 0.01 },
-    });
-    const baseCandles = d.bars.map((b) => ({ time: b.t as Time, open: b.o, high: b.h, low: b.l, close: b.c }));
-    candles.setData(baseCandles);
-    if (layers.phase) candles.attachPrimitive(
-      new PhaseBands(
-        d.phase_segments.map((g) => ({ ...g, label: phaseBandLabel(g.phase), color: color(`phase-${g.phase.toLowerCase()}`), fill: g.phase !== "potential" && g.phase !== "invalid" })),
-        `600 11px ${fontFamily}`,
-      ),
-    );
-    // Gắn sau dải pha để nằm đè lên; viền giúp vùng giao dịch nổi trên mọi màu pha
-    if (layers.range) candles.attachPrimitive(
-      new RangeBoxes(d.ranges.map((r) => {
-        // Range tô theo cấu trúc của dải giai đoạn trùng nó (cùng màu dải ở đáy): tích lũy vàng, tái tích lũy xanh, phân phối đỏ
-        const st = rangeStructure(r, d.stage_segments);
-        const c = st?.kind === "distribution" ? color("neg") : st?.kind === "accumulation" ? color("event") : color("pos");
-        return {
-          ...r, color: c, opacity: r.current ? 0.07 : 0.035, borderOpacity: r.current ? 0.7 : 0.3,
-          label: narrow ? undefined : `TR#${r.id}${st ? ` · ${st.label}` : ""}`,
-        };
-      }), color("pos"), `600 10px ${fontFamily}`, color("surface")),
-    );
-    // Mức giá: biên TR nét đứt xám; mức xác nhận / vô hiệu nét chấm xanh / đỏ, tên theo vị trí so với giá (kháng cự phía
-    // trên, hỗ trợ phía dưới); mục tiêu P&F chấm thưa vàng. Mức trùng biên TR (hoặc trùng nhau) chỉ vẽ một lần.
-    if (layers.levels) {
-      const lastClose = d.bars[d.bars.length - 1]?.c ?? 0;
-      const drawn: number[] = [];
-      const line = (price: number, lineColor: string, style: LineStyle, title: string) => {
-        if (drawn.some((p) => Math.abs(p / price - 1) * 100 < SAME_LEVEL_PCT)) return;
-        drawn.push(price);
-        candles.createPriceLine({ price, color: lineColor, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title: narrow ? "" : title });
-      };
-      const cr = currentRange(d);
-      if (cr?.current) {
-        line(cr.range.resistance, color("fg-2"), LineStyle.Dashed, "TR cao");
-        line(cr.range.support, color("fg-2"), LineStyle.Dashed, "TR thấp");
-      }
-      for (const lv of d.levels) {
-        if (lv.price == null) continue;
-        line(lv.price, color(lv.type === "confirm" ? "pos" : "neg"), LineStyle.Dotted, lv.price >= lastClose ? "Kháng cự" : "Hỗ trợ");
-      }
-      for (const t of [d.target, d.target_down]) {
-        if (t) line(t.conservative, event, LineStyle.SparseDotted, `P&F ${t.direction === "up" ? "↑" : "↓"}`);
-      }
-    }
-
-    // EMA Cross: chỉ để tham khảo, không dùng trong phân loại Wyckoff
-    const emaLine = (name: string) => chart.addSeries(LineSeries, { color: color(name), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, visible: layers.ema });
-    const emaFast = emaLine("ema-fast");
-    emaFast.setData(d.bars.flatMap((b) => (b.ema_fast != null ? [{ time: b.t as Time, value: b.ema_fast }] : [])));
-    const emaSlow = emaLine("ema-slow");
-    emaSlow.setData(d.bars.flatMap((b) => (b.ema_slow != null ? [{ time: b.t as Time, value: b.ema_slow }] : [])));
-    if (layers.ema) createSeriesMarkers(emaFast, d.ema_crosses.map((x) => ({
-      time: d.bars[x.i].t as Time, position: "inBar" as const, shape: "circle" as const, size: 0.5, color: color(x.up ? "pos" : "neg"),
-    })));
-
-    const chartStatus = chartStatusOf(d);
-    if (layers.events) candles.attachPrimitive(new EventLabels(
-      d.chart_events
-        .filter((e) => (layers.rejected || e.status !== "rejected") && !hiddenKinds.includes(baseKind(e.kind)))
-        .map((e) => ({ ...e, status: chartStatus(e), high: d.bars[e.i].h, low: d.bars[e.i].l, color: color(kindToken(e.kind)) })),
-      { major: `700 11px ${fontFamily}`, minor: `500 10px ${fontFamily}` },
-      color("surface"),
-      DENSE_BARS,
-    ));
-    const stageColor = {
-      up: color("pos"), down: color("neg"), up_potential: color("pos"), down_potential: color("neg"),
-      range: color("event-dim"), accumulation: color("event"), accumulation_developing: color("event"), accumulation_potential: color("event"),
-      reaccumulation: color("pos"), reaccumulation_developing: color("pos"), reaccumulation_potential: color("pos"),
-      distribution: color("neg"), distribution_developing: color("neg"), distribution_potential: color("neg"), none: color("pending"),
-    };
-    if (layers.phase) candles.attachPrimitive(new StageStrip(
-      d.stage_segments.map((s) => ({ ...s, color: stageColor[s.kind], alpha: s.kind.endsWith("_potential") || s.kind.endsWith("_developing") ? POTENTIAL_STRIP_ALPHA : STAGE_STRIP_ALPHA })),
-      color("fg"),
-      `600 11px ${fontFamily}`,
-    ));
-    const focusMarker = new FocusMarker(event, color("bg"), `600 11px ${fontFamily}`);
-    candles.attachPrimitive(focusMarker);
-    // Đổi mã / khung (Dashboard sống qua các lần đổi mã): khung nhìn theo nút đang chọn của mã mới, biểu đồ hiện dần
-    const shownKey = `${d.symbol}-${d.timeframe}`;
-    const switched = shownRef.current !== "" && shownRef.current !== shownKey;
-    if (shownRef.current !== shownKey) viewRef.current = null;
-    shownRef.current = shownKey;
-    if (switched && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      box.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
-    }
-    const initial = viewRef.current ?? presetSpan(presetRef.current ?? "default", d);
-
-    // Pane khối lượng: phiên tăng xanh nhạt, phiên giảm đỏ nhạt; phiên SC đỏ đậm, SOS xanh đậm; đường TB20
-    const eventAt = new Map(d.chart_events.filter((e) => e.current).map((e) => [e.i, e.kind]));
-    const volumeFormat = { type: "custom", formatter: fmtVolume, minMove: 1 } as const;
-    const baseVolume = d.bars.map((b, i) => {
-      const kind = eventAt.get(i);
-      const up = b.c >= b.o;
-      return { time: b.t as Time, value: b.v, color: color(kind === "SC" ? "neg" : kind === "SOS" ? "pos" : up ? "pos-dim" : "neg-dim") };
-    });
-    // Lề trên / dưới của vùng giá tính bằng px (21/12/2026): trên đủ cho dòng OHLCV nổi góc trái và nhãn sự kiện xếp hai
-    // tầng, dưới đủ cho nhãn dưới nến (cộng dải giai đoạn khi bật lớp Pha), để nhãn không bị cắt hay đè dòng OHLCV
-    const fitMargins = (priceH: number) => {
-      if (priceH <= 0) return;
-      const top = Math.min(0.3, MARGIN_TOP_PX / priceH);
-      const bottom = Math.min(0.3, (MARGIN_BOTTOM_PX + (layers.phase ? 16 : 0)) / priceH);
-      candles.priceScale().applyOptions({ scaleMargins: { top, bottom } });
-    };
-    let volume: ISeriesApi<"Histogram"> | null = null;
-    let sizePanes: () => void = () => fitMargins(box.clientHeight - TIME_AXIS_PX);
-    if (layers.volume) {
-      volume = chart.addSeries(HistogramSeries, { priceFormat: volumeFormat, priceLineVisible: false, lastValueVisible: false }, 1);
-      volume.setData(baseVolume);
-      volume.attachPrimitive(new PaneLabel("Khối lượng", color("muted"), `12px ${fontFamily}`));
-      const volumeMa = chart.addSeries(LineSeries, {
-        color: event,
-        lineWidth: 1,
-        lineStyle: LineStyle.SparseDotted,
-        priceFormat: volumeFormat,
-        priceLineVisible: false,
-        crosshairMarkerVisible: false,
-        title: narrow ? "" : "TB20",
-      }, 1);
-      volumeMa.setData(d.bars.flatMap((b) => (b.vma ? [{ time: b.t as Time, value: b.vma }] : [])));
-      const [pricePane, volumePane] = chart.panes();
-      // Pane khối lượng giữ volumePx theo chiều cao khung, phần còn lại cho vùng giá; tính lại khi khung đổi cỡ
-      sizePanes = () => {
-        const vol = volumePx(box.clientHeight);
-        const plot = Math.max(box.clientHeight - TIME_AXIS_PX, vol * 2);
-        pricePane.setStretchFactor(plot - vol);
-        volumePane.setStretchFactor(vol);
-        setVolH(vol);
-        fitMargins(plot - vol);
-      };
-      sizePanes();
-      // Nhãn khối lượng VSA: chấm trên cột khối lượng, màu theo phía cung / cầu; xem quá DENSE_BARS nến thì chỉ nhãn mạnh
-      if (layers.vsa && d.volume_notes?.length) {
-        const vsa = createSeriesMarkers(volume, []);
-        const marks = (strongOnly: boolean) => (d.volume_notes ?? [])
-          .filter((v) => !strongOnly || v.strong)
-          .map((v) => ({ time: v.t as Time, position: "aboveBar" as const, shape: "circle" as const, size: v.strong ? 0.9 : 0.6, color: color(v.tone) }));
-        let dense: boolean | null = null;
-        const sync = (span: number) => {
-          const next = span > DENSE_BARS;
-          if (next !== dense) { dense = next; vsa.setMarkers(marks(next)); }
-        };
-        sync(initial.to - initial.from);
-        chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r) sync(r.to - r.from); });
-      }
-    }
-
-    if (!volume) sizePanes();
-    if (!viewRef.current) expectedRef.current = initial;
-    chart.timeScale().setVisibleLogicalRange(initial);
     chart.timeScale().subscribeVisibleLogicalRangeChange((r) => {
       if (!r) return;
       viewRef.current = { from: r.from, to: r.to };
@@ -939,37 +586,29 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
         return;
       }
       const i = param.point && param.logical !== undefined ? Math.round(param.logical) : null;
-      const ok = i !== null && i >= 0 && i < Math.max(countRef.current, d.bars.length);
-      setHover(ok ? i : null);
-      setTip(ok && param.point ? { x: param.point.x, w: box.clientWidth } : null);
+      const ok = i !== null && i >= 0 && i < latest.current.count;
+      hover.set(ok && param.point ? { index: i, tip: { x: param.point.x, w: box.clientWidth, h: box.clientHeight } } : null);
     });
 
     // Bấm vào nến có sự kiện (đang hiện trên biểu đồ) thì mở bảng Chi tiết sự kiện cạnh biểu đồ
     chart.subscribeClick((param) => {
-      if (!layers.events || param.logical === undefined) return;
+      const { d: cur, layers: on, hiddenKinds: hidden, openDetail: open } = latest.current;
+      if (!on.events || param.logical === undefined) return;
       // Dung sai ±2 nến quanh điểm bấm để chạm được marker nhỏ; ưu tiên nến gần nhất
       const at = Math.round(param.logical);
       for (const k of [0, -1, 1, -2, 2]) {
-        const bar = d.bars[at + k];
-        const hit = bar && d.events.find((e) => e.date === bar.t && (layers.rejected || e.status !== "rejected") && !hiddenKinds.includes(baseKind(e.kind)));
+        const bar = cur.bars[at + k];
+        const hit = bar && cur.events.find((e) => e.date === bar.t && (on.rejected || e.status !== "rejected") && !hidden.includes(baseKind(e.kind)));
         if (hit) {
-          focusRef.current?.openDetail({ id: hit.id, kind: hit.kind, date: hit.date });
+          open?.({ id: hit.id, kind: hit.kind, date: hit.date });
           return;
         }
       }
     });
 
-    // Giữ khung nhìn của nút đang chọn khi vùng vẽ đổi rộng (đổi kích thước; lần đo trục giá đầu tiên)
-    const keepExpected = () => {
-      if (expectedRef.current) chart.timeScale().setVisibleLogicalRange(expectedRef.current);
-    };
-    const ro = new ResizeObserver(() => {
-      chart.resize(box.clientWidth, box.clientHeight);
-      sizePanes();
-      keepExpected();
-    });
+    const ro = new ResizeObserver(() => resizeChart(c, expectedRef.current));
     ro.observe(box);
-    const settle = requestAnimationFrame(keepExpected);
+    const unwatch = watchCanvas(c);
     const markGesture = () => {
       gestureRef.current = true;
     };
@@ -977,25 +616,56 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
     for (const g of gestures) box.addEventListener(g, markGesture, { capture: true, passive: true });
     let alive = true;
     document.fonts?.ready.then(() => {
-      if (alive) chart.applyOptions({ layout: { fontFamily } }); // vẽ lại sau khi font tự host đã tải
+      if (alive) chart.applyOptions({ layout: { fontFamily: getComputedStyle(box).fontFamily } }); // vẽ lại sau khi font tự host đã tải
     });
-    chartRef.current = {
-      chart, candles, volume, base: { candles: baseCandles, volume: baseVolume },
-      liveColor: color("live"), hollow: color("surface"), applied: false, focus: focusMarker,
-    };
 
     return () => {
       alive = false;
-      cancelAnimationFrame(settle);
       for (const g of gestures) box.removeEventListener(g, markGesture, { capture: true });
       ro.disconnect();
+      unwatch();
       chartRef.current = null;
       chart.remove();
     };
-  }, [d, layers, theme, hiddenKinds]);
+  }, [hover]);
+
+  // Dữ liệu và màu: thay nến trên biểu đồ đang có. Đổi mã / khung thì khung nhìn theo nút đang chọn, trục giá tự co lại;
+  // cùng mã (phân tích lại, đổi giao diện) thì giữ khung nhìn.
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    const shownKey = `${d.symbol}-${d.timeframe}`;
+    if (shownRef.current !== shownKey) {
+      shownRef.current = shownKey;
+      viewRef.current = null;
+      gestureRef.current = false;
+      cursorRef.current = null;
+      hover.set(null);
+      resetPriceScale(c);
+    }
+    const span = viewRef.current ?? presetSpan(presetRef.current ?? "default", d);
+    if (!viewRef.current) expectedRef.current = span;
+    applyData(c, d);
+    c.chart.timeScale().setVisibleLogicalRange(span);
+    // Trục giá của mã mới có thể rộng khác: đặt lại khung nhìn của nút đang chọn sau lần vẽ đầu
+    const settle = requestAnimationFrame(() => {
+      if (expectedRef.current) c.chart.timeScale().setVisibleLogicalRange(expectedRef.current);
+    });
+    return () => cancelAnimationFrame(settle);
+  }, [d, theme, hover]);
+
+  useEffect(() => {
+    const c = chartRef.current;
+    if (c) applyVolume(c, d, { volume: layers.volume, vsa: layers.vsa }, expectedRef.current ?? viewRef.current);
+  }, [d, theme, layers.volume, layers.vsa]);
+
+  useEffect(() => {
+    const c = chartRef.current;
+    if (c) applyOverlays(c, d, layers, hiddenKinds);
+  }, [d, theme, layers, hiddenKinds]);
 
   // Nến realtime vẽ đè lên dữ liệu đã đóng, không có nhãn sự kiện hay pha; tắt thì trả lại dữ liệu gốc.
-  // Chạy sau effect dựng biểu đồ nên dựng lại (đổi giao diện, dữ liệu) vẫn vẽ lại nến này.
+  // Chạy sau các effect trên nên thay dữ liệu, bật lại pane khối lượng vẫn vẽ lại nến này.
   const lb = live?.bar;
   useEffect(() => {
     const c = chartRef.current;
@@ -1012,14 +682,7 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
     c.candles.update({ time, open: lb.o, high: lb.h, low: lb.l, close: lb.c, color: c.hollow, borderColor: c.liveColor, wickColor: c.liveColor });
     c.volume?.update({ time, value: lb.v, color: c.liveColor });
     c.applied = true;
-  }, [live?.time, lb?.o, lb?.h, lb?.l, lb?.c, lb?.v, d, layers, theme, hiddenKinds]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Tô sáng sự kiện đang rê chuột / ghim ở danh sách bên phải. Chạy sau effect dựng biểu đồ nên dựng lại vẫn giữ.
-  const target = focus?.active ?? null;
-  const focusIndex = target ? barIndexOf(d, target.date) : -1;
-  useEffect(() => {
-    chartRef.current?.focus.set(target && focusIndex >= 0 ? { i: focusIndex, label: `${target.kind} · ${fmtDateShort(target.date, "full")}` } : null);
-  }, [target, focusIndex, d, layers, theme, hiddenKinds]);
+  }, [live?.time, lb?.o, lb?.h, lb?.l, lb?.c, lb?.v, d, layers.volume, theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Bấm (ghim) một sự kiện: phiên nằm ngoài khung nhìn thì cuộn biểu đồ cho phiên đó vào giữa; biểu đồ khuất thì cuộn trang tới
   const scrollSeq = focus?.scrollSeq ?? 0;
@@ -1074,9 +737,8 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
     const close = onLive ? live.bar.c : d.bars[i].c;
     const time = onLive ? live.time : d.bars[i].t;
     cursorRef.current = i;
-    setHover(i);
     const x = c.chart.timeScale().logicalToCoordinate(i as Logical);
-    setTip(x === null ? null : { x, w: boxRef.current?.clientWidth ?? 0 });
+    hover.set({ index: i, tip: x === null ? null : { x, w: c.box.clientWidth, h: c.box.clientHeight } });
     c.chart.setCrosshairPosition(close, time as Time, c.candles);
     const r = c.chart.timeScale().getVisibleLogicalRange();
     if (r && (i < r.from || i > r.to)) {
@@ -1090,7 +752,7 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
     const moves: Record<string, number> = { ArrowLeft: cur - 1, ArrowRight: cur + 1, Home: 0, End: count - 1, PageUp: cur - 20, PageDown: cur + 20 };
     if (e.key === "Escape") {
       cursorRef.current = null;
-      setHover(null);
+      hover.set(null);
       chartRef.current?.chart.clearCrosshairPosition();
     } else if (e.key === "+" || e.key === "=") {
       zoom(1 / ZOOM_STEP);
@@ -1191,23 +853,14 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
           onKeyDown={onKey}
           onBlur={() => {
             cursorRef.current = null;
-            setHover(null);
-            setTip(null);
+            hover.set(null);
             chartRef.current?.chart.clearCrosshairPosition();
           }}
           data-chart-box
           className="relative h-[clamp(320px,calc(100svh-290px),480px)] w-full overflow-hidden rounded-lg font-mono sm:max-wide:h-[clamp(420px,calc(100svh-300px),560px)] wide:h-[var(--chart-h,620px)]"
         />
-        {/* OHLCV của nến đang trỏ (nến cuối khi không trỏ), nổi ở góc trái trên như TradingView; không chặn chuột */}
-        <div aria-live="off" className="pointer-events-none absolute top-1 left-1.5 z-10 max-w-[calc(100%-72px)] rounded bg-surface/80 px-1 leading-4">
-          {live && (hover ?? live.index) === live.index ? <LiveReadout d={d} live={live} /> : <Readout d={d} index={Math.min(hover ?? n - 1, n - 1)} ema={layers.ema} />}
-        </div>
-        {layers.events && hover != null && tip != null && (
-          <EventTooltip d={d} index={hover} x={tip.x} showRejected={layers.rejected} hidden={hiddenKinds} width={tip.w} />
-        )}
-        {layers.volume && layers.vsa && hover != null && tip != null && noteAt.get(hover) && (
-          <VolumeTooltip note={noteAt.get(hover)!} x={tip.x} width={tip.w} learn={learn} volH={volH} />
-        )}
+        <ChartHover store={hover} d={d} live={live} layers={layers} hiddenKinds={hiddenKinds} />
+        <FocusSync d={d} chartRef={chartRef} specRef={focusSpecRef} />
       </div>
       {footer}
     </Card>

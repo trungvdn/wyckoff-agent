@@ -16,6 +16,8 @@ Duyệt từng phiên t:
     * `boundary: close`: resistance = close cao nhất, support = close thấp nhất của mọi phiên trong [s, t]; râu vượt ra
       ngoài là cú xuyên bị từ chối (Spring, UT), không nới biên; cửa sổ vẫn kiểm tra chiều cao và độ lệch close
       bằng High/Low như `structural`, chỉ biên cuối cùng lấy theo close
+    * `boundary: cluster`: support như `close_support`; resistance là High cao nhất được một phiên khác, cách tối thiểu
+      `cluster_min_gap` phiên, chạm lại trong `touch_tolerance_atr` ATR; không thấp hơn close cao nhất (râu đơn lẻ không nới biên)
     * `boundary: close_support`: như `close` cho support, resistance giữ High cao nhất như `structural`
   -> range được xác nhận tại t, biên cố định từ đây: râu vượt biên về sau mà close không được chấp nhận ngoài biên
   (quy tắc thoát bên dưới) không nới biên. Acceptance Boundary (phân vị close, chỉ ghi nhận) chốt cùng lúc. Bối cảnh (sau nhịp giảm / sau nhịp tăng /
@@ -53,6 +55,22 @@ class RangeAnchor:
     resistance: float
 
 
+# Các kiểu biên đọc High/Low của mọi phiên trong cửa sổ, không chỉ pivot
+_BAR_BOUNDARIES = ("structural", "close", "close_support", "cluster")
+
+
+def _cluster_top(high: np.ndarray, close: np.ndarray, tol: float, gap: int) -> float:
+    """High cao nhất được chạm lại bởi một phiên cách tối thiểu `gap` phiên trong sai số `tol`; ít nhất bằng close cao nhất."""
+    floor = float(close.max())
+    bars = np.arange(len(high))
+    for k in np.argsort(-high, kind="stable"):
+        if high[k] <= floor:
+            break
+        if bool(((np.abs(high - high[k]) <= tol) & (np.abs(bars - k) >= gap)).any()):
+            return float(high[k])
+    return floor
+
+
 def _slope(values: np.ndarray) -> float:
     x = np.arange(len(values), dtype=float)
     return float(np.polyfit(x, values, 1)[0])
@@ -74,7 +92,7 @@ def _try_form_range(
         lows = [s.price for s in window if s.kind == "low"]
         if len(highs) < cfg.min_swing_highs or len(lows) < cfg.min_swing_lows:
             continue
-        if cfg.boundary in ("structural", "close", "close_support") and high is not None and low is not None:
+        if cfg.boundary in _BAR_BOUNDARIES and high is not None and low is not None:
             # Structural Boundary: High cao nhất và Low thấp nhất của mọi phiên trong [s, t], kể cả phiên không phải pivot
             resistance, support = float(high[s_idx:t + 1].max()), float(low[s_idx:t + 1].min())
         else:
@@ -108,6 +126,8 @@ def _try_form_range(
         if cfg.boundary == "close_support":
             # Hỗ trợ theo close thấp nhất (bỏ râu dưới bị từ chối), kháng cự giữ High cao nhất (vượt râu mới là breakout)
             return s_idx, float(seg.min()), resistance
+        if cfg.boundary == "cluster" and high is not None:
+            return s_idx, float(seg.min()), _cluster_top(high[s_idx:t + 1], seg, cfg.touch_tolerance_atr * atr_t, cfg.cluster_min_gap)
         return s_idx, support, resistance
     return None
 
@@ -136,7 +156,7 @@ def detect_trading_ranges(
     close = df["close"].to_numpy(dtype=float)
     atr = df["atr"].to_numpy(dtype=float)
     volume = df["volume"].to_numpy(dtype=float) if cfg.contraction_lookback > 0 else None
-    structural = cfg.boundary in ("structural", "close", "close_support")
+    structural = cfg.boundary in _BAR_BOUNDARIES
     high = df["high"].to_numpy(dtype=float) if structural else None
     low = df["low"].to_numpy(dtype=float) if structural else None
 

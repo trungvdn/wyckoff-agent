@@ -207,13 +207,13 @@ export interface RangeBox {
 }
 
 export interface PhaseSegment {
-  phase: string; // A-E, "invalid", hoặc "potential" (thoát xuống, chờ xác nhận)
+  phase: string; // A-E, "invalid", hoặc "potential" (giá ra ngoài biên range, chờ xác nhận)
   i0: number;
   i1: number;
 }
 
 export interface StageSegment {
-  kind: "up" | "down" | "up_potential" | "down_potential" | "range" | "accumulation" | "accumulation_developing" | "accumulation_potential" | "reaccumulation" | "reaccumulation_developing" | "reaccumulation_potential" | "distribution" | "distribution_developing" | "distribution_potential" | "none";
+  kind: "up" | "down" | "up_potential" | "down_potential" | "range" | "accumulation" | "accumulation_developing" | "accumulation_potential" | "reaccumulation" | "reaccumulation_developing" | "reaccumulation_potential" | "distribution" | "distribution_developing" | "distribution_potential" | "redistribution" | "redistribution_developing" | "redistribution_potential" | "none";
   label: string;
   i0: number;
   i1: number;

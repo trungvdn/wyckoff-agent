@@ -23,6 +23,10 @@ Quy tắc (ngưỡng trong `RevisionConfig`, là khám phá trên mẫu H8, chư
     Markup từ SMA50 (5 close liên tiếp)
         nền giá là range gần nhất đã kết thúc; không có nền thì chỉ là tiềm năng. Close dưới SMA50 lúc vào xu hướng -> bác bỏ.
     Xu hướng kết thúc mà chưa đủ điều kiện: giữ nguyên tiềm năng.
+    Range sau Markdown: Accumulation và Re-distribution là hai giả thuyết đối trọng, mức cao hơn thắng, cùng mức thì chưa phân định.
+        Support bị phá thì Accumulation, Re-accumulation chưa xác nhận bị bác bỏ, lấy lại support thì mở lại.
+    Pha khớp giai đoạn ở bước cuối (`_align_phases`): docs/revision-rules.md#đồng-bộ-cấu-trúc-và-pha
+    PSY đối xứng với PS, chỉ xác nhận cùng BC cao hơn: docs/event-definitions.md
     Spring (định nghĩa đầy đủ: docs/event-definitions.md)
         ứng viên: xuyên hỗ trợ của range, có dấu hiệu từ chối giá thấp. Volume cao không loại Spring.
         xác nhận: lấy lại hỗ trợ, và có phiên demand, hoặc phản ứng tăng đủ xa, hoặc Test thành công.
@@ -106,6 +110,7 @@ CONFIRMED = "confirmed"
 REJECTED = "rejected"
 DEVELOPING = "developing"     # chỉ dùng cho Accumulation của range
 PHASE_POTENTIAL = "potential"
+PHASE_LETTERS = ("A", "B", "C", "D", "E")
 
 STATUS_VN = {POTENTIAL: "tiềm năng", DEVELOPING: "đang hình thành", CONFIRMED: "xác nhận", REJECTED: "bác bỏ"}
 _FROM_EVENT_STATUS = {
@@ -121,6 +126,10 @@ class Verdict:
     idx: int          # phiên trạng thái bắt đầu có hiệu lực (đã biết tại phiên này)
     date: pd.Timestamp
     reason: str = ""
+
+
+REDISTRIBUTION = "Re-distribution"
+DISTRIBUTION_TYPES = ("Distribution", REDISTRIBUTION)     # cấu trúc phía cung: sau Markup và sau Markdown
 
 
 def structure_title(structure_type: str, level: str) -> str:
@@ -192,7 +201,7 @@ class TrendHypothesis:
 class RangeVerdict:
     """Mức Accumulation hoặc Re-accumulation của một range: tiềm năng (Candidate), developing, xác nhận, bác bỏ."""
     range_id: int
-    structure_type: str           # Initial Accumulation | Accumulation | Re-accumulation
+    structure_type: str           # Initial Accumulation | Accumulation | Re-accumulation | Distribution | Re-distribution
     start_idx: int
     end_idx: int                  # hồi cứu: phiên trước khi Markup bắt đầu, hoặc hết range / phiên xác nhận
     history: tuple[Verdict, ...]
@@ -229,7 +238,12 @@ class RangeVerdict:
 
     @property
     def is_distribution(self) -> bool:
-        return self.structure_type == "Distribution"
+        """Cấu trúc phía cung: Distribution (sau Markup) hoặc Re-distribution (sau Markdown)."""
+        return self.structure_type in DISTRIBUTION_TYPES
+
+    @property
+    def is_redistribution(self) -> bool:
+        return self.structure_type == REDISTRIBUTION
 
     @property
     def status(self) -> str:
@@ -266,6 +280,10 @@ class RevisionResult:
         """Cấu trúc đại diện của range (Accumulation, Re-accumulation hoặc Distribution) và cờ đã phân định."""
         return _primary_verdict(self.range_verdicts.get(range_id), self.distribution_verdicts.get(range_id))
 
+    def contested(self, range_id: int | None) -> bool:
+        """Cả hai phía cùng còn hiệu lực, cùng mức và chưa phân định: không gọi tên phía nào."""
+        return _contested(self.range_verdicts.get(range_id), self.distribution_verdicts.get(range_id))
+
     def live_structure(self, range_id: int | None, date: pd.Timestamp) -> RangeVerdict | None:
         """Cấu trúc đại diện đã phân định, từ mức tiềm năng trở lên, còn được đánh giá tại `date`."""
         v, decided = self.primary_of(range_id)
@@ -278,7 +296,10 @@ class RevisionResult:
         hyp = self.hypothesis_on(date)
         if in_range:
             if live is not None and not decided:
-                return {"state": None, "structure": "Trading Range, chưa phân định Re-accumulation hay Distribution", "leaning": live.leaning}
+                sides = "Re-accumulation hay Distribution" if live.is_reaccumulation else f"Accumulation hay {REDISTRIBUTION}"
+                return {"state": None, "structure": f"Trading Range, chưa phân định {sides}", "leaning": live.leaning}
+            if live is not None and live.is_redistribution:
+                return {"state": MARKDOWN, "structure": live.label, "leaning": live.leaning}
             if live is not None and live.is_distribution:
                 return {"state": "Distribution", "structure": "Trading Range", "leaning": live.leaning}
             if live is not None and live.is_reaccumulation:
@@ -1901,6 +1922,70 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
     return confirmed, others
 
 
+def _preliminary_supplies(
+    df: pd.DataFrame, stages: StageResult, bcs: list[Event], bc_others: list[Event], cfg: Config,
+) -> list[Event]:
+    """PSY (22/12/2026, docs/event-definitions.md#psy), đối xứng với PS: chỉ trả PSY đã từng xác nhận.
+
+    Ứng viên: bối cảnh tăng, vùng đỉnh mới, volume và biên độ lớn, có dấu hiệu cung, không khóa trần, rồi giá phản ứng giảm trong
+    `ps_reaction_bars` phiên. Xác nhận tại phiên BC xác nhận: BC cách `ps_min_gap`..`ps_sc_window` phiên, đỉnh cao hơn đỉnh PSY;
+    mỗi BC nhận ứng viên gần nhất. BC bị bác bỏ thì PSY bị bác bỏ theo. Ngưỡng dùng chung với PS, trừ `psy_min_rise`."""
+    rc = cfg.revision
+    dec = cfg.indicators.ratio_decimals
+    r = _rounded(df, dec)
+    width = (df["tr"] / df["atr_ref"]).round(dec).to_numpy(dtype=float)
+    o, h, lo, c = (df[k].to_numpy(dtype=float) for k in ("open", "high", "low", "close"))
+    vr, cp = r["vol_ratio"].to_numpy(dtype=float), r["close_pos"].to_numpy(dtype=float)
+    atr_ref, sma = df["atr_ref"].to_numpy(dtype=float), df["sma"].to_numpy(dtype=float)
+    dates, last = df.index, len(df) - 1
+    look = cfg.distribution.bc_trend_lookback
+    min_close = df["close"].rolling(look, min_periods=look).min().to_numpy(dtype=float)
+    prior_high = df["high"].shift(1).rolling(rc.ps_low_lookback, min_periods=rc.ps_low_lookback).max().to_numpy(dtype=float)
+    locked = (df["ceiling_locked"] if "ceiling_locked" in df.columns else pd.Series(False, index=df.index)).to_numpy(dtype=bool)
+    stage = stages.series["stage"].to_numpy(dtype=object)
+    slope = cfg.stage.slope_bars
+    climax = {e.idx for e in bcs + bc_others}      # phiên ứng viên BC thuộc nhịp cao trào, không phải PSY
+    span = h - lo
+    with np.errstate(divide="ignore", invalid="ignore"):
+        wick = np.where(span > 0, (h - np.maximum(o, c)) / span, 0.0)
+        rise = c / min_close - 1
+        base = (rise >= rc.psy_min_rise - _EPS) & (c > sma) & (h >= prior_high - rc.ps_low_near_atr * atr_ref - _EPS) \
+            & (vr >= rc.ps_min_vol_ratio) & (width >= rc.ps_min_spread_atr) & ~locked & ((cp <= 1 - rc.ps_min_close_pos) | (wick >= 1 / 3))
+
+    cands: list[tuple[int, int, str]] = []         # (phiên PSY, phiên phản ứng giảm, lý do)
+    for i in np.flatnonzero(base):
+        if i in climax or not (stage[i] == MARKUP or (i >= slope and sma[i] > sma[i - slope])):
+            continue
+        for t in range(i + 1, min(i + rc.ps_reaction_bars, last) + 1):
+            if c[t] > h[i] + rc.ps_max_undercut_atr * atr_ref[i] + _EPS:
+                break
+            if c[t] < lo[i] - _EPS or c[t] <= c[i] - rc.ps_reaction_atr * atr_ref[i] + _EPS:
+                cands.append((int(i), t, f"close {vn_num(c[t])} dưới low phiên PSY {vn_num(lo[i])}" if c[t] < lo[i] - _EPS
+                              else f"close {vn_num(c[t])} thấp hơn close PSY từ {vn_g(rc.ps_reaction_atr)} ATR"))
+                break
+
+    out: list[Event] = []
+    used: set[int] = set()
+    for b in bcs:
+        fit = [x for x in cands if rc.ps_min_gap <= b.idx - x[0] <= rc.ps_sc_window and x[1] < b.idx and h[b.idx] > h[x[0]] + _EPS]
+        if not fit or fit[-1][0] in used:
+            continue
+        i, rt, why = fit[-1]
+        used.add(i)
+        conf = b.confirmed_idx
+        hist = [StatusChange(EventStatus.CANDIDATE, i, dates[i], "volume và biên độ lớn ở vùng đỉnh mới, có dấu hiệu cung; chờ phản ứng giảm"),
+                StatusChange(EventStatus.CANDIDATE, rt, dates[rt], f"phản ứng giảm: {why}; chờ BC"),
+                StatusChange(EventStatus.CONFIRMED, conf, dates[conf], f"BC {vn_ts(b.date)} xác nhận, đỉnh cao hơn high PSY")]
+        if b.invalidated is not None:
+            at = max(b.invalidated.idx, conf)
+            hist.append(StatusChange(EventStatus.INVALIDATED, at, dates[at], f"BC {vn_ts(b.date)} bị bác bỏ"))
+        details = {"psy_definition": "candidate_confirmed", "rise_from_low": round(float(rise[i]), 4), "width_atr": float(width[i]),
+                   "upper_wick": round(float(wick[i]), 3), "reaction": why, "reaction_date": f"{dates[rt]:%Y-%m-%d}",
+                   "bc_date": f"{b.date:%Y-%m-%d}", "bars_before_bc": b.idx - i}
+        out.append(replace(_make_event(df, EventType.PSY, i, conf, None, details), history=tuple(hist)))
+    return out
+
+
 def _buying_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tuple[list[Event], list[Event]]:
     """BC theo định nghĩa 10/11/2026 (docs/event-definitions.md), đối xứng với `_selling_climaxes`:
     (đã từng xác nhận, ứng viên chưa / không xác nhận). Mọi điều kiện tại t chỉ dùng dữ liệu <= t."""
@@ -2560,12 +2645,14 @@ def _prior_markup(
 
 def _range_verdicts(
     df: pd.DataFrame, ranges: list[TradingRange], stages: StageResult, hyps: list[TrendHypothesis], events: list[Event],
-    swings: list[Swing], scs: list[Event], assessments: dict[str, tuple[Verdict, ...]], cfg: Config,
+    swings: list[Swing], scs: list[Event], assessments: dict[str, tuple[Verdict, ...]], cfg: Config, sows: list[Event] | None = None,
 ) -> dict[int, RangeVerdict]:
     """Accumulation là quá trình hấp thụ cung, không phải chuỗi sự kiện (docs/stage-definitions.md). Mỗi range đi qua:
     Candidate (có Markdown trước đó, cung yếu đi) -> Developing (TR duy trì, hấp thụ cung, cầu tăng) ->
     Confirmed (breakout, cầu chiếm ưu thế, giữ hỗ trợ hoặc có LPS, HH-HL). Không bắt buộc qua Developing.
-    SC, ST, Spring, SOS, LPS chỉ là bằng chứng, không sự kiện nào bắt buộc."""
+    SC, ST, Spring, SOS, LPS chỉ là bằng chứng, không sự kiện nào bắt buộc.
+    `acc_breakdown_rejects`: support bị phá và được chấp nhận bên dưới thì giả thuyết chưa xác nhận bị bác bỏ ngay, không chờ
+    range kết thúc; `sows` là các SOW thủng support."""
     rc, sc = cfg.revision, cfg.sc
     r_ = _rounded(df, cfg.indicators.ratio_decimals)
     vr = np.nan_to_num(r_["vol_ratio"].to_numpy(dtype=float))
@@ -2638,6 +2725,8 @@ def _range_verdicts(
         evidence = [e for e in own + near_sc if e.kind in (EventType.SC, EventType.ST, EventType.SPRING, EventType.TEST)]
         sos_list = [e for e in own if e.kind == EventType.SOS]
         lps_list = [e for e in own if e.kind == EventType.LPS]
+        spring_list = [e for e in own if e.kind == EventType.SPRING]
+        sow_list = [e for e in sows or [] if e.range_id == rid]
 
         def evaluate(t: int) -> tuple[Condition, ...]:
             a = max(start, t - rc.acc_window + 1)
@@ -2710,18 +2799,34 @@ def _range_verdicts(
         conf_at: int | None = None
         demand_idx: int | None = None
         demand_run = 0
+        below_run = 0           # số close liên tiếp dưới support quá exit_atr ATR
+        broken = False          # support đang bị phá: giả thuyết tạm bị bác bỏ, chờ lấy lại support
         for t in range(rng.confirmed_idx, stop + 1):
             if np.isnan(atr[t]):
                 continue
             if hyp is not None and hyp.stage == MARKDOWN and hyp.status_at(t) == CONFIRMED and hyp.status_at(t - 1) != CONFIRMED:
-                if hist:
+                if hist and not broken:
                     hist.append(Verdict(REJECTED, t, dates[t], "Markdown đã xác nhận"))
                 level = REJECTED
                 break
+            if rc.acc_breakdown_rejects:
+                below_run = below_run + 1 if c[t] < sup - cfg.ranges.exit_atr * atr[t] - _EPS else 0
+                live_sow = next((e for e in reversed(sow_list) if _at(assessments.get(e.event_id, ()), t) == CONFIRMED), None)
+                if not broken and c[t] < sup - _EPS and (below_run >= cfg.ranges.exit_bars or live_sow is not None):
+                    broken = True
+                    if hist:
+                        why = f"SOW {vn_ts(live_sow.date)} thủng support" if live_sow is not None else f"{below_run} phiên liên tiếp close dưới support quá {vn_g(cfg.ranges.exit_atr)} ATR"
+                        hist.append(Verdict(REJECTED, t, dates[t], f"{why}, close {vn_num(c[t])} so với support {vn_num(sup)}"))
+                elif broken and c[t] >= sup - _EPS and (live_sow is None or any(
+                        e.idx >= live_sow.idx and _at(assessments.get(e.event_id, ()), t) == CONFIRMED for e in spring_list)):
+                    broken = False
+                    if hist:
+                        hist.append(Verdict(POTENTIAL, t, dates[t], f"close {vn_num(c[t])} lấy lại support {vn_num(sup)}"))
+                        level = POTENTIAL
             conds = evaluate(t)
             met = {k.key: k.met for k in conds}
             if reacc and not met["structure"]:
-                if hist:
+                if hist and not broken:
                     hist.append(Verdict(REJECTED, t, dates[t], f"close {vn_num(c[t])} phá cấu trúc tăng, HL trước range {vn_num(last_hl)}"))
                 level = REJECTED
                 break
@@ -2730,10 +2835,15 @@ def _range_verdicts(
             known = [s.price for s in lows if s.idx >= start and s.confirmed_idx <= t]
             higher_low = len(known) >= 2 and known[-1] > known[-2] + _EPS
             demand_run = demand_run + 1 if met["dominance"] and c[t] > mid + _EPS and higher_low else 0
+            if rc.phase_d_fades and demand_idx is not None and t - demand_idx >= rc.acc_demand_bars and c[t - rc.acc_demand_bars + 1:t + 1].max() < mid - _EPS:
+                demand_idx, demand_run = None, 0
             if c[t] < sup - _EPS:
                 demand_idx, demand_run = None, 0
             elif demand_idx is None and demand_run >= rc.acc_demand_bars:
                 demand_idx = t - rc.acc_demand_bars + 1
+            if broken:
+                level = REJECTED if hist else None
+                continue
             if met["breakout"] and met["dominance"] and met["hold"] and met["hh_hl"]:
                 hist.append(Verdict(CONFIRMED, t, dates[t], "breakout, cầu chiếm ưu thế, giữ hỗ trợ hoặc có LPS, cấu trúc HH–HL"))
                 level, conf_at = CONFIRMED, t
@@ -2815,11 +2925,15 @@ def _primary_verdict(main: RangeVerdict | None, dist: RangeVerdict | None) -> tu
         return a or b, True
     if rank[a.status] != rank[b.status]:
         return (a if rank[a.status] > rank[b.status] else b), True
-    if b.leaning == "Distribution":
+    if b.leaning == b.structure_type:
         return b, True
-    if a.leaning == "Re-accumulation":
+    if a.leaning == "Re-accumulation" or (b.is_redistribution and b.leaning == "Accumulation"):
         return a, True
     return a, False
+
+
+def _contested(main: RangeVerdict | None, dist: RangeVerdict | None) -> bool:
+    return main is not None and dist is not None and REJECTED not in (main.status, dist.status) and not _primary_verdict(main, dist)[1]
 
 
 def _distribution_verdicts(
@@ -2829,7 +2943,9 @@ def _distribution_verdicts(
     """Distribution là quá trình chuyển giao cung cầu, không phải vùng đi ngang ở đỉnh (docs/stage-definitions.md). Range sau xu hướng tăng đi qua:
     Candidate (đà tăng yếu đi, cung xuất hiện) -> Developing (TR duy trì, nhịp tăng yếu, cung áp đảo, thất bại ở kháng cự) ->
     Confirmed (phá hỗ trợ có volume và spread xác nhận, LH-LL). Không sự kiện nào bắt buộc; UT, UTAD, SOW, BC chỉ là bằng chứng.
-    Confirmed không đồng nghĩa Markdown đã xác nhận. Có sửa `verdicts`: Re-accumulation bị bác bỏ khi Distribution xác nhận trước."""
+    Confirmed không đồng nghĩa Markdown đã xác nhận. Có sửa `verdicts`: Re-accumulation bị bác bỏ khi Distribution xác nhận trước.
+    `revision.redistribution`: range sau Markdown xét Re-distribution với cùng điều kiện cung; Candidate cần nhịp hồi yếu và cung
+    xuất hiện, vì trước range không có đà tăng để suy yếu. Đối trọng là Accumulation của cùng range."""
     rc, dc = cfg.revision, cfg.distribution
     r_ = _rounded(df, cfg.indicators.ratio_decimals)
     vr = np.nan_to_num(r_["vol_ratio"].to_numpy(dtype=float))
@@ -2855,10 +2971,11 @@ def _distribution_verdicts(
     for rng in ranges:
         rid, start, sup, res = rng.range_id, rng.start_idx, rng.support, rng.resistance
         existing = verdicts.get(rid)
-        if existing is not None and not existing.is_reaccumulation:
-            continue                    # đã xét là Accumulation: range sau Markdown
-        if not _prior_markup(rng, c, hyps, prior.get(rid), cfg)[0]:
-            continue                    # cùng điều kiện với Re-accumulation
+        after_up = (existing is None or existing.is_reaccumulation) and _prior_markup(rng, c, hyps, prior.get(rid), cfg)[0]
+        redist = rc.redistribution and not after_up and (existing is not None or prior.get(rid) == MARKDOWN)
+        if not after_up and not redist:
+            continue                    # Distribution: cùng điều kiện bối cảnh với Re-accumulation
+        typ, opposite = (REDISTRIBUTION, "Accumulation") if redist else ("Distribution", "Re-accumulation")
         own = by_range.get(rid, [])
         up_thrusts = [e for e in own if e.kind in (EventType.UT, EventType.UTAD)]
         sows = [e for e in own if e.kind == EventType.SOW]
@@ -2907,7 +3024,8 @@ def _distribution_verdicts(
             lows_now = [s.price for s in lows if s.idx >= start and s.confirmed_idx <= t]
             lower_low = c[t] < sup - _EPS or (len(lows_now) >= 2 and lows_now[-1] < lows_now[-2] - _EPS)
             lh_ll = Condition("lh_ll", "Cấu trúc LH–LL", bool(lower_high and lower_low), ("có đỉnh thấp hơn" if lower_high else "chưa có đỉnh thấp hơn") + ("; có đáy thấp hơn" if lower_low else "; chưa có đáy thấp hơn"))
-            return fading, emerging, kept, weak, dominance, fail, broke, confirm, lh_ll
+            rest = (emerging, kept, weak, dominance, fail, broke, confirm, lh_ll)
+            return rest if redist else (fading, *rest)
 
         reacc_conf = next((v.idx for v in existing.history if v.status == CONFIRMED), None) if existing is not None else None
         hist: list[Verdict] = []
@@ -2919,7 +3037,7 @@ def _distribution_verdicts(
                 continue
             if reacc_conf is not None and t >= reacc_conf:
                 if hist:
-                    hist.append(Verdict(REJECTED, t, dates[t], "Re-accumulation đã xác nhận"))
+                    hist.append(Verdict(REJECTED, t, dates[t], f"{opposite} đã xác nhận"))
                 level = REJECTED
                 break
             conds = evaluate(t)
@@ -2931,8 +3049,9 @@ def _distribution_verdicts(
             if level != DEVELOPING and met["range_kept"] and met["weak_rally"] and met["supply_dominance"] and met["resistance_fail"]:
                 hist.append(Verdict(DEVELOPING, t, dates[t], "TR duy trì, nhịp tăng yếu, cung áp đảo, thất bại ở kháng cự"))
                 level = DEVELOPING
-            elif level is None and met["fading"] and met["supply_emerging"]:
-                hist.append(Verdict(POTENTIAL, t, dates[t], "sau xu hướng tăng, đà tăng yếu đi, cung xuất hiện"))
+            elif level is None and met["weak_rally" if redist else "fading"] and met["supply_emerging"]:
+                hist.append(Verdict(POTENTIAL, t, dates[t], "sau Markdown, nhịp hồi trong range yếu, cung xuất hiện" if redist
+                                    else "sau xu hướng tăng, đà tăng yếu đi, cung xuất hiện"))
                 level = POTENTIAL
         if not hist:
             continue
@@ -2950,7 +3069,7 @@ def _distribution_verdicts(
             # Distribution xác nhận trước: Re-accumulation của range không còn
             if existing is not None:
                 kept_hist = tuple(v for v in existing.history if v.idx < conf_at)
-                verdicts[rid] = replace(existing, history=kept_hist + (Verdict(REJECTED, conf_at, dates[conf_at], "Distribution đã xác nhận"),)) if kept_hist else existing
+                verdicts[rid] = replace(existing, history=kept_hist + (Verdict(REJECTED, conf_at, dates[conf_at], f"{typ} đã xác nhận"),)) if kept_hist else existing
         # Hướng nghiêng theo cùng tiêu chí với Re-accumulation
         t_end = conf_at if conf_at is not None else stop
         a_end = max(start, t_end - rc.acc_window + 1)
@@ -2960,9 +3079,9 @@ def _distribution_verdicts(
         down_shape = (len(h_now) >= 2 and h_now[-1] < h_now[-2] - _EPS) or (len(l_now) >= 2 and l_now[-1] < l_now[-2] - _EPS)
         sides = None not in (vu_l, vd_l, su_l, sd_l)
         if conf_at is not None or (sides and vd_l > vu_l + _EPS and sd_l > su_l + _EPS and down_shape):
-            leaning = "Distribution"
+            leaning = typ
         elif sides and vu_l > vd_l + _EPS and not (len(l_now) >= 2 and l_now[-1] < l_now[-2] - _EPS):
-            leaning = "Re-accumulation"
+            leaning = opposite
         else:
             leaning = "chưa rõ"
         supporting = tuple(sorted({f"{e.kind.value} {vn_ts(e.date)}" for e in own if e.kind in (EventType.BC, EventType.AR_D, EventType.ST_D, EventType.UT, EventType.UTAD, EventType.SOW, EventType.LPSY)
@@ -2979,18 +3098,40 @@ def _distribution_verdicts(
         lpsy_ok = sorted(e.idx for e in own if e.kind == EventType.LPSY and e.idx >= start and alive(e))
         band_start = min(bc_ok[-1].idx, start) if bc_ok else None
         band_end = lpsy_ok[0] if lpsy_ok else None
-        out[rid] = RangeVerdict(rid, "Distribution", start, max(rng.end_idx, start), tuple(hist), conds, supporting, d_mark, leaning, watch_end,
+        out[rid] = RangeVerdict(rid, typ, start, max(rng.end_idx, start), tuple(hist), conds, supporting, d_mark, leaning, watch_end,
                                 band_start, band_end)
     return out
 
 
+def _side_lost_idx(close: np.ndarray, lo: int, hi: int, mid: float, bars: int, below: bool) -> int:
+    """Phiên cuối trong [lo, hi] mà `bars` close liên tiếp nằm dưới (`below`) hoặc trên giữa range; không có -> -1."""
+    seg = close[lo:hi + 1]
+    away = seg < mid - _EPS if below else seg > mid + _EPS
+    run, found = 0, -1
+    for k, hit in enumerate(away):
+        run = run + 1 if hit else 0
+        if run >= bars:
+            found = lo + k
+    return found
+
+
+def _phase_c_expiry(tests: list[int], d0: int | None, end: int, cfg: Config) -> list[tuple[str, int, str]]:
+    """Mốc quay về pha B khi phép thử gần nhất đã quá `phase_c_max_bars` phiên mà chưa có pha D."""
+    n = cfg.revision.phase_c_max_bars
+    if n <= 0 or not tests:
+        return []
+    at = max(tests) + n + 1
+    return [("B", at, f"Building Cause: {n} phiên sau phép thử gần nhất chưa có pha D")] if at <= end and (d0 is None or at < d0) else []
+
+
 def _distribution_phases(
     df: pd.DataFrame, series: pd.DataFrame, ranges: list[TradingRange], primary: dict[int, RangeVerdict], events: list[Event], dist_events: list[Event],
-    assessments: dict[str, tuple[Verdict, ...]], cfg: Config,
+    assessments: dict[str, tuple[Verdict, ...]], cfg: Config, hyps: list[TrendHypothesis] | None = None,
 ) -> pd.DataFrame:
     """Vẽ pha A đến E cho range có cấu trúc đại diện là Distribution. A: BC nếu có, không thì đầu range; B: TR xác nhận;
     C: UT / UTAD; D: SOW hoặc khi cung bắt đầu chiếm ưu thế; E: breakdown đã xác nhận. Không sự kiện nào bắt buộc."""
     out = series.copy()
+    close = df["close"].to_numpy(dtype=float)
     phase = out["phase"].to_numpy(dtype=object)
     reason = out["reason"].to_numpy(dtype=object)
     range_col = out["range_id"].to_numpy(dtype=float)
@@ -2998,6 +3139,8 @@ def _distribution_phases(
     dates = df.index
     last = len(df) - 1
     range_conf = sorted(r.confirmed_idx for r in ranges)
+    # Thoát xuống nhưng Markdown bị bác bỏ (giá đã quay lại range): pha vẽ tiếp như phía Accumulation
+    returned = {h.range_id for h in hyps or [] if h.source == "range_exit" and h.stage == MARKDOWN and h.status == REJECTED}
 
     def alive(e: Event) -> bool:
         return e.confirmed_idx >= 0 and _final(assessments.get(e.event_id, (Verdict(CONFIRMED, 0, e.date),))) != REJECTED
@@ -3011,18 +3154,22 @@ def _distribution_phases(
         bcs = [e for e in dist_events if e.kind == EventType.BC and alive(e) and rng.start_idx - cfg.ar.window <= e.idx <= rng.confirmed_idx]
         a0 = bcs[-1].idx if bcs else rng.start_idx
         b0 = rng.confirmed_idx
-        sow = [e.idx for e in own if e.kind == EventType.SOW]
-        d_list = sow + ([v.demand_idx] if v.demand_idx is not None else [])
+        x = rng.end_confirmed_idx
+        lost = -1
+        if cfg.revision.phase_d_fades:
+            lost = _side_lost_idx(close, b0, last if x is None else rng.end_idx, (rng.support + rng.resistance) / 2, cfg.revision.acc_demand_bars, below=False)
+        sow = [e.idx for e in own if e.kind == EventType.SOW and e.idx > lost]
+        d_list = sow + ([v.demand_idx] if v.demand_idx is not None and v.demand_idx > lost else [])
         d0 = min(d_list, default=None)
         tests = [e.idx for e in own if e.kind in (EventType.UT, EventType.UTAD) and (d0 is None or e.idx < d0)]
         c0 = min(tests, default=None)
         conf = next((h.idx for h in v.history if h.status == CONFIRMED), None)
         next_range = next((q for q in range_conf if q > rng.confirmed_idx), last + 1)
-        x = rng.end_confirmed_idx
         e0 = x if conf is not None and rng.exit_direction == "down" else None
-        end = e0 - 1 if e0 is not None else (rng.end_idx if x is not None else min(next_range - 1, last))
-        marks = [("A", a0, "Stopping Action: " + (f"BC {vn_ts(bcs[-1].date)}" if bcs else "dừng xu hướng tăng, hình thành TR")),
-                 ("B", b0, "Building Cause: phân phối trong Trading Range")]
+        end = e0 - 1 if e0 is not None else (rng.end_idx if x is not None and rid not in returned else min(next_range - 1, last))
+        marks = [("A", a0, "Stopping Action: " + (f"BC {vn_ts(bcs[-1].date)}" if bcs else "tạm dừng Markdown, hình thành TR" if v.is_redistribution else "dừng xu hướng tăng, hình thành TR")),
+                 ("B", b0, f"Building Cause: {'tái phân phối' if v.is_redistribution else 'phân phối'} trong Trading Range")]
+        marks += _phase_c_expiry(tests, d0, end, cfg)
         if c0 is not None:
             marks.append(("C", c0, f"Testing Demand: kiểm tra cầu {vn_ts(dates[c0])}"))
         if d0 is not None:
@@ -3036,7 +3183,7 @@ def _distribution_phases(
                     struct[t] = -1
                 range_col[t] = rid
         if e0 is not None:
-            why = f"Markdown: giá thoát khỏi TR#{rid} {vn_ts(dates[e0])}"
+            why = f"{'Markdown Resumption' if v.is_redistribution else 'Markdown'}: giá thoát khỏi TR#{rid} {vn_ts(dates[e0])}"
             t = e0
             while t <= last and t < next_range and (pd.isna(phase[t]) or phase[t] in (PHASE_POTENTIAL, "invalid")):
                 phase[t], reason[t] = "E", why
@@ -3061,6 +3208,7 @@ def _accumulation_phases(
     reason = out["reason"].to_numpy(dtype=object)
     range_col = out["range_id"].to_numpy(dtype=float)
     struct = out["structure_id"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
     log_phase = series["phase"].to_numpy(dtype=object)
     log_reason = series["reason"].to_numpy(dtype=object)
     dates = df.index
@@ -3083,11 +3231,14 @@ def _accumulation_phases(
         a0 = near_sc[-1].idx if near_sc else rng.start_idx
         st = [e.idx for e in events if e.kind == EventType.ST and e.details.get("sc_date") in {f"{s.date:%Y-%m-%d}" for s in near_sc} and confirmed_now(e)]
         b0 = min(st + [rng.confirmed_idx])
-        sos = [e.idx for e in own if e.kind == EventType.SOS]
-        d0 = min(sos + ([v.demand_idx] if v.demand_idx is not None else []), default=None)
+        x = rng.end_confirmed_idx
+        lost = -1
+        if cfg.revision.phase_d_fades and v.status != CONFIRMED:
+            lost = _side_lost_idx(close, rng.confirmed_idx, last if x is None else rng.end_idx, (rng.support + rng.resistance) / 2, cfg.revision.acc_demand_bars, below=True)
+        sos = [e.idx for e in own if e.kind == EventType.SOS and e.idx > lost]
+        d0 = min(sos + ([v.demand_idx] if v.demand_idx is not None and v.demand_idx > lost else []), default=None)
         tests = [e.idx for e in own if e.kind in (EventType.SPRING, EventType.TEST) and (d0 is None or e.idx < d0)]
         c0 = min(tests, default=None)
-        x = rng.end_confirmed_idx
         next_range = next((q for q in range_conf if q > rng.confirmed_idx), last + 1)
         e0 = x if rng.exit_direction == "up" else next((t for t in range(rng.confirmed_idx, last + 1) if log_phase[t] == "E" and range_col[t] == rid), None)
         if e0 is not None:
@@ -3098,6 +3249,7 @@ def _accumulation_phases(
             end = min(next_range - 1, last)
         marks = [("A", a0, "Stopping Action: " + (f"SC {vn_ts(near_sc[-1].date)}" if near_sc else "tạm dừng Markup, hình thành TR" if v.is_reaccumulation else "dừng xu hướng giảm, hình thành TR")),
                  ("B", b0, "Building Cause: hấp thụ cung, xây dựng nền giá")]
+        marks += _phase_c_expiry(tests, d0, end, cfg)
         if c0 is not None:
             marks.append(("C", c0, f"Testing Supply: kiểm tra cung {vn_ts(dates[c0])}"))
         if d0 is not None:
@@ -3121,6 +3273,88 @@ def _accumulation_phases(
                 t += 1
     out["phase"], out["reason"], out["range_id"], out["structure_id"] = phase, reason, range_col, struct
     return out
+
+
+def _align_phases(
+    df: pd.DataFrame, series: pd.DataFrame, ranges: list[TradingRange], hyps: list[TrendHypothesis], primary: dict[int, RangeVerdict | None],
+    undecided: set[int], events: list[Event], assessments: dict[str, tuple[Verdict, ...]], cfg: Config,
+) -> pd.DataFrame:
+    """Bước cuối (`phase_alignment`): pha khớp với giai đoạn, không để hai lớp nói ngược nhau.
+
+    - Markdown còn hiệu lực: pha E khi đã xác nhận, chờ xác nhận thì "potential". Pha B, C, D của Accumulation hay "invalid" kéo
+      dài sang đoạn này bị thay; pha A (SC mới, hoặc đầu range kế tiếp) giữ nguyên.
+    - Markup còn hiệu lực: pha E khi Developing trở lên, còn lại "potential"; pha của Accumulation / Re-accumulation còn hiệu lực giữ nguyên.
+    - Range đang hoạt động mà chưa có cấu trúc nào còn hiệu lực, hoặc hai phía còn ngang nhau (`undecided`): A, B trung tính, C trong `phase_c_max_bars` phiên sau phép thử
+      biên đã xác nhận (Spring, Test, UT, UTAD); close ngoài biên thì "potential".
+    - Các close liên tiếp tới phiên cuối vượt biên quá `ranges.exit_atr` ATR: "potential", chờ chấp nhận hay bác bỏ; vượt về cùng phía
+      cấu trúc thì pha D, E giữ nguyên."""
+    out = series.copy()
+    phase, reason = out["phase"].to_numpy(dtype=object), out["reason"].to_numpy(dtype=object)
+    range_col = out["range_id"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    dates = df.index
+
+    def done() -> pd.DataFrame:
+        out["phase"], out["reason"], out["range_id"] = phase, reason, range_col
+        # -1: đoạn có pha nhưng không thuộc cấu trúc nào của nhật ký, như `_accumulation_phases`
+        out["structure_id"] = out["structure_id"].where(out["structure_id"].notna() | out["phase"].isna(), -1)
+        return out
+
+    def owner(t: int) -> RangeVerdict | None:
+        v = None if np.isnan(range_col[t]) else primary.get(int(range_col[t]))
+        return v if v is not None and v.status != REJECTED else None
+
+    for h in hyps:
+        if h.status == REJECTED:
+            continue
+        down = h.stage == MARKDOWN
+        strong = h.status == CONFIRMED or (not down and h.status == DEVELOPING)
+        why = f"{h.stage} từ {vn_ts(h.start_date)}" + ("" if strong else ", chờ xác nhận")
+        for t in range(h.start_idx, h.end_idx + 1):
+            v = owner(t)
+            if phase[t] == "A" and (down or not np.isnan(range_col[t])):
+                continue
+            # Cấu trúc cùng phía còn hiệu lực giữ pha của nó; trong Markdown chỉ giữ E
+            if v is not None and v.is_distribution == down and phase[t] in PHASE_LETTERS and (not down or phase[t] == "E"):
+                continue
+            phase[t], reason[t] = "E" if strong else PHASE_POTENTIAL, why
+    rng = next((r for r in reversed(ranges) if r.end_confirmed_idx is None), None)
+    if rng is None:
+        return done()
+    v = primary.get(rng.range_id)
+    under = f"close dưới support {vn_num(rng.support)} của TR#{rng.range_id}, chờ lấy lại range hoặc xác nhận thoát xuống"
+    over = f"close trên resistance {vn_num(rng.resistance)} của TR#{rng.range_id}, chờ xác nhận thoát lên"
+    contested = rng.range_id in undecided
+    if v is None or v.status == REJECTED or contested:
+        tests: dict[int, int] = {}          # phiên -> phép thử gần nhất còn trong hạn
+        for e in sorted((e for e in events if e.range_id == rng.range_id and e.kind in (EventType.SPRING, EventType.TEST, EventType.UT, EventType.UTAD)
+                         and _final(assessments.get(e.event_id, (Verdict(REJECTED, 0, e.date),))) == CONFIRMED), key=lambda e: e.idx):
+            tests.update(dict.fromkeys(range(e.idx, e.idx + (cfg.revision.phase_c_max_bars or len(df)) + 1), e.idx))
+        for t in range(rng.start_idx, len(df)):
+            if phase[t] in PHASE_LETTERS and not (contested and t >= rng.confirmed_idx):
+                continue
+            if t < rng.confirmed_idx:
+                phase[t], reason[t] = "A", "Stopping Action: dừng xu hướng trước, hình thành TR"
+            elif close[t] < rng.support - _EPS:
+                phase[t], reason[t] = PHASE_POTENTIAL, under
+            elif close[t] > rng.resistance + _EPS:
+                phase[t], reason[t] = PHASE_POTENTIAL, over
+            elif t in tests:
+                phase[t], reason[t] = "C", f"Testing: kiểm tra biên range {vn_ts(dates[tests[t]])}, cung cầu chưa phân định"
+            else:
+                phase[t], reason[t] = "B", "Building Cause: trong Trading Range, cung cầu chưa phân định"
+            range_col[t] = rng.range_id
+    else:
+        atr = df["atr"].to_numpy(dtype=float)
+        gap = cfg.ranges.exit_atr * atr
+        up, down = close > rng.resistance + gap + _EPS, close < rng.support - gap - _EPS
+        away, ahead = (up, down) if v.is_distribution else (down, up)
+        t = len(df) - 1
+        # Cùng phía cấu trúc: pha D (SOS, SOW) và E đã có bằng chứng phá biên nên giữ; A, B, C thì cú phá biên còn chờ xác nhận
+        while t >= rng.confirmed_idx and (away[t] or (ahead[t] and phase[t] not in ("D", "E"))):
+            phase[t], reason[t] = PHASE_POTENTIAL, over if up[t] else under
+            t -= 1
+    return done()
 
 
 # ------------------------------------------------------------- Pha hồi cứu
@@ -3239,6 +3473,7 @@ def build_revision(
     bcs_raw, bc_others = _buying_climaxes(df, stages, cfg)
     bcs = _with_ids(bcs_raw, rng_by_id, "V2")
     bc_others = _with_ids(bc_others, rng_by_id, "V2C")
+    psys = _with_ids(_preliminary_supplies(df, stages, bcs_raw, bc_others, cfg), rng_by_id, "V2") if cfg.revision.psy_events else []
     ars_raw, ar_others = _ar_events(df, scs_raw, bcs_raw, cfg)
     ars = _with_ids(ars_raw, rng_by_id, "V2")
     ar_others = _with_ids(ar_others, rng_by_id, "V2C")
@@ -3256,7 +3491,7 @@ def build_revision(
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")
-    everything = log_events + sos + sos_others + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + ps_others + sc_others + bcs + bc_others + ars + ar_others + sts + st_others + ups + up_others + sows + lpsys + weak_others
+    everything = log_events + sos + sos_others + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + ps_others + sc_others + psys + bcs + bc_others + ars + ar_others + sts + st_others + ups + up_others + sows + lpsys + weak_others
     assessments = _log_sc_assessments(df, events, scs, sc_others, _assess_all(df, everything, rng_by_id, cfg))
     assessments = _log_bc_assessments(df, distribution, bcs, bc_others, assessments)
     assessments = _log_redefined_assessments(df, distribution, (EventType.SOW,), [e for e in weak_others if e.kind == EventType.SOW] + sows,
@@ -3279,7 +3514,7 @@ def build_revision(
                                              "không đạt định nghĩa ST: không có phản ứng giá hoặc còn áp lực mạnh", assessments)
     new_view = [e for e in events if e.kind not in (EventType.LPS, EventType.ST, EventType.SPRING, EventType.TEST, EventType.UT, EventType.UTAD)] \
         + lps + springs + spring_tests + [e for e in sts if e.kind == EventType.ST] + ups
-    verdicts = _range_verdicts(df, ranges, stages, hyps, new_view, swings, scs, assessments, cfg)
+    verdicts = _range_verdicts(df, ranges, stages, hyps, new_view, swings, scs, assessments, cfg, sows_outer)
     # BC của nhật ký trùng phiên với BC mới chỉ giữ một bản (bản mới, có lịch sử trạng thái)
     new_bc_idx = {e.idx for e in bcs}
     dist_view = [e for e in dist_new if e.kind != EventType.ST_D and not (e.kind == EventType.BC and e.idx in new_bc_idx)] \
@@ -3291,8 +3526,12 @@ def build_revision(
     # Range có đại diện là Distribution thì không vẽ pha Accumulation / Re-accumulation
     non_dist = {rid: v for rid, v in primary.items() if v is not None and not v.is_distribution}
     series = _accumulation_phases(df, series, ranges, non_dist, hyps, new_view + sc_children, scs, assessments, cfg)
-    series = _distribution_phases(df, series, ranges, primary, new_view, dist_view, assessments, cfg)
-    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + bcs + ars + sts + ups + sows + lpsys, candidates=cands + sos_others + sc_others + ps_others + bc_others + ar_others + st_others + up_others + weak_others, assessments=assessments,
+    series = _distribution_phases(df, series, ranges, primary, new_view, dist_view, assessments, cfg,
+                                  hyps if cfg.revision.phase_alignment else None)
+    if cfg.revision.phase_alignment:
+        series = _align_phases(df, series, ranges, hyps, primary, {r.range_id for r in ranges if _contested(verdicts.get(r.range_id), dist_verdicts.get(r.range_id))},
+                               new_view, assessments, cfg)
+    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + psys + bcs + ars + sts + ups + sows + lpsys, candidates=cands + sos_others + sc_others + ps_others + bc_others + ar_others + st_others + up_others + weak_others, assessments=assessments,
                           phase_series=series, phase_segments=_segments(series),
                           labels={e.event_id: f"{_event_name(e)} {vn_ts(e.date)}" for e in everything},
                           range_verdicts=verdicts, distribution_verdicts=dist_verdicts)

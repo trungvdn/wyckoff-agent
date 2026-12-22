@@ -10,7 +10,7 @@ import { LessonLink } from "@/components/course/LessonLink";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtDateShort, fmtInt, fmtPrice, fmtRatio } from "@/lib/format";
 import type { Analysis } from "@/lib/types";
-import { useChartFocus } from "./ChartFocus";
+import { useChartActive, useChartFocus } from "./ChartFocus";
 import { StateMark } from "./EventState";
 import { modelOf, STATE_DOT, STATE_LABEL, type EventState, type ModelEvent } from "./insight";
 import { baseKind, KindBadge, StatusMark } from "./wyckoffUi";
@@ -41,7 +41,7 @@ function Row({ m, open, onToggle }: { m: ModelEvent; open: boolean; onToggle: ()
   const invalid = !m.valid;
   const focus = useChartFocus();
   const target = { id: e.id, kind: e.kind, date: e.date };
-  const active = focus?.active?.id === e.id;
+  const active = useChartActive()?.id === e.id;
   const pinned = focus?.pinned?.id === e.id;
   const vol = volumeWord(e.vol_ratio);
   const detailId = `ev-detail-${e.id}`;
@@ -121,6 +121,7 @@ const STATES: EventState[] = ["confirmed", "developing", "detected", "invalidate
 
 export function EventTimeline({ data: d }: { data: Analysis }) {
   const focus = useChartFocus();
+  const activeId = useChartActive()?.id;
   const [state, setState] = useState<EventState | null>(null);
   const [kind, setKind] = useState<string | null>(null);
   const [newest, setNewest] = useState(true);
@@ -235,7 +236,7 @@ export function EventTimeline({ data: d }: { data: Analysis }) {
                         onClick={() => focus?.togglePin(target)}
                         className={cx(
                           "grid min-h-9 w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 rounded-md px-1.5 text-left text-[13px] disabled:cursor-default",
-                          focus?.active?.id === id ? "bg-raised" : "hover:bg-raised/60",
+                          activeId === id ? "bg-raised" : "hover:bg-raised/60",
                         )}
                       >
                         <KindBadge kind={e.kind} className="justify-self-start truncate" />

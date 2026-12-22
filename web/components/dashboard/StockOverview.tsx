@@ -59,7 +59,7 @@ function MetricHelp({ k }: { k: MetricKey }) {
 
 function Tile({ label, k, metric }: { label: string; k: MetricKey; metric: Metric | Unavailable }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-sunken px-3 py-2.5">
+    <div className="flex min-h-[84px] min-w-0 flex-col gap-0.5 rounded-lg bg-sunken px-3 py-2.5">
       <span className="flex items-center gap-1.5 text-xs text-muted">
         {label}
         <MetricHelp k={k} />
@@ -276,8 +276,8 @@ export function StockHeader({ data: d }: { data: Analysis }) {
   );
 }
 
-/** Wyckoff Intelligence (tab Tổng quan dưới biểu đồ). Hàng 1: pha, xu hướng, chất lượng, sự kiện; hàng 2: tin cậy, rủi ro,
- *  Kết luận nhanh. */
+/** Wyckoff Intelligence (tab Tổng quan dưới biểu đồ). Hàng 1: sáu chỉ số sát nhau trên một hàng (22/12/2026, trước là bốn ô
+ *  rộng gần trống); hàng 2: Kết luận nhanh hết chiều rộng. */
 export function IntelligencePanel({ data: d }: { data: Analysis }) {
   const position = positionText(d);
   const m = modelOf(d);
@@ -298,17 +298,14 @@ export function IntelligencePanel({ data: d }: { data: Analysis }) {
             </span>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-2 wide:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
           <Tile label="Pha Wyckoff" k="phase" metric={m.metrics.phase} />
           <Tile label="Xu hướng" k="trend" metric={m.metrics.trend} />
           <Tile label="Chất lượng cấu trúc" k="quality" metric={m.metrics.quality} />
           <Tile label="Sự kiện mới nhất" k="event" metric={m.metrics.event} />
-          {/* Hàng 2: tin cậy và rủi ro xếp chồng ở cột đầu (màn hẹp thì thành hai ô thường), Kết luận nhanh chiếm ba cột */}
-          <div className="contents wide:flex wide:flex-col wide:gap-2 wide:[&>*]:flex-1">
-            <Tile label="Độ tin cậy phân tích" k="confidence" metric={m.metrics.confidence} />
-            <Tile label="Rủi ro cấu trúc" k="risk" metric={m.metrics.risk} />
-          </div>
-          <section aria-labelledby="quick-h" className="order-first col-span-2 flex min-w-0 flex-col gap-2.5 rounded-lg border border-line bg-sunken px-3.5 py-3 wide:order-none wide:col-span-3">
+          <Tile label="Độ tin cậy phân tích" k="confidence" metric={m.metrics.confidence} />
+          <Tile label="Rủi ro cấu trúc" k="risk" metric={m.metrics.risk} />
+          <section aria-labelledby="quick-h" className="order-first col-span-full flex min-w-0 flex-col gap-2.5 rounded-lg border border-line bg-sunken px-3.5 py-3 wide:order-none xl:min-h-[152px]">
             <div className="flex flex-col gap-0.5">
               <h3 id="quick-h" className="m-0 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">Kết luận nhanh</h3>
               <p className="m-0 text-sm leading-snug font-medium text-fg">{m.state}</p>

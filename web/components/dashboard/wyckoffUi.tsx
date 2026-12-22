@@ -74,7 +74,7 @@ export type StructureKind = "accumulation" | "reaccumulation" | "distribution" |
 export function structureOf(kind: StageSegment["kind"]): StructureKind {
   if (kind.startsWith("reaccumulation")) return "reaccumulation";
   if (kind.startsWith("accumulation")) return "accumulation";
-  if (kind.startsWith("distribution")) return "distribution";
+  if (kind.startsWith("distribution") || kind.startsWith("redistribution")) return "distribution";
   return null;
 }
 

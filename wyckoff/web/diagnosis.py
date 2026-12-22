@@ -11,6 +11,9 @@ from __future__ import annotations
 from typing import Any
 
 from wyckoff.fmt import vn_num
+from wyckoff.revision import REDISTRIBUTION
+
+TR_UNDECIDED = "Trading Range chưa phân định"   # tiêu đề giai đoạn khi hai giả thuyết của range còn ngang nhau
 
 WINDOW = 20                    # số nến gần nhất để so cung cầu, nỗ lực kết quả
 DEMAND_RATIO = 1.15            # KL trung bình phiên tăng / phiên giảm từ mức này: cầu chiếm ưu thế
@@ -46,7 +49,14 @@ CM_TEXT = {
         "E": "Giá đã rời range và đi trong xu hướng giảm. Theo Wyckoff, nguồn cung đã kiểm soát.",
     },
 }
+# Range sau Markdown: hai pha đầu không có "đà tăng trước đó"
+CM_REDISTRIBUTION = {
+    "A": "Đà giảm tạm dừng. Theo cách đọc Wyckoff, đây có thể chỉ là quãng nghỉ trước khi nguồn cung quay lại.",
+    "B": "Giá dao động trong range sau nhịp giảm. Theo Wyckoff, Composite Man bán tiếp vào các nhịp hồi khi giá lên gần kháng cự.",
+}
 CM_UNKNOWN = "Engine chưa xác định pha của cấu trúc hiện tại nên chưa đọc được Composite Man đang làm gì."
+CM_WAITING = "Giá đang ở ngoài biên trading range nhưng chưa đủ điều kiện xác nhận; chưa đọc được Composite Man đứng về phía nào."
+CM_UNDECIDED = "Giá dao động trong trading range, bằng chứng cung và cầu còn ngang nhau; chưa đọc được Composite Man đang gom hay phân phối."
 CM_NONE = "Giá chưa nằm trong trading range engine theo dõi và chưa có xu hướng rõ, nên chưa đọc được hành vi của Composite Man."
 
 
@@ -71,9 +81,10 @@ def side_of(view: dict[str, Any]) -> str | None:
 
 
 def phase_of(view: dict[str, Any], side: str | None) -> str | None:
+    """Pha A–E cùng nguồn với thẻ Giai đoạn; "potential": giá đã ra ngoài biên range nhưng chưa xác nhận."""
     stage = view["stage"]
     if stage["view"] == "trend":
-        return "E"
+        return "potential" if view["phase"]["phase"] == "potential" else "E"
     if side == "distribution":
         return (stage.get("distribution_phase") or {}).get("phase")
     return view["phase"]["phase"]
@@ -149,7 +160,11 @@ def composite_man(view: dict[str, Any], side: str | None, phase: str | None) -> 
     if side is None:
         text = CM_NONE
     else:
-        text = CM_TEXT[side].get(phase or "", CM_UNKNOWN)
+        texts = CM_TEXT[side]
+        if side == "distribution" and ((view["stage"].get("distribution") or {}).get("structure_type") == REDISTRIBUTION):
+            texts = {**texts, **CM_REDISTRIBUTION}
+        undecided = view["stage"]["view"] == "range" and view["stage"].get("title") == TR_UNDECIDED
+        text = CM_WAITING if phase == "potential" else CM_UNDECIDED if undecided else texts.get(phase or "", CM_UNKNOWN)
     unit = UNIT.get(view["timeframe"], "phiên")
     rng = next((r for r in view["ranges"] if r["current"]), None)
     if rng is not None and rng["support"] is not None and rng["resistance"] is not None and view["stage"]["view"] == "range":
