@@ -22,10 +22,13 @@ export function AnalysisTabs({ tabs }: { tabs: TabDef[] }) {
   const listRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // Theo danh sách id (mảng `tabs` mới mỗi lần vẽ): đổi mã không đọc lại hash rồi cuộn tới tab
+  const ids = tabs.map((t) => t.id).join(",");
   useEffect(() => {
+    const list = ids.split(",");
     function sync() {
       const id = window.location.hash.slice(1);
-      if (tabs.some((t) => t.id === id)) {
+      if (list.includes(id)) {
         setActive(id);
         rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       }
@@ -33,7 +36,7 @@ export function AnalysisTabs({ tabs }: { tabs: TabDef[] }) {
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
-  }, [tabs]);
+  }, [ids]);
 
   function select(id: string) {
     setActive(id);

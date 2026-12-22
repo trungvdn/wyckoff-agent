@@ -8,6 +8,7 @@ import { TradeButtons } from "@/components/portfolio/TradeButtons";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
 import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, GEM_SHOP_HREF, isFundamentalPage, JOURNEY_HREF, MARKET_HREF, NOTIFICATIONS_HREF, isBarePage, isGamePage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
+import { beginWorkspaceNav } from "@/lib/workspaceNav";
 import { useStatus } from "./StatusContext";
 
 /** `fundamental`: đang ở mục con Phân tích cơ bản, đổi mã thì ở lại mục con này.
@@ -37,7 +38,9 @@ export function TickerForm({ current, tf, fundamental = false, compact = false, 
       return;
     }
     if (s === current) return;
-    startTransition(() => router.push(fundamental ? fundamentalHref(s) : symbolHref(s, tf)));
+    const href = fundamental ? fundamentalHref(s) : symbolHref(s, tf);
+    beginWorkspaceNav(href); // trang Wyckoff: tô mã mới ở Watchlist, làm mờ dữ liệu cũ trong lúc chờ
+    startTransition(() => router.push(href));
   }
 
   return (

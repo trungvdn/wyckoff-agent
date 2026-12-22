@@ -688,6 +688,8 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
     focus: FocusMarker; // tô sáng phiên của sự kiện đang chọn ở danh sách bên phải
   } | null>(null);
   const viewRef = useRef<Span | null>(null);       // khung nhìn hiện tại, giữ lại khi dữ liệu được làm mới
+  const shownRef = useRef("");                     // mã-khung đang vẽ: đổi mã thì bỏ khung nhìn của mã cũ
+  const presetRef = useRef<PresetId | null>("default");
   const expectedRef = useRef<Span | null>(null);   // khung nhìn của nút đang chọn; người dùng zoom / kéo -> bỏ chọn
   const gestureRef = useRef(false);                // đã có thao tác trên biểu đồ (phân biệt với đổi kích thước)
   const cursorRef = useRef<number | null>(null);   // con trỏ điều khiển bằng bàn phím
@@ -702,6 +704,9 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
   const { on: learn } = useLearnMode();
   const [volH, setVolH] = useState(VOLUME_PX);
   const noteAt = useMemo(() => new Map((d.volume_notes ?? []).map((v) => [v.i, v])), [d.volume_notes]);
+  useEffect(() => {
+    presetRef.current = preset;
+  }, [preset]);
   const focusRef = useRef(focus);       // biểu đồ dựng một lần theo dữ liệu, bấm marker đọc context mới nhất qua ref
   const layersBeforeClean = useRef<Layers>(DEFAULT_LAYERS);
   useEffect(() => {
@@ -846,7 +851,15 @@ export function PriceChart({ data: d, footer }: { data: Analysis; footer?: React
     ));
     const focusMarker = new FocusMarker(event, color("bg"), `600 11px ${fontFamily}`);
     candles.attachPrimitive(focusMarker);
-    const initial = viewRef.current ?? presetSpan("default", d);
+    // Đổi mã / khung (Dashboard sống qua các lần đổi mã): khung nhìn theo nút đang chọn của mã mới, biểu đồ hiện dần
+    const shownKey = `${d.symbol}-${d.timeframe}`;
+    const switched = shownRef.current !== "" && shownRef.current !== shownKey;
+    if (shownRef.current !== shownKey) viewRef.current = null;
+    shownRef.current = shownKey;
+    if (switched && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      box.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    }
+    const initial = viewRef.current ?? presetSpan(presetRef.current ?? "default", d);
 
     // Pane khối lượng: phiên tăng xanh nhạt, phiên giảm đỏ nhạt; phiên SC đỏ đậm, SOS xanh đậm; đường TB20
     const eventAt = new Map(d.chart_events.filter((e) => e.current).map((e) => [e.i, e.kind]));
