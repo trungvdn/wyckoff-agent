@@ -1,11 +1,8 @@
 "use client";
 
-// Margin của tài khoản Tập luyện (#85, docs/paper-trading.md#margin): số tiền đang vay, Tỷ lệ ký quỹ (Rtt) và thanh sức
-// khỏe ba vùng (Giải chấp, Cảnh báo, An toàn) ở hàng KPI. Margin chọn cho từng lệnh mua ở khung Đặt lệnh (PaperTicket).
-// Dòng phụ của thẻ Giá trị cổ phiếu ở tab Đặt lệnh (MarginStatus). Mọi con số do server tính (cả lãi tạm tính một ngày); giao diện chỉ
-// hiển thị.
-import { cx } from "@/components/ui/Card";
-import { fmtDec2, fmtMoney, fmtRate } from "@/lib/format";
+// Margin của tài khoản Tập luyện (#85, docs/paper-trading.md#margin): lời giải thích và trạng thái ký quỹ cho ô Vay Margin ở dải
+// tài khoản (PaperAccountStrip). Margin chọn cho từng lệnh mua ở phiếu Đặt lệnh (PaperTicket). Mọi con số do server tính.
+import { fmtRate } from "@/lib/format";
 import type { PaperMargin } from "@/lib/types";
 
 /** Lời giải thích Margin cho người mới: vay để làm gì, tỷ lệ ký quỹ là gì, ba vùng theo ngưỡng cấu hình server. */
@@ -22,19 +19,7 @@ export function marginHelp(m: PaperMargin): string {
 const TONE_TEXT = { safe: "text-pos", call: "text-ref", force_sell: "text-neg" } as const;
 const LABEL = { safe: "An toàn", call: "Cảnh báo", force_sell: "Giải chấp" } as const;
 
-/** Dòng phụ của thẻ Giá trị cổ phiếu (tab Đặt lệnh): dư nợ Margin và trạng thái tỷ lệ ký quỹ (màu theo vùng An toàn,
- *  Cảnh báo, Giải chấp); chưa vay thì "An toàn". Lời giải thích ở (?) cạnh nhãn thẻ (`marginHelp`). */
-export function MarginStatus({ m }: { m: PaperMargin }) {
-  const on = m.debt > 0;
-  const tone = on && m.status ? TONE_TEXT[m.status] : "text-pos";
-  return (
-    // Màu, cỡ chữ theo dòng phụ chứa nó (hàng số liệu của tab Đặt lệnh); một dòng, không xuống hàng
-    <span className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
-      <span>Vay Margin <span className="font-mono text-fg tabular-nums">{fmtMoney(m.debt)}</span></span>
-      <span aria-hidden="true">·</span>
-      <span className={cx("font-medium", tone)}>
-        {on ? <>Rtt <span className="font-mono tabular-nums">{m.rtt_pct == null ? "—" : `${fmtDec2(m.rtt_pct)}%`}</span>{m.status && ` ${LABEL[m.status]}`}</> : "An toàn"}
-      </span>
-    </span>
-  );
+/** Trạng thái ký quỹ của tài khoản (màu theo vùng An toàn, Cảnh báo, Giải chấp); chưa vay thì An toàn. */
+export function marginState(m: PaperMargin): { label: string; tone: string } {
+  return m.debt > 0 && m.status ? { label: LABEL[m.status], tone: TONE_TEXT[m.status] } : { label: LABEL.safe, tone: TONE_TEXT.safe };
 }

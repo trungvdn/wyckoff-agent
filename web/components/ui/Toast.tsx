@@ -30,7 +30,7 @@ export function Toast({ toast }: { toast: ToastMessage | null }) {
   return createPortal(
     // data-floating-bottom: nút Hỗ trợ và góp ý (SupportWidget) dịch lên trên khi có thông báo ở góc này
     <div role={error ? "alert" : "status"} aria-live={error ? "assertive" : "polite"} data-floating-bottom="" key={toast.id}
-      className="fixed right-4 bottom-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 overflow-hidden rounded-xl border border-line-strong bg-raised py-3 pr-2 pl-3.5 text-sm text-fg shadow-xl motion-safe:animate-toast-in">
+      className="fixed right-4 bottom-4 z-50 max-wide:[body:has([data-desk-bar])_&]:bottom-[84px] flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 overflow-hidden rounded-xl border border-line-strong bg-raised py-3 pr-2 pl-3.5 text-sm text-fg shadow-xl motion-safe:animate-toast-in">
       {/* Vạch màu bên trái nhận diện thành công (xanh) hay lỗi (đỏ) */}
       <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-[3px] ${error ? "bg-neg" : "bg-pos"}`} />
       <span aria-hidden="true" className={`grid size-6 flex-none place-items-center rounded-full ${error ? "bg-neg/12 text-neg" : "bg-pos/12 text-pos"}`}>

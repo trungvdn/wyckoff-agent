@@ -2539,6 +2539,8 @@ export interface PaperPosition {
   price_state: PaperPriceState | null;
   price_at: string | null;
   market_value: number;
+  /** Tỷ trọng của mã trong tổng tài sản, %; null khi không giữ */
+  weight_pct: number | null;
   /** Dư nợ Margin gốc gắn với mã, đồng (0 khi không vay) */
   margin_debt: number;
   unrealized_vnd: number | null;
@@ -2713,6 +2715,45 @@ export interface PaperCheck {
   /** Phần vay Margin dự kiến của lệnh mua (phong tỏa vượt tiền khả dụng), đồng */
   margin_vnd: number;
   quote: PaperQuote;
+  /** Tài khoản trước và sau lệnh, như thể lệnh khớp hết ở giá tính tiền; null khi lệnh LO thiếu giá */
+  impact: PaperImpact | null;
+}
+
+/** Lệnh gửi đi kiểm tra: kèm mức quy tắc bán định đặt để server tính giá kích hoạt và lãi lỗ dự kiến */
+export interface PaperCheckInput extends PaperOrderInput {
+  loss_pct?: number | null;
+  profit_pct?: number | null;
+}
+
+/** Mức kích hoạt của quy tắc bán định đặt kèm lệnh mua; lãi lỗ đã trừ phí, thuế nếu bán hết ở mức đó */
+export interface PaperImpactExit {
+  pct: number;
+  trigger: number;
+  pnl_vnd: number;
+  /** % trên tổng tài sản */
+  nav_pct: number | null;
+}
+
+/** Ảnh hưởng của lệnh lên tài khoản (docs/paper-trading.md#ảnh-hưởng-của-lệnh); giá nghìn đồng, tiền đồng */
+export interface PaperImpact {
+  price: number;
+  nav_vnd: number;
+  cash_before: number;
+  cash_after: number;
+  /** Số cổ phiếu của mã bán được ngay, trước và sau lệnh (không phải tiền) */
+  available_before: number;
+  available_after: number;
+  weight_before: number | null;
+  weight_after: number | null;
+  avg_cost_before: number | null;
+  avg_cost_after: number | null;
+  /** Giá hợp lệ thấp nhất bán hết không lỗ sau phí, thuế (chỉ lệnh mua) */
+  breakeven: number | null;
+  /** Lãi lỗ chốt dự kiến (chỉ lệnh bán) */
+  realized_vnd: number | null;
+  realized_pct: number | null;
+  loss: PaperImpactExit | null;
+  profit: PaperImpactExit | null;
 }
 
 export interface PaperFill {
@@ -2941,7 +2982,10 @@ export interface PaperChartData {
   symbol: string;
   bars: { t: string; o: number; h: number; l: number; c: number; v: number }[];
   fills: { session_date: string; side: PaperSide; price: number; quantity: number; filled_at: string }[];
-  pending: { id: number; side: PaperSide; kind: PaperKind; price: number }[];
+  /** `quantity`: phần còn chờ khớp */
+  pending: { id: number; side: PaperSide; kind: PaperKind; price: number; quantity: number }[];
+  /** Đường trung bình EMA theo giá đóng cửa, cùng số phần tử với `bars`; phiên đầu chưa đủ dữ liệu là null */
+  ema: { period: number; values: (number | null)[] }[];
   avg_cost: number | null;
   quote: PaperQuote | null;
 }

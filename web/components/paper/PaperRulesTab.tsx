@@ -5,7 +5,7 @@
 // PaperRuleDialog điền sẵn thông số), xóa (hộp xác nhận ghi rõ mã và quy tắc). Trạng thái do server chấm (`evaluate_rule`,
 // ngưỡng gần đạt `NEAR_RULE_PCT`), giao diện chỉ hiển thị. Hệ thống không tự bán, không khuyên bán (mục Nguyên tắc).
 // Danh sách tối giản (accordion): mỗi mã một hàng một dòng (mã, khối lượng và giá vốn; trạng thái quan trọng nhất: thẻ Đạt
-// Chốt lãi / Đạt Cắt lỗ, hoặc "Đang theo dõi (N quy tắc)", hoặc "Chưa thiết lập" và nút Thiết lập; mũi tên), bấm hàng thì xổ
+// Chốt lãi / Đạt Chốt lỗ, hoặc "Đang theo dõi (N quy tắc)", hoặc "Chưa thiết lập" và nút Thiết lập; mũi tên), bấm hàng thì xổ
 // danh sách quy tắc mỗi quy tắc một dòng (chip trạng thái, tên, giá kích hoạt, lãi lỗ dự kiến, Sửa, Xóa), đạt thì nổi bật.
 // Mã Đạt hoặc Gần đạt mở sẵn, còn lại thu gọn; mở nhiều hàng cùng lúc được. Hàng xếp theo trạng thái quy tắc (Đạt, Gần
 // đạt, Chưa đạt, Chưa có quy tắc; cùng nhóm theo mã), không theo lãi lỗ; một thanh lọc Tất cả / Đạt, Gần đạt / Đang theo
@@ -230,14 +230,14 @@ function exitPnl(r: RuleItem, p: PaperRulesPosition): number | null {
   return t == null || p.avg_cost == null || p.quantity <= 0 ? null : exitPnlVnd(t, p.avg_cost, p.quantity);
 }
 
-/** Tên ngắn của quy tắc: loại theo % thì `Chốt lãi +10%`, `Cắt lỗ -5%`; loại khác giữ tên server đặt. */
+/** Tên ngắn của quy tắc: loại theo % thì `Chốt lãi +10%`, `Chốt lỗ -5%`; loại khác giữ tên server đặt. */
 function ruleName(r: RuleItem): string {
   const cond = conditionOf(r);
-  return cond ? `${r.side === "profit" ? "Chốt lãi" : "Cắt lỗ"} ${cond}` : r.label;
+  return cond ? `${r.side === "profit" ? "Chốt lãi" : "Chốt lỗ"} ${cond}` : r.label;
 }
 
 /**
- * Trạng thái quan trọng nhất của mã ở hàng thu gọn: có quy tắc đạt thì một thẻ `Đạt Chốt lãi` / `Đạt Cắt lỗ` (quy tắc đạt
+ * Trạng thái quan trọng nhất của mã ở hàng thu gọn: có quy tắc đạt thì một thẻ `Đạt Chốt lãi` / `Đạt Chốt lỗ` (quy tắc đạt
  * đầu tiên, server đã xếp vừa đạt, đạt lên trước); chưa đạt thì chữ xám `Đang theo dõi (N quy tắc)`, kèm `Gần đạt` vàng khi
  * có quy tắc gần đạt; chưa có quy tắc thì `Chưa thiết lập` và nút `+ Thiết lập`.
  */
@@ -250,7 +250,7 @@ function RowStatus({ p, locked, onAdd }: { p: PaperRulesPosition; locked: boolea
       <span className={cx("inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
         profit ? "border-pos/40 bg-pos/20 text-pos" : "border-neg/40 bg-neg/20 text-neg")} title={met.label}>
         <Icon aria-hidden="true" className="size-3.5 flex-none" />
-        Đạt {profit ? "Chốt lãi" : "Cắt lỗ"}
+        Đạt {profit ? "Chốt lãi" : "Chốt lỗ"}
       </span>
     );
   }
@@ -337,7 +337,7 @@ function PositionRow({ p, max, current, locked, open, onToggle, onSymbol, onSell
           {full && !locked && <span id={fullId} className="-mt-1 text-xs text-faint">Đã đủ {fmtInt(max)} quy tắc cho mã này: xóa bớt để thêm.</span>}
           {p.rules.length === 0 ? (
             <p className="m-0 rounded-lg border border-dashed border-line px-3 py-3 text-center text-[13px] text-muted">
-              Chưa đặt quy tắc bán cho {p.symbol}. Thêm mức Cắt lỗ hoặc Chốt lãi để hệ thống báo khi giá chạm.
+              Chưa đặt quy tắc bán cho {p.symbol}. Thêm mức Chốt lỗ hoặc Chốt lãi để hệ thống báo khi giá chạm.
             </p>
           ) : (
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label={`Quy tắc bán của ${p.symbol}`}>

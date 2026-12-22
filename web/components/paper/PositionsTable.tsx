@@ -4,21 +4,16 @@
 // dung nên chỉ mã có giá (hoặc số lượng, quy tắc) đổi mới vẽ lại, không vẽ lại cả bảng.
 import { memo, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
-import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPct2, fmtTime } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPct2, fmtTime, fmtWeight } from "@/lib/format";
 import type { PaperPosition } from "@/lib/types";
 import { ExitBadge } from "./ExitBadge";
 import { Term } from "./glossary";
 import { PRICE_STATE_CLS, pnlTone as tone } from "./labels";
 
-/** Lãi lỗ hai dòng trong bảng hẹp: số tiền có dấu, dưới là % nhỏ hơn (cùng số với `fmtPnl`, chỉ xếp lại để cột hẹp). */
+/** Lãi lỗ một dòng: số tiền có dấu rồi % nhỏ hơn (cùng số với `fmtPnl`), để dòng bảng thấp vừa khay dưới. */
 function PnlCell({ vnd, pct }: { vnd: number | null | undefined; pct: number | null | undefined }) {
   if (vnd == null) return <>—</>;
-  return (
-    <span className="inline-flex flex-col items-end leading-tight">
-      <span>{fmtMoney(vnd, true)}</span>
-      {pct != null && <span className="text-xs opacity-80">{fmtPct2(pct)}</span>}
-    </span>
-  );
+  return <>{fmtMoney(vnd, true)}{pct != null && <span className="ml-1.5 text-xs opacity-80">{fmtPct2(pct)}</span>}</>;
 }
 
 /** Vạch và bóng mờ ở mép phải ô cột ghim khi bảng đã cuộn ngang: thấy rõ cột Mã đang đứng yên, các cột khác trượt dưới nó. */
@@ -47,10 +42,10 @@ function ScrollX({ label, children }: { label: string; children: (scrolled: bool
     return () => { el.removeEventListener("scroll", sync); ro.disconnect(); };
   }, []);
   return (
-    <div className="relative">
+    <div className="relative h-full">
       {/* Vùng cuộn nhận focus bàn phím (mũi tên trái phải) khi bảng rộng hơn khung */}
       <div ref={ref} role="region" aria-label={label} tabIndex={edges.left || edges.right ? 0 : undefined}
-        className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-pos">
+        className="scroll-thin h-full overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos">
         {children(edges.left)}
       </div>
       {edges.right && (
@@ -73,46 +68,33 @@ export interface PositionActions {
   onSell: (symbol: string) => void;
   /** Bấm + Đặt quy tắc bán */
   onRule: (symbol: string) => void;
+  /** Bấm Bán: chọn mã và chuyển phiếu lệnh sang Bán */
+  onSellSide: (symbol: string) => void;
 }
 
 // Bấm bất kỳ đâu trên dòng: chọn mã lên biểu đồ và form Đặt lệnh (nút mã giữ cho bàn phím, trình đọc màn hình)
-const PositionRow = memo(function PositionRow({ p, selected, scrolled, onSelect, onSell, onRule }: {
+const PositionRow = memo(function PositionRow({ p, selected, scrolled, onSelect, onSell, onRule, onSellSide }: {
   p: PaperPosition; selected: boolean; scrolled: boolean;
 } & PositionActions) {
   return (
     <tr onClick={() => onSelect(p.symbol)}
-      className={cx("group cursor-pointer border-t border-line transition-colors hover:bg-raised", selected && "bg-raised")}>
+      className={cx("group cursor-pointer transition-colors hover:bg-raised", selected && "bg-raised")}>
       {/* Ô ghim cần nền đặc để chữ các cột cuộn qua không lộ phía dưới; nền theo trạng thái của dòng */}
       <td className={cx("sticky left-0 z-[1] py-2 pr-3 font-semibold transition-colors group-hover:bg-raised",
         selected ? "bg-raised shadow-[inset_2px_0_0_var(--color-pos)]" : "bg-surface", scrolled && STICKY_EDGE)}>
-        <span className="flex flex-wrap items-center gap-1.5 pl-2">
+        <span className="flex items-center gap-1.5 pl-3">
           <button type="button" aria-pressed={selected} aria-label={`Chọn ${p.symbol} lên biểu đồ và form đặt lệnh`}
             className="cursor-pointer text-fg hover:text-pos">{p.symbol}</button>
           {p.exit && <ExitBadge symbol={p.symbol} exit={p.exit} rules={p.exit_rules ?? []} onOpen={() => onSell(p.symbol)} />}
-        </span>
-        {/* Dư nợ Margin gắn với mã (giải ngân khi lệnh mua dùng Margin khớp); bán mã này trả nợ của nó trước */}
-        {p.margin_debt > 0 && (
-          <span className="mt-0.5 ml-2 inline-block rounded bg-ref/15 px-1.5 py-px text-xs font-medium whitespace-nowrap text-ref">
-            Vay Margin: <span className="font-mono tabular-nums">{fmtMoney(p.margin_debt)}</span>
-          </span>
-        )}
-        {/* Đang giữ mà chưa có quy tắc bán: lối tắt mở thẳng hộp thêm quy tắc, không chọn dòng */}
-        {p.quantity > 0 && p.rule_count === 0 && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); onRule(p.symbol); }}
-            aria-label={`Đặt quy tắc bán cho ${p.symbol}`}
-            className="mt-0.5 ml-2 block cursor-pointer text-xs font-normal text-muted hover:text-fg">
-            + Đặt quy tắc bán
-          </button>
-        )}
-      </td>
-      {/* KL trên, khả dụng nhỏ bên dưới: cột hẹp lại để Lãi lỗ, Trong phiên vừa khung laptop */}
-      <td className="py-2 pr-3 text-right font-mono tabular-nums">
-        <span className="inline-flex flex-col items-end leading-tight">
-          <span>{fmtInt(p.quantity)}</span>
-          <span className="text-xs text-muted" title="Khả dụng để bán">{fmtInt(p.available)}</span>
+          {/* Dư nợ Margin gắn với mã (giải ngân khi lệnh mua dùng Margin khớp); bán mã này trả nợ của nó trước */}
+          {p.margin_debt > 0 && (
+            <span title={`Đang vay Margin ${fmtMoney(p.margin_debt)} cho mã này`} className="rounded bg-ref/15 px-1.5 text-xs leading-5 font-medium text-ref">Margin</span>
+          )}
         </span>
       </td>
-      <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtBoardPrice(p.avg_cost)}</td>
+      <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtInt(p.quantity)}</td>
+      <td className="py-2 pr-3 text-right font-mono text-fg-2 tabular-nums max-[1599px]:hidden">{fmtInt(p.available)}</td>
+      <td className="py-2 pr-3 text-right font-mono tabular-nums max-sm:hidden">{fmtBoardPrice(p.avg_cost)}</td>
       <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", p.price_state ? PRICE_STATE_CLS[p.price_state] : undefined)}
         title={p.ref != null ? `Tham chiếu ${fmtBoardPrice(p.ref)}${p.ceiling != null ? ` · trần ${fmtBoardPrice(p.ceiling)} · sàn ${fmtBoardPrice(p.floor)}` : ""}` : undefined}>
         {p.price_source !== "close" && (
@@ -129,33 +111,57 @@ const PositionRow = memo(function PositionRow({ p, selected, scrolled, onSelect,
         title={p.day_session ? `Phiên ${fmtDate(p.day_session)}` : undefined}>
         <PnlCell vnd={p.day_pnl_vnd} pct={p.day_pnl_pct} />
       </td>
-      <td className="py-2 pr-2 text-right font-mono tabular-nums">{fmtMoney(p.market_value)}</td>
+      <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtMoney(p.market_value)}</td>
+      <td className="py-2 pr-3 text-right font-mono tabular-nums">
+        <span className="inline-flex items-center gap-2">
+          <span aria-hidden="true" className="hidden h-1 w-12 overflow-hidden rounded-full bg-line min-[1700px]:block"><span className="block h-full bg-fg-2" style={{ width: `${Math.min(100, p.weight_pct ?? 0)}%` }} /></span>
+          {fmtWeight(p.weight_pct)}
+        </span>
+      </td>
+      <td className="py-1.5 pr-3 text-right">
+        <span className="inline-flex items-center gap-1.5">
+          {/* Chưa có quy tắc bán: lối tắt mở thẳng hộp thêm quy tắc, không chọn dòng */}
+          {p.rule_count === 0 && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); onRule(p.symbol); }} aria-label={`Đặt quy tắc bán cho ${p.symbol}`}
+              className="h-7 cursor-pointer rounded-md px-2 text-xs font-medium text-muted hover:bg-sunken hover:text-fg">
+              + Quy tắc
+            </button>
+          )}
+          <button type="button" onClick={(e) => { e.stopPropagation(); onSellSide(p.symbol); }} aria-label={`Bán ${p.symbol}`}
+            className="h-7 cursor-pointer rounded-md border border-neg/60 px-3 text-xs font-semibold text-neg transition-colors hover:bg-neg-soft">
+            Bán
+          </button>
+        </span>
+      </td>
     </tr>
   );
 }, (a, b) => a.selected === b.selected && a.scrolled === b.scrolled && a.onSelect === b.onSelect && a.onSell === b.onSell
-  && a.onRule === b.onRule && JSON.stringify(a.p) === JSON.stringify(b.p));
+  && a.onRule === b.onRule && a.onSellSide === b.onSellSide && JSON.stringify(a.p) === JSON.stringify(b.p));
 
-// Cột Mã ghim bên trái khi cuộn ngang; Lãi lỗ, Trong phiên đứng ngay sau giá (Giá trị xuống cuối), số
-// tiền và % xếp hai dòng cho hẹp. Còn cột khuất bên phải thì có dải mờ ở mép phải và dòng nhắc cuộn.
-export function PositionsTable({ positions, symbol, onSelect, onSell, onRule }: { positions: PaperPosition[]; symbol: string } & PositionActions) {
+// Bảng tự cuộn cả hai chiều trong khay: hàng tiêu đề ghim trên, cột Mã ghim trái. Còn cột khuất bên phải thì có dải mờ ở mép phải.
+export function PositionsTable({ positions, symbol, onSelect, onSell, onRule, onSellSide }: { positions: PaperPosition[]; symbol: string } & PositionActions) {
   return (
     <ScrollX label="Danh mục đang nắm giữ">
       {(scrolled) => (
-      <table className="w-full min-w-[600px] border-collapse text-sm whitespace-nowrap">
-        <thead>
-          <tr className="text-left text-xs text-muted">
-            <th className={cx("sticky left-0 z-[1] bg-surface py-2 pr-3 pl-2 font-medium", scrolled && STICKY_EDGE)}>Mã</th>
-            <th className="py-2 pr-3 text-right font-medium leading-tight">KL<span className="block text-xs font-normal">khả dụng</span></th>
-            <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá vốn <Term k="avgCost" /></span></th>
-            <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá thị trường <Term k="marketPrice" /></span></th>
+      <table className="w-full min-w-[780px] border-separate border-spacing-0 text-[13px] whitespace-nowrap [&_td]:border-b [&_td]:border-line">
+        {/* z-[2]: tiêu đề nằm trên cột Mã đã ghim khi cuộn dọc */}
+        <thead className="sticky top-0 z-[2] text-left text-xs text-muted [&_th]:border-b [&_th]:border-line [&_th]:bg-surface">
+          <tr>
+            <th className={cx("sticky left-0 z-[1] py-2 pr-3 pl-4 font-medium", scrolled && STICKY_EDGE)}>Mã</th>
+            <th className="py-2 pr-3 text-right font-medium">Khối lượng</th>
+            <th className="py-2 pr-3 text-right font-medium max-[1599px]:hidden">Khả dụng</th>
+            <th className="py-2 pr-3 text-right font-medium max-sm:hidden"><span className="inline-flex items-center gap-1">Giá vốn <Term k="avgCost" float /></span></th>
+            <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá <Term k="marketPrice" float /></span></th>
             <th className="py-2 pr-3 text-right font-medium">Lãi lỗ</th>
             <th className="py-2 pr-3 text-right font-medium">Trong phiên</th>
-            <th className="py-2 pr-2 text-right font-medium">Giá trị</th>
+            <th className="py-2 pr-3 text-right font-medium">Giá trị</th>
+            <th className="py-2 pr-3 text-right font-medium">Tỷ trọng</th>
+            <th className="py-2 pr-3"><span className="sr-only">Thao tác</span></th>
           </tr>
         </thead>
         <tbody>
           {positions.map((p) => (
-            <PositionRow key={p.symbol} p={p} selected={p.symbol === symbol} scrolled={scrolled} onSelect={onSelect} onSell={onSell} onRule={onRule} />
+            <PositionRow key={p.symbol} p={p} selected={p.symbol === symbol} scrolled={scrolled} onSelect={onSelect} onSell={onSell} onRule={onRule} onSellSide={onSellSide} />
           ))}
         </tbody>
       </table>

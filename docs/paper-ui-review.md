@@ -76,7 +76,7 @@ Khung Đặt lệnh khi phiên đang mở (thời gian thực), luồng gửi, s
 | 6 | Không đổi | Phát hiện sai: hộp Hướng dẫn dùng `<dialog>` gốc nên Escape đóng được, và chỉ tự mở một lần nhờ `localStorage` (lần đầu thấy do trình duyệt thử chưa có khóa này) |
 | 7 | Chưa làm | Bảng giá có 25 cột trong tiêu đề nhóm; nút ẩn/hiện cần sửa cả tiêu đề lẫn từng ô, làm riêng |
 | 8 | Chưa làm | `IndexCards.tsx` đang có thay đổi chưa commit của người dùng, không đụng |
-| 9 | Chưa làm | Rút gọn thẻ đặt lệnh đụng quy tắc chiều cao cố định (`web.md`), cần mockup duyệt trước |
+| 9 | Xong | Trang Đặt lệnh thiết kế lại ngày 22/12/2026, phiếu lệnh cao cố định theo màn hình ([bố cục](paper-trading.md#bố-cục-trang-đặt-lệnh)) |
 | 10 | Không đổi | Nút Mua, Bán là nút chọn chiều: bên không chọn mờ 45% là trạng thái có chủ ý (`aria-pressed`); chưa có ý kiến cần đổi |
 | 11 | Hủy | Phát hiện sai: menu Đầu tư giả lập không có mục Sổ lệnh (chỉ Bảng giá, Đặt lệnh, Tài sản, Lịch sử), nên không có trùng tên ở cấp trên; tab con Sổ lệnh hiện mọi lệnh của tài khoản, đổi thành "Lệnh của mã" sẽ sai nghĩa. Đã hoàn tác tên và test. Trang `/dau-tu-gia-lap/so-lenh` còn tồn tại nhưng chưa có đường vào ở menu: cần người dùng quyết định giữ hay bỏ |
 | 12 | Xong | Chip lọc trạng thái ở tab Sổ lệnh bỏ số đếm; số nằm ở 4 thẻ phía trên |

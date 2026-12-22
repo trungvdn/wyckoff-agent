@@ -2,7 +2,10 @@
 // Nhãn mặc định của price line nằm sát trục giá bên phải, đè lên giá cuối và nhãn Trần/Sàn/Tham chiếu;
 // primitive này vẽ lại mỗi khung hình nên luôn bám đúng mức giá khi cuộn, phóng to hay tự co trục.
 // Hai mức giá gần nhau thì nhãn sau được đẩy xuống dưới để không chồng lên nhau.
+// Một biểu đồ dùng một primitive cho mọi nhãn, chia nhóm: `account` (giá vốn, lệnh chờ), `draft` (mức Chốt lỗ, Chốt lãi của
+// lệnh đang soạn), nên nhãn của hai nhóm cũng không đè nhau.
 import type {
+  AutoscaleInfo,
   IPrimitivePaneRenderer,
   IPrimitivePaneView,
   ISeriesPrimitive,
@@ -23,9 +26,28 @@ export class LeftPriceLabels implements ISeriesPrimitive<Time> {
   private placed: { label: LeftLabel; top: number }[] = [];
   private readonly view: IPrimitivePaneView;
 
-  constructor(private readonly labels: LeftLabel[], private readonly fontFamily: string) {
+  private reach: number | null = null;
+  private groups: Record<string, LeftLabel[]> = {};
+
+  /** `onPaint`: gọi sau mỗi lần vẽ, để phần tử HTML trên biểu đồ (tay nắm đường lệnh) bám đúng mức giá. */
+  constructor(private readonly fontFamily: string, private readonly onPaint?: () => void) {
     const renderer: IPrimitivePaneRenderer = { draw: (t) => this.draw(t) };
-    this.view = { zOrder: () => "top", renderer: () => (this.placed.length ? renderer : null) };
+    this.view = { zOrder: () => "top", renderer: () => renderer };
+  }
+
+  /** Khung giá tự co giãn phải chứa mức này (giá của lệnh đang soạn); null thì chỉ theo nến. */
+  setReach(price: number | null) {
+    this.reach = price;
+    this.param?.requestUpdate();
+  }
+
+  autoscaleInfo(): AutoscaleInfo | null {
+    return this.reach == null ? null : { priceRange: { minValue: this.reach, maxValue: this.reach } };
+  }
+
+  setGroup(name: string, labels: LeftLabel[]) {
+    this.groups = { ...this.groups, [name]: labels };
+    this.param?.requestUpdate();
   }
 
   attached(param: SeriesAttachedParameter<Time>) {
@@ -39,7 +61,7 @@ export class LeftPriceLabels implements ISeriesPrimitive<Time> {
   updateAllViews() {
     const series = this.param?.series;
     if (!series) return;
-    const rows = this.labels
+    const rows = Object.values(this.groups).flat()
       .map((label) => ({ label, y: series.priceToCoordinate(label.price) }))
       .filter((r): r is { label: LeftLabel; y: NonNullable<typeof r.y> } => r.y != null)
       .sort((a, b) => a.y - b.y);
@@ -56,6 +78,7 @@ export class LeftPriceLabels implements ISeriesPrimitive<Time> {
   }
 
   private draw(target: Target) {
+    this.onPaint?.();
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       ctx.font = `600 11px ${this.fontFamily}`;
       ctx.textBaseline = "middle";

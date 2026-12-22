@@ -108,7 +108,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
     ),
     steps: [
       { title: "Chọn mã ở Bảng giá", body: "Tab Bảng giá có giá các mã theo nhóm VN30, HOSE, HNX, UPCOM. Bấm một dòng để đưa mã đó sang form đặt lệnh." },
-      { title: "Đặt lệnh đầu tiên", body: "Tab Đặt lệnh (mở bằng menu Đầu tư giả lập trên thanh menu): chọn Mua, nhập giá và khối lượng (bội số của 100), bấm Đặt lệnh rồi xác nhận trong hộp tóm tắt." },
+      { title: "Đặt lệnh đầu tiên", body: "Tab Đặt lệnh (mở bằng menu Đầu tư giả lập trên thanh menu): chọn Mua, nhập giá và khối lượng (bội số của 100), bấm Đặt lệnh, xem lại rồi xác nhận." },
       { title: "Theo dõi lệnh", body: "Tab Sổ lệnh liệt kê lệnh đang chờ, đã khớp, đã hủy. Lệnh LO đang chờ có nút Sửa và Hủy." },
       { title: "Xem kết quả", body: "Tab Tài sản vẽ tổng tài sản theo phiên so với VN-Index; tab Lịch sử ghi các lần chốt và lãi lỗ đã chốt. Sổ lệnh và Lịch sử tải được CSV để mở bằng Excel." },
       { title: "Làm lại từ đầu", body: `Nút Đặt lại vốn xóa lệnh và danh mục của tài khoản Tập luyện, cấp lại ${capital} tiền ảo.` },
@@ -120,14 +120,14 @@ function buildSections(n: GuideNumbers | null): Section[] {
     icon: CandlestickChart,
     intro: "Biểu đồ và Bước giá cho biết giá đang ở đâu so với tham chiếu, trần, sàn và lệnh mua bán đang diễn ra thế nào.",
     steps: [
-      { title: "Biểu đồ nến", body: "Biểu đồ của mã đang chọn vẽ nến ngày kèm đường trần (tím) và sàn (xanh lơ) của phiên áp dụng." },
+      { title: "Biểu đồ nến", body: "Biểu đồ của mã đang chọn vẽ nến ngày, hai đường EMA và giá vốn nếu bạn đang giữ. Nhập giá ở phiếu lệnh thì có đường giá đặt: kéo đường này lên xuống để đổi giá. Nút Trần / TC / Sàn vẽ thêm ba mức giá của phiên." },
       {
         title: "Tham chiếu, Trần, Sàn",
         body: "Giá tham chiếu (vàng) là đóng cửa phiên trước. Trần, sàn tính từ tham chiếu theo biên độ của từng sàn và hiện ngay trên form đặt lệnh; giá đặt phải nằm trong khoảng này.",
       },
       {
         title: "Bước giá",
-        body: "Khung Mua / Bán bên phải luôn có 3 mức giá mua, bán tốt nhất kèm khối lượng, cùng Thấp, TB, Cao trong ngày. Bấm một mức giá để điền vào ô Giá. Tab Khớp lệnh liệt kê lệnh khớp theo thời gian hoặc theo mức giá; ngoài giờ giao dịch hiện ảnh chụp cuối phiên. Chưa có dữ liệu Bước giá thì khung này không hiện, form đặt lệnh vẫn dùng bình thường.",
+        body: "Cột Bước giá cạnh biểu đồ có 3 mức giá mua, bán tốt nhất kèm khối lượng. Bấm một mức giá để điền vào phiếu lệnh. Phía dưới là lệnh khớp theo thời gian hoặc theo mức giá; ngoài giờ giao dịch hiện ảnh chụp cuối phiên. Trên điện thoại, mở bằng tab Bước giá.",
       },
       { title: "Tra thuật ngữ", body: "Dấu (?) cạnh Loại lệnh, Sức mua, Khả dụng, Chờ về, Phong tỏa... giải thích nghĩa của từng ô. Rê chuột hoặc bấm để xem." },
     ],
@@ -143,10 +143,10 @@ function buildSections(n: GuideNumbers | null): Section[] {
         title: "Nhập giá đúng bước giá",
         body: "Giá nhập theo nghìn đồng và phải đúng bước giá của sàn. Giá sai bước hoặc ngoài trần sàn thì form báo ngay trên nút Đặt lệnh.",
       },
-      { title: "Khối lượng lô 100", body: "Khối lượng là bội số của 100 cổ phiếu. Form hiện giá trị lệnh dự kiến ngay dưới ô giá." },
+      { title: "Khối lượng lô 100", body: "Khối lượng là bội số của 100 cổ phiếu. Phiếu lệnh hiện giá trị lệnh, phí, tỷ trọng của mã sau khi mua và tiền lỗ nếu chốt ở mức bạn chọn." },
       {
         title: "Xác nhận lệnh",
-        body: "Hộp xác nhận tóm tắt lệnh. Với lệnh Mua, bạn có thể đặt sẵn quy tắc Cắt lỗ, Chốt lãi theo % giá vốn.",
+        body: "Với lệnh Mua, bạn có thể chọn sẵn quy tắc Chốt lỗ, Chốt lãi theo % giá vốn. Bấm Đặt lệnh để xem lại tài khoản trước và sau lệnh, rồi bấm Xác nhận đặt lệnh.",
       },
       {
         title: "Lệnh khớp thế nào",

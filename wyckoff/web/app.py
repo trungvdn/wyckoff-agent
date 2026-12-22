@@ -3218,6 +3218,12 @@ def create_app(settings: Settings | None = None,
     # Bảng giá đọc lại 400+ file nến ngày mỗi lần mở; dữ liệu chỉ đổi khi script đồng bộ giá chạy (cuối phiên) nên giữ
     # kết quả vài giây dùng chung cho mọi người xem. Chỉ đọc: route sao chép từng dòng trước khi ghép Bước giá.
     app.state.board_ttl = 5.0       # giây; test đặt 0 để luôn đọc lại
+    def paper_sparks(symbols: list[str]) -> dict[str, list[float]]:
+        """Đóng cửa 30 phiên gần nhất trong cache/ cho đường giá nhỏ ở cột mã của trang Đặt lệnh."""
+        from wyckoff.paper.board import sparks
+
+        return sparks(settings.cache_dir, symbols)
+
     board_cache: list[Any] = [0.0, None]     # [lúc tính (monotonic), kết quả]
 
     def paper_board_source() -> dict[str, Any]:
@@ -3540,7 +3546,7 @@ def create_app(settings: Settings | None = None,
         rule_bars=lambda s, d: store.forward_tester().load_bars(s, d), catalog=store.rule_catalog,
         sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file,
         live=lambda: app.state.paper_live, index_closes=paper_index_closes, board_source=paper_board_source,
-        board_depth=paper_board_depth, lists=lambda: paper_lists.for_user(current_user()),
+        board_depth=paper_board_depth, sparks=paper_sparks, lists=lambda: paper_lists.for_user(current_user()),
         exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None)))
 
     @app.put("/api/portfolio/{symbol}")

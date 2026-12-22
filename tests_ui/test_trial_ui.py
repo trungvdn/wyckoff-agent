@@ -36,11 +36,11 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     ref = ref_dd.inner_text()
     form.get_by_label("Giá (nghìn đồng)").fill(ref)
     form.get_by_label("Khối lượng (cổ phiếu)").fill("100")
-    form.get_by_role("button", name="Đặt lệnh Mua").click()            # kiểm tra rồi mở hộp xác nhận
-    dialog = page.get_by_role("dialog", name="Xác nhận lệnh giả lập")
-    expect(dialog.get_by_role("button", name="Xác nhận đặt lệnh")).to_be_enabled()
-    expect(dialog.get_by_role("list", name="Tiêu chí không đạt")).to_have_count(0)      # đạt hết: không có khung đỏ
-    dialog.get_by_role("button", name="Xác nhận đặt lệnh").click()
+    form.get_by_role("button", name="Đặt lệnh Mua").click()            # kiểm tra rồi sang bước xem lại
+    review = page.get_by_role("region", name="Xác nhận lệnh giả lập")
+    expect(review.get_by_role("button", name="Xác nhận đặt lệnh")).to_be_enabled()
+    expect(review.get_by_role("list", name="Tiêu chí không đạt")).to_have_count(0)      # đạt hết: không có khung đỏ
+    review.get_by_role("button", name="Xác nhận đặt lệnh").click()
     expect(page.get_by_role("status").filter(has_text="Đã nhận lệnh")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
 
     page.goto("/thi-truong")                                 # Thị trường cũng cần tài khoản
