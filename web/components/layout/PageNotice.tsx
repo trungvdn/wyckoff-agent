@@ -6,7 +6,7 @@ import { Info, TriangleAlert, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { cx } from "@/components/ui/Card";
-import { getSession } from "@/lib/api";
+import { sharedSession } from "@/lib/api";
 import { isBarePage, pageFrameClass } from "@/lib/market";
 import { noticeFor } from "@/lib/pageNotices";
 
@@ -34,13 +34,16 @@ export function PageNotice() {
   const [demoOnly, setDemoOnly] = useState(false);
   // Trước khi hydrate coi như đã tắt hết: không vẽ thông báo ở phía server, tránh lệch HTML
   const dismissed = useSyncExternalStore(subscribe, readDismissed, () => null);
+  // Theo mục đang mở, không theo từng đường dẫn: đổi tab trong Đầu tư giả lập không hỏi lại phiên
+  const bare = isBarePage(pathname);
+  const section = pathname.split("/")[1];
   useEffect(() => {
-    if (isBarePage(pathname)) return;
-    const ctrl = new AbortController();
-    getSession(ctrl.signal).then((s) => setDemoOnly(!!s.analysis_demo_only)).catch(() => {});
-    return () => ctrl.abort();
-  }, [pathname]);
-  if (dismissed === null || isBarePage(pathname)) return null;
+    if (bare) return;
+    let alive = true;
+    sharedSession().then((s) => { if (alive) setDemoOnly(!!s.analysis_demo_only); }).catch(() => {});
+    return () => { alive = false; };
+  }, [bare, section]);
+  if (dismissed === null || bare) return null;
   const notice = noticeFor({ pathname, demoOnly });
   if (!notice) return null;
   let ids: string[] = [];

@@ -6,20 +6,20 @@
 // (wyckoff/ticks.py). Bấm một giá để điền vào ô Giá của khung Mua / Bán.
 // Dữ liệu realtime DNSE chỉ cho admin trên máy chủ đã bật (WYCKOFF_REALTIME=1) tới khi có thỏa thuận dữ liệu (#48):
 // tài khoản khác nhận 403, thẻ chỉ còn form Đặt lệnh như trước. Hỏi lại mỗi 2 giây trong giờ giao dịch khi tab đang hiện.
-import { usePathname } from "next/navigation";
-import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { createContext, memo, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Card, cx } from "@/components/ui/Card";
-import { getDepthSnapshot, getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
+import { getDepthSnapshot, getRealtimeDepth, getRealtimeTrades, sharedRealtimeStatus } from "@/lib/api";
 import { useFlash } from "@/lib/useFlash";
 import { STALE_MS } from "@/lib/useRealtime";
 import { fmtBoardPrice, fmtCompactVnd, fmtDate, fmtInt, fmtTime, fmtBoardVolume } from "@/lib/format";
 import { HelpTip } from "@/components/ui/HelpTip";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { DepthLevel, DepthTick, RealtimeDepth } from "@/lib/types";
 import { Metric, PaperInfo } from "./PaperInfo";
 import { usePaperTabsSlot } from "./PaperHeader";
-import { PaperOrdersPanel, paperTabOf } from "./PaperTabShell";
-import { PaperRulesTab } from "./PaperRulesTab";
+import { PaperOrdersPanel } from "./PaperTabShell";
 import { PaperWatchPanel } from "./PaperWatchPanel";
 
 const POLL_MS = 2000;
@@ -36,37 +36,51 @@ const visibleSnapshot = () => document.visibilityState === "visible";
 /** Trạng thái realtime lần hỏi gần nhất, giữ giữa các lần mở thẻ: đổi trang rồi quay lại không phải chờ hỏi lại mới hiện bảng giá (đỡ nhảy form). */
 let known: { enabled: boolean; open: boolean; resolved: boolean } = { enabled: false, open: false, resolved: false };
 
-/** Bước giá của mã; `enabled` false khi tài khoản hoặc máy chủ không có quyền realtime: khi đó `data` là ảnh chụp cuối phiên. */
-function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boolean; data: RealtimeDepth | null; dataSymbol: string | null; offline: boolean } {
-  const [status, setStatus] = useState<{ enabled: boolean; open: boolean; resolved: boolean }>(known);
+type DepthStatus = typeof known;
+
+/** Quyền và giờ realtime của tài khoản: chỉ đổi khi có quyền hay phiên mở, nên nằm ở thẻ (PaperTradeCard); số bước giá đổi
+ *  2 giây một lần nằm ở DepthProvider. */
+function useDepthStatus(on: boolean): DepthStatus {
+  const [status, setStatus] = useState<DepthStatus>(known);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      sharedRealtimeStatus()
+        .then((s) => {
+          if (!alive) return;
+          known = { enabled: s.enabled, open: s.market_open, resolved: true };
+          setStatus(known);
+          if (s.enabled && !s.market_open) timer = setTimeout(check, STATUS_MS);
+        })
+        .catch(() => {
+          if (alive) setStatus({ enabled: false, open: false, resolved: true });   // 403: không phải admin, chưa bật
+        });
+    };
+    check();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [on]);
+  return status;
+}
+
+/** Bước giá đang hiện và cờ `stale` (đang chờ mã mới, số còn của mã cũ): các ô realtime đọc từ đây, nên mỗi lần hỏi lại
+ *  (2 giây) chỉ các ô này vẽ lại, không kéo theo cả thẻ và form đặt lệnh. */
+const DepthCtx = createContext<{ d: RealtimeDepth | null; stale: boolean; sym: string | null; offline: boolean }>({ d: null, stale: false, sym: null, offline: false });
+
+/** Hỏi bước giá của mã và giao cho các ô đọc DepthCtx. `children` do PaperTradeCard dựng nên giữ nguyên giữa các lần hỏi.
+ *  `status.enabled` false (tài khoản hoặc máy chủ không có quyền realtime): số là ảnh chụp cuối phiên. `paused`: tab Đặt lệnh
+ *  đang ẩn, giữ số cuối và không hỏi; hiện lại thì hỏi ngay. */
+function DepthProvider({ symbol, on, status, paused, children }: { symbol: string; on: boolean; status: DepthStatus; paused: boolean; children: ReactNode }) {
   const [snap, setSnap] = useState<{ symbol: string; depth: RealtimeDepth } | null>(null);
   const [result, setResult] = useState<{ symbol: string; depth: RealtimeDepth } | null>(null);
   // Mã đang mất kết nối: lần hỏi gần nhất lỗi hoặc quá STALE_MS chưa có kết quả mới; về null khi hỏi lại thành công
   const [offlineSym, setOfflineSym] = useState<string | null>(null);
   const visible = useSyncExternalStore(subscribeVisibility, visibleSnapshot, () => true);
   const allowed = on && symbol !== SYNTHETIC;
-
-  useEffect(() => {
-    if (!on) return;
-    const ctl = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const check = () => {
-      getRealtime(ctl.signal)
-        .then((s) => {
-          known = { enabled: s.enabled, open: s.market_open, resolved: true };
-          setStatus(known);
-          if (s.enabled && !s.market_open) timer = setTimeout(check, STATUS_MS);
-        })
-        .catch(() => {
-          if (!ctl.signal.aborted) setStatus({ enabled: false, open: false, resolved: true });   // 403: không phải admin, chưa bật
-        });
-    };
-    check();
-    return () => {
-      ctl.abort();
-      clearTimeout(timer);
-    };
-  }, [on]);
 
   // Không có realtime: một lần ảnh chụp cuối phiên của mã (mọi tài khoản đọc được)
   const snapOn = allowed && status.resolved && !status.enabled;
@@ -78,7 +92,7 @@ function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boo
   }, [snapOn, symbol]);
 
   // Trong phiên: hỏi đều; ngoài phiên: hỏi một lần để xem ảnh chụp cuối ngày
-  const active = allowed && status.enabled && visible;
+  const active = allowed && status.enabled && visible && !paused;
   useEffect(() => {
     if (!active) return;
     const ctl = new AbortController();
@@ -110,11 +124,14 @@ function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boo
     };
   }, [active, symbol, status.open]);
 
-  // `capable`: có hỏi bước giá (kể cả ảnh chụp cuối phiên) nên khối trong tab Đặt lệnh luôn có chỗ, đổi mã hay sang DEMO không làm form nhảy.
   // Đổi mã: giữ bước giá của mã cũ (làm mờ) tới khi mã mới về, không về trống (Zero-Reset on Symbol Change); DEMO không có.
-  const shown = status.enabled ? result : snap;
-  return { enabled: allowed && status.enabled, capable: on, data: allowed ? shown?.depth ?? null : null,
-    dataSymbol: allowed ? shown?.symbol ?? null : null, offline: active && result != null && offlineSym === symbol };
+  const shown = allowed ? (status.enabled ? result : snap) : null;
+  const d = shown?.depth ?? null;
+  const sym = shown?.symbol ?? null;
+  const stale = sym != null && sym !== symbol;
+  const offline = active && result != null && offlineSym === symbol;
+  const value = useMemo(() => ({ d, stale, sym, offline }), [d, stale, sym, offline]);
+  return <DepthCtx.Provider value={value}>{children}</DepthCtx.Provider>;
 }
 
 /** Giá tham chiếu, trần, sàn của mã để tô màu giá. */
@@ -252,10 +269,6 @@ function DepthLadder({ d, onPick, compact = false, offline = false }: { d: Realt
   );
 }
 
-/** Bước giá đang hiện và cờ `stale` (đang chờ mã mới, số còn của mã cũ): các ô realtime đọc từ đây, nên mỗi lần hỏi lại
- *  (2 giây) chỉ các ô này vẽ lại, không kéo theo cả form đặt lệnh. */
-const DepthCtx = createContext<{ d: RealtimeDepth | null; stale: boolean; sym: string | null; offline: boolean }>({ d: null, stale: false, sym: null, offline: false });
-
 /** Bảng 3 bước giá của tab Đặt lệnh; mã cũ còn hiện thì mờ và không bấm được (giá thuộc mã khác). Mất kết nối thì giữ số
  *  cuối (mờ, vẫn bấm được để điền giá) và dòng ghi dưới bảng nói rõ giờ của số đó. */
 const LadderSlot = memo(function LadderSlot({ onPick }: { onPick: (p: number) => void }) {
@@ -347,13 +360,52 @@ function footNote(cov: RealtimeDepth["coverage"] | undefined): string {
   return cov && cov.length > 0 ? `Dữ liệu DNSE lưu từ ${fmtTime(cov[0].from)} · chỉ để tham khảo` : "Dữ liệu DNSE · chỉ để tham khảo";
 }
 
+/** Một dòng lệnh khớp. Props là giá trị đơn nên `memo` bỏ qua dòng cũ: mỗi lần hỏi lại chỉ dòng mới được vẽ. */
+const TapeRow = memo(function TapeRow({ time, side, qty, price, change, refPrice, ceiling, floor, onPick }: {
+  time: string; side: DepthTick["side"]; qty: number; price: number; change: number | null;
+  refPrice: number | null; ceiling: number | null; floor: number | null; onPick: (p: number) => void;
+}) {
+  const band = { ref: refPrice, ceiling, floor };
+  return (
+    <tr className="border-t border-line">
+      <td className="py-1 font-mono text-fg-2 tabular-nums">{fmtTime(time)}</td>
+      <td className="py-1 text-center"><SideBadge side={side} /></td>
+      <td className="py-1 text-right font-mono text-fg tabular-nums">{fmtInt(qty)}</td>
+      <td className="py-1 text-right"><PriceButton price={price} band={band} onPick={onPick} plain /></td>
+      <td className={cx("py-1 text-right font-mono tabular-nums", tone(price, band))}>{changeText(price, change, refPrice)}</td>
+    </tr>
+  );
+});
+
+/** Một mức giá ở tab con Mức giá; `width` là độ dài thanh KL (% so với mức lớn nhất). */
+const LevelRow = memo(function LevelRow({ price, qty, buy, sell, width, refPrice, ceiling, floor, onPick }: {
+  price: number; qty: number; buy: number; sell: number; width: number;
+  refPrice: number | null; ceiling: number | null; floor: number | null; onPick: (p: number) => void;
+}) {
+  return (
+    <tr className="border-t border-line">
+      <td className="py-1 pr-2 text-right"><PriceButton price={price} band={{ ref: refPrice, ceiling, floor }} onPick={onPick} plain /></td>
+      {/* Volume profile: số KL rồi thanh mảnh 3px ở mép dưới, từ trái sang phải, dài theo mức có KL lớn nhất;
+          trong thanh phần xanh là mua chủ động, phần đỏ là bán chủ động (còn lại là lệnh không rõ bên, màu trung tính) */}
+      <td className="px-2 pt-1 pb-0.5 text-right">
+        <span className="block font-mono text-fg tabular-nums">{fmtInt(qty)}</span>
+        <span aria-hidden="true" className="mt-0.5 flex h-[3px] overflow-hidden rounded-full bg-fg-2/20" style={{ width: `${width}%` }}>
+          <span className="h-full bg-pos" style={{ width: `${qty > 0 ? (buy / qty) * 100 : 0}%` }} />
+          <span className="h-full bg-neg" style={{ width: `${qty > 0 ? (sell / qty) * 100 : 0}%` }} />
+        </span>
+      </td>
+      <td className={cx("px-2 py-1 text-right font-mono tabular-nums", buy > 0 ? "text-pos" : "text-muted")}>{fmtInt(buy)}</td>
+      <td className={cx("py-1 pl-2 text-right font-mono tabular-nums", sell > 0 ? "text-neg" : "text-muted")}>{fmtInt(sell)}</td>
+    </tr>
+  );
+});
+
 function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | null; symbol: string; onPick: (p: number) => void; offline?: boolean }) {
   const [tab, setTab] = useState<TapeTab>("time");
   const [older, setOlder] = useState<{ symbol: string; rows: DepthTick[] }>({ symbol, rows: [] });
   const [loading, setLoading] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const id = useId();
-  const ref = d?.ref;
   const maxQty = Math.max(0, ...(d?.price_levels ?? []).map((x) => x.qty));
   // 50 lệnh mới nhất hỏi lại mỗi 2 giây; trang cũ hơn nối sau, bỏ phần đã có trong 50 lệnh đầu
   const head = d?.trades ?? [];
@@ -434,13 +486,8 @@ function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | nul
             </thead>
             <tbody>
               {rows.map((x) => (
-                <tr key={x.seq} className="border-t border-line">
-                  <td className="py-1 font-mono text-fg-2 tabular-nums">{fmtTime(x.time)}</td>
-                  <td className="py-1 text-center"><SideBadge side={x.side} /></td>
-                  <td className="py-1 text-right font-mono text-fg tabular-nums">{fmtInt(x.qty)}</td>
-                  <td className="py-1 text-right"><PriceButton price={x.price} band={d} onPick={onPick} plain /></td>
-                  <td className={cx("py-1 text-right font-mono tabular-nums", tone(x.price, d))}>{changeText(x.price, x.change, ref)}</td>
-                </tr>
+                <TapeRow key={x.seq} time={x.time} side={x.side} qty={x.qty} price={x.price} change={x.change} onPick={onPick}
+                  refPrice={d.ref} ceiling={d.ceiling} floor={d.floor} />
               ))}
               {more && (
                 <tr className="border-t border-line">
@@ -467,21 +514,8 @@ function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | nul
             </thead>
             <tbody>
               {d.price_levels.map((x) => (
-                <tr key={x.price} className="border-t border-line">
-                  <td className="py-1 pr-2 text-right"><PriceButton price={x.price} band={d} onPick={onPick} plain /></td>
-                  {/* Volume profile: số KL rồi thanh mảnh 3px ở mép dưới, từ trái sang phải, dài theo mức có KL lớn nhất;
-                      trong thanh phần xanh là mua chủ động, phần đỏ là bán chủ động (còn lại là lệnh không rõ bên, màu trung tính) */}
-                  <td className="px-2 pt-1 pb-0.5 text-right">
-                    <span className="block font-mono text-fg tabular-nums">{fmtInt(x.qty)}</span>
-                    <span aria-hidden="true" className="mt-0.5 flex h-[3px] overflow-hidden rounded-full bg-fg-2/20"
-                      style={{ width: `${maxQty > 0 ? (x.qty / maxQty) * 100 : 0}%` }}>
-                      <span className="h-full bg-pos" style={{ width: `${x.qty > 0 ? (x.buy / x.qty) * 100 : 0}%` }} />
-                      <span className="h-full bg-neg" style={{ width: `${x.qty > 0 ? (x.sell / x.qty) * 100 : 0}%` }} />
-                    </span>
-                  </td>
-                  <td className={cx("px-2 py-1 text-right font-mono tabular-nums", x.buy > 0 ? "text-pos" : "text-muted")}>{fmtInt(x.buy)}</td>
-                  <td className={cx("py-1 pl-2 text-right font-mono tabular-nums", x.sell > 0 ? "text-neg" : "text-muted")}>{fmtInt(x.sell)}</td>
-                </tr>
+                <LevelRow key={x.price} price={x.price} qty={x.qty} buy={x.buy} sell={x.sell} width={maxQty > 0 ? (x.qty / maxQty) * 100 : 0}
+                  refPrice={d.ref} ceiling={d.ceiling} floor={d.floor} onPick={onPick} />
               ))}
             </tbody>
           </table>
@@ -498,13 +532,37 @@ function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | nul
   );
 }
 
+/** Nội dung tab Khớp lệnh: đọc DepthCtx tại đây để mỗi lần hỏi lại không vẽ lại cả thẻ. */
+function TradesPane({ symbol, onPick }: { symbol: string; onPick: (p: number) => void }) {
+  const { d, stale, sym, offline } = useContext(DepthCtx);
+  return (
+    <div aria-busy={stale} className={cx("transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
+      {/* Bấm một giá: điền vào ô Giá của khung Mua / Bán bên cạnh */}
+      <Trades d={d} symbol={sym ?? symbol} onPick={onPick} offline={offline} />
+    </div>
+  );
+}
+
+const InfoBody = memo(PaperInfo);
+
+/** Nội dung tab Thông tin: chỉ vẽ lại phần thân khi Room ngoại đổi; ô giá, KL tự đọc DepthCtx. */
+function InfoPane({ symbol, live }: { symbol: string; live: { lead: ReactNode; foreign: ReactNode } | null }) {
+  const { d, stale } = useContext(DepthCtx);
+  return <InfoBody symbol={symbol} live={live} liveRoom={stale ? undefined : d?.foreign?.room} />;
+}
+
+/** Tab Quy tắc bán ít mở: gói JS riêng, tải khi bấm (hoặc lúc trang rảnh). */
+const PaperRulesTab = dynamic(() => import("./PaperRulesTab").then((m) => m.PaperRulesTab), {
+  loading: () => <Card aria-busy="true"><div role="status" className="flex flex-col gap-4"><span className="sr-only">Đang tải quy tắc bán…</span><Skeleton className="h-6 w-64" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div></Card>,
+});
+
 type MainTab = "order" | "depth" | "info" | "orders" | "rules";
 
 /** Bố cục tab Đặt lệnh (05/12/2026): hàng tab [Biểu đồ] [Khớp lệnh] [Sổ lệnh] [Quy tắc bán] [Thông tin] nằm dưới tiêu đề trang (createPortal vào
  *  chỗ của PaperTabs). Biểu đồ là biểu đồ và danh mục đang nắm giữ (`main`), Khớp lệnh, Thông tin, Sổ lệnh thay chỗ đó ở cột trái; khung
  *  Mua / Bán (`children`) luôn ở cột phải 380px, không còn tab riêng, nên vừa đọc lệnh khớp vừa đặt lệnh được. Không có
  *  nến realtime (#70) thì không có Khớp lệnh. */
-export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusOrder = 0, rulesVersion = 0, onRulesChanged, onSell, main, children }: {
+export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusOrder = 0, rulesVersion = 0, onRulesChanged, onSell, active = true, main, children }: {
   symbol: string;
   /** Tài khoản đang xem (`?tai-khoan=`), cho cột Danh mục và tab Sổ lệnh */
   account: string | null;
@@ -519,18 +577,21 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
   onSell?: (s: string) => void;
   /** Tài khoản còn đặt lệnh được (giải đã kết thúc thì không hỏi bước giá) */
   live: boolean;
+  /** Hàm ổn định (useCallback): bảng giá và form (`memo`) chỉ vẽ lại khi cần */
   onPick: (price: number) => void;
+  /** Tab Đặt lệnh đang hiện; ẩn thì tạm dừng hỏi bước giá và cột Danh mục, không vẽ hàng tab con */
+  active?: boolean;
   /** Nội dung tab Biểu đồ ở cột giữa: biểu đồ, danh mục; luôn giữ trong cây (ẩn bằng CSS) để biểu đồ không dựng lại */
   main: ReactNode;
   /** Hàm nhận khối bảng giá (null khi không có realtime) để form đặt nó dưới thanh Mua / Bán */
   children: ReactNode | ((ladder: ReactNode, dayStats: ReactNode) => ReactNode);
 }) {
-  const { enabled, capable, data, dataSymbol, offline } = useDepth(symbol, live);
-  const stale = dataSymbol != null && dataSymbol !== symbol;
-  const depthValue = useMemo(() => ({ d: data, stale, sym: dataSymbol, offline }), [data, stale, dataSymbol, offline]);
+  const status = useDepthStatus(live);
+  const enabled = live && symbol !== SYNTHETIC && status.enabled;
+  // Có hỏi bước giá (kể cả ảnh chụp cuối phiên) thì khối trong form luôn có chỗ: đổi mã hay sang DEMO không làm form nhảy
+  const capable = live;
   // Phần tử ổn định giữa các lần hỏi lại: form đặt lệnh (React.memo) không vẽ lại mỗi 2 giây
-  const pickRef = useCallback((price: number) => onPick(price), [onPick]);
-  const ladder = useMemo(() => (capable ? <LadderSlot onPick={pickRef} /> : null), [capable, pickRef]);
+  const ladder = useMemo(() => (capable ? <LadderSlot onPick={onPick} /> : null), [capable, onPick]);
   const dayStats = useMemo(() => (capable ? <DayStatsSlot /> : null), [capable]);
   const liveCells = useMemo(() => (enabled ? { lead: <LiveLead />, foreign: <LiveForeign /> } : null), [enabled]);
   const [tab, setTab] = useState<MainTab>("order");
@@ -541,7 +602,6 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
     setTab("order");
   }
   const tabsSlot = usePaperTabsSlot();
-  const onPage = paperTabOf(usePathname()) === "overview";
 
   const tabs: [MainTab, string][] = enabled
     ? [["order", "Biểu đồ"], ["depth", "Khớp lệnh"], ["orders", "Sổ lệnh"], ["rules", "Quy tắc bán"], ["info", "Thông tin"]]
@@ -569,13 +629,13 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
     </div>
   );
   return (
-    <DepthCtx.Provider value={depthValue}>
-      {tabsSlot && onPage && createPortal(bar, tabsSlot)}
+    <DepthProvider symbol={symbol} on={live} status={status} paused={!active}>
+      {tabsSlot && active && createPortal(bar, tabsSlot)}
       {/* Từ 1360px: cột Danh mục 260px bên trái (ghim khi cuộn). Khung Mua / Bán rộng cố định 380px bên phải, cột giữa giãn
           hết phần còn lại; màn hẹp xếp chồng, không có cột Danh mục (đã có ô tìm mã) */}
       <div className="flex flex-col gap-4 sm:gap-5 min-[1360px]:flex-row">
       <aside aria-label="Danh mục cổ phiếu" className="hidden min-[1360px]:block min-[1360px]:w-[260px] min-[1360px]:shrink-0">
-        <div className="sticky top-24"><PaperWatchPanel account={account} symbol={symbol} onPick={onSymbol} /></div>
+        <div className="sticky top-24"><PaperWatchPanel account={account} symbol={symbol} onPick={onSymbol} active={active} /></div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5 wide:flex-row">
         <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${shown}`} className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
@@ -584,16 +644,13 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
           {shown === "depth" && (
             <Card labelledBy={`${id}-depth-h`}>
               <h2 id={`${id}-depth-h`} className="sr-only">Khớp lệnh {symbol}</h2>
-              <div aria-busy={stale} className={cx("transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
-                {/* Bấm một giá: điền vào ô Giá của khung Mua / Bán bên cạnh */}
-                <Trades d={data} symbol={dataSymbol ?? symbol} onPick={onPick} offline={offline} />
-              </div>
+              <TradesPane symbol={symbol} onPick={onPick} />
             </Card>
           )}
           {shown === "info" && (
             <Card labelledBy={`${id}-info-h`}>
               <h2 id={`${id}-info-h`} className="sr-only">Thông tin {symbol}</h2>
-              <PaperInfo symbol={symbol} live={liveCells} liveRoom={stale ? undefined : data?.foreign?.room} />
+              <InfoPane symbol={symbol} live={liveCells} />
             </Card>
           )}
           {/* Sổ lệnh (trước là mục riêng của menu): mở lại thì tải lại, hiện ngay bản cache nếu có */}
@@ -612,6 +669,6 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
         </div>
       </div>
       </div>
-    </DepthCtx.Provider>
+    </DepthProvider>
   );
 }

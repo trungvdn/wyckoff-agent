@@ -2,6 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { ACCOUNT_SECURITY_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
+import { shareInflight } from "./shareInflight";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
@@ -1051,6 +1052,9 @@ export function getRealtime(signal?: AbortSignal) {
   return request<RealtimeStatus>(`${base()}/api/realtime`, { cache: "no-store", signal });
 }
 
+/** Như `getRealtime`, gộp các nơi cùng hỏi lúc mở trang (biểu đồ, bước giá) vào một request; không hủy được. */
+export const sharedRealtimeStatus = shareInflight(() => getRealtime());
+
 /** Nến hôm nay đang hình thành của một mã, chưa dùng cho phân tích. */
 export function getRealtimeBar(symbol: string, tf: Timeframe, signal?: AbortSignal) {
   return request<RealtimeBar>(`${base()}/api/realtime/${enc(symbol)}?tf=${tf}`, { cache: "no-store", signal });
@@ -1087,6 +1091,12 @@ export function getPaper(signal?: AbortSignal, account?: string | null) {
 export function getPaperAccounts(signal?: AbortSignal) {
   return request<{ accounts: PaperAccountOption[] }>(`${base()}/api/paper/accounts`, { cache: "no-store", signal });
 }
+
+/** Như `getPaperAccounts`, gộp ô chọn tài khoản và phần tải trước của trang Đặt lệnh vào một request; không hủy được. */
+export const sharedPaperAccounts = shareInflight(() => getPaperAccounts());
+
+/** Như `getSession`, gộp thanh menu và dòng thông báo trang lúc mở trang vào một request; không hủy được. */
+export const sharedSession = shareInflight(() => getSession());
 
 /** Mã có dữ liệu giá kèm tên công ty cho ô tìm cổ phiếu (#90). */
 export function getSymbols(signal?: AbortSignal) {

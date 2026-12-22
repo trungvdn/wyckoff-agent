@@ -6,12 +6,13 @@
 import { Plus, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { memo, useEffect, useId, useState } from "react";
-import { Modal, errMessage, inputCls, parsePrice } from "@/components/portfolio/OrderTicket";
+import { Modal, errMessage, inputCls, parsePrice } from "@/components/portfolio/orderFormBits";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { addPaperRule, checkPaperOrder, getPaperQuote, placePaperOrder } from "@/lib/api";
 import { boardPriceInput, fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtRate } from "@/lib/format";
 import { SYMBOL_RE } from "@/lib/market";
+import { idleQueue } from "@/lib/whenIdle";
 import type { PaperCheck, PaperKind, PaperOrderInput, PaperOverview, PaperQuote, PaperSide } from "@/lib/types";
 import { LOT, borrowPart, cashNeeded, estimateOrder, quickQty, roundToTick, stepPrice, stepQty } from "./estimate";
 import { ExitPresets, NO_PRESET, presetText, type ExitPreset } from "./ExitPresets";
@@ -56,6 +57,12 @@ function CapitalMode({ margin, ratio, disabled, onChange, title }: {
   );
 }
 
+/** Phần của tài khoản mà form dùng; trang giữ nguyên tham chiếu khi các số này không đổi (form không vẽ lại theo giá). */
+export type TicketAccount = Pick<PaperOverview, "available_cash" | "config"> & {
+  margin: Pick<PaperOverview["margin"], "allowed" | "power_marginable">;
+  positions: Pick<PaperOverview["positions"][number], "symbol" | "available" | "pending">[];
+};
+
 export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellRequest = 0, sideRequest = null, rulesVersion = 0, ladder = null, dayStats = null }: {
   /** Hàng Thấp / TB / Cao của phiên (từ PaperTradeCard), hiện ngay dưới Tham chiếu / Trần / Sàn */
   dayStats?: React.ReactNode;
@@ -63,7 +70,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
   ladder?: React.ReactNode;
   symbol: string;
   onSymbol: (s: string) => void;
-  account: PaperOverview;
+  account: TicketAccount;
   onPlaced: () => void;
   /** Giá bấm ở khung Bước giá (#89); `n` tăng mỗi lần bấm để bấm lại cùng giá vẫn điền */
   pick?: { price: number; n: number } | null;
@@ -159,13 +166,15 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
     return () => ctrl.abort();
   }, [symbol, kind, quoteCache, quoteAttempt]);
   const held = account.positions.map((p) => p.symbol).join(",");
+  const firstQuoteDone = quoted != null;
   useEffect(() => {
+    if (!held || !firstQuoteDone) return;
     const ctrl = new AbortController();
-    for (const s of held ? held.split(",") : []) {
-      if (!quoteCache.has(`${s}|LO`)) getPaperQuote(s, "LO", ctrl.signal).then((q) => { quoteCache.set(`${s}|LO`, q); }).catch(() => undefined);
-    }
-    return () => ctrl.abort();
-  }, [held, quoteCache]);
+    // Sau khi báo giá của mã đang xem đã về, lúc trang rảnh, từng mã một: không tranh mạng, không hỏi trùng mã đang xem
+    const stop = idleQueue(held.split(",").map((s) => () => (quoteCache.has(`${s}|LO`) ? undefined
+      : getPaperQuote(s, "LO", ctrl.signal).then((q) => { quoteCache.set(`${s}|LO`, q); }))));
+    return () => { stop(); ctrl.abort(); };
+  }, [held, firstQuoteDone, quoteCache]);
   const quote = quoted?.key === quoteKey ? quoted.quote : quoteCache.get(quoteKey) ?? null;
   const quoteError = quoted?.key === quoteKey ? quoted.error : null;
   // Đang tải giá mã mới: vẫn hiện Tham chiếu / Trần / Sàn, sàn giao dịch của lần trước (mờ, không bấm được) để khung

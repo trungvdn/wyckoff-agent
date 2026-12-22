@@ -107,7 +107,7 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
         <ul id={listId} role="listbox" aria-label="Kết quả tìm cổ phiếu"
           className={cx("m-0 list-none overflow-y-auto rounded-lg", wide
             ? "mt-2 max-h-[min(40dvh,22rem)] overscroll-contain"
-            : cx("absolute right-0 left-0 z-30 max-h-80 border border-line-strong bg-raised p-1 shadow-lg sm:right-auto sm:w-[28rem] sm:max-w-[calc(100vw-2rem)]", compact ? "top-9" : "top-11"))}>
+            : cx("absolute right-0 left-0 z-30 max-h-80 border border-line-strong bg-raised p-1 shadow-lg sm:right-auto sm:w-[28rem] sm:max-w-[calc(100vw-2rem)]", compact ? "top-9 min-w-[min(18rem,calc(100vw-5rem))]" : "top-11"))}>
           {failed ? (
             <li className="px-3 py-2 text-xs text-neg">Không tải được danh sách mã, bấm lại vào ô để thử lại.</li>
           ) : !items ? (

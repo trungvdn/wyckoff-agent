@@ -3,7 +3,7 @@
 // Nến realtime (#70, docs/broker-dnse.md#nến-realtime-70): chỉ admin trên máy chủ đã bật. Hỏi nến đang hình thành mỗi
 // 3 giây khi nút Trực tiếp bật, đang trong giờ giao dịch và tab đang hiện. Nến này chỉ để xem, không dùng cho phân tích.
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { getRealtime, getRealtimeBar } from "@/lib/api";
+import { getRealtimeBar, sharedRealtimeStatus } from "@/lib/api";
 import type { RealtimeBar, Timeframe } from "@/lib/types";
 
 const POLL_MS = 3000;
@@ -64,8 +64,9 @@ export const STALE_MS = 10_000;
 
 /** `always`: không đọc công tắc Trực tiếp đã lưu (`wyckoff_realtime`), luôn hỏi khi tài khoản và máy chủ cho phép. Biểu đồ
  *  Đầu tư giả lập dùng (người dùng chốt 21/12/2026): trang đó không có nút bật lại, tắt ở biểu đồ Wyckoff từng làm mất nến
- *  hôm nay ở đây. */
-export function useRealtime(symbol: string, tf: Timeframe, { always = false }: { always?: boolean } = {}): Realtime {
+ *  hôm nay ở đây.
+ *  `paused`: nơi hiện giá đang ẩn (tab giữ sống của Đầu tư giả lập): tạm dừng hỏi, giữ số cuối; hết ẩn thì hỏi ngay. */
+export function useRealtime(symbol: string, tf: Timeframe, { always = false, paused = false }: { always?: boolean; paused?: boolean } = {}): Realtime {
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const saved = useSyncExternalStore(subscribeSaved, savedSnapshot, () => true);
@@ -81,27 +82,28 @@ export function useRealtime(symbol: string, tf: Timeframe, { always = false }: {
   // Trạng thái: 403 (không phải admin, chưa bật) coi như tắt và không hỏi lại
   useEffect(() => {
     if (!allowed) return;
-    const ctl = new AbortController();
+    let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
-      getRealtime(ctl.signal)
+      sharedRealtimeStatus()
         .then((s) => {
+          if (!alive) return;
           setEnabled(s.enabled);
           setOpen(s.market_open);
           if (s.enabled && !s.market_open) timer = setTimeout(check, STATUS_MS);
         })
         .catch(() => {
-          if (!ctl.signal.aborted) setEnabled(false);
+          if (alive) setEnabled(false);
         });
     };
     check();
     return () => {
-      ctl.abort();
+      alive = false;
       clearTimeout(timer);
     };
   }, [allowed]);
 
-  const polling = allowed && enabled && on && open && visible;
+  const polling = allowed && enabled && on && open && visible && !paused;
   useEffect(() => {
     if (!polling) return;
     const ctl = new AbortController();

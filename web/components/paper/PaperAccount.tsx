@@ -6,7 +6,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
-import { getPaperAccounts } from "@/lib/api";
+import { sharedPaperAccounts } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { isPaperPage, PAPER_ACCOUNT_PARAM, paperHref } from "@/lib/market";
 import type { PaperAccountOption } from "@/lib/types";
@@ -47,9 +47,9 @@ export function PaperAccountPicker({ action }: { action?: ReactNode }) {
   const pick = usePickPaperAccount();
   const [options, setOptions] = useState<PaperAccountOption[] | null>(null);
   useEffect(() => {
-    const ctrl = new AbortController();
-    getPaperAccounts(ctrl.signal).then((r) => setOptions(r.accounts)).catch(() => setOptions([]));
-    return () => ctrl.abort();
+    let alive = true;
+    sharedPaperAccounts().then((r) => { if (alive) setOptions(r.accounts); }).catch(() => { if (alive) setOptions([]); });
+    return () => { alive = false; };
   }, []);
   if (!options || (options.length === 0 && !account)) return action ? <>{action}</> : null;
   const current = options.find((o) => o.code === account) ?? null;

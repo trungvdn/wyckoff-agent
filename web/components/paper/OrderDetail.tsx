@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { fmtBoardPrice, fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import type { PaperOrder } from "@/lib/types";
 import { SIDE } from "./labels";
-import { FillDetail } from "./PaperOverviewView";
+import { FillDetail } from "./OrderRows";
 import { SideBadge, StatusBadge } from "./ui/Badges";
 import { DetailList, Drawer } from "./ui/Drawer";
 

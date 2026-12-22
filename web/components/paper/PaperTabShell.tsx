@@ -11,19 +11,15 @@
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { FadeIn } from "@/components/layout/PageTransition";
-import { Card, cx } from "@/components/ui/Card";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { cx } from "@/components/ui/Card";
 import { getPaper, getPaperAssets, getPaperBoard, getPaperHistory, getPaperOrders } from "@/lib/api";
 import { isPaperPage, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PAPER_PRICE_PARAM, PAPER_RULE_PARAM, PAPER_SYMBOL_PARAM } from "@/lib/market";
 import { cachedPaperTab, PAPER_ASSETS_DEFAULT_PERIOD, PAPER_BOARD_DEFAULT_GROUP, type PaperTab, type PaperTabData } from "@/lib/paperTabCache";
 import type { PaperSide } from "@/lib/types";
+import { idleQueue } from "@/lib/whenIdle";
 import { LoadError } from "./LoadError";
-import { PaperBoardView } from "./PaperBoardView";
-import { PaperAssetsView } from "./PaperAssetsView";
 import { usePaperAccount } from "./PaperAccount";
-import { PaperHistoryView } from "./PaperHistoryView";
-import { PaperOrdersView } from "./PaperOrdersView";
-import { PaperOverviewView } from "./PaperOverviewView";
+import { PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton, paperTabJobs, preloadPaperTab } from "./lazyViews";
 
 const TABS: PaperTab[] = ["board", "overview", "orders", "assets", "history"];
 export const PAPER_TAB_HREF: Record<PaperTab, string> = { board: PAPER_BOARD_HREF, overview: PAPER_HREF, orders: PAPER_ORDERS_HREF, history: PAPER_HISTORY_HREF, assets: PAPER_ASSETS_HREF };
@@ -104,19 +100,12 @@ export function PaperChildTab({ tab, children }: { tab: PaperTab; children: Reac
   return <>{children}</>;
 }
 
-function TabSkeleton() {
-  return (
-    <main aria-busy="true" className="flex min-h-[60vh] flex-col gap-4 sm:gap-5">
-      <Card className="min-h-[60vh]"><Skeleton /><Skeleton /><Skeleton /></Card>
-    </main>
-  );
-}
-
 /** Tab dựng ở trình duyệt khi mở lần đầu: bản cache hiện ngay (0ms), số mới về thì thay. */
 function LazyTab<T extends PaperTab>({ tab, account, embedded = false }: { tab: T; account: string | null; embedded?: boolean }) {
   const [state, setState] = useState<{ data: PaperTabData[T] | null; fresh: boolean }>(() => ({ data: cachedPaperTab(tab, account), fresh: false }));
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);   // tăng khi bấm Thử lại: chạy lại việc tải
+  useEffect(() => { preloadPaperTab(tab).catch(() => undefined); }, [tab]);   // gói JS của tab, song song với số liệu
   useEffect(() => {
     let alive = true;
     const load: Promise<unknown> = tab === "board" ? getPaperBoard(cachedPaperTab("board", account)?.group ?? PAPER_BOARD_DEFAULT_GROUP, account)
@@ -160,6 +149,8 @@ export function PaperTabShell({ children }: { children: ReactNode }) {
   const [childTab, setChildTab] = useState<PaperTab>(active);
   const [visited, setVisited] = useState<ReadonlySet<PaperTab>>(() => new Set([active]));
   if (!visited.has(active)) setVisited(new Set(visited).add(active));
+  // Gói JS của các tab khác tải lần lượt lúc trang rảnh: lần tải đầu nhẹ mà bấm sang tab vẫn hiện ngay
+  useEffect(() => idleQueue(paperTabJobs()), []);
   useEffect(() => { document.title = `${TITLE[active]} · Paper2Pro`; }, [active]);
   const [request, setRequest] = useState<PaperSymbolRequest | null>(null);
   const sendToOrder = useCallback((symbol: string, side?: PaperSide, price?: number) => {

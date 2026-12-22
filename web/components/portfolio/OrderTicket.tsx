@@ -4,14 +4,17 @@
 // trang Cổ phiếu (#72) mở OrderTicketDialog với mã điền sẵn. Mọi lệnh qua Kiểm tra lệnh (server kiểm tra lô 100, bước giá,
 // trần/sàn, sức mua) rồi hộp xác nhận mới gửi. Không điền giá hay khối lượng từ tín hiệu Wyckoff, không gợi ý mua bán.
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
-import { ApiError, checkDnseOrder, placeDnseOrder, sendDnseOtp, verifyDnseOtp } from "@/lib/api";
+import { checkDnseOrder, placeDnseOrder, sendDnseOtp, verifyDnseOtp } from "@/lib/api";
 import { fmtDateTime, fmtInt, fmtMillion, fmtPrice } from "@/lib/format";
 import { ORDER_BOOK_HREF, SYMBOL_RE } from "@/lib/market";
 import type { OrderBook, OrderCheck, OrderInput, OrderSide, TradingStatus } from "@/lib/types";
+import { Modal, errMessage, inputCls, parsePrice } from "./orderFormBits";
 import { SellRules } from "./SellRules";
+
+export { Modal, errMessage, inputCls, parsePrice } from "./orderFormBits";
 
 export const SIDE_LABEL: Record<string, string> = { buy: "Mua", sell: "Bán" };
 const CHECK_MARK: Record<OrderCheck["checks"][number]["status"], { text: string; cls: string }> = {
@@ -19,41 +22,6 @@ const CHECK_MARK: Record<OrderCheck["checks"][number]["status"], { text: string;
   fail: { text: "Không đạt", cls: "text-neg" },
   unknown: { text: "Chưa kiểm tra được", cls: "text-event" },
 };
-
-export const inputCls =
-  "h-11 w-full rounded-lg border border-line-strong bg-sunken px-3 text-sm text-fg outline-none focus:border-muted";
-
-/** "27,05" hoặc "27.05" -> 27.05; không hợp lệ -> null. */
-export function parsePrice(raw: string): number | null {
-  const v = Number(raw.trim().replace(/\s/g, "").replace(",", "."));
-  return Number.isFinite(v) && v > 0 ? v : null;
-}
-
-export function errMessage(err: unknown, fallback: string): { message: string; code?: string } {
-  return err instanceof ApiError ? { message: err.message, code: err.code } : { message: fallback };
-}
-
-/** Hộp thoại gốc `<dialog>` mở bằng showModal như các hộp khác của Danh mục. */
-export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-label={label}
-      onClose={onClose}
-      className="m-auto w-[520px] max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-5 text-sm text-fg backdrop:bg-black/60"
-    >
-      <div className="flex flex-col gap-3">
-        <p className="m-0 text-[13px] font-semibold">{label}</p>
-        {children}
-      </div>
-    </dialog>
-  );
-}
 
 // ------------------------------------------------------------------ OTP
 

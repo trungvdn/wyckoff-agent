@@ -5,7 +5,7 @@
 // được trừ khi khớp sau phiên. Server kiểm tra như lúc đặt lệnh; hộp này chỉ hiển thị.
 import { Loader2, Minus, PencilLine, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { errMessage, parsePrice } from "@/components/portfolio/OrderTicket";
+import { errMessage, parsePrice } from "@/components/portfolio/orderFormBits";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { checkPaperModify, getPaperQuote, modifyPaperOrder } from "@/lib/api";
