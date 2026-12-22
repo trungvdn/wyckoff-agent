@@ -4,13 +4,16 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { UpgradeLink } from "@/components/billing/UpgradeLink";
 import { cx } from "@/components/ui/Card";
-import { fmtDate, fmtDateShort, fmtInt, fmtPct, fmtPct2, fmtPrice, fmtRatio, fmtVolume } from "@/lib/format";
-import type { Lean, WyckoffReading } from "@/lib/reading";
+import { fmtDate, fmtDateShort, fmtInt, fmtMonthYear, fmtPct, fmtPct2, fmtPrice, fmtRatio, fmtVolume } from "@/lib/format";
+import type { History, Lean, WyckoffReading } from "@/lib/reading";
 import { LessonLink, Mark, PRIMARY_BTN, SECONDARY_BTN, Seg, TwoReads } from "./bits";
 import { indexName, LEAN_LABEL, LEAN_TONE, ROLES, SELF_CHECK, STEP_TEXT } from "./readingText";
 
-export type Sub = "main" | "alt";
+/** Bước Bối cảnh có thêm `index`: chính là chu kỳ trước đó, rồi chỉ số, rồi sức mạnh tương đối */
+export type Sub = "main" | "index" | "alt";
 export interface PanelState {
+  /** chặng đang chọn ở chu kỳ trước đó */
+  chapter: number | null;
   step: number; sub: Sub; eventKey: number; bar: number; role: "buying" | "selling"; option: "wait" | "spring" | "lps"; practice: boolean; votes: Partial<Record<number, Lean>>;
 }
 interface Props { data: WyckoffReading; state: PanelState; set: (patch: Partial<PanelState>) => void; onPlan: () => void }
@@ -111,17 +114,55 @@ type Part = Pick<Props, "data" | "state" | "set">;
 
 function Context({ data, state, set }: Part) {
   const c = data.context, name = indexName(c.benchmark), d = c.divergence;
+  const sub: Sub = state.sub === "main" && !c.history ? "index" : state.sub;
   return (
     <>
-      <Seg label="Khung dưới của biểu đồ" value={state.sub} onChange={(sub) => set({ sub })} options={[{ id: "main", label: name }, { id: "alt", label: `Sức mạnh so với ${name}` }]} />
+      <Seg label="Nội dung của bước Bối cảnh" value={sub} onChange={(x) => set({ sub: x })}
+        options={[...(c.history ? [{ id: "main" as const, label: "Chu kỳ trước" }] : []), { id: "index", label: name }, { id: "alt", label: "Sức mạnh giá" }]} />
+      {sub === "main" && c.history && <Chapters history={c.history} active={state.chapter} onPick={(chapter) => set({ chapter })} />}
+      {sub !== "main" && (
+        <>
       <dl className="m-0">
-        {c.prior_pct != null && <Row label={`${data.symbol} trong ${fmtInt(c.prior_bars)} nến ${data.range ? "trước nền" : "gần nhất"}`} value={fmtPct(c.prior_pct)} cls={tone(c.prior_pct)} />}
+        {!c.history && c.prior_pct != null && <Row label={`${data.symbol} trong ${fmtInt(c.prior_bars)} nến ${data.range ? "trước nền" : "gần nhất"}`} value={fmtPct(c.prior_pct)} cls={tone(c.prior_pct)} />}
         <Row label={`${name} so với SMA200`} value={fmtPct(c.index_vs_sma_pct)} cls={tone(c.index_vs_sma_pct)} />
         <Row label={`${name}, 60 nến`} value={fmtPct(c.index_60d_pct)} cls={tone(c.index_60d_pct)} />
         <Row label={`${data.symbol} so với ${name}, 60 nến`} value={fmtPct(c.rs_60d_pct)} cls={tone(c.rs_60d_pct)} />
       </dl>
-      <p className="m-0 text-[13.5px] text-fg-2">{c.text}</p>
+      {!c.history && <p className="m-0 text-[13.5px] text-fg-2">{c.text}</p>}
       {d && <p className="m-0 text-[13.5px] text-fg-2">Điểm cộng cho {data.symbol}: chỉ số tạo đáy thấp hơn ({fmtPrice(d.index_recent_low)} so với {fmtPrice(d.index_prior_low)}), còn {data.symbol} giữ đáy cao hơn ({fmtPrice(d.stock_recent_low)} so với {fmtPrice(d.stock_prior_low)}).</p>}
+        </>
+      )}
+      {sub === "main" && c.history && <p className="m-0 text-[13.5px] text-fg-2">{c.text}</p>}
+    </>
+  );
+}
+
+const SIDE_TONE = { "-1": "text-neg", 0: "text-fg", 1: "text-pos" } as const;
+
+/** Chu kỳ trước đó: câu tóm tắt xu hướng lớn, rồi từng chặng theo thời gian. Số thứ tự khớp với khung trên biểu đồ */
+function Chapters({ history, active, onPick }: { history: History; active: number | null; onPick: (k: number | null) => void }) {
+  return (
+    <>
+      <p className="m-0 text-[13.5px] text-fg-2"><b className={cx("font-semibold", SIDE_TONE[history.trend.way])}>{history.trend.name}. </b>{history.trend.text}</p>
+      <ol className="m-0 list-none border-t border-grid p-0" aria-label="Các chặng trước đó, từ cũ tới mới">
+        {history.rows.map((r, k) => (
+          <li key={`${r.kind}-${r.from}`} className="border-b border-grid">
+            <button type="button" aria-pressed={k === active} onClick={() => onPick(k === active ? null : k)}
+              className={cx("grid w-full cursor-pointer grid-cols-[20px_minmax(0,1fr)_auto] items-baseline gap-x-2 rounded-md px-1 text-left text-[13px] transition-colors focus-visible:-outline-offset-2",
+                r.kind === "base" ? "min-h-11 py-1.5" : "min-h-10 py-1 wide:min-h-8", k === active ? "bg-attn-soft" : "hover:bg-sunken")}>
+              <span className="text-xs text-muted tabular-nums">{fmtInt(k + 1)}</span>
+              <span className="min-w-0">
+                <span className={cx(r.kind === "base" && "font-semibold", SIDE_TONE[r.side])}>{r.name}</span>
+                {r.pct != null && <span className={cx("ml-1.5 tabular-nums", SIDE_TONE[r.side])}>{fmtPct(r.pct)}</span>}
+                {r.live && r.kind === "leg" && <span className="ml-1.5 text-muted">đang diễn ra</span>}
+                {r.why && <span className="block text-xs text-muted">{r.why}</span>}
+              </span>
+              <span className="text-right text-xs whitespace-nowrap text-muted tabular-nums">{fmtMonthYear(r.from)}, {fmtInt(r.n)} nến</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="m-0 text-xs text-muted">Tên từng nền đặt lại theo dữ liệu tới phiên cuối, nên rõ hơn lúc nền đang diễn ra.</p>
     </>
   );
 }

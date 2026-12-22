@@ -34,6 +34,12 @@ LEAD_BARS, MIN_VIEW_BARS = 45, 120      # số phiên vẽ trước nền, số 
 RS_STRONG = 3.0                         # % so với chỉ số trong 60 phiên
 LOW_TOLERANCE_ATR = 0.25
 INDEX_SMA = (50, 200)
+HISTORY_BASES, HISTORY_MAX = 4, 7       # Chu kỳ trước đó: ít nhất bốn nền gần nhất, hoặc cả đợt xu hướng tới bảy nền
+LONG_TREND_BARS = {"1D": 60, "1W": 12}  # xu hướng qua các nền dài từ chừng này nến
+LONG_TREND_PCT = 20.0                   # và có nền nghỉ giữa đường, hoặc đi được chừng này %, thì gọi là kéo dài
+BASE_STEP = 0.03                        # giữa nền lệch dưới tỷ lệ này so với nền trước thì coi là đi ngang
+LEG_MIN_BARS, LEG_MIN_PCT = 10, 8.0     # nhịp giữa hai nền ngắn và nhỏ hơn mức này thì không tách thành một chặng
+LEG_SPLIT_PCT, LEG_FLAT_PCT = 10.0, 3.0  # nhịp đi rồi về mỗi chiều từ 10% thì tách đôi; dưới 3% là giằng co
 
 ACC_KINDS = ("Spring", "SOS", "LPS", "Test")
 DIST_KINDS = ("UT", "UTAD", "SOW", "LPSY")
@@ -280,6 +286,120 @@ def _event_answer(kind: str, b: dict[str, Any]) -> str:
     return f"{vol}."
 
 
+BASE_NAMES = {"Accumulation": "Tích lũy", "Re-accumulation": "Tái tích lũy", "Distribution": "Phân phối", "Re-distribution": "Tái phân phối"}
+EXIT_TEXT = {"up": "thoát lên", "down": "thoát xuống"}
+
+
+def base_name(r: dict[str, Any]) -> tuple[str, str, int]:
+    """(tên, giải thích, phía) của một nền đã kết thúc. Tích lũy thất bại: phía cầu từng có đủ dấu hiệu để đang hình thành
+    rồi bị bác bỏ, và không có cấu trúc phía cung nào thay thế; phân phối thất bại thì ngược lại."""
+    out, s, reached = r.get("exit"), r.get("structure"), ("developing", "confirmed")
+    dem, sup = r.get("lost_demand"), r.get("lost_supply")
+    dem = dem if dem and dem["reached"] in reached else None
+    sup = sup if sup and sup["reached"] in reached else None
+    way = EXIT_TEXT.get(out or "", "chưa rõ hướng thoát")
+    if s:
+        side = -1 if s["type"] in ("Distribution", "Re-distribution") else 1
+        why = f"{s['type']}, {way}" + ("" if s["status"] == "confirmed" else ", chưa được xác nhận đủ")
+        if side < 0 and out == "down" and dem:
+            why += f". Từng có dấu hiệu {BASE_NAMES[dem['type']].lower()} nhưng không giữ được"
+        elif side > 0 and out == "up" and sup:
+            why += f". Từng có dấu hiệu {BASE_NAMES[sup['type']].lower()} nhưng cầu lấy lại được"
+        return BASE_NAMES[s["type"]], why, side
+    if out == "down" and dem:
+        return f"{BASE_NAMES[dem['type']]} thất bại", "Có dấu hiệu gom hàng nhưng giá thoát xuống", -1
+    if out == "up" and dem and dem["reached"] == "confirmed":
+        return f"{BASE_NAMES[dem['type']]} thất bại", "Đã thoát lên nhưng không giữ được", -1
+    if out == "up" and sup:
+        return f"{BASE_NAMES[sup['type']]} thất bại", "Có dấu hiệu xả hàng nhưng giá thoát lên", 1
+    return "Nền chưa rõ loại", f"Chưa đủ bằng chứng gọi tên, {way}", 0
+
+
+def _split_leg(bars: list[dict[str, Any]], i0: int, i1: int) -> list[tuple[int, int]]:
+    """Nhịp giữa hai nền có đỉnh hoặc đáy lớn ở giữa thì tách làm hai: chỉ nhìn hai đầu sẽ mất cả nhịp tăng lẫn nhịp giảm."""
+    c = lambda i: bars[i]["c"]   # noqa: E731
+    for pick, way in ((max, 1), (min, -1)):
+        j = pick(range(i0, i1 + 1), key=c)
+        if i0 < j < i1 and min(way * (c(j) / c(i0) - 1), way * (1 - c(i1) / c(j))) * 100 >= LEG_SPLIT_PCT:
+            return [(i0, j), (j, i1)]
+    return [(i0, i1)]
+
+
+def _history(view: dict[str, Any], rng: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Chu kỳ trước đó: các nền đã qua, nhịp giá giữa chúng và xu hướng lớn nối các nền. Nền hiện tại chỉ ghi là nền hiện
+    tại, tên của nó thuộc bước Cấu trúc. Nhãn là nhãn đánh giá lại bằng dữ liệu tới phiên cuối của view."""
+    bars, n = view["bars"], len(view["bars"])
+    past = [r for r in sorted(view["ranges"], key=lambda r: r["i0"]) if r["support"] and r["resistance"] and (rng is None or r["i1"] < rng["i0"])]
+    if not past:
+        return None
+    end = rng["i0"] if rng else n - 1
+    mids = [(r["support"] + r["resistance"]) / 2 for r in [*past, *([rng] if rng else [])]] + ([] if rng else [bars[-1]["c"]])
+    steps = [_sign(b / a - 1) if abs(b / a - 1) >= BASE_STEP else 0 for a, b in zip(mids, mids[1:])]
+    way, first = steps[-1], len(steps) - 1
+    while way and first > 0 and steps[first - 1] == way:
+        first -= 1
+    high, low = (lambda i: bars[i]["h"]), (lambda i: bars[i]["l"])
+    top = None
+    if way:
+        # Đầu đợt: đỉnh (đáy) từ cuối nền liền trước đợt tới nền thứ hai của đợt, vì đỉnh thật thường nằm trước nền đầu tiên
+        span = range(past[first - 1]["i1"] if first else past[first]["i0"], (past[first + 1]["i0"] if first + 1 < len(past) else end) + 1)
+        top = max(span, key=high) if way < 0 else min(span, key=low)
+        # Giá đã trả lại quá nửa đợt đó: đợt cũ đã xong, tính từ cực trị ngược lại
+        turn = min(range(top, end + 1), key=low) if way < 0 else max(range(top, end + 1), key=high)
+        a, b = (high(top), low(turn)) if way < 0 else (low(top), high(turn))
+        if turn < end and a != b and (bars[end]["c"] - b) / (a - b) >= 0.5:
+            way, top = -way, turn
+    trend: dict[str, Any] = {"way": 0, "i": None, "from": None, "name": "Đi ngang nhiều nền",
+                             "text": "Các nền gần đây nằm quanh cùng một vùng giá, chưa có xu hướng lớn rõ ràng."}
+    if top is not None:
+        start = high(top) if way < 0 else low(top)
+        pct, length = round((bars[end]["c"] / start - 1) * 100, 1), end - top
+        inner = [r for r in past if r["i1"] - top > top - r["i0"]]      # nền nằm phần lớn sau đầu đợt, kể cả nền chứa chính đỉnh đó
+        same = sum(r.get("exit") == ("down" if way < 0 else "up") for r in inner)
+        long = length >= LONG_TREND_BARS.get(view["timeframe"], 60) and (bool(inner) or abs(pct) >= LONG_TREND_PCT)
+        what, out = ("giảm", "xuống") if way < 0 else ("tăng", "lên")
+        text = (f"Từ {'đỉnh' if way < 0 else 'đáy'} {vn_num(start)} ngày {_dm(bars[top]['t'])}/{bars[top]['t'][:4]}, giá {what} {vn_num(abs(pct), 1)}% "
+                f"trong {length} phiên{' cho tới khi vào nền hiện tại' if rng else ''}.")
+        if len(inner) == 1:
+            text += f" Giữa đường có một nền đi ngang, rồi giá {'thoát ' + out if same else 'thoát ngược hướng'}."
+        elif inner:
+            text += f" Giữa đường có {len(inner)} nền đi ngang, " + (f"cả {same} đều thoát {out}." if same == len(inner) else f"{same} nền thoát {out}.")
+        trend = {"way": way, "i": top, "from": start, "text": text,
+                 "name": f"{'Markdown' if way < 0 else 'Markup'} kéo dài" if long else f"Nhịp {what}"}
+        first = max((k for k, r in enumerate(past) if r["i0"] <= top), default=0)
+    past = past[max(min(first, len(past) - HISTORY_BASES), len(past) - HISTORY_MAX, 0):]
+    rows: list[dict[str, Any]] = []
+
+    def legs(i0: int, i1: int, live: bool) -> None:
+        if i1 <= i0:
+            return
+        for a, b in _split_leg(bars, i0, i1):
+            pct = round((bars[b]["c"] / bars[a]["c"] - 1) * 100, 1)
+            if b - a < LEG_MIN_BARS and abs(pct) < LEG_MIN_PCT:
+                continue
+            side = _sign(pct) if abs(pct) >= LEG_FLAT_PCT else 0
+            named = any(g["i1"] > a and g["i0"] <= b and g["kind"].startswith("up" if side > 0 else "down") for g in view.get("stage_segments") or [])
+            name = "Giằng co" if not side else ("Markup" if side > 0 else "Markdown") if named else "Nhịp tăng" if side > 0 else "Nhịp giảm"
+            rows.append({"kind": "leg", "name": name, "why": None, "side": side, "i0": a, "i1": b, "n": b - a, "pct": pct,
+                         "live": live and b == i1, "support": None, "resistance": None})
+
+    for k, r in enumerate(past):
+        name, why, side = base_name(r)
+        rows.append({"kind": "base", "name": name, "why": why, "side": side, "i0": r["i0"], "i1": r["i1"], "n": r["i1"] - r["i0"] + 1,
+                     "pct": None, "live": False, "support": r["support"], "resistance": r["resistance"]})
+        legs(r["i1"], past[k + 1]["i0"] if k + 1 < len(past) else end, rng is None and k + 1 == len(past))
+    if rng:
+        rows.append({"kind": "base", "name": "Nền hiện tại", "why": "Đọc ở bước Cấu trúc", "side": 0, "i0": rng["i0"], "i1": rng["i1"],
+                     "n": rng["i1"] - rng["i0"] + 1, "pct": None, "live": True, "support": rng["support"], "resistance": rng["resistance"]})
+    off = max(0, past[0]["i0"] - 10)
+    for x in rows:
+        x["from"], x["to"] = bars[x["i0"]]["t"], bars[x["i1"]]["t"]
+        x["i0"], x["i1"] = x["i0"] - off, x["i1"] - off
+    if trend["i"] is not None:
+        trend["i"] = trend["i"] - off if trend["i"] >= off else None
+    return {"bars": [[b["t"], b["c"]] for b in bars[off:]], "rows": rows, "trend": trend}
+
+
 def _context(view: dict[str, Any], market: dict[str, Any] | None, rng: dict[str, Any] | None, off: int) -> tuple[dict[str, Any], dict[str, Any]]:
     bars = view["bars"]
     anchor = rng["i0"] if rng else len(bars) - 1
@@ -288,6 +408,10 @@ def _context(view: dict[str, Any], market: dict[str, Any] | None, rng: dict[str,
     before = 1 if "tăng" in text else -1 if "giảm" in text else 0
     if rng is None:
         before = {"Markup": 1, "Markdown": -1}.get(view["stage"].get("stage") or "", 0)
+    history = _history(view, rng)
+    big = history["trend"] if history else None
+    before = before or (big["way"] if big else 0)
+    done = [x for x in history["rows"] if x["kind"] == "base" and not x["live"]] if history else []
     m = market or {}
     trend = {"uptrend": 1, "downtrend": -1}.get(m.get("trend") or "", 0)
     rs = (m.get("rs") or {}).get("rs_change_60d_pct")
@@ -295,7 +419,7 @@ def _context(view: dict[str, Any], market: dict[str, Any] | None, rng: dict[str,
     lean = _sign(before + trend + strong)
     div = m.get("divergence") or {}
     close, slow = m.get("index_close"), m.get("sma_slow")
-    ctx = {"range_context": text or None, "prior_pct": prior, "prior_bars": anchor - off, "benchmark": m.get("benchmark"),
+    ctx = {"history": history, "range_context": text or None, "prior_pct": prior, "prior_bars": anchor - off, "benchmark": m.get("benchmark"),
            "trend": m.get("trend"), "index_close": close,
            "index_vs_sma_pct": round((close / slow - 1) * 100, 1) if close and slow else None,
            "index_60d_pct": m.get("return_60d_pct"), "rs_60d_pct": rs,
@@ -310,9 +434,12 @@ def _context(view: dict[str, Any], market: dict[str, Any] | None, rng: dict[str,
     market_text = {1: "chỉ số chung đang tăng", -1: "chỉ số chung đang giảm"}.get(trend, "chỉ số chung chưa rõ hướng" if market else "chưa có dữ liệu chỉ số")
     rs_text = {1: "Mã khỏe hơn chỉ số trong 60 phiên.", -1: "Mã yếu hơn chỉ số trong 60 phiên."}.get(strong, "Mã đi gần như chỉ số.") if rs is not None else ""
     before_text = {1: "sau nhịp tăng", -1: "sau nhịp giảm"}.get(before, "chưa rõ xu hướng trước đó")
-    return ctx, _step("context", "Bối cảnh", lean, {1: "Thuận chiều", 0: "Trung tính", -1: "Không thuận"}[lean],
-                      f"{before_text[0].upper()}{before_text[1:]}, {market_text}",
-                      f"{before_text[0].upper()}{before_text[1:]}, {market_text}. {rs_text}".strip(), "4-17")
+    if big:
+        answer, before_text = big["name"], f"nền trước là {done[-1]['name'].lower()}" if done[-1]["side"] else "nền trước chưa rõ loại"
+    else:
+        answer = {1: "Sau nhịp tăng", -1: "Sau nhịp giảm"}.get(before, "Chưa rõ xu hướng")
+    line = f"{before_text[0].upper()}{before_text[1:]}, {market_text}"
+    return ctx, _step("context", "Bối cảnh", lean, answer, line, f"{line}. {rs_text}".strip(), "4-17")
 
 
 def _structure(view: dict[str, Any], rng: dict[str, Any] | None, off: int, side: str | None) -> tuple[dict[str, Any], dict[str, Any]]:

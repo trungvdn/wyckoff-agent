@@ -22,6 +22,17 @@ export interface SystemPlan {
   id: "spring" | "lps"; name: string; when: string; from: number; to: number; stop: number; stop_pct: number; status: "in" | "above" | "below" | "wait";
   zone_text: string; stop_text: string; conditions: { met: boolean; text: string }[]; proof: string;
 }
+/** Một chặng của chu kỳ trước đó: nền đi ngang hoặc nhịp giá giữa hai nền. `i0`, `i1` là vị trí trong `History.bars` */
+export interface Chapter {
+  kind: "base" | "leg"; name: string; why: string | null; side: Lean; i0: number; i1: number; from: string; to: string; n: number;
+  pct: number | null; live: boolean; support: number | null; resistance: number | null;
+}
+export interface History {
+  /** [ngày, giá đóng cửa] */
+  bars: [string, number][];
+  rows: Chapter[];
+  trend: { way: Lean; name: string; text: string; i: number | null; from: number | null };
+}
 export interface WyckoffReading {
   symbol: string; name: string | null; exchange: string | null; timeframe: Timeframe; as_of: string; locked: boolean;
   headline: string; change_pct: number; confidence: string | null; notices: string[];
@@ -31,6 +42,8 @@ export interface WyckoffReading {
   phases: { phase: string; i0: number; i1: number }[];
   steps: ReadingStep[];
   context: {
+    /** null: chưa có nền nào trước đó */
+    history: History | null;
     range_context: string | null; prior_pct: number | null; prior_bars: number; benchmark: string | null; trend: string | null;
     index_close: number | null; index_vs_sma_pct: number | null; index_60d_pct: number | null; rs_60d_pct: number | null;
     divergence: { index_recent_low: number; index_prior_low: number; stock_recent_low: number; stock_prior_low: number } | null; text: string;
@@ -61,4 +74,4 @@ export interface PositionSize {
 }
 
 /** Biểu đồ đang vẽ lớp nào: theo bước, và lớp con của bước 1, 2, 6 */
-export type ChartMode = "index" | "rs" | "events" | "cause" | "supply" | "effort" | "composite" | "wait" | "plan";
+export type ChartMode = "history" | "index" | "rs" | "events" | "cause" | "supply" | "effort" | "composite" | "wait" | "plan";

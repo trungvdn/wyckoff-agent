@@ -7,8 +7,10 @@ export default function Loading() {
   return (
     <div aria-busy="true" className={`wy-terminal ${WORKSPACE_FONT_CLASS} flex flex-col gap-4 pb-16`}>
       <SetStatus kind="loading" text="Đang phân tích…" />
-      <Skeleton className="h-10 w-full rounded-lg" />
-      <Skeleton className="h-[68px] w-full max-w-xl rounded-lg" />
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-[172px] rounded-lg sm:h-[160px] wide:h-14" />
+        <Skeleton className="h-[145px] rounded-lg sm:h-[51px]" />
+      </div>
       <Skeleton className="h-[290px] w-full rounded-[10px] wide:h-[110px]" />
       <div className="grid gap-4 wide:grid-cols-[minmax(0,1fr)_minmax(0,448px)]">
         <Skeleton className="h-[450px] rounded-[10px] min-[700px]:h-[634px]" />

@@ -15,8 +15,8 @@ import { fmtDate, fmtPct2, fmtPrice } from "@/lib/format";
 import { readingHref, symbolHref } from "@/lib/market";
 import type { ChartMode, WyckoffReading } from "@/lib/reading";
 import { WORKSPACE_FONT_CLASS } from "@/lib/workspaceFont";
-import { SECONDARY_BTN } from "./bits";
 import { Evidence, PriceRuler } from "./Evidence";
+import { HistoryChart } from "./HistoryChart";
 import { Plans } from "./Plans";
 import { ReadingChart } from "./ReadingChart";
 import { LEAN_TONE } from "./readingText";
@@ -26,7 +26,7 @@ function initialState(data: WyckoffReading): PanelState {
   const events = data.structure.events;
   const signal = events.findLastIndex((e) => e.i != null && e.status === "confirmed");
   const notable = data.notable?.findLast((i) => (data.sessions?.[i].effort ?? 0) >= 1.5) ?? data.notable?.at(-1);
-  return { step: 0, sub: "main", eventKey: Math.max(0, signal), bar: notable ?? data.bars.length - 1, role: "buying", option: "wait", practice: false, votes: {} };
+  return { chapter: null, step: 0, sub: "main", eventKey: Math.max(0, signal), bar: notable ?? data.bars.length - 1, role: "buying", option: "wait", practice: false, votes: {} };
 }
 
 export function ReadingView({ data }: { data: WyckoffReading }) {
@@ -42,7 +42,7 @@ export function ReadingView({ data }: { data: WyckoffReading }) {
   const hidden = (i: number) => state.practice && i < 5 && state.votes[i] == null;
   const reading = state.practice && [0, 1, 2, 3, 4].some(hidden);
   const mode: ChartMode = step.answer == null || hidden(state.step) ? (step.id === "context" ? "index" : "wait")
-    : step.id === "context" ? (state.sub === "alt" ? "rs" : "index")
+    : step.id === "context" ? (state.sub === "alt" ? "rs" : state.sub === "main" && data.context.history ? "history" : "index")
     : step.id === "structure" ? (state.sub === "alt" && data.structure.cause ? "cause" : "events")
     : step.id === "decision" ? (plan ? "plan" : "wait") : step.id;
   const b = data.bars[data.bars.length - 1], change = data.change_pct;
@@ -62,40 +62,53 @@ export function ReadingView({ data }: { data: WyckoffReading }) {
   const showChart = () => { if (matchMedia("(max-width: 1080px)").matches) scrollTo(chart.current); };
   const toPlans = () => scrollTo(document.getElementById("ke-hoach"));
   const event = data.structure.events[state.eventKey];
+  const company = [data.name ?? (data.symbol === "DEMO" ? "Mã mẫu, dữ liệu tổng hợp" : null), data.exchange].filter(Boolean).join(", ");
 
   return (
     <div className={cx("wy-terminal flex flex-col gap-4 pb-16", WORKSPACE_FONT_CLASS)}>
       <SetStatus kind="ok" text={`Dữ liệu tới ${fmtDate(data.as_of)}`} />
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-        <WatchToggle symbol={data.symbol} compact className="-ml-1" />
-        <span className="flex min-w-0 items-baseline gap-2.5"><b className="text-xl font-bold">{data.symbol}</b><span className="truncate text-[13px] text-muted max-sm:hidden">{[data.name ?? (data.symbol === "DEMO" ? "Mã mẫu, dữ liệu tổng hợp" : null), data.exchange].filter(Boolean).join(", ")}</span></span>
-        <span className="flex items-baseline gap-2 tabular-nums"><b className="text-xl font-semibold">{fmtPrice(b.c)}</b><span className={cx("text-[13px] font-medium", change > 0 ? "text-pos" : change < 0 ? "text-neg" : "text-ref")}>{fmtPct2(change)}</span></span>
-        <span className="text-[13px] text-muted tabular-nums">Đóng cửa {fmtDate(data.as_of)}</span>
-        <div className="ml-auto flex flex-wrap items-center gap-2 max-wide:ml-0 max-wide:w-full">
-          <StatusPill inline quietOk />
-          <div className="min-w-0 flex-1 max-sm:flex-none max-sm:basis-full wide:flex-none"><TickerForm current={data.symbol} tf={data.timeframe} reading terminal inputId="ticker-reading" /></div>
-          <nav aria-label="Khung thời gian" className="flex rounded-lg bg-sunken p-[3px]">
-            {([["1D", "Ngày"], ["1W", "Tuần"]] as const).map(([id, label]) => (
-              <Link key={id} href={readingHref(data.symbol, id)} aria-current={id === data.timeframe ? "page" : undefined}
-                className={cx("inline-flex min-h-10 items-center rounded-md px-3 text-[13px]", id === data.timeframe ? "bg-raised font-semibold" : "text-fg-2 hover:text-fg")}>{label}</Link>
-            ))}
-          </nav>
-          <SupportEntry className="h-10 rounded-lg" />
-          <Link href={symbolHref(data.symbol, data.timeframe)} className={cx(SECONDARY_BTN, "gap-1.5")}><ChartCandlestick aria-hidden="true" className="size-4" />Biểu đồ đầy đủ</Link>
+      {/* Đầu trang: mã và giá cùng hàng với nhóm nút, tên công ty ở dưới, rồi câu nhận định. Mọi dòng thẳng lề trái với
+          khung sáu bước; ở màn rộng các nút cao bằng nhau (32px) */}
+      <header className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0 max-sm:w-full">
+            <div className="flex flex-wrap items-center gap-x-3 leading-8 tabular-nums">
+              <b className="text-[22px] font-bold tracking-tight">{data.symbol}</b>
+              <WatchToggle symbol={data.symbol} compact className="-mx-2 -my-1" />
+              <b className="text-[22px] font-semibold tracking-tight">{fmtPrice(b.c)}</b>
+              <span className={cx("text-sm font-semibold", change > 0 ? "text-pos" : change < 0 ? "text-neg" : "text-ref")}>{fmtPct2(change)}</span>
+            </div>
+            <p className="m-0 flex flex-wrap gap-x-3 text-[13px] text-muted tabular-nums">
+              {company && <span className="min-w-0 truncate">{company}</span>}
+              <span className="whitespace-nowrap text-faint">Đóng cửa {fmtDate(data.as_of)}</span>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 max-wide:w-full">
+            <StatusPill inline quietOk />
+            <div className="min-w-0 flex-1 max-sm:flex-none max-sm:basis-full wide:flex-none"><TickerForm current={data.symbol} tf={data.timeframe} reading terminal inputId="ticker-reading" /></div>
+            <nav aria-label="Khung thời gian" className="flex h-10 rounded-lg border border-line-strong bg-sunken p-0.5 wide:h-8">
+              {([["1D", "Ngày"], ["1W", "Tuần"]] as const).map(([id, label]) => (
+                <Link key={id} href={readingHref(data.symbol, id)} aria-current={id === data.timeframe ? "page" : undefined}
+                  className={cx("relative inline-flex items-center rounded-md px-3 text-[13px] max-wide:after:absolute max-wide:after:inset-x-0 max-wide:after:-inset-y-[3px]", id === data.timeframe ? "bg-raised font-semibold" : "text-fg-2 hover:text-fg")}>{label}</Link>
+              ))}
+            </nav>
+            <SupportEntry className="h-10 rounded-lg wide:h-8" />
+            <Link href={symbolHref(data.symbol, data.timeframe)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] font-semibold hover:bg-raised wide:h-8"><ChartCandlestick aria-hidden="true" className="size-4" />Biểu đồ đầy đủ</Link>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0">
+            <h1 className="m-0 text-lg leading-snug font-semibold tracking-tight text-pretty sm:text-xl">
+              {reading ? `Bạn đọc ${data.symbol} trước, đáp án hiện sau từng bước.` : data.headline}
+            </h1>
+            {!reading && data.notices.map((x) => <p key={x} className="mt-1 mb-0 max-w-[78ch] text-[13px] text-event">{x}</p>)}
+          </div>
+          {!data.locked && (
+            <Toggle label="Tự đọc trước, xem đáp án sau" checked={state.practice} onChange={(practice) => set({ practice, votes: {}, step: 0, sub: "main" })} className="text-[13px] text-fg-2 max-sm:w-full" />
+          )}
         </div>
       </header>
-
-      <div className="grid items-end gap-x-6 gap-y-3 sm:grid-cols-[1fr_auto]">
-        <div>
-          <h1 className="m-0 max-w-[34ch] text-[22px] leading-tight font-semibold tracking-tight text-balance sm:text-[28px]">
-            {reading ? `Bạn đọc ${data.symbol} trước, đáp án hiện sau từng bước.` : data.headline}
-          </h1>
-          {!reading && data.notices.map((x) => <p key={x} className="mt-2 mb-0 max-w-[78ch] text-[13.5px] text-event">{x}</p>)}
-        </div>
-        {!data.locked && (
-          <Toggle label="Tự đọc trước, xem đáp án sau" checked={state.practice} onChange={(practice) => set({ practice, votes: {}, step: 0, sub: "main" })} className="text-[13px] max-sm:w-full" />
-        )}
-      </div>
 
       <div role="group" aria-label="Sáu bước đọc một mã" className="grid overflow-hidden rounded-[10px] border border-line bg-surface wide:grid-cols-6">
         {data.steps.map((s, i) => {
@@ -114,7 +127,9 @@ export function ReadingView({ data }: { data: WyckoffReading }) {
 
       <div className="grid items-start gap-4 wide:grid-cols-[minmax(0,1fr)_minmax(0,448px)]">
         <section ref={chart} aria-label="Biểu đồ của bước đang đọc" className="min-w-0 scroll-mt-3 rounded-[10px] border border-line bg-surface px-4 pt-3.5 pb-2 xl:[@media(min-height:780px)]:sticky xl:top-[116px]">
-          <ReadingChart data={data} mode={mode} bar={state.bar} eventBar={event?.i ?? null} role={state.role} plan={plan} hidePhases={hidden(1)} hideLevels={reading} onPick={pick} />
+          {mode === "history" && data.context.history
+            ? <HistoryChart symbol={data.symbol} history={data.context.history} active={state.chapter} onPick={(chapter) => set({ chapter })} />
+            : <ReadingChart data={data} mode={mode} bar={state.bar} eventBar={event?.i ?? null} role={state.role} plan={plan} hidePhases={hidden(1)} hideLevels={reading} onPick={pick} />}
         </section>
         <StepPanel data={data} state={state} set={change2} onPlan={toPlans} />
       </div>

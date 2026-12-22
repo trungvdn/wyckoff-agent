@@ -24,6 +24,21 @@ Mỗi bước có `lean`: -1 nghiêng về cung, 0 chưa rõ, 1 nghiêng về c�
 | 5. Composite Man | Dấu vết khớp với vai gom hay vai xả | Mỗi vai bốn dấu vết, lệch từ 2 dấu vết mới kết luận |
 | 6. Quyết định | Mức nào làm nhận định đổi | Mức xác nhận là phiên SOS, mức bác bỏ là mức vô hiệu của engine. Luôn để `lean` bằng 0: người dùng tự quyết định |
 
+### Chu kỳ trước đó (bước Bối cảnh)
+
+Bước 1 mở đầu bằng các nền đã qua và nhịp giá giữa chúng, để biết nền hiện tại xuất hiện sau điều gì. Biểu đồ vẽ đường giá đóng cửa với khung từng nền; danh sách bên cạnh có cùng số thứ tự, bấm để làm nổi. Tính ở `_history` trong `wyckoff/web/reading.py`, kết cục từng nền lấy từ `range_outcome` trong `wyckoff/web/viewmodel.py`.
+
+| Tên | Quy tắc |
+|---|---|
+| Tích lũy, Tái tích lũy, Phân phối, Tái phân phối | Cấu trúc đại diện của nền ở lớp đánh giá lại, từ mức đang hình thành trở lên |
+| Tích lũy (Tái tích lũy) thất bại | Không còn cấu trúc nào; phía cầu từng đạt mức đang hình thành rồi giá thoát xuống, hoặc từng được xác nhận rồi giá thoát lên nhưng không giữ được |
+| Phân phối (Tái phân phối) thất bại | Không còn cấu trúc nào; phía cung từng đạt mức đang hình thành rồi giá thoát lên |
+| Nền chưa rõ loại | Các trường hợp còn lại |
+| Markdown, Markup kéo dài | Các nền nối nhau thấp dần (cao dần) từ 3% mỗi bậc; dài từ 60 phiên (12 tuần) và có nền đi ngang giữa đường hoặc đi được 20%. Giá trả lại quá nửa đợt thì tính lại từ cực trị ngược chiều |
+| Nhịp giảm, Nhịp tăng | Đợt ngắn hoặc nhỏ hơn mức trên |
+
+Nhịp giữa hai nền dưới 10 phiên và dưới 8% thì bỏ qua; đi rồi về mỗi chiều từ 10% thì tách đôi; thay đổi dưới 3% ghi là giằng co. Hiện ít nhất bốn nền gần nhất, hoặc cả đợt xu hướng, tối đa bảy nền. Tên nền là nhãn hồi cứu, không dùng cho backtest. Nền hiện tại không ghi tên vì thuộc bước Cấu trúc. Các ngưỡng là đề xuất, chưa kiểm định.
+
 Chế độ **Tự đọc trước**: người dùng chọn cầu, cung hay chưa rõ ở từng bước rồi mới thấy đáp án; hai kế hoạch hiện khi xong năm bước đầu.
 
 Khung tuần: đủ sáu bước, chữ "phiên" đổi thành "tuần", không có vùng mua của hệ thống và chưa có dữ liệu chỉ số ở bước 1.

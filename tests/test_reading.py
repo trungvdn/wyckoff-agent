@@ -187,3 +187,68 @@ def test_api_khoi_luong(site):  # noqa: F811
     for bad in ('"entry": NaN', '"stop": Infinity', '"capital_vnd": NaN', '"entry": 0.0001', '"capital_vnd": 0'):
         raw = '{"entry": 13.8, "stop": 13.3, "capital_vnd": 100000000, "risk_pct": 1, ' + bad + "}"
         assert c.post("/api/analysis/DEMO/position-size", content=raw, headers={"content-type": "application/json"}).status_code == 422, bad
+
+
+def old_base(i0: int, i1: int, s: float, r: float, exit_: str | None, typ: str | None = None, dem: str | None = None, sup: str | None = None) -> dict[str, Any]:
+    return {"i0": i0, "i1": i1, "support": s, "resistance": r, "exit": exit_, "current": False,
+            "structure": {"type": typ, "status": "confirmed"} if typ else None,
+            "lost_demand": {"type": "Accumulation", "reached": dem} if dem else None,
+            "lost_supply": {"type": "Distribution", "reached": sup} if sup else None}
+
+
+@pytest.mark.parametrize(("base", "name", "side"), [
+    (old_base(0, 9, 1, 2, "down", "Re-distribution", dem="developing"), "Tái phân phối", -1),
+    (old_base(0, 9, 1, 2, "up", "Re-accumulation"), "Tái tích lũy", 1),
+    (old_base(0, 9, 1, 2, "down", dem="developing"), "Tích lũy thất bại", -1),
+    (old_base(0, 9, 1, 2, "up", dem="confirmed"), "Tích lũy thất bại", -1),
+    (old_base(0, 9, 1, 2, "up", sup="developing"), "Phân phối thất bại", 1),
+    (old_base(0, 9, 1, 2, "down", dem="potential"), "Nền chưa rõ loại", 0),   # nền nào sau nhịp giảm cũng từng ở mức tiềm năng
+    (old_base(0, 9, 1, 2, None), "Nền chưa rõ loại", 0),
+])
+def test_ten_nen_truoc_do(base, name, side):
+    got = rd.base_name(base)
+    assert (got[0], got[2]) == (name, side)
+
+
+def stairs(levels: list[float], width: int = 30) -> dict[str, Any]:
+    """Mỗi mức giá là một nền dài `width` phiên."""
+    bars = [bar(i, c, c + 0.2, c - 0.2, c) for i, c in enumerate(x for lv in levels for x in [lv] * width)]
+    ranges = [old_base(k * width, (k + 1) * width - 2, lv - 0.3, lv + 0.3, "down", "Re-distribution") for k, lv in enumerate(levels)]
+    return {"bars": bars, "ranges": ranges, "timeframe": "1D", "stage_segments": []}
+
+
+def test_markdown_keo_dai_qua_nhieu_nen():
+    v = stairs([20, 17, 14, 11])
+    v["bars"].append(bar(120, 9, 9.2, 8.8, 9))
+    h = rd._history(v, None)
+    assert h["trend"]["name"] == "Markdown kéo dài" and h["trend"]["way"] == -1
+    assert "4 nền đi ngang, cả 4 đều thoát xuống" in h["trend"]["text"]      # đỉnh ở phiên đầu của nền thứ nhất
+    assert [x["name"] for x in h["rows"] if x["kind"] == "base"] == ["Tái phân phối"] * 4
+
+
+def test_tra_lai_qua_nua_dot_thi_tinh_dot_moi():
+    v = stairs([10, 12])
+    path = [12 + x for x in range(1, 19)] + [30 - 1.5 * x for x in range(1, 11)]        # lên 30 rồi về 15, vẫn trên nền cuối
+    v["bars"] += [bar(60 + k, c, c + 0.2, c - 0.2, c) for k, c in enumerate(path)]
+    h = rd._history(v, None)
+    assert h["trend"]["way"] == -1 and h["trend"]["name"] == "Nhịp giảm" and h["trend"]["from"] == 30.2
+
+
+def test_nhip_tach_doi_va_nen_hien_tai_khong_neu_ten():
+    v = stairs([10, 10, 8])
+    for k, c in enumerate([11, 12, 13, 12, 11, 10]):
+        v["bars"][31 + k] = bar(31 + k, c, c + 0.1, c - 0.1, c)
+    v["ranges"][1]["i0"] = 40
+    rng = v["ranges"][2]
+    h = rd._history(v, rng)
+    assert [x["pct"] for x in h["rows"] if x["kind"] == "leg"][:2] == [30.0, -23.1]
+    assert h["rows"][-1]["name"] == "Nền hiện tại" and "Tái phân phối" not in str(h["rows"][-1])
+    assert rd._history({**v, "ranges": [rng]}, rng) is None       # chưa có nền nào trước đó
+
+
+def test_dem_ca_nen_mo_dau_dung_phien_dinh():
+    v = stairs([20, 17, 14])
+    v["bars"][0]["h"] = 21.0            # đỉnh của đợt là phiên đầu tiên của nền đầu
+    v["bars"].append(bar(90, 11, 11.2, 10.8, 11))
+    h = rd._history(v, None)
+    assert h["trend"]["i"] == 0 and "3 nền đi ngang, cả 3 đều thoát xuống" in h["trend"]["text"]

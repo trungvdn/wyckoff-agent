@@ -9,12 +9,12 @@ import { fmtDate, fmtDateShort, fmtInt, fmtPct, fmtPrice, fmtVolume } from "@/li
 import type { ChartMode, SystemPlan, WyckoffReading } from "@/lib/reading";
 import { indexName } from "./readingText";
 
-const C = {
+export const C = {
   pos: "var(--color-pos)", neg: "var(--color-neg)", fg: "var(--color-fg)", muted: "var(--color-muted)", faint: "var(--color-faint)",
   line: "var(--color-line)", line2: "var(--color-line-strong)", grid: "var(--color-grid)", attn: "var(--color-attn)", event: "var(--color-event)",
   surface: "var(--color-surface)",
 };
-const AXIS = 54;
+export const AXIS = 54;
 
 interface Props {
   data: WyckoffReading; mode: ChartMode;
@@ -26,11 +26,11 @@ interface Props {
 }
 
 /** Chữ trên nền nến: viền màu thẻ để đọc được khi đè lên nến */
-function Label({ x, y, fill, anchor = "middle", children }: { x: number; y: number; fill: string; anchor?: "start" | "middle" | "end"; children: ReactNode }) {
+export function Label({ x, y, fill, anchor = "middle", children }: { x: number; y: number; fill: string; anchor?: "start" | "middle" | "end"; children: ReactNode }) {
   return <text x={x} y={y} textAnchor={anchor} fontSize={12} fontWeight={600} fill={fill} stroke={C.surface} strokeWidth={5} paintOrder="stroke">{children}</text>;
 }
 
-function useWidth() {
+export function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -41,6 +41,12 @@ function useWidth() {
     return () => ro.disconnect();
   }, []);
   return { ref, width };
+}
+
+/** Lưới giá: bước tròn 1, 2, 5 x 10^k, khoảng 4-6 vạch */
+export function priceTicks(lo: number, hi: number): number[] {
+  const raw = (hi - lo) / 6, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw) ?? raw;
+  return Array.from({ length: Math.floor(hi / step) - Math.ceil(lo / step) + 1 }, (_, k) => (Math.ceil(lo / step) + k) * step);
 }
 
 interface Geo { w: number; h: number; pw: number; h1: number; y0: number; h2: number; first: number; bw: number }
@@ -117,9 +123,7 @@ const Layers = memo(function Layers({ data, mode, bar, eventBar, role, plan, hid
   const Y = (p: number) => 6 + ((hi - p) / (hi - lo)) * (h1 - 12);
   const from = (i: number) => Math.max(i, first);
 
-  // Lưới giá: bước tròn 1, 2, 5 x 10^k, khoảng 4-6 vạch
-  const raw = (hi - lo) / 6, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw) ?? raw;
-  const ticks = Array.from({ length: Math.floor(hi / step) - Math.ceil(lo / step) + 1 }, (_, k) => (Math.ceil(lo / step) + k) * step);
+  const ticks = priceTicks(lo, hi);
   const tagged = [last.c, ...(mode === "wait" ? [decision?.confirm, decision?.invalidate] : mode === "plan" ? [plan?.stop, decision?.confirm] : [])].filter((p): p is number => p != null);
   const tag = (p: number, color: string, key: string) => (
     <g key={key}>
