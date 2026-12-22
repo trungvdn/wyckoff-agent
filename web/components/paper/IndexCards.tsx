@@ -1,11 +1,11 @@
 "use client";
 
-// Thẻ 4 chỉ số trên tab Bảng giá (#85, docs/paper-trading.md#thẻ-chỉ-số): VNINDEX, VN30, HNX30, HNXINDEX từ
-// /api/market/indices-intraday (wyckoff/market_indices.py). Mỗi thẻ: đường điểm 09:00–15:00 (bỏ giờ nghỉ trưa) bằng
-// SVG, nét đứt tại tham chiếu, đoạn trên tham chiếu xanh, dưới đỏ (cắt bằng clipPath), cột khối lượng phía dưới; 3 hàng
-// số: điểm và thay đổi, khối lượng và giá trị, độ rộng và trạng thái phiên. Bấm tên chỉ số lọc rổ tương ứng ở bảng dưới. Công tắc Phút | Ngày của từng thẻ đổi khung: Ngày vẽ nến ngày 60 phiên gần nhất (`/api/market/indices-daily`, docs/paper-trading.md#thẻ-chỉ-số).
-// Chiều cao cố định cả lúc đang tải (Skeleton) để bảng bên dưới không bị đẩy. Trong phiên tự tải lại 30 giây một lần.
-import { useEffect, useId, useState } from "react";
+// Dải 4 chỉ số trên tab Bảng giá (#85, docs/paper-trading.md#thẻ-chỉ-số): VNINDEX, VN30, HNX30, HNXINDEX từ
+// /api/market/indices-intraday (wyckoff/market_indices.py). Mỗi ô: điểm và thay đổi, đường điểm 09:00–15:00 (bỏ giờ nghỉ
+// trưa) bằng SVG với nét đứt tại tham chiếu và cột khối lượng, hàng dưới là độ rộng (thanh trần, tăng, đứng, giảm, sàn),
+// giá trị, trạng thái phiên và công tắc Phút | Ngày (nến ngày 60 phiên từ `/api/market/indices-daily`). Bấm tên chỉ số
+// lọc rổ tương ứng ở bảng dưới. Chiều cao cố định cả lúc tải và lỗi để bảng bên dưới không bị đẩy.
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getMarketIndexDaily, getMarketIndices } from "@/lib/api";
@@ -27,6 +27,8 @@ function preOpen(asOf: string | undefined): boolean {
   const minute = +m[4] * 60 + +m[5];
   return day >= 1 && day <= 5 && minute >= 8 * 60 + 30 && minute < 9 * 60;
 }
+/** Một ô của dải chỉ số: biểu đồ 64px và hàng độ rộng 20px, cao cố định cả khi đang tải hay lỗi. */
+const CELL = "flex w-[336px] shrink-0 snap-start flex-col gap-1.5 border-l border-line px-3 py-2.5 first:border-l-0 xl:w-auto xl:min-w-0";
 const NBSP = String.fromCharCode(160);
 // Khung biểu đồ của từng thẻ, chọn bằng công tắc Phút | Ngày (mặc định Phút)
 type ChartMode = "minute" | "day";
@@ -114,13 +116,6 @@ function Chart({ card, bucket }: { card: MarketIndexCard; bucket: number }) {
           <path d={line} fill="none" className="stroke-fg-2" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
         )}
       </svg>
-      {refY != null && (
-        // Nhãn tham chiếu bằng HTML để chữ không bị kéo giãn theo SVG; đặt sát mép phải, trên hoặc dưới nét đứt
-        <span className="pointer-events-none absolute right-0 rounded-sm bg-surface/80 px-1 font-mono text-[10px] leading-4 text-ref tabular-nums"
-          style={{ top: `${Math.min(Math.max((refY / H) * 100, 0), 100)}%`, transform: refY / H > 0.5 ? "translateY(-110%)" : "translateY(10%)" }}>
-          {fmtPrice(ref)}
-        </span>
-      )}
     </>
   );
 }
@@ -188,65 +183,60 @@ function IndexCard({ card, bucket, active, onPick, mode, onMode, candles, dailyF
     ? `${card.id}${prev ? ` phiên trước ${fmtDate(card.points_day)}` : ""} ${fmtPrice(card.current_index)} điểm, ${fmtSignedDec2(card.change)} (${fmtPct2(card.change_pct)}) so với tham chiếu ${fmtPrice(card.ref_index)}`
     : atRef ? `${card.id}: chưa có điểm trong phiên, tham chiếu ${fmtPrice(card.ref_index)} điểm`
       : `${card.id}: chưa có dữ liệu trong phiên`;
+  const span = { advances: b.advances - b.ceilings, declines: b.declines - b.floors };   // số tăng, giảm đã gồm trần, sàn
   return (
-    <article aria-label={card.id} className={cx("flex min-w-0 flex-col gap-2 rounded-xl border bg-surface p-3 transition-colors",
-      active ? "border-pos/60" : "border-line")}>
-      <div role="img" aria-label={mode === "day"
-        ? (lastDay ? `${card.id} ${candles?.length ?? 0} phiên gần nhất, đến ${fmtDate(lastDay.date)}: đóng cửa ${fmtPrice(lastDay.close)}` : `${card.id}: chưa có dữ liệu ngày`)
-        : desc} className="relative h-[96px] overflow-hidden">
-        {mode === "day" ? <DayChart candles={candles} failed={dailyFailed} /> : <Chart card={card} bucket={bucket} />}
-      </div>
-      <div className="flex flex-col gap-1 font-mono text-xs tabular-nums">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <button type="button" onClick={() => onPick(card.group)} aria-pressed={active}
-              title={`Lọc bảng giá theo ${card.group === "vn30" ? "rổ VN30" : `sàn ${card.group.toUpperCase()}`}`}
-              className={cx("-mx-1 cursor-pointer rounded px-1 max-sm:-my-3 max-sm:py-3 font-sans text-[13px] font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-pos",
-                active ? "text-pos-hover" : "text-fg")}>
-              {card.id}
-            </button>
-            <div role="group" aria-label={`Khung biểu đồ ${card.id}`}
-              className="flex shrink-0 overflow-hidden rounded border border-line font-sans text-[11px] leading-4">
-              {(["minute", "day"] as const).map((m) => (
-                <button key={m} type="button" aria-pressed={mode === m} onClick={() => onMode(m)}
-                  className={cx("px-1.5 py-px focus-visible:outline-2 focus-visible:outline-pos",
-                    mode === m ? "bg-pos/15 text-pos-hover" : "text-muted hover:text-fg")}>
-                  {m === "minute" ? "Phút" : "Ngày"}
-                </button>
-              ))}
-            </div>
+    <article aria-label={card.id} className={cx(CELL, active && "shadow-[inset_0_2px_0_var(--color-attn)]")}>
+      <div className="flex min-w-0 items-stretch gap-3">
+        <div className="flex w-[148px] shrink-0 flex-col font-mono tabular-nums">
+          <div className="flex items-baseline justify-between gap-2">
+          <button type="button" onClick={() => onPick(card.group)} aria-pressed={active}
+            title={`Lọc bảng giá theo ${card.group === "vn30" ? "rổ VN30" : `sàn ${card.group.toUpperCase()}`}`}
+            className="relative w-fit cursor-pointer rounded font-sans text-[13px] leading-5 font-semibold text-fg-2 underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] max-sm:before:-inset-y-3 hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-pos">
+            {card.id}
+          </button>
+          {!atRef && card.ref_index != null && <span className="text-xs text-ref" title="Tham chiếu: đóng cửa phiên trước"><span className="sr-only">Tham chiếu </span>{fmtPrice(card.ref_index)}</span>}
           </div>
           {atRef ? (
-            <span className="truncate text-right text-ref" title="Chưa có điểm khớp trong phiên: đang hiện điểm tham chiếu (đóng cửa phiên trước)">
-              <span className="text-[13px] font-semibold">{fmtPrice(card.ref_index)}</span>
-              {" "}<span className="font-sans text-[11px] text-muted">TC</span>
+            <span className="truncate text-ref" title="Chưa có điểm khớp trong phiên: đang hiện điểm tham chiếu (đóng cửa phiên trước)">
+              <span className="block text-lg leading-6 font-semibold">{fmtPrice(card.ref_index)}</span>
+              <span className="font-sans text-xs text-muted">Tham chiếu</span>
             </span>
           ) : (
-            <span className={cx("truncate text-right", tone(card.change))}
+            <span className={cx("truncate", tone(card.change))}
               title={prev ? `Đóng cửa phiên ${fmtDate(card.points_day)} (tham chiếu hôm nay); nến phút hôm nay của DNSE chưa về` : undefined}>
-              <span className="text-[13px] font-semibold">{fmtPrice(card.current_index)}</span>
-              {" "}{fmtSignedDec2(card.change)}{NBSP}({fmtPct2(card.change_pct)})
+              <span className="block text-lg leading-6 font-semibold">{fmtPrice(card.current_index)}</span>
+              <span className="block truncate text-xs leading-5">{fmtSignedDec2(card.change)}{NBSP}({fmtPct2(card.change_pct)})</span>
             </span>
           )}
         </div>
-        <div className="flex items-baseline justify-between gap-2 text-fg-2">
-          <span className="truncate" title={`Tổng khối lượng khớp của chỉ số trong phiên${prev ? ` ${fmtDate(card.points_day)}` : ""} (DNSE)`}>
-            {card.total_volume == null ? "—" : `${fmtCompactShares(card.total_volume)}${NBSP}CP`}
-          </span>
-          <span className="truncate text-right" title={card.value_estimated
-            ? "Ước tính: tổng giá đóng cửa × khối lượng các mã trong rổ" : "Tổng giá trị giao dịch trong phiên (khớp lệnh và thỏa thuận, DNSE)"}>
-            {card.total_value == null ? "—" : `${card.value_estimated ? `≈${NBSP}` : ""}${fmtCompactVnd(card.total_value, true)}`}
-          </span>
+        <div role="img" aria-label={mode === "day"
+          ? (lastDay ? `${card.id} ${candles?.length ?? 0} phiên gần nhất, đến ${fmtDate(lastDay.date)}: đóng cửa ${fmtPrice(lastDay.close)}` : `${card.id}: chưa có dữ liệu ngày`)
+          : desc} className="relative h-16 min-w-0 flex-1 overflow-hidden">
+          {mode === "day" ? <DayChart candles={candles} failed={dailyFailed} /> : <Chart card={card} bucket={bucket} />}
         </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="flex min-w-0 gap-2 truncate" title={card.source === "realtime" && card.breadth_session
-            ? "Số mã tăng, đứng, giảm trong phiên (DNSE)" : `Đếm trên giá cuối phiên${card.breadth_session ? ` ${fmtDate(card.breadth_session)}` : ""} các mã của bảng`}>
-            <span className="text-pos" title="Số mã tăng (trong đó tăng trần)"><span aria-hidden="true">↑</span><span className="sr-only">Tăng</span>{NBSP}{fmtInt(b.advances)} <span className="text-ceiling">({fmtInt(b.ceilings)})</span></span>
-            <span className="text-ref" title="Số mã đứng giá"><span aria-hidden="true">—</span><span className="sr-only">Đứng giá</span>{NBSP}{fmtInt(b.unchanged)}</span>
-            <span className="text-neg" title="Số mã giảm (trong đó giảm sàn)"><span aria-hidden="true">↓</span><span className="sr-only">Giảm</span>{NBSP}{fmtInt(b.declines)} <span className="text-floor">({fmtInt(b.floors)})</span></span>
-          </span>
-          <Status card={card} />
-        </div>
+      </div>
+      <div className="flex h-5 items-center gap-2 font-mono text-xs whitespace-nowrap tabular-nums"
+        title={card.source === "realtime" && card.breadth_session
+          ? "Số mã tăng, đứng, giảm trong phiên (DNSE)" : `Đếm trên giá cuối phiên${card.breadth_session ? ` ${fmtDate(card.breadth_session)}` : ""} các mã của bảng`}>
+        <span className="text-pos" title={`${fmtInt(b.advances)} mã tăng, trong đó ${fmtInt(b.ceilings)} mã trần`}><span aria-hidden="true">▲</span><span className="sr-only">Tăng </span>{fmtInt(b.advances)}</span>
+        <span aria-hidden="true" className="flex h-1 min-w-8 flex-1 gap-px overflow-hidden rounded-full bg-line">
+          {([["bg-ceiling", b.ceilings], ["bg-pos", span.advances], ["bg-ref", b.unchanged], ["bg-neg", span.declines], ["bg-floor", b.floors]] as const)
+            .map(([cls, n]) => n > 0 && <span key={cls} className={cls} style={{ flexGrow: n, flexBasis: 0 }} />)}
+        </span>
+        <span className="sr-only">Đứng giá {fmtInt(b.unchanged)}, trần {fmtInt(b.ceilings)}, sàn {fmtInt(b.floors)}</span>
+        <span className="text-neg" title={`${fmtInt(b.declines)} mã giảm, trong đó ${fmtInt(b.floors)} mã sàn`}><span aria-hidden="true">▼</span><span className="sr-only">Giảm </span>{fmtInt(b.declines)}</span>
+        <span className="text-fg-2" title={`${card.value_estimated ? "Giá trị ước tính: tổng giá đóng cửa × khối lượng các mã trong rổ" : "Tổng giá trị giao dịch trong phiên (khớp lệnh và thỏa thuận, DNSE)"}${card.total_volume == null ? "" : `. Khối lượng ${fmtCompactShares(card.total_volume)}${NBSP}CP`}`}>
+          {card.total_value == null ? "—" : `${card.value_estimated ? `≈${NBSP}` : ""}${fmtCompactVnd(Math.round(card.total_value / 1e9) * 1e9, true)}`}
+        </span>
+        <Status card={card} />
+        <span role="group" aria-label={`Khung biểu đồ ${card.id}`} className="flex shrink-0 rounded border border-line font-sans leading-4">
+          {(["minute", "day"] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => onMode(m)} title={m === "minute" ? "Biểu đồ trong phiên" : "Nến ngày 60 phiên"}
+              className={cx("relative cursor-pointer px-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] max-sm:px-3 max-sm:before:-inset-y-3 focus-visible:outline-2 focus-visible:outline-pos", mode === m ? "bg-raised font-semibold text-fg" : "text-muted hover:text-fg")}>
+              {m === "minute" ? "Phút" : "Ngày"}
+            </button>
+          ))}
+        </span>
       </div>
     </article>
   );
@@ -266,7 +256,7 @@ function Status({ card }: { card: MarketIndexCard }) {
     return (
       <span className="flex shrink-0 items-center gap-1 font-sans text-[11px] text-pos"
         title={card.source === "realtime" ? "Số trong phiên từ luồng WebSocket DNSE, cập nhật 5 giây một lần" : "Nến phút DNSE (có thể trễ vài chục phút)"}>
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-pos motion-safe:animate-pulse" />Trực tiếp
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-pos motion-safe:animate-pulse" /><span className="sr-only">Trực tiếp</span>
       </span>
     );
   }
@@ -274,35 +264,29 @@ function Status({ card }: { card: MarketIndexCard }) {
 }
 
 function CardSkeleton({ id, failed }: { id: string; failed: boolean }) {
-  if (failed) {
-    // Lỗi tải: giữ đúng khung thẻ để bảng bên dưới không nhảy, không nhấp nháy như đang tải
-    return (
-      <article aria-label={id} className="flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-surface p-3">
-        <div className="flex h-[96px] items-center justify-center text-xs text-faint">Chưa có số liệu</div>
-        <div className="flex flex-col gap-1 font-mono text-xs tabular-nums">
-          <div className="flex items-baseline justify-between gap-2"><span className="font-sans text-[13px] font-semibold text-fg">{id}</span><span className="text-[13px] text-muted">—</span></div>
-          <div className="text-muted">—</div>
-          <div className="text-muted">—</div>
-        </div>
-      </article>
-    );
-  }
   return (
-    <article aria-label={id} className="flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-surface p-3">
-      <Skeleton className="h-[96px]" />
-      <div className="flex flex-col gap-1 text-xs">
-        <Skeleton className="my-0.5 h-[15px]" />
-        <Skeleton className="my-0.5 h-3" />
-        <Skeleton className="my-0.5 h-3" />
+    <article aria-label={id} className={CELL}>
+      <div className="flex min-w-0 items-stretch gap-3">
+        <div className="flex h-16 w-[148px] shrink-0 flex-col">
+          <span className="text-[13px] leading-5 font-semibold text-fg-2">{id}</span>
+          {failed ? <span className="text-lg leading-6 text-muted">—</span> : <><Skeleton className="my-1 h-4 w-24" /><Skeleton className="my-1 h-3 w-28" /></>}
+        </div>
+        {failed ? <div className="flex h-16 flex-1 items-center justify-center text-xs text-muted">Chưa tải được, tự thử lại</div> : <Skeleton className="h-16 flex-1" />}
       </div>
+      {failed ? <div className="h-5" /> : <Skeleton className="my-1 h-3" />}
     </article>
   );
 }
 
+const noSubscribe = () => () => {};
+
 export function IndexCards({ group, onPick }: { group: PaperBoardGroup; onPick: (g: PaperBoardGroup) => void }) {
   // Vẽ ngay bản đã tải (lib/marketIntradayCache.ts): trong bộ nhớ khi đổi trang trong app; sau khi tải lại trang hoặc
   // đăng nhập lại thì bản của hôm nay trong sessionStorage, đọc lúc gắn (đọc khi vẽ đầu sẽ lệch với bản server dựng)
-  const [data, setData] = useState<MarketIndices | null>(memoryMarketIndices);
+  const [loaded, setData] = useState<MarketIndices | null>(null);
+  // Thanh chỉ số trên cùng có thể tải xong trước khi khung này gắn: lần vẽ đầu vẫn phải trống như bản server dựng
+  const memory = useSyncExternalStore(noSubscribe, memoryMarketIndices, () => null);
+  const data = loaded ?? memory;
   const [error, setError] = useState(false);
   const [tick, setTick] = useState(0);
   const live = data?.session_status === "live";
@@ -345,16 +329,17 @@ export function IndexCards({ group, onPick }: { group: PaperBoardGroup; onPick: 
   const waitOpen = !live && preOpen(data?.as_of);
   const streaming = live && !!data?.indices.some((c) => c.source === "realtime");
   useEffect(() => {
-    if (!live && !waitOpen) return;
+    if (!live && !waitOpen && !error) return;
     const id = window.setInterval(() => { if (document.visibilityState === "visible") setTick((t) => t + 1); },
       streaming ? LIVE_REFRESH_MS : live ? REFRESH_MS : PRE_OPEN_MS);
     return () => window.clearInterval(id);
-  }, [live, waitOpen, streaming]);
+  }, [live, waitOpen, streaming, error]);
 
   const cards = data ? IDS.map((id) => data.indices.find((c) => c.id === id)).filter((c): c is MarketIndexCard => !!c) : null;
   return (
-    <section aria-label="Chỉ số thị trường" aria-busy={!data || undefined} className="flex flex-col">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label="Chỉ số thị trường" aria-busy={(!data && !error) || undefined} className="overflow-hidden rounded-lg border border-line bg-surface">
+      {/* Dưới 1280px: một hàng vuốt ngang, để bảng giá bên dưới vẫn ở trong màn hình đầu */}
+      <div className="relative flex snap-x overflow-x-auto [scrollbar-width:none] xl:grid xl:grid-cols-4">
         {cards ? cards.map((c) => (
           <IndexCard key={c.id} card={c} bucket={data!.bucket_minutes} active={group === c.group} onPick={onPick}
             mode={modes[c.id] ?? "minute"} onMode={(m) => setModes((cur) => ({ ...cur, [c.id]: m }))}

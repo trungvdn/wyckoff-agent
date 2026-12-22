@@ -2944,6 +2944,23 @@ export interface PaperBoardRow {
   live: boolean;
   held: boolean;
   vn30: boolean;
+  /** Tên ngành (config/sectors.yaml); null khi mã chưa phân ngành */
+  sector: string | null;
+  /** Tổng KL so với trung bình 20 phiên, %; null khi chưa đủ 20 phiên */
+  volume_pct: number | null;
+  /** Giá trị khớp ước tính (giá × Tổng KL), đồng */
+  value: number | null;
+  /** Tổng KL chờ mua, chờ bán ở 3 mức giá */
+  bid_total: number | null;
+  offer_total: number | null;
+  /** Nước ngoài mua trừ bán, cổ phiếu */
+  foreign_net: number | null;
+}
+
+/** Nến ngày của ngăn chi tiết ở Bảng giá (`/api/paper/candles/{mã}`): chỉ phiên đã đóng, giá nghìn đồng. */
+export interface PaperCandles {
+  symbol: string;
+  candles: { t: string; o: number; h: number; l: number; c: number; v: number }[];
 }
 
 export interface PaperBoardLevel { price: number; qty: number; state: PaperPriceState | null }

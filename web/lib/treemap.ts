@@ -1,6 +1,14 @@
 // Chia ô treemap theo thuật toán "squarified" (Bruls, Huizing, van Wijk 2000): ô gần vuông nhất có thể, giữ thứ tự giảm
 // dần theo diện tích. Chỉ là hình học để vẽ, không tính số liệu tài chính.
 
+/** Bậc màu bản đồ nhiệt theo % thay đổi (ngưỡng cố định, đối xứng): 0–1%, 1–2%, 2–4%, từ 4%; `HEAT_MIX` là % pha màu. */
+export const HEAT_STEPS = [1, 2, 4];
+export const HEAT_MIX = [30, 46, 62, 80];
+export function heatLevel(pct: number): number {
+  const a = Math.abs(pct);
+  return a < HEAT_STEPS[0] ? 0 : a < HEAT_STEPS[1] ? 1 : a < HEAT_STEPS[2] ? 2 : 3;
+}
+
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Placed<T> = Rect & { item: T };
 

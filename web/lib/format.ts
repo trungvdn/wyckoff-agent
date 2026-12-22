@@ -140,6 +140,21 @@ export function fmtCompactShares(x: Num): string {
   return Math.abs(x) >= 1e6 ? `${C1.format(x / 1e6)}${NBSP}tr` : P0.format(x);
 }
 
+/** Khối lượng ròng có dấu, rút gọn: 2800000 -> "+2,8 tr", -721730 -> "-721.730". */
+export function fmtNetShares(x: Num): string {
+  return x == null ? "—" : `${x > 0 ? "+" : ""}${fmtCompactShares(x)}`;
+}
+
+/** Tỷ lệ phần trăm tròn, không dấu: 152 -> "152%". */
+export function fmtPctInt(x: Num): string {
+  return x == null ? "—" : `${P0.format(x)}%`;
+}
+
+/** Giá thay đổi kiểu bảng điện, có dấu: 1.85 -> "+1.85"; 0 -> "0.00". */
+export function fmtBoardChange(x: Num): string {
+  return x == null ? "—" : `${x > 0 ? "+" : ""}${fmtBoardPrice(x)}`;
+}
+
 /** % thay đổi 2 chữ số, làm tròn trước khi đặt dấu để không hiện "-0,00%": -0.001 -> "0,00%", 1.234 -> "+1,23%". */
 export function fmtChangePct(x: Num): string {
   if (x == null) return "—";

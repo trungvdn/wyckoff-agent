@@ -18,7 +18,7 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
 
 | Tab | Đường dẫn | Nội dung |
 |---|---|---|
-| Bảng giá | `/dau-tu-gia-lap/bang-gia` | Giá cuối phiên kiểu bảng điện, lọc nhóm, tìm mã; bấm một mã sang Đặt lệnh ([chi tiết](#bảng-giá)) |
+| Bảng giá | `/dau-tu-gia-lap/bang-gia` | Dải chỉ số, bảng giá ba kiểu xem và ngăn chi tiết mã trên một màn hình; Mua, Bán hoặc bấm ô giá sang Đặt lệnh ([chi tiết](#bảng-giá)) |
 | Đặt lệnh | `/dau-tu-gia-lap` | Bàn giao dịch một màn hình: dải tài khoản, cột mã, biểu đồ, bước giá, phiếu lệnh, khay danh mục và lệnh ([bố cục](#bố-cục-trang-đặt-lệnh)) |
 | Sổ lệnh | `/dau-tu-gia-lap/so-lenh` | Mọi lệnh, lọc theo trạng thái, hủy lệnh chờ |
 | Lịch sử | `/dau-tu-gia-lap/lich-su` | Sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt, xuất CSV |
@@ -678,22 +678,36 @@ cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; g
   ghép Bước giá, [loadtest.md](loadtest.md)): Giá khớp
   = đóng cửa phiên mới nhất, TC = đóng cửa phiên trước, Trần / Sàn tính từ TC bằng `price_band` theo sàn trong
   `config/symbols.csv`, +/- và % so với TC, Tổng KL của phiên. Màu theo `price_state` (tím trần, xanh lơ sàn, vàng đứng
-  giá). Cao, Thấp của phiên cũng từ `cache/`. Mã có phiên cũ hơn cả bảng (tạm ngừng, chưa đồng bộ) mờ đi, ghi phiên ở
-  chú thích của mã.
-- **Bảng 2 tầng tiêu đề** kiểu bảng điện: Cơ bản (CK, Trần, Sàn, TC), Bên mua (Giá/KL 3, 2, 1), Khớp lệnh (Giá, KL lệnh
-  cuối, +/-, %; nền `bg-board-match`), Bên bán (Giá/KL 1, 2, 3), Thống kê & ĐTNN (Tổng KL, Cao, Thấp, NN mua, NN bán,
-  Room, rút gọn theo triệu cổ phiếu `1.209,5 tr`). Chữ `text-xs` mono, ô `px-1.5` (CK `px-2.5`), hai tầng tiêu đề và
-  cột CK cố định khi cuộn. Vùng nội dung chung của mọi trang (`#content`, `app/layout.tsx`) tràn hết chiều ngang, lề 16px (từ 29/11/2026, trước đó chỉ trang này), nên bảng đủ 26 cột không cuộn ngang ở màn 1920px; màn hẹp hơn thì cuộn ngang trong khung bảng. Chú thích đơn vị, nguồn số liệu
-  nằm ở dấu (?) cạnh tiêu đề.
-  Mã CK, giá các mức, Cao, Thấp tô theo trạng thái do server trả (`price_state`, `state`, `high_state`, `low_state`),
-  badge "Đang giữ" khi tài khoản đang xem có mã đó.
+  giá). Cao, Thấp của phiên cũng từ `cache/`. Mã có phiên cũ hơn cả bảng ghi ngày phiên cạnh mã. `stale` tính lại sau khi
+  ghép Bước giá (`finish_row`, 22/12/2026): trong phiên, HOSE chỉ khoảng 33 mã có giá trực tiếp, các mã còn lại là giá phiên
+  trước; trước đó những mã này không được đánh dấu.
+- **Một màn hình** (22/12/2026): dải chỉ số, bảng và ngăn chi tiết 336px vừa phần màn hình còn lại (`--board-top`), chỉ
+  bảng cuộn. Dưới 1081px ngăn chi tiết là bảng trượt từ đáy, trang cuộn bình thường. Ba kiểu xem, nhớ trong
+  `localStorage` (`paper-board-mode`), ở `web/components/paper/board/`:
+
+  | Kiểu | Nội dung |
+  |---|---|
+  | Tiêu điểm (mặc định) | Mã và tên ngắn, nét giá 30 phiên, Giá, %, thước Sàn · TC · Trần, Mua 1, Bán 1, cán cân dư mua bán, Tổng KL, So TB20, NN ròng. Cột ẩn dần theo bề rộng khung (container query); điện thoại còn Mã, nét giá, Giá, % |
+  | 3 bước giá | Bảng điện 2 tầng tiêu đề đủ cột: Biên độ, Bên mua, Khớp lệnh (nền `bg-board-match`), Bên bán, Trong phiên và nước ngoài; mặc định ẩn ngăn chi tiết để đủ chỗ ở màn 1440px |
+  | Bản đồ nhiệt | Mỗi ô một mã, nhóm theo ngành, diện tích theo giá trị khớp, màu theo % thay đổi (bậc màu chung với trang Thị trường, `web/lib/treemap.ts`); mã còn giá phiên trước thì mờ |
+
+- **Số server tính thêm** (`finish_row`, `volume_averages`): `sector` từ `config/sectors.yaml`; `volume_pct` là Tổng KL so với
+  trung bình 20 phiên trước (chưa đủ phiên thì trống; trong phiên là so với cả ngày nên đầu phiên thấp); `value` là giá ×
+  Tổng KL, ước tính, bằng đồng; `bid_total`, `offer_total` của 3 mức giá; `foreign_net`. Không thêm bảng nào.
+- **Ngăn chi tiết** (`BoardInspector`): giá, 60 nến ngày từ `GET /api/paper/candles/{mã}` (chỉ phiên đã đóng, đọc `cache/`, không
+  chạy phân tích) với nét đứt là giá hiện tại, thước biên độ, 3 bước giá, thống kê phiên, nút Mua, Bán. Số trong phiên lấy từ
+  chính dòng của bảng. Nến giữ 10 phút ở trình duyệt, chờ 120ms mới tải để lướt bằng phím không gọi thừa.
+- **Lọc nhanh:** Tăng, Giảm, Đứng giá, Trần sàn, KL vượt TB20, NN mua ròng, NN bán ròng, kèm số mã. Trừ Tất cả, bộ lọc bỏ mã còn
+  giá phiên trước để không trộn hai phiên. Đây là lọc theo số liệu, không xếp hạng hay gợi ý mã.
+- **Chân bảng:** trong phiên ghi số mã trực tiếp và số mã còn giá phiên trước, ngoài phiên ghi "Cuối phiên". Mở rộng giá trực
+  tiếp ra mọi mã HOSE, HNX, UPCOM chưa làm.
 - **3 bước giá và nước ngoài** (28/11/2026): `TickRecorder` giao cho `RealtimeHub` thêm `board_symbols` (`tape_symbols`
   cộng mã đang giữ trong mọi tài khoản giả lập, tắt bằng `board_depth: false` ở `config/paper.yaml`), nghe cả ba kênh
   Bước giá (`top_price`, `tick_extra`, `foreign`) suốt phiên dù không ai mở khung; ảnh chụp cuối phiên lưu vào
   `realtime_depth_snapshots` như Bước giá. Route ghép (`merge_depth`) cho mọi người dùng ảnh chụp **cùng phiên với giá
   trong `cache/`** của dòng đó: cache chỉ có phiên đã đóng nên trong phiên không lộ dữ liệu trực tiếp. Trong phiên admin
   (cùng quyền nến realtime) thấy dữ liệu trong RAM: giá khớp, Tổng KL, Cao, Thấp theo lệnh khớp, TC là giá tham chiếu
-  hôm nay; tiêu đề ghi "Trực tiếp phiên". Mã không được nghe hoặc chưa có ảnh chụp hiện `-` mờ. Chỉ chạy khi bật nến
+  hôm nay; chân bảng ghi số mã trực tiếp. Mã không được nghe hoặc chưa có ảnh chụp hiện `-` mờ. Chỉ chạy khi bật nến
   realtime (`WYCKOFF_REALTIME=1`).
   Sửa 30/11/2026: `board_symbols` luôn gồm cả rổ VN30 (`margin_symbols`) để nhóm VN30 không thiếu mã khi
   `tape_symbols` bị sửa; mã mới có dư mua bán mà chưa khớp lệnh nào vẫn là dòng hôm nay (Trần, Sàn, TC hôm nay từ
@@ -710,15 +724,18 @@ cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; g
 - **Nhóm:** VN30 (rổ cấp Margin `margin_symbols`), HOSE, HNX, UPCOM (theo sàn); mã đang giữ nằm trong danh mục Nắm giữ của nút Danh mục (không còn nút riêng, 29/11/2026).
   HNX, UPCOM chỉ có mã đủ thanh khoản (29/11/2026: trung vị giá trị khớp 20 phiên từ 0,5 tỷ đồng mỗi phiên, `LIQUID_*` ở `wyckoff/paper/board.py`; HNX 46, UPCOM 45 mã), nên khi chọn hai nhóm này có dấu ? giải thích ngưỡng; xem [Mã HNX, UPCOM](data-source.md#mã-hnx-upcom). Route chỉ trả cờ `held`, không số lượng,
   giá vốn.
-- **Tìm và sắp xếp** ở trình duyệt: mã hoặc tên công ty (không dấu cũng được), bấm tiêu đề CK, Giá, +/- (%),
-  Tổng KL để sắp.
-- **Sang Đặt lệnh:** bấm một dòng thì chuyển sang tab Đặt lệnh, chọn sẵn mã cho biểu đồ và form; bấm ô giá ở Bên mua /
-  Bên bán thì điền luôn giá đó vào ô Giá (lệnh LO), chiều lệnh giữ nguyên (không gợi ý mua hay bán). Tab giữ sống
-  (`useSendToOrder` trong `PaperTabShell`), URL thêm `?ma=<mã>` (và `&gia=<giá>`) để nút Back và tải lại trang vẫn đúng.
+- **Tìm và sắp xếp** ở trình duyệt: đầu mã hoặc tên công ty (không dấu cũng được), bấm tiêu đề Mã, Giá, +/- (%), Tổng KL,
+  So TB20, NN ròng để sắp; mã thiếu số luôn ở cuối.
+- **Chọn mã và sang Đặt lệnh** (22/12/2026): bấm một dòng thì chọn mã cho ngăn chi tiết (trước đó sang thẳng Đặt lệnh). Sang Đặt
+  lệnh bằng nút Mua, Bán (chọn sẵn chiều), bấm đúp hoặc `Enter` (giữ nguyên chiều), bấm một ô giá (điền luôn giá, lệnh LO,
+  không gợi ý chiều). Phím tắt trên máy tính: `↑` `↓` chọn mã, `M` mua, `B` bán, `/` tìm; không chạy khi đang gõ chữ hay mở hộp
+  thoại. Tab giữ sống (`useSendToOrder` trong `PaperTabShell`), URL thêm `?ma=<mã>` (và `&gia=<giá>`) để nút Back và tải lại
+  trang vẫn đúng. Nút góp ý nằm ở hàng công cụ (`SupportEntry`) vì nút nổi che nút Bán.
 
 ### Thẻ chỉ số
 
-Cụm 4 thẻ VNINDEX, VN30, HNX30, HNXINDEX trên khung Bảng giá (28/11/2026). Route `GET /api/market/indices-intraday`
+Dải 4 chỉ số VNINDEX, VN30, HNX30, HNXINDEX trên khung Bảng giá (28/11/2026; từ 22/12/2026 gộp thành một dải thấp, có thanh
+độ rộng trần, tăng, đứng, giảm, sàn; dưới 1280px thì vuốt ngang). Route `GET /api/market/indices-intraday`
 (không theo tài khoản, người chơi thử gọi được), tính ở `wyckoff/market_indices.py`; giao diện
 `web/components/paper/IndexCards.tsx`.
 

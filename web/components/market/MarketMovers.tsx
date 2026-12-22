@@ -11,7 +11,7 @@ import { ChevronRight, Grid2x2, Maximize2, Minimize2, Scale } from "lucide-react
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtChange, fmtChangePct, fmtCompactVnd, fmtInt, fmtPrice, fmtRatio } from "@/lib/format";
-import { squarify } from "@/lib/treemap";
+import { HEAT_MIX, HEAT_STEPS, heatLevel, squarify } from "@/lib/treemap";
 import type { BreadthScope, BreadthStock, MarketBreadth } from "@/lib/types";
 import type { Load } from "./useMarketData";
 import { DataTag, Method, Panel, PanelEmpty, PanelError, Segmented, STATE_META, tone, type DataScope } from "./parts";
@@ -30,23 +30,17 @@ const MAX_TILES = 160;          // ô nhiều hơn thì bỏ bớt mã nhỏ (ô
 
 export const inScope = (x: BreadthStock, scope: BreadthScope) => (scope === "VN30" ? x.vn30 : x.ex === scope);
 
-/** Bậc màu theo % thay đổi (ngưỡng cố định, đối xứng): 0–1%, 1–2%, 2–4%, từ 4%. Trần, sàn, tham chiếu dùng màu riêng. */
-const STEPS = [1, 2, 4];
-const MIX = [30, 46, 62, 80];
-function level(p: number): number {
-  const a = Math.abs(p);
-  return a < STEPS[0] ? 0 : a < STEPS[1] ? 1 : a < STEPS[2] ? 2 : 3;
-}
+/** Bậc màu theo % thay đổi ở lib/treemap.ts. Trần, sàn, tham chiếu dùng màu riêng. */
 function tileStyle(x: BreadthStock): CSSProperties {
   if (x.st === "ceiling") return { background: "color-mix(in oklab, var(--color-ceiling) 72%, var(--color-bg))" };
   if (x.st === "floor") return { background: "color-mix(in oklab, var(--color-floor) 72%, var(--color-bg))" };
   if (x.st === "unchanged") return { background: "color-mix(in oklab, var(--color-ref) 26%, var(--color-bg))" };
-  return { background: `color-mix(in oklab, var(--color-${x.p > 0 ? "pos" : "neg"}) ${MIX[level(x.p)]}%, var(--color-bg))` };
+  return { background: `color-mix(in oklab, var(--color-${x.p > 0 ? "pos" : "neg"}) ${HEAT_MIX[heatLevel(x.p)]}%, var(--color-bg))` };
 }
 const LEGEND: { label: string; style: CSSProperties }[] = [
-  ...[3, 2, 1].map((i) => ({ label: `-${i === 3 ? "4" : STEPS[i - 1]}%`, style: { background: `color-mix(in oklab, var(--color-neg) ${MIX[i]}%, var(--color-bg))` } })),
+  ...[3, 2, 1].map((i) => ({ label: `-${HEAT_STEPS[i - 1]}%`, style: { background: `color-mix(in oklab, var(--color-neg) ${HEAT_MIX[i]}%, var(--color-bg))` } })),
   { label: "0", style: { background: "color-mix(in oklab, var(--color-ref) 26%, var(--color-bg))" } },
-  ...[1, 2, 3].map((i) => ({ label: `+${i === 3 ? "4" : STEPS[i - 1]}%`, style: { background: `color-mix(in oklab, var(--color-pos) ${MIX[i]}%, var(--color-bg))` } })),
+  ...[1, 2, 3].map((i) => ({ label: `+${HEAT_STEPS[i - 1]}%`, style: { background: `color-mix(in oklab, var(--color-pos) ${HEAT_MIX[i]}%, var(--color-bg))` } })),
 ];
 
 /** Kích thước khung (callback ref): gắn observer mới mỗi lần phần tử đổi, bỏ qua 0×0. */
