@@ -5,6 +5,7 @@ import { ACCOUNT_SECURITY_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOK
 import { nextPaperSeq, publishPaper } from "./paperSummary";
 import { shareInflight } from "./shareInflight";
 import type { MyReadingPlan, PositionSize, WyckoffReading } from "./reading";
+import type { FundamentalQuick, WyckoffQuick } from "./quick";
 import type { WyckoffOverview } from "./overview";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
@@ -225,6 +226,16 @@ export function getAnalysis(symbol: string, tf: Timeframe, opts: { refresh?: boo
 /** Hồ sơ Wyckoff sáu bước (docs/wyckoff-reading.md) */
 export function getReading(symbol: string, tf: Timeframe) {
   return request<WyckoffReading>(`${base()}/api/analysis/${enc(symbol)}/reading?tf=${tf}`, { cache: "no-store" });
+}
+
+/** Popup Phân tích Wyckoff ở biểu đồ Đặt lệnh; tính lượt xem như `getReading` */
+export function getWyckoffQuick(symbol: string, signal?: AbortSignal) {
+  return request<WyckoffQuick>(`${base()}/api/analysis/${enc(symbol)}/quick`, { cache: "no-store", signal });
+}
+
+/** Popup Phân tích cơ bản ở biểu đồ Đặt lệnh */
+export function getFundamentalQuick(symbol: string, signal?: AbortSignal) {
+  return request<FundamentalQuick>(`${base()}/api/stocks/${enc(symbol)}/financials/quick`, { cache: "no-store", signal });
 }
 
 /** Toàn cảnh Wyckoff: mã theo vùng của chu kỳ, từ lượt quét gần nhất */

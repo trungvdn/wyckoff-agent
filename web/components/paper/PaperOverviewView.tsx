@@ -259,7 +259,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
     if (!active || phone) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || t?.closest("input:not([type=range]), textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || t?.closest("input:not([type=range]), textarea, select, [contenteditable]") || document.querySelector("dialog:modal")) return;
       const k = e.key.toLowerCase();
       if (k === "/") {
         const box = [...document.querySelectorAll<HTMLInputElement>("[data-desk-search] input")].find((x) => x.offsetParent != null);

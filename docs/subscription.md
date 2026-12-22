@@ -160,7 +160,7 @@ Không đủ quyền: 403 `{detail, code: "plan_required", feature, chapter}`. `
 
 Roadmap #94, duyệt ngày 29/11/2026. Hạng có `analysis_max` (bản miễn phí: 5) chỉ xem được phân tích Wyckoff của chừng ấy mã khác nhau mỗi ngày, giờ Việt Nam, đặt lại lúc 00:00. Gói tháng, gói năm, khách mời, gói ngày và admin không giới hạn, không ghi gì.
 
-- **Tính là một lượt:** lần đầu trong ngày một mã được trả phân tích ở `GET /api/analysis/{mã}` (trang cổ phiếu), `GET /api/explanation/{mã}`, hoặc được hỏi ở `POST /api/ask` (mọi mã trong câu hỏi so sánh, cả nhóm cùng được hoặc cùng bị từ chối). Xem lại, đổi khung, tải lại, hỏi tiếp về mã đã xem đều không tính thêm.
+- **Tính là một lượt:** lần đầu trong ngày một mã được trả phân tích ở `GET /api/analysis/{mã}` (trang cổ phiếu), `/api/analysis/{mã}/quick` (popup Wyckoff ở Đặt lệnh), `GET /api/explanation/{mã}`, hoặc được hỏi ở `POST /api/ask` (mọi mã trong câu hỏi so sánh, cả nhóm cùng được hoặc cùng bị từ chối). Xem lại, đổi khung, tải lại, hỏi tiếp về mã đã xem đều không tính thêm.
 - **Không tính:** mã `DEMO`, chỉ số (VN-Index…), trang Thị trường, Đầu tư giả lập (biểu đồ, Bảng giá, tab Thông tin không dùng engine Wyckoff), khóa học, thêm mã vào Theo dõi. Mã không có dữ liệu báo lỗi trước, không tính.
 - **Quá số mã:** 403 `{detail, code: "view_limit"}`, ví dụ "Bản miễn phí xem phân tích Wyckoff tối đa 5 mã mỗi ngày (hôm nay: AAA, BBB, CCC, DDD, EEE). Gói tháng hoặc Gói năm cho xem thêm mã." Hỏi Agent bị chặn thì không giữ lượt hỏi; diễn giải bị chặn trước khi gọi LLM.
 - **Theo dõi:** `GET /api/watchlist` chỉ trả giai đoạn, pha, mức gần nhất, thay đổi trong phiên cho mã đã xem hôm nay; mã khác có `locked: true`, các trường đó là `null`, giá và % ngày vẫn có.

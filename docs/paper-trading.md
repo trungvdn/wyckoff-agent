@@ -353,6 +353,17 @@ Thư viện: TradingView Lightweight Charts (`lightweight-charts` 5, giấy phé
 
 Về sau chuyển sang thư viện đầy đủ của TradingView (Advanced Charts) khi được TradingView cấp phép: thư viện này không có trên npm, phải đăng ký và được duyệt cho từng dự án, tự host file và viết datafeed. Để đổi gọn, biểu đồ của trang này nằm sau một component bọc (`PaperChart`) nhận dữ liệu nến, dấu khớp, đường giá; phần còn lại của trang không gọi thẳng thư viện.
 
+### Phân tích nhanh
+
+Mockup duyệt ngày 22/12/2026. Thanh công cụ biểu đồ có hai nút ghim bên phải, `Cơ bản` và `Wyckoff`; bấm thì mở popup đọc nhanh mã đang xem, cuối popup là nút sang trang [Phân tích cơ bản](financials.md) hoặc [Hồ sơ Wyckoff](wyckoff-reading.md).
+
+- **Bố cục chung:** một câu kết luận, một hình, vài dòng bằng chứng (nhãn, câu trả lời, số hoặc phía nghiêng), một điều cần để ý, nút xem chi tiết, dòng kỳ dữ liệu kèm "Không phải khuyến nghị mua bán".
+- **Cơ bản:** doanh thu và lãi sau thuế quý gần nhất so với cùng kỳ, cột 8 quý, ROE, nợ trên vốn chủ, tiền kinh doanh trên lợi nhuận, P/E, các dấu hiệu cần đọc kỹ. Đổi dưới 2% so với cùng kỳ thì câu kết luận coi là đi ngang (`FLAT_PCT`). Mã chưa có báo cáo hoặc dùng mẫu ngân hàng, chứng khoán, bảo hiểm thì báo rõ và mời xem Wyckoff.
+- **Wyckoff** (khung ngày): số điều kiện đạt của phía cầu và phía cung, giá trong nền với sự kiện gần nhất của mỗi loại, pha A–E, bối cảnh, cung cầu, Composite Man, điều cần chờ. Chưa có nền thì hiện số điều kiện Markup hoặc Markdown và chờ nền mới. Không có vùng mua hay mức cắt lỗ.
+- **Quyền:** cùng quy tắc với hai trang chi tiết. Popup Wyckoff tính một lượt xem mã trong ngày ([subscription.md](subscription.md#giới-hạn-mã-xem-phân-tích)), nên với hạng có giới hạn (`metered`) đổi mã thì popup đóng, không tự tải mã mới. Hạng không có `wyckoff_reading` chỉ thấy hình, pha và Bối cảnh. Chơi thử thấy lời mời đăng ký, không gọi API.
+- **Hiển thị:** máy tính là khung nổi 400px không chặn phiếu lệnh; màn thấp thì khung đẩy lên trong vùng biểu đồ và cuộn bên trong. Điện thoại là bảng trượt từ đáy. Esc, nút X hoặc bấm lại nút thì đóng.
+- **Code:** `wyckoff/web/quick.py` (rút gọn từ `build_reading`, `financial_view`; chỉ ghi nhận, không gọi LLM), `/api/analysis/{mã}/quick`, `/api/stocks/{mã}/financials/quick`, `web/components/paper/quick/`. Test: `tests/test_quick.py`, `tests_ui/test_quick_analysis_ui.py`.
+
 ## Quy tắc bán
 
 Vị thế trong tài khoản ảo gắn quy tắc bán như #60 (cùng `evaluate_rule`, chỉ quy tắc tính được từ chuỗi giá). Quy tắc đạt thì hiện nhãn Chốt lãi / Chốt lỗ; hệ thống không tự bán, người dùng tự đặt lệnh bán. Form lệnh Bán hiện trạng thái quy tắc như #77. Cảnh báo "vị thế giả lập đạt quy tắc" (#60) áp dụng cho cả vị thế ở đây, tin chỉ có mã, quy tắc và ngày.
