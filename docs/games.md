@@ -7,7 +7,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Không dùng tiền thật, không khuyến nghị mua bán (bất biến 6): trò chơi chỉ rèn mắt đọc cung cầu theo Wyckoff và kỷ luật. Màn hình chơi ghi rõ "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán".
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
-- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng, Thám Tử, Thống Đốc, Tín Hiệu Vĩ Mô, Vòng Quay và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân.
+- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng, Thám Tử, Thống Đốc, Tín Hiệu Vĩ Mô và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Vòng Quay từ luật bản 2 (23/12/2026) hiện kết quả ngay trên vòng quay; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân.
 
 ## Mười ba trò chơi
 
@@ -18,7 +18,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 6 | Thám Tử Báo Cáo Tài Chính | Financial Red-Flag Hunter: soi báo cáo tài chính 4 quý của doanh nghiệp hư cấu, khoanh vùng điểm mù, [mục dưới](#thám-tử-báo-cáo-tài-chính) | Đang mở, `/tro-choi/tham-tu-bctc` |
 | 7 | Đấu Trường Nến Mù | Đấu 1v1 với bot trên biểu đồ ẩn danh, 60 nến chạy mỗi giây một nến, [mục dưới](#đấu-trường-nến-mù) | Đang mở, `/tro-choi/dau-truong-nen-mu` |
 | 8 | Dự Đoán Phiên Mai | Daily Market Pulse: phiếu 3 câu mỗi phiên (VN-Index, nhóm ngành hút tiền, thanh khoản HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
-| 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, phân bổ 4 lớp tài sản theo bản tin vĩ mô, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
+| 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, đoán pha trên vòng quay, chia vốn vào 4 lớp tài sản, xử lý cú sốc 10 giây, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
 | 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: mở từng quả cân là chỉ số của doanh nghiệp hư cấu, gõ búa tìm quả rỗng ruột, chốt Rẻ / Hợp lý / Đắt, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
 | 11 | Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất | Điều hành lãi suất qua 6 quý giữ GDP, CPI, tỷ giá trong vùng an toàn; biến cố ngẫu nhiên hoặc khủng hoảng 2008, 2022, [mục dưới](#thống-đốc-ngân-hàng) | Đang mở, `/tro-choi/thong-doc` |
 | 12 | Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? | 5 bản tin vĩ mô khẩn, chọn 1 trong 3 nhóm ngành hưởng lợi mạnh nhất trong 45 giây, xem chuỗi truyền dẫn, điểm Combo Streak, [mục dưới](#tín-hiệu-vĩ-mô) | Đang mở, `/tro-choi/tin-hieu-vi-mo` |
@@ -339,57 +339,83 @@ sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-pulse.timer
 
 ## Vòng Quay Khủng Hoảng
 
-Market Cycle Survivor. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-vong-quay-khung-hoang`. Đường dẫn `/tro-choi/vong-quay-khung-hoang`, thẻ thứ 9 ở `/tro-choi`, mục con trong menu Trò chơi. Người chơi là giám đốc quỹ với 1.000.000.000 đ, đi qua 8 quý của một chu kỳ kinh tế hư cấu. Luồng: **sảnh chờ → (bản tin vĩ mô → phân bổ → kết quả quý) × 8 → tổng kết**.
+Market Cycle Survivor. Kế hoạch duyệt ngày 06/12/2026; **luật bản 2** và giao diện vòng quay duyệt theo mockup ngày 23/12/2026, nhánh `improve/103-vong-quay-luat-moi`. Đường dẫn `/tro-choi/vong-quay-khung-hoang`. Người chơi giữ quỹ 1.000.000.000 đ qua 8 quý của một chu kỳ kinh tế hư cấu. Luồng: **sảnh → (đọc tin, đoán pha, chia vốn → cú sốc nếu có → kim quay, kết quả) × 8 → tổng kết**.
+
+### Vì sao đổi luật
+
+Bản 1 hiện sẵn tên pha trên bản tin, mà pha quyết định luôn lớp tài sản thắng. Mô phỏng 4.000 ván: dồn 100% theo nhãn pha đạt Bậc Thầy mọi ván (lãi trung bình 154%), để 100% tiền mặt cả ván vẫn đạt Nhà Quản Lý Quỹ mọi ván.
 
 ### Luật
 
-- **4 lớp tài sản:** Cổ phiếu Tăng trưởng; Cổ phiếu Phòng thủ & Cổ tức (cộng cổ tức 1,5% mỗi quý); Vàng & Trái phiếu Chính phủ; Tiền mặt (lãi tiết kiệm của quý = lãi suất năm / 4, không lỗ).
-- **12 sự kiện vĩ mô** trong 5 pha theo thứ tự Phục hồi → Bùng nổ → Lạm phát → Thắt chặt / Khủng hoảng → Tạo đáy (`EVENTS` ở `wyckoff/cycle_game.py`). Mỗi ván bốc 8 sự kiện: ba pha 2 quý, hai pha 1 quý, không lặp sự kiện. Mỗi sự kiện có lãi suất điều hành, lãi tiết kiệm, CPI, tâm lý 0–100 (Sợ hãi tột độ dưới 25, Sợ hãi dưới 45, Trung lập tới 55, Tham lam tới 75, Tham lam tột độ) và một câu gợi ý chu kỳ. Ba sự kiện theo đề bài: hạ lãi suất 1,5 điểm % (+22 / +8 / +2), lạm phát vượt 5,5% (−12 / +3 / +16), sốc thanh khoản siết tín dụng bất động sản (−25 / −6 / +10).
-- **Lợi suất thật** = lợi suất cơ sở + nhiễu ngẫu nhiên (Tăng trưởng ±3, Phòng thủ ±1,5, Vàng & TPCP ±2 điểm %, Tiền mặt không nhiễu), làm tròn 0,1. Server bốc cả ván lúc bắt đầu và giữ kín; trình duyệt chỉ nhận bản tin của quý đang chơi, lợi suất chỉ trả về sau khi chốt quý đó.
-- **Tỷ trọng** mỗi lớp 0–100%, bước 5%, tổng đúng 100% (server kiểm tra lại, sai thì 422).
-- **Tiền là số nguyên đồng** (`.claude/rules/money.md`): tiền từng lớp = NAV × tỷ trọng (lớp cuối có tỷ trọng nhận phần dư), lãi lỗ làm tròn tới đồng `ROUND_HALF_UP`. Max Drawdown đo trên NAV cuối mỗi quý, kể cả vốn ban đầu.
-- **Hai đường tham chiếu** dùng cùng lợi suất của ván: Gửi tiết kiệm thuần túy (100% tiền mặt) và Chia đều 25% không đổi (cân bằng lại mỗi quý). Không vẽ VN-Index vì sự kiện là hư cấu.
-- **Cố vấn Mamola:** code chọn một câu theo số liệu của quý (giảm sâu nhưng tỷ trọng Tăng trưởng thấp, giảm sâu khi tỷ trọng cao, kênh trú ẩn tăng mạnh, bắt được nhịp tăng, bỏ lỡ nhịp tăng vì giữ nhiều tiền mặt, còn lại so với chia đều 25%). Câu chỉ mô tả kết quả, không khuyến nghị mua bán.
+- **4 lớp tài sản:** Tăng trưởng; Phòng thủ (cộng cổ tức 1,5% mỗi quý); Vàng (vàng và trái phiếu Chính phủ); Tiền mặt (lãi tiết kiệm của quý = lãi suất năm / 4, không lỗ).
+- **12 sự kiện** trong 5 pha theo thứ tự Phục hồi → Bùng nổ → Lạm phát → Khủng hoảng → Tạo đáy (`EVENTS` ở `wyckoff/cycle_game.py`). Mỗi ván bốc 8 sự kiện: ba pha 2 quý, hai pha 1 quý, không lặp.
+- **Bản tin trước khi chốt** chỉ có tiêu đề, ba mức thấp / vừa / cao (lãi suất, giá cả, hưng phấn) và một manh mối. Không có tên pha, mã sự kiện, lợi suất.
+- **Đoán pha:** chạm một pha trên vòng quay trước khi chốt, không bắt buộc. Số lần đoán đúng hiện ở tổng kết, chưa có thưởng.
+- **Đi ngược kịch bản:** mỗi quý có xác suất 32% (`REVERSE_P`) đi ngược với pha: pha thuận lợi thì Tăng trưởng giảm, pha khó khăn thì hồi (`REVERSED`). **Manh mối** cho biết đi thuận hay ngược, đúng 80% số lần (`TIP_ACCURACY`).
+- **Cú sốc giữa quý:** hai lần mỗi ván, một ở quý 2 hoặc 3, một ở quý 5 hoặc 6. Chốt tỷ trọng xong mới hiện, có 10 giây chọn Giảm rủi ro (bán nửa Tăng trưởng), Giữ nguyên, Mua thêm (chuyển tối đa 20% từ Tiền mặt). Cú sốc có thật thì Tăng trưởng mất thêm 14 điểm %, chỉ là tin đồn thì bật lại 12 điểm %. Tin có nguồn chính thức thường là thật, tin đồn thường không (đúng 85%). Giờ tính ở server: quá 10 giây cộng 3 giây độ trễ mạng thì coi là giữ nguyên, tải lại trang không được thêm giờ.
+- **Lợi suất thật** = lợi suất cơ sở + tác động cú sốc + nhiễu (Tăng trưởng ±3, Phòng thủ ±1,5, Vàng ±2 điểm %, Tiền mặt không nhiễu). Server bốc cả ván lúc bắt đầu và giữ kín.
+- **Tỷ trọng** bước 5%, tổng đúng 100% (server kiểm tra, sai thì 422); giao diện đổi mỗi lần 10%, Tiền mặt là phần còn lại.
+- **Phí đổi tỷ trọng** 0,3% trên phần vốn chuyển lớp, gồm cả lần xử lý cú sốc; quý 1 không tính.
+- **Tiền là số nguyên đồng** (`.claude/rules/money.md`), lãi lỗ và phí làm tròn tới đồng `ROUND_HALF_UP`. Max Drawdown đo trên NAV cuối mỗi quý, kể cả vốn ban đầu.
+- **Mốc so sánh** là Chia đều 25% cân bằng lại mỗi quý trên cùng lợi suất, không tính phí. Không vẽ VN-Index vì sự kiện là hư cấu.
 
 ### Danh hiệu và Hạt Mầm
 
 | Danh hiệu | Điều kiện | Hạt Mầm |
 |---|---|---|
-| Bậc Thầy Chu Kỳ | Lãi trên 40% và Max Drawdown không quá 10% | +25 |
-| Nhà Quản Lý Quỹ Bản Lĩnh | Lãi từ 10% | +15 |
-| Người Sống Sót Qua Bão | Lãi từ 0% tới dưới 10% | +10 |
-| Bài Học Quản Trị Rủi Ro | Âm vốn | +5 |
+| Bậc Thầy Chu Kỳ | Hơn Chia đều từ 20 điểm %, sụt giảm không quá 7%, không quý nào chốt quá 60% vào một lớp | +25 |
+| Nhà Quản Lý Quỹ Bản Lĩnh | Hơn Chia đều từ 8 điểm %, sụt giảm không quá 15% | +15 |
+| Người Sống Sót Qua Bão | Không lỗ và không kém Chia đều quá 3 điểm % | +10 |
+| Bài Học Quản Trị Rủi Ro | Còn lại | +5 |
 
-Giọt Sương: danh hiệu Người Sống Sót +1, Nhà Quản Lý Quỹ +2, Bậc Thầy +3 (hạng Bài Học không có), xem [Giọt Sương](#giọt-sương). Hạt Mầm ghi vào sổ chung `game_seeds` (của Dự Đoán Phiên Mai) với `source = 'cycle'`, `ref = 'cycle:<mã ván>'` nên mỗi ván cộng một lần. Tối đa 3 ván có thưởng mỗi ngày (giờ Việt Nam); ván thứ tư trở đi vẫn chơi được, không cộng. Bắt đầu ván mới khi đang dở thì ván cũ bị bỏ, không thưởng.
+Ngưỡng chọn theo mô phỏng 1.500 ván mỗi cách chơi (tỷ lệ % số ván):
+
+| Cách chơi | Bậc Thầy | Quản Lý Quỹ | Sống Sót | Bài Học |
+|---|---|---|---|---|
+| Đọc manh mối, nghiêng vừa phải, xử lý cú sốc theo nguồn tin | 59 | 32 | 8 | 2 |
+| Chỉ đoán đúng pha, nghiêng vừa phải | 32 | 37 | 21 | 10 |
+| Đoán đúng pha, dồn 100% | 0 | 57 | 30 | 13 |
+| Chia đều cả ván | 0 | 0 | 89 | 11 |
+| 100% tiền mặt cả ván | 0 | 24 | 41 | 36 |
+| Chọn ngẫu nhiên | 0 | 22 | 31 | 47 |
+
+`test_can_bang_cach_choi` giữ các tính chất này; đổi `EVENTS`, `REVERSED`, cú sốc hay ngưỡng thì mô phỏng lại.
+
+Giọt Sương: Người Sống Sót +1, Nhà Quản Lý Quỹ +2, Bậc Thầy +3, xem [Giọt Sương](#giọt-sương). Hạt Mầm ghi vào sổ chung `game_seeds` với `source = 'cycle'`, `ref = 'cycle:<mã ván>'` nên mỗi ván cộng một lần, tối đa 3 ván có thưởng mỗi ngày (giờ Việt Nam). Bắt đầu ván mới khi đang dở thì ván cũ bị bỏ, không thưởng.
+
+**Ván của luật cũ** giữ nguyên trong database (`cycle_runs.rules = 1`, `game_plays.detail` không có `rules`) nhưng không chơi tiếp được, không vào kỷ lục và bảng xếp hạng vì không so được với luật mới (`arcade.COMPARABLE`).
 
 ### Giao diện
 
-Cùng ngôn ngữ với Thám Tử Báo Cáo Tài Chính, màu nhận diện `game-accent` (`web/components/games/cycle/`):
+Màu chủ đề `game-cycle`, ít chữ và ít số (`web/components/games/cycle/`):
 
-- **Sảnh** (`CycleLobby`): tên, ba thông số, nút Bắt đầu chu kỳ (có ván dở thì Chơi tiếp quý N và Ván mới), kỷ lục % lợi nhuận, lượt có thưởng còn trong ngày, Hạt Mầm; cột phụ có cách chơi, 4 lớp tài sản, bảng danh hiệu từ server.
-- **Thanh trạng thái** (`CycleHud`): Quý N/8, NAV đếm dần, % tích lũy, Max Drawdown, vạch 8 quý tô xanh / đỏ theo kết quả quý.
-- **Bàn chơi** `lg:grid-cols-12`: trái 5 phần là bản tin vĩ mô (`MacroNewsCard`: pha, tiêu đề, nội dung, lãi suất điều hành, lãi tiết kiệm, CPI, thanh tâm lý Sợ hãi / Tham lam, gợi ý chu kỳ); phải 7 phần là bàn phân bổ (`AllocationStation`: 4 thanh trượt bước 5%, nút −10 / +10, Chia đều 25%, Giữ nguyên tỷ trọng cũ, `Donut` của `components/fundamental/charts.tsx` cập nhật ngay, số tiền dự kiến từng lớp; hàng tổng và nút **Chốt Danh Mục & Sang Quý Tiếp Theo** dính đáy màn hình, chỉ bật khi tổng 100%).
-- **Kết quả quý** (`QuarterRecap`): lãi lỗ cả quý `+x đ (+y%)`, bảng tỷ trọng, lợi suất, lãi lỗ bằng đồng từng lớp, nhận xét Cố vấn Mamola, biểu đồ `LineSeries` (`NavChart`) % tài sản so với vốn của danh mục và hai đường tham chiếu.
-- **Tổng kết** (`CycleSummary`): danh hiệu, tài sản cuối, lợi nhuận, Max Drawdown, Hạt Mầm nhận (hoặc lý do không nhận), biểu đồ 8 quý, % của hai đường tham chiếu, lãi lỗ từng quý, nút **Chơi Chu Kỳ Mới**; pháo giấy khi đạt từ Nhà Quản Lý Quỹ Bản Lĩnh.
+- **Sảnh** (`CycleLobby`): vòng quay minh họa, ba bước chơi, nút Bắt đầu chu kỳ (có ván dở thì Chơi tiếp và Ván mới), kỷ lục, lượt có thưởng; danh hiệu và luật tính bấm mới mở.
+- **Thanh trạng thái** (`CycleHud`): 8 quý tô màu theo pha đã lộ, tổng tài sản, % tích lũy; trong lúc kim quay vẫn hiện số quý trước.
+- **Vòng quay** (`CycleWheel`): 5 pha bấm được để đoán; chốt xong kim quay 1,7 giây tới pha thật, tâm vòng hiện lãi lỗ của quý; hạt số quanh vành là các quý đã qua. Giảm chuyển động thì hiện ngay.
+- **Bản tin và kết quả** (`NewsPanel`): cùng một khung, cao tối thiểu bằng nhau để vòng quay không nhảy; kết quả có mức hơn kém Chia đều, tác động cú sốc, bảng chi tiết và bài học bấm mới mở.
+- **Bàn chia vốn** (`FundTowers`): bốn cột mười vạch, nút + và −, ba mẫu Phòng thủ / Chia đều / Tấn công; chốt xong mỗi cột hiện lợi suất. Nút chốt dính đáy trên điện thoại.
+- **Cú sốc** (`ShockDialog`): hộp thoại đếm ngược, ba lựa chọn; hết giờ tự gửi Giữ nguyên.
+- **Tổng kết** (`CycleSummary`): danh hiệu, hơn kém Chia đều, sụt giảm, số lần đoán đúng, Hạt Mầm, Giọt Sương, biểu đồ (`NavChart`), từng quý bấm để xem lại; pháo giấy khi đạt từ Nhà Quản Lý Quỹ.
 
 ### API
 
 | Route | Việc |
 |---|---|
-| `GET /api/games/cycle` | Sảnh: `seeds`, `rewards_left`, `daily_rewards`, `best_pct`, `active` (ván dở), `rules` |
-| `POST /api/games/cycle/start` | Ván mới (60 lần mỗi giờ), trả bản tin quý 1, không có lợi suất |
-| `POST /api/games/cycle/{id}/allocate` | Thân `{quarter, weights: {growth, defensive, haven, cash}}`; trả `history` (lợi suất, tiền, lãi lỗ từng quý), `series` (NAV và hai đường tham chiếu, bằng đồng và %), bản tin quý sau, `finished` ở quý 8. Tỷ trọng sai hoặc ván không có: 422; quý đã chốt: 409 |
+| `GET /api/games/cycle` | Sảnh: `seeds`, `rewards_left`, `daily_rewards`, `best_pct`, `active` (ván dở, kể cả cú sốc đang chờ), `rules` |
+| `POST /api/games/cycle/start` | Ván mới (60 lần mỗi giờ), trả bản tin quý 1 |
+| `POST /api/games/cycle/{id}/allocate` | Thân `{quarter, weights, guess?}`; trả `history`, `series`, bản tin quý sau, `finished` ở quý 8; quý có cú sốc thì trả `shock` (`title`, `seconds`, `left`), chưa có kết quả. Dữ liệu sai hoặc ván không có: 422; quý đã chốt: 409 |
+| `POST /api/games/cycle/{id}/shock` | Thân `{quarter, choice: cut / hold / buy}`; trả như `allocate`. Không có cú sốc đang chờ: 409 |
 
 ### File
 
 | File | Vai trò |
 |---|---|
-| `wyckoff/cycle_game.py` | 12 sự kiện, bốc chuỗi theo pha, nhiễu, tính quý bằng đồng, Max Drawdown, đường tham chiếu, danh hiệu, nhận xét, bảng `cycle_runs`, `CycleStore` |
+| `wyckoff/cycle_game.py` | Sự kiện, bốc ván, cú sốc, phí, tính quý bằng đồng (`play`), danh hiệu, bảng `cycle_runs` (`rules`, `pending`), `CycleStore` |
 | `wyckoff/web/cycle_routes.py` | Route `/api/games/cycle*` |
-| `web/lib/games/cycle.ts` | Kiểu dữ liệu, màu và nhãn 4 lớp tài sản, nhãn tâm lý |
-| `web/components/games/cycle/` | `CycleGame` (điều phối), `CycleLobby`, `CycleHud`, `MacroNewsCard`, `AllocationStation`, `QuarterRecap`, `NavChart`, `CycleSummary` |
+| `web/lib/games/cycle.ts` | Kiểu dữ liệu, 4 lớp tài sản, 5 pha, mẫu tỷ trọng |
+| `web/components/games/cycle/` | `CycleGame` (điều phối), `CycleLobby`, `CycleHud`, `CycleWheel`, `NewsPanel`, `FundTowers`, `ShockDialog`, `NavChart`, `CycleSummary` |
 | `web/app/tro-choi/vong-quay-khung-hoang/page.tsx` | Route |
-| `tests/test_cycle_game.py` | Thứ tự pha, ba sự kiện đề bài, tính quý bằng đồng, Max Drawdown, danh hiệu, tỷ trọng sai, nhận xét, cả ván, thưởng tối đa 3 ván mỗi ngày, quý gửi lại, ván người khác, API |
+| `tests/test_cycle_game.py` | Bốc ván, tỷ lệ đi ngược và manh mối, phí, cú sốc và giờ server, không lộ đáp án, cân bằng cách chơi, danh hiệu, thưởng, ván luật cũ, API |
 
 ## Cân Định Giá: Đắt Hay Rẻ?
 

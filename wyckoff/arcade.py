@@ -56,6 +56,9 @@ DEW_DAILY_CAP = 3           # Giọt Sương nhận tối đa mỗi ngày (giờ
 DEW_GAMES = ("duel", "cycle", "order")     # Thám Tử chỉ cho Hạt Mầm (người dùng chốt 09/12/2026)
 DEW_BOT_TIER = {"novice": 1, "disciplined": 2, "composite": 3}      # thắng bot nào thì được bấy nhiêu Giọt Sương
 DEW_CYCLE_TIER = {"master": 3, "manager": 2, "survivor": 1}         # danh hiệu Vòng Quay (title_of), "lesson" không có
+CYCLE_RULES = 2             # bản luật của Vòng Quay (cycle_game.RULES), ghi ở `detail` của lượt chơi
+# Lượt Vòng Quay theo luật cũ (gần như ván nào cũng lãi trên 100%) không tính vào kỷ lục, bảng xếp hạng; dòng cũ giữ nguyên
+COMPARABLE = f"(game <> 'cycle' OR strpos(detail, '\"rules\": {CYCLE_RULES}') > 0)"
 WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
 LEVELS = (
     # (cấp, ngưỡng tổng tích lũy, tên, biểu tượng)
@@ -446,7 +449,7 @@ class ArcadeStore:
         return DEW_BOT_TIER[bot] if outcome_of(me["roiPct"], foe_pct) == "win" else 0
 
     def stats(self, c: Any, user: str) -> dict[str, dict[str, Any]]:
-        rows = c.execute("SELECT game, COUNT(*), MAX(score), SUM(won), SUM(seeds) FROM game_plays WHERE user_key = ? "
+        rows = c.execute(f"SELECT game, COUNT(*), MAX(CASE WHEN {COMPARABLE} THEN score END), SUM(won), SUM(seeds) FROM game_plays WHERE user_key = ? "
                          "GROUP BY game", (user,)).fetchall()
         out = {g: {"plays": 0, "best": None, "wins": 0, "seeds": 0} for g in GAMES}
         for g, n, best, won, seeds in rows:
@@ -670,7 +673,7 @@ class ArcadeStore:
     def game_boards(self, c: Any) -> list[dict[str, Any]]:
         """Danh sách loại bảng theo trò chơi cho màn đầu của tab Bảng xếp hạng: mã, tên, đơn vị, số người chơi."""
         counts = {r[0]: int(r[1]) for r in c.execute(
-            "SELECT game, COUNT(DISTINCT user_key) FROM game_plays WHERE score IS NOT NULL GROUP BY game").fetchall()}
+            f"SELECT game, COUNT(DISTINCT user_key) FROM game_plays WHERE score IS NOT NULL AND {COMPARABLE} GROUP BY game").fetchall()}
         counts["pulse"] = int(c.execute("SELECT COUNT(DISTINCT user_key) FROM pulse_votes").fetchone()[0])
         return [{"game": g, "name": name, "unit": unit, "players": counts.get(g, 0)} for g, name, unit in BOARD_GAMES]
 
@@ -688,7 +691,7 @@ class ArcadeStore:
                                  "GROUP BY user_key ORDER BY 2 DESC, 3 DESC, MIN(created)").fetchall()
             else:
                 rows = c.execute("SELECT user_key, MAX(score), COUNT(*), COALESCE(SUM(won), 0) FROM game_plays "
-                                 "WHERE game = ? AND score IS NOT NULL GROUP BY user_key "
+                                 f"WHERE game = ? AND score IS NOT NULL AND {COMPARABLE} GROUP BY user_key "
                                  "ORDER BY 2 DESC, 3 DESC, MIN(created)", (game,)).fetchall()
             keep = rows[:BOARD_SIZE]
             mine = next((i for i, r in enumerate(rows) if r[0] == user), None)

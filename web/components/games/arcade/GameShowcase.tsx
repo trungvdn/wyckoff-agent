@@ -65,7 +65,7 @@ const CARDS: Card[] = [
     record: (s) => (s.plays ? `Thắng ${fmtInt(s.wins)}/${fmtInt(s.plays)} trận · tốt nhất ${fmtPct2(s.best)}` : "Chưa đấu") },
   { id: "cycle", name: "Vòng Quay Khủng Hoảng", tagline: "Market Cycle Survivor", skill: "Quản trị danh mục 8 quý", duration: "3 phút", level: "Cao thủ", cta: "Vào chu kỳ",
     reward: "+25 mỗi ván", href: CYCLE_GAME_HREF, icon: RefreshCcw, theme: THEME.cycle, preview: "cycle",
-    challenge: { stars: 4, how: "Giữ vốn, lãi từ 10% hoặc lãi trên 40% với Drawdown dưới 10%" },
+    challenge: { stars: 4, how: "Giữ được vốn, hơn Chia đều và ít sụt giảm" },
     record: (s) => (s.best != null ? `Kỷ lục ${fmtPct2(s.best)} · ${fmtInt(s.plays)} ván` : "Chưa chơi") },
   { id: "valuation", name: "Cân Định Giá: Đắt Hay Rẻ?", tagline: "Valuation Scale", skill: "Định giá P/E & ROE", duration: "5 phút", level: "Thực tập sinh", cta: "Lên bàn cân",
     reward: "Tối đa +60", href: VALUATION_GAME_HREF, icon: Scale, theme: THEME.valuation, preview: "valuation",
