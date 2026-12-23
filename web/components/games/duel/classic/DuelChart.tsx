@@ -22,7 +22,8 @@ import {
 import { memo, useEffect, useRef } from "react";
 import { PaneLabel } from "@/components/dashboard/chartPrimitives";
 import { fmtBoardPrice, fmtVolume } from "@/lib/format";
-import type { DuelBar, DuelFill } from "@/lib/games/duel";
+import type { DuelBar } from "@/lib/games/duel";
+import type { DuelFill } from "@/lib/games/duelClassic";
 import { useTheme } from "@/lib/useTheme";
 
 const DAY = 86400;

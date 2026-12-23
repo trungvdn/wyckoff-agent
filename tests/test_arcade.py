@@ -188,8 +188,8 @@ def test_khung_avatar_bo_tot_hien_tren_bang_vang(db):
     for item in ("streak_freeze", "double_seeds", "whale_radar"):
         with pytest.raises(ar.ArcadeConflict):
             s.buy("an", item)                              # sắp có
-    s.report("an", "duel", "a", score=1, won=True, seeds=20, detail={})
-    s.report("binh", "duel", "b", score=2, won=True, seeds=10, detail={})
+    s.report("an", "duel", "a", score=1, won=True, seeds=20, detail={"rules": 2})
+    s.report("binh", "duel", "b", score=2, won=True, seeds=10, detail={"rules": 2})
     _give_dew(db, "an", 11)
     with pytest.raises(ar.ArcadeConflict):
         s.buy("an", "bull_frame")                          # thiếu 1 Giọt Sương
@@ -282,7 +282,8 @@ def test_bang_theo_tung_tro_choi(db):
     s.report("an", "replay", "a1", score=30, won=True, seeds=30, detail={})
     s.report("an", "replay", "a2", score=10, won=False, seeds=10, detail={})
     s.report("binh", "replay", "b1", score=45, won=True, seeds=45, detail={})
-    s.report("an", "duel", "d1", score=-2.5, won=False, seeds=0, detail={})
+    s.report("an", "duel", "d1", score=-2.5, won=False, seeds=0, detail={"rules": 2})
+    s.report("an", "duel", "cu", score=40, won=True, seeds=0, detail={})          # luật 1 không so với luật 2
     names = {b["game"]: b for b in s.lobby("an")["game_boards"]}
     assert names["replay"]["players"] == 2 and names["duel"]["players"] == 1 and names["cycle"]["players"] == 0
     b = s.game_board("an", "replay")
@@ -407,42 +408,32 @@ def test_tran_giot_suong_moi_ngay(db):
 
 
 def test_dau_truong_cham_lai_tran_o_server(db):
-    from wyckoff.duel import DuelRules, OrderError, bot_seed, outcome_of, run_bot, score_orders, synthetic_scenarios
+    """Trận với bot theo luật 2: thắng thua, Hạt Mầm, Giọt Sương chấm từ 10 lựa chọn, không tin số trình duyệt gửi."""
+    from wyckoff.duel import DuelRules, synthetic_scenarios
     from wyckoff.duel_bank import DuelBank
+    from wyckoff.duel_net import judge
     now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
-    bank = DuelBank("khong-co.json", DuelRules)
-    s = _store(db, now, duel_bank=bank, duel_rules=DuelRules)
-    rules = DuelRules()
-    found = None
-    for sc in synthetic_scenarios():
-        foe = run_bot("novice", sc["bars"], rules, bot_seed(sc["id"], "novice"))
-        foe_pct = (foe["finalNavVnd"] / rules.capital_vnd - 1) * 100
-        for i in range(20, 78, 3):
-            for j in range(i + 1, 79, 3):
-                orders = [{"i": i, "side": "BUY"}, {"i": j, "side": "SELL"}]
-                try:
-                    me = score_orders(sc["bars"], rules, orders)
-                except OrderError:
-                    continue
-                if outcome_of(me["roiPct"], foe_pct) == "win":
-                    found = (sc["id"], orders)
-                    break
-            if found:
-                break
-        if found:
-            break
-    assert found, "không tìm được lệnh thắng bot tập sự trên kịch bản tổng hợp"
-    sid, orders = found
-    # lệnh hợp lệ nhưng tự báo thắng ở bot khác bậc: bậc theo bot server chấm
-    r = s.report("an", "duel", "d1", score=99, won=True, seeds=20, detail={"scenarioId": sid, "bot": "novice", "orders": orders})
-    assert r["dew"] == ar.DEW_BOT_TIER["novice"] == 1
+    s = _store(db, now, duel_bank=DuelBank("khong-co.json", DuelRules), duel_rules=DuelRules)
+    tries = [(x, "O" * k + p + "H" * (9 - k)) for x in synthetic_scenarios() for k in range(9) for p in "NF"]
+    done = {}
+    for x, picks in tries:
+        try:
+            out, seeds = judge(x, "novice", DuelRules(), picks)
+        except ValueError:                                                        # ngã giữa chừng thì "giữ" không hợp lệ
+            continue
+        done.setdefault(out, (x["id"], picks, seeds))
+    sid, picks, seeds = done["win"]
+    d = {"rules": 2, "scenarioId": sid, "bot": "novice", "picks": picks}
+    r = s.report("an", "duel", "d1", score=99, won=False, seeds=0, detail=d)
+    assert r["dew"] == ar.DEW_BOT_TIER["novice"] == 1 and r["seeds"] == seeds >= 8
     now[0] = datetime(2026, 12, 8, 10, 0, tzinfo=TZ)
-    forged = [{"i": 3, "side": "BUY"}]                                           # phiên không hợp lệ
-    assert s.report("an", "duel", "d2", score=99, won=True, seeds=20, detail={"scenarioId": sid, "bot": "composite", "orders": forged})["dew"] == 0
-    assert s.report("an", "duel", "d3", score=99, won=True, seeds=20, detail={"won": True})["dew"] == 0   # thiếu nhật ký lệnh
+    for k, bad in enumerate(({**d, "picks": "Z" * 10}, {**d, "picks": "O" * 10}, {**d, "bot": "khong-co"}, {**d, "scenarioId": "x"},
+                             {**d, "picks": 5})):
+        r = s.report("an", "duel", f"bad{k}", score=99, won=True, seeds=20, detail=bad)
+        assert (r["seeds"], r["dew"]) == (0, 0), bad
+    assert s.report("an", "duel", "d3", score=99, won=True, seeds=20, detail={"won": True})["dew"] == 0   # trận với bạn bè
     no_bank = _store(db, now)
-    assert no_bank.report("binh", "duel", "d4", score=99, won=True, seeds=20,
-                          detail={"scenarioId": sid, "bot": "novice", "orders": orders})["dew"] == 0     # không có ngân hàng kịch bản
+    assert no_bank.report("binh", "duel", "d4", score=99, won=True, seeds=20, detail=d)["dew"] == 0       # không có ngân hàng
 
 
 def test_qua_chuyen_doi_cho_nguoi_choi_cu(db):

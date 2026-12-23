@@ -57,10 +57,12 @@ DEW_GAMES = ("duel", "cycle", "order")     # Thám Tử chỉ cho Hạt Mầm (n
 DEW_BOT_TIER = {"novice": 1, "disciplined": 2, "composite": 3}      # thắng bot nào thì được bấy nhiêu Giọt Sương
 DEW_CYCLE_TIER = {"master": 3, "manager": 2, "survivor": 1}         # danh hiệu Vòng Quay (title_of), "lesson" không có
 CYCLE_RULES = 2             # bản luật của Vòng Quay (cycle_game.RULES), ghi ở `detail` của lượt chơi
+DUEL_RULES = 2              # bản luật của Đấu Trường Nến Mù (duel_net.RULES); luật 1 là tất tay nên % không so được
 SIGNAL_RULES = 2            # bản luật của Tín Hiệu Vĩ Mô (RULES ở web/lib/games/macroSignal.ts)
 # Lượt theo luật cũ (Vòng Quay gần như ván nào cũng lãi trên 100%; Tín Hiệu Vĩ Mô tính điểm tới hơn 1.000, luật mới tối đa 45)
 # không tính vào kỷ lục, bảng xếp hạng; dòng cũ giữ nguyên
 COMPARABLE = (f"((game <> 'cycle' OR strpos(detail, '\"rules\": {CYCLE_RULES}') > 0) "
+              f"AND (game <> 'duel' OR strpos(detail, '\"rules\": {DUEL_RULES}') > 0) "
               f"AND (game <> 'signal' OR strpos(detail, '\"rules\": {SIGNAL_RULES}') > 0))")
 WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
 LEVELS = (
@@ -404,6 +406,11 @@ class ArcadeStore:
                 # Bản Lĩnh Vào Lệnh: Hạt Mầm do server chấm lại từ nhật ký lệnh, không tin số trình duyệt gửi
                 reward = order_reward(detail)
                 seeds = reward[0] if reward else 0
+            duel_out = None
+            if game == "duel" and "picks" in detail:
+                # Trận với bot theo luật 2: thắng thua, Hạt Mầm chấm lại từ 10 lựa chọn
+                duel_out, seeds = self._duel_judge(detail)
+                won = duel_out == "win"
             want = max(0, min(int(seeds), PLAY_MAX[game]))
             amount = want if int(n) < DAILY_PLAYS[game] else 0
             fresh = record_play(c, user, game, f"{game}:{ref}", score=score, won=won, seeds=amount,
@@ -416,7 +423,7 @@ class ArcadeStore:
             capped = fresh and want > 0 and amount == 0
             dew, dew_note = 0, None
             if fresh and game in DEW_GAMES and not detail.get("practice"):
-                tier = self._dew_tier(game, detail)
+                tier = DEW_BOT_TIER.get(str(detail.get("bot")), 0) if duel_out == "win" else self._dew_tier(game, detail)
                 dew, dew_note = grant_dew(c, user, game, f"{game}:{ref}", tier, now=self.now())
                 dew_note = dew_note or ("not_met" if tier == 0 else None)
         return {"seeds": granted, "bonus": bonus, "capped": capped, "duplicate": not fresh, "daily_plays": DAILY_PLAYS[game],
@@ -424,32 +431,26 @@ class ArcadeStore:
 
     def _dew_tier(self, game: str, detail: dict[str, Any]) -> int:
         """Bậc Giọt Sương (0 tới 3) do server chấm lại từ chi tiết ván, không tin điểm trình duyệt tự báo."""
-        if game == "duel":
-            return self._duel_tier(detail)
         if game == "order":
             reward = order_reward(detail)
             return reward[1] if reward else 0
         return 0
 
-    def _duel_tier(self, detail: dict[str, Any]) -> int:
-        """Thắng bot `bot` ở kịch bản `scenarioId` với nhật ký lệnh `orders` (chấm lại bằng `score_orders`): bậc theo bot."""
-        from wyckoff.duel import OrderError, bot_seed, outcome_of, run_bot, score_orders
-        bot, sid, orders = detail.get("bot"), detail.get("scenarioId"), detail.get("orders")
-        if self.duel_bank is None or self.duel_rules is None or bot not in DEW_BOT_TIER:
-            return 0
-        if not isinstance(sid, str) or not isinstance(orders, list):
-            return 0
+    def _duel_judge(self, detail: dict[str, Any]) -> tuple[str | None, int]:
+        """(kết quả, Hạt Mầm) của trận với bot `bot` ở kịch bản `scenarioId` từ 10 lựa chọn `picks`; không chấm được thì
+        (None, 0): không thưởng."""
+        from wyckoff.duel import OrderError
+        from wyckoff.duel_net import judge
+        bot, sid = detail.get("bot"), detail.get("scenarioId")
+        if self.duel_bank is None or self.duel_rules is None or bot not in DEW_BOT_TIER or not isinstance(sid, str):
+            return None, 0
         scenario = self.duel_bank.find(sid[:64])
         if scenario is None:
-            return 0
-        rules = self.duel_rules()
+            return None, 0
         try:
-            me = score_orders(scenario["bars"], rules, orders)
+            return judge(scenario, bot, self.duel_rules(), detail.get("picks"))
         except OrderError:
-            return 0
-        foe = run_bot(bot, scenario["bars"], rules, bot_seed(scenario["id"], bot))
-        foe_pct = (foe["finalNavVnd"] / rules.capital_vnd - 1) * 100
-        return DEW_BOT_TIER[bot] if outcome_of(me["roiPct"], foe_pct) == "win" else 0
+            return None, 0
 
     def stats(self, c: Any, user: str) -> dict[str, dict[str, Any]]:
         rows = c.execute(f"SELECT game, COUNT(*), MAX(CASE WHEN {COMPARABLE} THEN score END), SUM(won), SUM(seeds) FROM game_plays WHERE user_key = ? "

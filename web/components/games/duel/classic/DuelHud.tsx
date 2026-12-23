@@ -4,12 +4,12 @@
 // đang hiện trên tổng số nến (cùng cách đánh số với trục biểu đồ, nhật ký, tổng kết) và trạng thái trận; hai thẻ Bạn /
 // đối thủ (% lợi nhuận và tài sản tạm tính theo giá đóng cửa, chưa trừ phí thuế khi bán), đồng hồ vòng (đỏ ở 10 giây
 // cuối, xám khi tạm dừng), nút tạm dừng; dải dưới là thanh kéo co theo chênh lệch lợi nhuận.
-import { Pause, Play, User } from "lucide-react";
+import { Pause, Play, User, UserRound } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 import { pnlTone } from "@/components/paper/labels";
 import { fmtCompactVnd, fmtDec2, fmtMoney, fmtPct2 } from "@/lib/format";
-import { round2, type DuelFoe } from "@/lib/games/duel";
-import { foeIcon } from "./DuelLobby";
+import { round2 } from "@/lib/games/duel";
+import type { ClassicFoe } from "@/lib/games/duelClassic";
 
 const WARN_SECONDS = 10;
 
@@ -22,7 +22,7 @@ const STATE_TEXT: Record<HudState, string> = { countdown: "Sắp bắt đầu", 
 export type Ammo = { buys: number; maxBuys: number; sells: number; maxSells: number };
 
 export function DuelHud({ foeInfo, me, foe, secondsLeft, totalSeconds, bar, totalBars, state, canPause, onPause, ammo }: {
-  foeInfo: Pick<DuelFoe, "kind" | "name" | "pending">;
+  foeInfo: Pick<ClassicFoe, "name" | "pending">;
   me: { nav: number; pct: number };
   foe: { nav: number; pct: number };
   secondsLeft: number;
@@ -64,7 +64,7 @@ export function DuelHud({ foeInfo, me, foe, secondsLeft, totalSeconds, bar, tota
             {paused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}{paused ? "Tiếp tục" : "Tạm dừng"}
           </button>
         </div>
-        <Fighter icon={foeIcon(foeInfo.kind)} name={foeInfo.name} tone="bg-game-duel/15 text-game-duel" nav={foe.nav} pct={foe.pct} right pending={foeInfo.pending} />
+        <Fighter icon={UserRound} name={foeInfo.name} tone="bg-game-duel/15 text-game-duel" nav={foe.nav} pct={foe.pct} right pending={foeInfo.pending} />
       </div>
 
       {/* Thanh giằng co lợi thế: xanh là phần của bạn, xanh điện là của đối thủ */}
