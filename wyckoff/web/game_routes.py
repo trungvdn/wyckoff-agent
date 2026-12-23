@@ -1,9 +1,9 @@
 """Route mục Trò chơi (#103, docs/games.md#api).
 
-`POST /api/games/replay/round`: 5 kịch bản biểu đồ thật cho Bắt Nhịp Sóng Wyckoff. Trình duyệt gửi mã các kịch bản đã
-chơi (lưu ở localStorage, server không lưu) để lượt mới không lặp lại; chưa có file ngân hàng thì trả `source: none` và
-giao diện dùng kịch bản tổng hợp đi kèm. Chỉ đọc, không tác động ra ngoài nên không cần `confirm`. Kịch bản gồm cả 15
-phiên sau và mã thật: trò chơi chỉ tính điểm ở trình duyệt, không có phần thưởng server nên không cần giấu đáp án.
+`POST /api/games/replay/round`: 5 con sóng (lần giá vượt biên vùng đi ngang) cho Bắt Nhịp Sóng Wyckoff, kèm lời gọi của hệ
+thống và luật. Trình duyệt gửi mã các sóng đã chơi (lưu ở localStorage) để lượt mới không lặp lại; chưa có file ngân hàng
+thì trả sóng tổng hợp (`source: synthetic`). Chỉ đọc nên không cần `confirm`. Sóng gồm cả 10 nến sau: kết quả lượt gửi ở
+`/api/games/plays` được chấm lại từ 5 lời gọi, giới hạn là số lượt có thưởng mỗi ngày.
 
 `POST /api/games/duel/round`: một trận Đấu Trường Nến Mù (80 nến, lệnh của ba bot, luật phí thuế), cũng gửi kèm mã
 kịch bản đã chơi; chưa có ngân hàng biểu đồ thật thì trả kịch bản tổng hợp (`source: synthetic`).

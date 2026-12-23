@@ -671,7 +671,7 @@ export function submitChapterQuiz(courseId: string, chapter: number, answers: nu
   return request<QuizGraded>(`${base()}/api/courses/${enc(courseId)}/chapters/${chapter}/quiz/attempts`, jsonBody("POST", { answers }));
 }
 
-/** POST /api/games/replay/round (#103, docs/games.md#api): 5 kịch bản biểu đồ thật chưa chơi; `seen` là mã đã chơi. */
+/** POST /api/games/replay/round (#103, docs/games.md#api): 5 con sóng chưa chơi; `seen` là mã đã chơi. */
 export function getReplayRound(seen: string[]) {
   return request<ReplayRoundResponse>(`${base()}/api/games/replay/round`, jsonBody("POST", { seen }));
 }

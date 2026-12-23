@@ -345,8 +345,7 @@
     0%, 100% { transform: translateY(0) rotate(0deg); }
     50% { transform: translateY(-8px) rotate(-1.5deg); }
   }
-  /* Trò chơi Bắt Nhịp Sóng Wyckoff (#103, components/games/replay/): mỗi hiệu ứng chạy một lần, không lặp; giảm
-     chuyển động thì quy tắc prefers-reduced-motion cuối file tắt hết */
+  /* Trò chơi (#103): hiệu ứng tắt khi giảm chuyển động nhờ quy tắc prefers-reduced-motion cuối file */
   --color-game-accent: #60A5FA;   /* trò chơi: màu phụ xanh điện (vạch tiến độ, nhãn hướng dẫn) */
   --color-on-game-accent: #04121C; /* chữ trên nút nền game-accent (Tưới Cây Hạt Mầm), cùng giá trị ở mọi bộ màu */
   /* Game Hub (#103, Sảnh Gieo Hạt và trò chơi): ba tầng nền nổi dần, viền gradient sáng ở mép trên, bóng đổ có chiều sâu */
@@ -465,6 +464,25 @@
   --color-sea-hull-deep: #5F3120;   /* mạn thuyền */
   --color-sea-mast: #4A3226;        /* cột buồm */
   --color-on-signal: #221004;       /* chữ trên nút màu chủ đề */
+  /* Bắt Nhịp Sóng Wyckoff (#103, components/games/replay/): dùng chung mặt biển ở trên */
+  --color-ride-me: #FBBF24;         /* người chơi, nút chính */
+  --color-on-ride-me: #241A02;      /* chữ trên nền ride-me */
+  --color-ride-sys: #B79CF7;        /* hệ thống, dải sát mép bờ */
+  --color-ride-back: #F08BB8;       /* lời gọi Quay lại */
+  --color-ride-go: #60A5FA;         /* lời gọi Đi tiếp */
+  --color-ride-skin: #F6CFA6;       /* mặt người lướt sóng, giống nhau ở mọi bộ màu */
+  --animate-ride-bob: ride-bob 1.8s ease-in-out infinite;
+  @keyframes ride-bob {
+    50% { transform: translateY(-4px) rotate(-3deg); }
+  }
+  --animate-ride-hop: ride-hop 500ms ease-out;
+  @keyframes ride-hop {
+    40% { transform: translateY(-22px); }
+  }
+  --animate-ride-fall: ride-fall 800ms ease-in forwards;
+  @keyframes ride-fall {
+    to { transform: translateY(26px) rotate(-115deg); opacity: 0.85; }
+  }
   /* Dự Đoán Phiên Mai (#103, components/games/pulse/): tranh khu vườn, giống nhau ở hai bộ màu */
   --color-on-pulse: #241A02;            /* chữ trên nút màu chủ đề */
   --color-garden-night: #141B38;        /* trời đêm, mép trên */
@@ -571,10 +589,6 @@
   --animate-game-bump: game-bump 420ms ease-out;
   @keyframes game-bump {
     40% { transform: scale(1.22); }
-  }
-  --animate-game-lock: game-lock 300ms ease-out;
-  @keyframes game-lock {
-    40% { transform: scale(0.96); }
   }
   /* Thám Tử Báo Cáo Tài Chính (components/games/redflag/): con dấu đập xuống hồ sơ, giữ góc nghiêng -8 độ */
   --animate-game-stamp: game-stamp 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
@@ -871,6 +885,11 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-sea-foam: #EAF7FB;
     --color-sea-sun: #F7C65B;
     --color-on-signal: #FFFFFF;
+    --color-ride-me: #B45309;
+    --color-on-ride-me: #FFFFFF;
+    --color-ride-sys: #6D3FC0;
+    --color-ride-back: #A8326E;
+    --color-ride-go: #1D6FB8;
     --color-game-order: #047857;
     --color-game-pulse: #B45309;
     --color-on-pulse: #FFFFFF;

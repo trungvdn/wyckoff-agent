@@ -27,7 +27,7 @@ Ghi nhận thuật ngữ: codebase dùng **Hạt Mầm** (đơn vị ví, bảng
 Đọc code, không sửa file:
 
 1. **Sảnh Gieo Hạt:** `web/components/games/arcade/ArcadeLobby.tsx` (bố cục, thẻ úp "Sắp ra mắt"), `GameShowcase.tsx` (danh sách game, kiểu `GameId`), `LockedDeck.tsx`, `levels.tsx` (cấp và XP), `QuestsCard.tsx` (nhiệm vụ và nhãn từng game), `SeedStore.tsx`, `SeedReceipt.tsx`, `ProfileCard.tsx`, `GoldenTree.tsx`.
-2. **Game đã có:** `web/components/games/replay/` (Bắt Nhịp Sóng Wyckoff: `ReplayGame.tsx`, `ReplayLobby.tsx`, `ReplayResult.tsx`) và `web/components/games/redflag/` (Thám Tử Báo Cáo Tài Chính: `RedFlagGame.tsx`, `RedFlagLobby.tsx`, `RedFlagSummary.tsx`). Ghi lại cấu trúc route trong `web/app/tro-choi/` và layout của chúng.
+2. **Game đã có:** `web/components/games/replay/` (Bắt Nhịp Sóng Wyckoff: `ReplayGame.tsx`, `ReplayLobby.tsx`, `ReplaySummary.tsx`) và `web/components/games/redflag/` (Thám Tử Báo Cáo Tài Chính: `RedFlagGame.tsx`, `RedFlagLobby.tsx`, `RedFlagSummary.tsx`). Ghi lại cấu trúc route trong `web/app/tro-choi/` và layout của chúng.
 3. **Server:** `wyckoff/arcade.py` (sổ `game_seeds`, `game_plays`, cộng thưởng, XP, chuỗi ngày), `wyckoff/web/arcade_routes.py`, `web/lib/games/arcade.ts`. Đọc `docs/games.md` để nắm quy ước đã chốt.
 
 Từ đó rút ra và ghi nhận ngắn gọn (không cần báo cáo dài):

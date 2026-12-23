@@ -3674,7 +3674,7 @@ def create_app(settings: Settings | None = None,
     # Hỗ trợ và góp ý (docs/feedback.md): lưu vào bảng feedback, báo admin qua webhook nếu có; test thay notifier giả
     app.state.feedback_notifier = make_feedback_notifier(settings.feedback_webhook_url)
     app.state.feedback = FeedbackStore(db, lambda: datetime.now(tz))
-    # Trò chơi (#103, docs/games.md#api): kịch bản biểu đồ thật của Bắt Nhịp Sóng Wyckoff, file do
+    # Trò chơi (#103, docs/games.md#api): sóng từ biểu đồ thật của Bắt Nhịp Sóng Wyckoff, file do
     # scripts/build_replay_bank.py ghi cạnh slide khóa học (sync_course.py đẩy lên server), nạp lại khi file đổi
     app.state.replay_bank = ReplayBank(Path(settings.course_slides_dir) / "replay_bank.json")
     # Đấu Trường Nến Mù (#103): 80 phiên biểu đồ thật do scripts/build_duel_bank.py ghi cùng chỗ, chưa có thì kịch bản
@@ -3696,7 +3696,7 @@ def create_app(settings: Settings | None = None,
     app.include_router(cycle_router(store=app.state.cycle, current_user=current_user, throttle=throttle))
     # Sảnh Gieo Hạt (#103, wyckoff/arcade.py): ví Hạt Mầm dùng chung, nhiệm vụ hôm nay, cửa hàng, Bảng Vàng tuần
     app.state.arcade = ArcadeStore(db, lambda: datetime.now(tz), names=contests.displays, duel_bank=app.state.duel_bank,
-                                   duel_rules=lambda: DuelRules.from_paper(paper_cfg))
+                                   duel_rules=lambda: DuelRules.from_paper(paper_cfg), replay_bank=app.state.replay_bank)
     leagues.founders = app.state.arcade.founders
     leagues.frames = app.state.arcade.framed
     app.include_router(arcade_router(store=app.state.arcade, current_user=current_user, throttle=throttle))
