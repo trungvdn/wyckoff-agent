@@ -11,10 +11,10 @@ Hai chỉ số của mục Trò chơi, tách bạch như XP và Gems:
   lại: mỗi trò +1 tới +3 theo bậc kết quả (`DEW_TIERS`), tối đa một lần có thưởng mỗi trò mỗi ngày và `DEW_DAILY_CAP`
   Giọt Sương mỗi ngày. Tưới cây, nhiệm vụ, Rương Quà, quà khởi nghiệp và các trò luyện tập chỉ cho Hạt Mầm. Người chơi có
   từ trước ngày ra mắt nhận `LEGACY_DEW` Giọt Sương một lần (migration 3).
-- **Lượt chơi** (`game_plays`): mỗi ván của các trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô, Bản Lĩnh Vào Lệnh) gửi kết quả
+- **Lượt chơi** (`game_plays`): mỗi ván của các trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô) gửi kết quả
   lên `POST /api/games/plays`; server kẹp Hạt Mầm theo trần mỗi ván `PLAY_MAX` và số ván có thưởng mỗi ngày
-  `DAILY_PLAYS`, `ref` của ván do trình duyệt sinh nên gửi lại không cộng hai lần. Vòng Quay ghi lượt chơi ở server
-  (`record_play` trong giao dịch của `CycleStore`). Kết quả các trò chạy ở trình duyệt là tự báo, nên trần thưởng là
+  `DAILY_PLAYS`, `ref` của ván do trình duyệt sinh nên gửi lại không cộng hai lần. Vòng Quay, Bản Lĩnh Vào Lệnh ghi lượt chơi
+  ở server (`record_play` trong giao dịch của `CycleStore`, `OrderStore`). Kết quả các trò chạy ở trình duyệt là tự báo, nên trần thưởng là
   giới hạn duy nhất; trò cần chống gian lận thật (Dự Đoán Phiên Mai, Vòng Quay) do server chấm.
 - **Rương Quà** (`CHEST_SEEDS`, mã `chest` trong `game_quest_claims`): nhận thưởng đủ mọi nhiệm vụ trong ngày thì mở rương nhận thêm một lần mỗi ngày (`chest` trong `/api/games/lobby`).
 - **Nhiệm vụ hôm nay** (`QUESTS`, bảng `game_quest_claims`): server tự xét đã làm chưa từ `pulse_votes`, `game_plays`
@@ -48,7 +48,6 @@ from typing import Any, Callable
 
 from wyckoff import pulse
 from wyckoff.db import Database, sql_step
-from wyckoff.order_drill import run_reward as order_reward
 
 WELCOME_SEEDS = 50
 LEGACY_DEW = 3              # quà chuyển đổi một lần cho người đã chơi trước khi có Giọt Sương
@@ -60,6 +59,7 @@ CYCLE_RULES = 2             # bản luật của Vòng Quay (cycle_game.RULES), 
 REPLAY_RULES = 2            # bản luật của Bắt Nhịp Sóng (replay_bank.RULES); luật 1 chấm tối đa 50 điểm, luật 2 tính bằng mét
 DUEL_RULES = 2              # bản luật của Đấu Trường Nến Mù (duel_net.RULES); luật 1 là tất tay nên % không so được
 REDFLAG_RULES = 2           # bản luật của Thám Tử (RULES ở web/lib/games/redflag.ts); luật 2 ghim bằng chứng, khó hơn luật 1
+ORDER_RULES = 2             # bản luật của Bản Lĩnh Vào Lệnh (order_drill.RULES); luật 1 chấm lệnh theo 4 trụ cột
 SIGNAL_RULES = 2            # bản luật của Tín Hiệu Vĩ Mô (RULES ở web/lib/games/macroSignal.ts)
 # Lượt theo luật cũ (Vòng Quay gần như ván nào cũng lãi trên 100%; Tín Hiệu Vĩ Mô tính điểm tới hơn 1.000, luật mới tối đa 45)
 # không tính vào kỷ lục, bảng xếp hạng; dòng cũ giữ nguyên
@@ -67,6 +67,7 @@ COMPARABLE = (f"((game <> 'cycle' OR strpos(detail, '\"rules\": {CYCLE_RULES}') 
               f"AND (game <> 'replay' OR strpos(detail, '\"rules\": {REPLAY_RULES}') > 0) "
               f"AND (game <> 'duel' OR strpos(detail, '\"rules\": {DUEL_RULES}') > 0) "
               f"AND (game <> 'redflag' OR strpos(detail, '\"rules\": {REDFLAG_RULES}') > 0) "
+              f"AND (game <> 'order' OR strpos(detail, '\"rules\": {ORDER_RULES}') > 0) "
               f"AND (game <> 'signal' OR strpos(detail, '\"rules\": {SIGNAL_RULES}') > 0))")
 WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
 LEVELS = (
@@ -79,8 +80,8 @@ LEVELS = (
 )
 GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation", "governor", "signal", "order")
 # Trò chạy ở trình duyệt: trần Hạt Mầm mỗi ván và số ván có thưởng mỗi ngày
-PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60, "governor": 50, "signal": 45, "order": 90}
-DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10, "governor": 10, "signal": 10, "order": 10}
+PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60, "governor": 50, "signal": 45}
+DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10, "governor": 10, "signal": 10}
 CHEST_ID = "chest"
 CHEST_SEEDS = 20            # Rương Quà: nhận tất cả nhiệm vụ trong ngày thì mở rương, một lần mỗi ngày
 QUESTS = (
@@ -410,10 +411,6 @@ class ArcadeStore:
             self._welcome(c, user)
             n = c.execute("SELECT COUNT(*) FROM game_plays WHERE user_key = ? AND game = ? AND seeds > 0 "
                           "AND created >= ? AND created < ?", (user, game, lo, hi)).fetchone()[0]
-            if game == "order":
-                # Bản Lĩnh Vào Lệnh: Hạt Mầm do server chấm lại từ nhật ký lệnh, không tin số trình duyệt gửi
-                reward = order_reward(detail)
-                seeds = reward[0] if reward else 0
             duel_out = None
             if game == "duel" and "picks" in detail:
                 # Trận với bot theo luật 2: thắng thua, Hạt Mầm chấm lại từ 10 lựa chọn
@@ -431,7 +428,7 @@ class ArcadeStore:
             capped = fresh and want > 0 and amount == 0
             dew, dew_note = 0, None
             if fresh and game in DEW_GAMES and not detail.get("practice"):
-                tier = DEW_BOT_TIER.get(str(detail.get("bot")), 0) if duel_out == "win" else self._dew_tier(game, detail)
+                tier = DEW_BOT_TIER.get(str(detail.get("bot")), 0) if duel_out == "win" else 0
                 dew, dew_note = grant_dew(c, user, game, f"{game}:{ref}", tier, now=self.now())
                 dew_note = dew_note or ("not_met" if tier == 0 else None)
         return {"seeds": granted, "bonus": bonus, "capped": capped, "duplicate": not fresh, "daily_plays": DAILY_PLAYS[game],
@@ -448,13 +445,6 @@ class ArcadeStore:
         if r is None:
             raise ArcadeError("Không chấm lại được lượt này: biểu đồ đã đổi, hãy chơi lượt mới.")
         return r["score"], r["wins"] >= WINS_TO_WIN, r["seeds"], {"rules": REPLAY_RULES, "wins": r["wins"], "calls": detail["calls"]}
-
-    def _dew_tier(self, game: str, detail: dict[str, Any]) -> int:
-        """Bậc Giọt Sương (0 tới 3) do server chấm lại từ chi tiết ván, không tin điểm trình duyệt tự báo."""
-        if game == "order":
-            reward = order_reward(detail)
-            return reward[1] if reward else 0
-        return 0
 
     def _duel_judge(self, detail: dict[str, Any]) -> tuple[str | None, int]:
         """(kết quả, Hạt Mầm) của trận với bot `bot` ở kịch bản `scenarioId` từ 10 lựa chọn `picks`; không chấm được thì

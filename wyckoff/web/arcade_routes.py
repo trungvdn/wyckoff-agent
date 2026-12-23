@@ -11,9 +11,6 @@
 - `POST /api/games/items/{món}/equip`: trang bị / tháo huy hiệu, khung avatar (`{on: true|false}`), trả `inventory`.
 - `POST /api/games/water`: Tưới Cây Hạt Vàng, +5 Hạt Mầm một lần mỗi ngày (409 khi đã tưới).
 - `POST /api/games/soon/{trò}/remind`: bật / tắt Nhắc tôi cho trò sắp ra mắt (`{on: true|false}`), trả `reminders`.
-- `POST /api/games/order/start`: ba tình huống của Thử Thách Bản Lĩnh Vào Lệnh (ATO, liên tục, ATC), không có đáp án.
-- `POST /api/games/order/score`: chấm một lệnh 100 điểm theo 4 trụ cột (`wyckoff/order_drill.py`), không cộng thưởng;
-  thưởng cả ván gửi qua `/api/games/plays` (`game: "order"`, `detail.answers`), server chấm lại.
 """
 from __future__ import annotations
 
@@ -23,7 +20,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from wyckoff.arcade import ArcadeConflict, ArcadeError, ArcadeStore
-from wyckoff.order_drill import DrillError, new_run, score_order
 
 
 class PlayBody(BaseModel):
@@ -33,17 +29,6 @@ class PlayBody(BaseModel):
     won: bool = False
     seeds: int = Field(ge=0, le=1000)
     detail: dict[str, Any] = Field(default_factory=dict)
-
-
-class OrderBody(BaseModel):
-    scenario: str = Field(min_length=1, max_length=32)
-    side: str | None = Field(default=None, max_length=8)
-    kind: str | None = Field(default=None, max_length=8)
-    price: float | None = None
-    qty: int | None = None
-    funding: str | None = Field(default=None, max_length=8)
-    thesis: str | None = Field(default=None, max_length=8)
-    timeout: bool = False
 
 
 class RemindBody(BaseModel):
@@ -136,22 +121,5 @@ def arcade_router(*, store: ArcadeStore, current_user: Callable[[], str],
         if throttle:
             throttle(f"arcade-remind:{user}", 60, 3600, "Đổi nhắc quá nhiều lần, thử lại sau.")
         return guard(lambda: store.remind(user, game, body.on))
-
-    @r.post("/api/games/order/start")
-    def order_start() -> dict[str, Any]:
-        user = current_user()
-        if throttle:
-            throttle(f"order-start:{user}", 60, 3600, "Bắt đầu ván mới quá nhiều lần, thử lại sau.")
-        return {"run": new_run()}
-
-    @r.post("/api/games/order/score")
-    def order_score(body: OrderBody) -> dict[str, Any]:
-        user = current_user()
-        if throttle:
-            throttle(f"order-score:{user}", 300, 3600, "Chấm lệnh quá nhiều lần, thử lại sau.")
-        try:
-            return score_order(body.model_dump())
-        except DrillError as exc:
-            raise HTTPException(422, str(exc)) from None
 
     return r

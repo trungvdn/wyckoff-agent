@@ -13,7 +13,7 @@ import type { DuelRoom, DuelRoundResponse } from "./games/duel";
 import type { DuelOrder } from "./games/duelClassic";
 import type { ArcadeLobby, GameBoard, InventoryItem, PlayResult, SeedWallet } from "./games/arcade";
 import type { CycleHome, CycleRun, PhaseId, ShockChoice, Weights } from "./games/cycle";
-import type { DrillBrief, DrillOrderInput, DrillScore } from "./games/order";
+import type { OrderHome, OrderPlaced, OrderRun } from "./games/order";
 import type { PulsePlots, PulsePractice, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
 import type { AgendaData, HeatMapData, ImpactData, LabSeries } from "./macroLab";
@@ -780,14 +780,19 @@ export function consumeMagnifier() {
   return request<{ magnifier: number }>(`${base()}/api/games/items/magnifier/use`, jsonBody("POST", {}));
 }
 
-/** Thử Thách Bản Lĩnh Vào Lệnh (#103): ba tình huống của một ván (ATO, liên tục, ATC), không có đáp án. */
-export function startOrderDrill() {
-  return request<{ run: DrillBrief[] }>(`${base()}/api/games/order/start`, jsonBody("POST", {}));
+/** Thử Thách Bản Lĩnh Vào Lệnh (#103): sảnh và ván đang dở. */
+export function getOrderGame(signal?: AbortSignal) {
+  return request<OrderHome>(`${base()}/api/games/order`, { cache: "no-store", signal });
 }
 
-/** Chấm một lệnh 100 điểm theo 4 trụ cột (422 khi lệnh không hợp lệ: bước giá, biên độ, lô, sức mua); không cộng thưởng. */
-export function scoreOrderDrill(order: DrillOrderInput | { scenario: string; timeout: true }) {
-  return request<DrillScore>(`${base()}/api/games/order/score`, jsonBody("POST", order));
+/** Ván mới (ván đang dở bị bỏ): nhịp 1 của phiên 1, chưa có diễn biến. */
+export function startOrderGame() {
+  return request<OrderRun>(`${base()}/api/games/order/start`, jsonBody("POST", {}));
+}
+
+/** Đặt lệnh một nhịp: `step` là bậc giá so với bậc đầu tiên có hàng (LO), null là MP. 409 khi nhịp đã đặt lệnh. */
+export function placeOrderStep(id: string, session: number, beat: number, step: number | null) {
+  return request<OrderPlaced>(`${base()}/api/games/order/${encodeURIComponent(id)}/place`, jsonBody("POST", { session, beat, step }));
 }
 
 /** Vòng Quay Khủng Hoảng (#103): sảnh, Hạt Mầm, lượt thưởng còn trong ngày, ván đang dở. */
