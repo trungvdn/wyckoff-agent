@@ -387,7 +387,6 @@
   --color-redflag-thread: #F0574F;  /* chỉ đỏ nối hai dòng, phần hở giữa hai đường */
   --color-on-redflag: #241A02;    /* chữ trên nút màu chủ đề */
   --color-game-paper: #1D1B16;    /* nền giấy của Hồ sơ mật (Thám Tử Báo Cáo Tài Chính) */
-  --color-game-spotlight: rgb(245 192 74 / 0.26); /* vệt sáng quanh phiên ra quyết định (Bắt Nhịp Sóng) */
   --color-game-solved: #10B981;   /* Thám Tử BCTC: con dấu Phá án thành công, dòng bằng chứng */
   --color-game-missed: #EF4444;   /* Thám Tử BCTC: con dấu Bỏ lọt rủi ro, dòng Red-Flag bị bỏ qua */
   /* Thám Tử BCTC: đồng hồ đập nhịp ở 10 giây cuối */
@@ -934,7 +933,6 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-redflag-thread: #C2302B;
     --color-on-redflag: #FFFFFF;
     --color-game-paper: #FBF7EC;
-    --color-game-spotlight: rgb(168 111 6 / 0.18);
     --color-game-solved: #047857;
     --color-game-missed: #B91C1C;
     --color-pos-dim: #8CCFC6;
