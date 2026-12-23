@@ -68,6 +68,17 @@ export const fmtBillion = (vnd: Num) => (vnd == null ? "—" : `${P2.format(vnd 
  *  âm giữ dấu trừ: -82000000000 -> "-82,0". */
 export const fmtTy = (vnd: Num) => (vnd == null ? "—" : P1.format(vnd / 1e9));
 
+/** Tỷ đồng làm tròn, không thập phân: 1765000000000 -> "1.765"; -82000000000 -> "-82" (nhãn hình ba chiều, cột theo kỳ). */
+export const fmtTy0 = (vnd: Num) => (vnd == null ? "—" : P0.format(Math.round(vnd / 1e9) || 0));
+
+/** Tỷ đồng có dấu, không "-0,0": 1137400000000 -> "+1.137,4"; -3900000000 -> "-3,9"; `whole` bỏ thập phân: "+1.137". */
+export function fmtSignedTy(vnd: Num, whole = false): string {
+  if (vnd == null) return "—";
+  const k = whole ? 1 : 10;
+  const v = Math.round((vnd / 1e9) * k) / k || 0;
+  return `${v > 0 ? "+" : ""}${(whole ? P0 : P1).format(v)}`;
+}
+
 /** Số lần: 1.25 -> "1,25 lần" (tỷ số thanh toán, nợ trên vốn chủ). */
 export const fmtTimes = (x: Num) => (x == null ? "—" : `${P2.format(x)} lần`);
 

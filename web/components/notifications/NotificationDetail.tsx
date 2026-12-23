@@ -140,6 +140,20 @@ function risk(d: Record<string, unknown>, kind: string): Parts {
       ),
     };
   }
+  if (kind.startsWith("thesis_")) {
+    const rows = Array.isArray(d.rows) ? (d.rows as { label: string; now: string; target: string; holds: boolean }[]) : [];
+    return {
+      head: <Headline
+        left={<><Caption>Mã cổ phiếu</Caption><Code>{str(d.symbol) ?? "—"}</Code></>}
+        right={<><Caption>Báo cáo</Caption><Figure small>{str(d.label) ?? "—"}</Figure></>}
+      />,
+      rest: (
+        <Section title="Điều kiện vừa đổi">
+          {rows.map((r) => <Row key={r.label + r.target} label={r.label} text>{r.now}, {r.holds ? "đã đạt" : "không còn đạt"} mốc {r.target}</Row>)}
+        </Section>
+      ),
+    };
+  }
   const loss = str(d.side) === "loss";
   return {
     head: <Headline
@@ -296,6 +310,7 @@ function partsOf(item: Detail): Parts {
 
 function linkLabel(item: Pick<Detail, "category" | "kind">): string {
   if (item.kind.startsWith("wyplan_")) return "Mở Hồ sơ Wyckoff";
+  if (item.kind.startsWith("thesis_")) return "Mở luận điểm";
   if (item.category === "risk") return item.kind === "margin_call" ? "Xem tài sản" : "Mở Đặt lệnh";
   if (item.kind === "pulse_result") return "Mở Dự Đoán Phiên Mai";
   if (item.kind.startsWith("duel_")) return "Mở phòng thách đấu";

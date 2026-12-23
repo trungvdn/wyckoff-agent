@@ -159,7 +159,7 @@ def _l2_1(d: _Data, q: _Builder) -> None:
              [(k["revenue_year_ago"], "Đây là doanh thu cùng kỳ năm trước."),
               (d.ov.get("revenue_ttm"), "Đây là tổng 4 quý gần nhất (12 tháng), không phải riêng một quý."),
               (d.series[-1]["gross_profit"], "Đây là lợi nhuận gộp, đã trừ giá vốn.")],
-             f"Đọc cột {L} trên hình Doanh thu theo kỳ.", "fin-income-series", signed=False)
+             f"Đọc dòng Doanh thu thuần, cột {L} ở bảng Báo cáo kết quả kinh doanh.", "fin-income-series", signed=False)
     q.number("tang-truong", f"Doanh thu {L} của {S} thay đổi bao nhiêu so với cùng kỳ năm trước?", k["revenue_yoy"], _chg,
              [(_growth(k["revenue"], d.prev(d.series).get("revenue")), "Đây là so với quý liền trước, không phải cùng kỳ."),
               (k["profit_yoy"], "Đây là tăng trưởng lợi nhuận sau thuế.")],
@@ -170,7 +170,7 @@ def _l2_1(d: _Data, q: _Builder) -> None:
         top = max(rows, key=lambda s: s["revenue"])
         others = [s for s in rows if s is not top]
         _seed(q.seed, "quy-cao-nhat").shuffle(others)
-        q.choice("quy-cao-nhat", f"Trong {len(rows)} kỳ trên hình, kỳ nào {S} có doanh thu thuần cao nhất?", top["label"],
+        q.choice("quy-cao-nhat", f"Trong {len(rows)} kỳ trên trang, kỳ nào {S} có doanh thu thuần cao nhất?", top["label"],
                  [(s["label"], f"Doanh thu kỳ này {_ty(s['revenue'])}, thấp hơn {_ty(top['revenue'])}.") for s in others],
                  f"Cột cao nhất là {top['label']}: {_ty(top['revenue'])}.", "fin-income-series")
 
@@ -307,10 +307,10 @@ def _l3_2(d: _Data, q: _Builder) -> None:
     rev_ttm = d.ov.get("revenue_ttm_yoy")
     q.number("phai-thu", f"Phải thu ngắn hạn của {S} cuối {L} thay đổi bao nhiêu so với cuối {base}?", rec, _chg,
              [(inv, "Đây là thay đổi của hàng tồn kho."), (rev_ttm, "Đây là tăng trưởng doanh thu 12 tháng.")],
-             "(Cuối kỳ − cùng kỳ) ÷ cùng kỳ của dòng Phải thu ngắn hạn trên hình biến động.", "fin-balance-changes")
+             "(Cuối kỳ − cùng kỳ) ÷ cùng kỳ của dòng Phải thu ngắn hạn ở Bảng cân đối kế toán.", "fin-balance-changes")
     q.number("ton-kho", f"Hàng tồn kho của {S} cuối {L} thay đổi bao nhiêu so với cuối {base}?", inv, _chg,
              [(rec, "Đây là thay đổi của phải thu."), (rev_ttm, "Đây là tăng trưởng doanh thu 12 tháng.")],
-             "(Cuối kỳ − cùng kỳ) ÷ cùng kỳ của dòng Hàng tồn kho trên hình biến động.", "fin-balance-changes")
+             "(Cuối kỳ − cùng kỳ) ÷ cùng kỳ của dòng Hàng tồn kho ở Bảng cân đối kế toán.", "fin-balance-changes")
     moved = [a for a in ch["assets"] if a.get("change") is not None]
     if len(moved) >= 2:
         top = max(moved, key=lambda a: a["change"])
@@ -413,7 +413,7 @@ def _l4_2(d: _Data, q: _Builder) -> None:
                      f"Tiền thu về thấp hơn nhiều so với lợi nhuận (dưới {vn_g(CFO_TO_PROFIT_MIN)} lần)")
         correct = a if ratio >= 1 else b_ if ratio >= CFO_TO_PROFIT_MIN else c3
         q.choice("muc-chuyen-hoa", f"Với tỷ lệ {_times(ratio)}, câu nào mô tả đúng {S}?", correct,
-                 [(t, "") for t in (a, b_, c3)], "Đọc mốc trên thẻ Lợi nhuận so với dòng tiền.", "fin-cash-series")
+                 [(t, "") for t in (a, b_, c3)], "So tiền thu từ kinh doanh với lợi nhuận: bằng nhau là 1 lần.", "fin-cash-series")
     q.number("tien-cung-ky", f"Tiền thu từ kinh doanh 12 tháng của {S} (tới {L}) thay đổi bao nhiêu so với 12 tháng trước đó?",
              c.get("cfo_ttm_yoy"), _chg,
              [(d.ov.get("profit_ttm_yoy"), "Đây là thay đổi của lợi nhuận 12 tháng."),

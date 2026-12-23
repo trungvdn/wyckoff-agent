@@ -3926,7 +3926,60 @@ export interface FinancialSignal {
   lesson_label?: string; meaning?: string; check?: string;
   metrics: { label: string; value: number | null; unit: "change" | "pct" | "times" | "vnd" }[];
 }
-export interface StatementRow { id: string; name: string; level: number; values: (number | null)[] }
+export interface StatementRow {
+  id: string; name: string; level: number; values: (number | null)[];
+  /** Thứ tự trong nhóm dòng chính hiện sẵn (null: dòng chi tiết); `short` tên ngắn; `total` dòng tổng in đậm */
+  core: number | null; short: string; total: boolean;
+  /** % doanh thu hoặc % tổng tài sản; % so cùng kỳ (theo độ lớn); cộng 12 tháng (chỉ lưu chuyển tiền tệ, chế độ quý) */
+  pct?: (number | null)[]; yoy?: (number | null)[]; ttm?: (number | null)[];
+}
+
+/** Bốn tab báo cáo theo từng kỳ (wyckoff/fin_periods.py): câu chữ và số do server soạn, tiền bằng đồng. */
+export interface ReportFact { value: string; text: string; change: number | null; after: string }
+export interface ReportCaption { title: string; text: string }
+export interface ReportFlow { key: string; label: string; value: number }
+export interface ReportPart { key: string; label: string; short: string; value: number; pct: number | null; change: number | null; near: boolean }
+export interface IncomeDetail {
+  title: string; lead: string; facts: ReportFact[]; revenue: number; net_profit: number; mix_title: string;
+  /** Nơi 100 đồng doanh thu đi tới, dòng cuối `net` là phần giữ lại; `value` âm là khoản thu thêm */
+  costs: { key: string; label: string; short: string; value: number; per100: number; per100_ago: number | null; change: number | null }[];
+  /** Thu ngoài bán hàng (tài chính, khác) khi lớn hơn chi */
+  extra_income: number;
+  bridge: { base: number; base_label: string; now: number; delta: number; steps: ReportFlow[]; up: number; down: number } | null;
+  captions: ReportCaption[];
+}
+export interface BalanceDetail {
+  title: string; lead: string; facts: ReportFact[]; total: number; liabilities: number; equity: number;
+  short_assets: number | null; short_liabilities: number | null; working_capital: number | null;
+  assets: ReportPart[]; sources: ReportPart[];
+  coverage: {
+    title: string; enough: string | null; debt: number; current_ratio_ago: number | null;
+    steps: { key: string; label: string; value: number; ratio: number; covered: boolean; left: number }[];
+  } | null;
+  funds: { title: string; total: number; sources: ReportFlow[]; uses: ReportFlow[] } | null;
+  captions: ReportCaption[];
+}
+export interface CashWindow {
+  begin: number; end: number; net_profit: number | null; other: number;
+  flows: ReportFlow[]; inflows: ReportFlow[]; outflows: ReportFlow[]; captions: ReportCaption[];
+}
+export interface CashDetail { title: string; lead: string; facts: ReportFact[]; year: CashWindow | null; single: CashWindow | null }
+export interface FinancialDetail {
+  periods: { period: string; label: string; base_label: string; income: IncomeDetail | null; balance: BalanceDetail | null; cash: CashDetail | null }[];
+  margins: { period: string; label: string; title: string; gross: number | null; operating: number | null; net: number | null }[];
+  cash_series: {
+    rows: { period: string; label: string; net_profit: number | null; operating: number | null; investing: number | null; financing: number | null }[];
+    profit_title: string; flows_title: string;
+  };
+  signals: {
+    key: string; label: string; rule: string; lesson: string; lesson_label: string; meaning: string; check: string;
+    cells: { period: string; status: "flag" | "ok" | "na"; metrics: FinancialSignal["metrics"]; streak: number }[];
+  }[];
+  ratios: {
+    key: string; group: string; label: string; unit: "pct" | "times" | "days"; note: string; lesson: string; reference: number | null;
+    values: (number | null)[]; changes: (number | null)[]; positions: (number | null)[];
+  }[];
+}
 export interface FinancialOverview {
   period: string; label: string;
   revenue_ttm: number | null; revenue_ttm_yoy: number | null;
@@ -3938,6 +3991,37 @@ export interface FinancialOverview {
   flagged: string[];
   /** Mỗi kỳ: doanh thu, biên gộp riêng của kỳ, ROE như tab Sức khỏe, nợ trên vốn chủ */
   spark: { period: string; revenue: number | null; gross_margin: number | null; roe: number | null; liabilities_to_equity: number | null }[];
+}
+
+/** Bản đọc nhanh của tab Tổng quan (wyckoff/fin_brief.py): câu chữ và số do server soạn theo mẫu từ báo cáo quý. */
+export interface RoeFactors { roe: number; net_margin: number; turnover: number; leverage: number }
+export interface FinancialBrief {
+  period: string; label: string;
+  story: { title: string; lead: string; facts: { key: string; value: string; text: string; lesson: string }[] };
+  /** ROE = biên ròng × vòng quay tài sản × đòn bẩy; null khi thiếu vốn chủ, tài sản */
+  dupont: { title: string; now: RoeFactors; year_ago: RoeFactors | null } | null;
+  quality: {
+    title: string; net_profit: number | null; cfo: number | null; after_investing: number | null;
+    receivable_days: number | null; receivable_days_year_ago: number | null;
+    inventory_days: number | null; inventory_days_year_ago: number | null;
+  };
+}
+
+/** Định giá ngược (wyckoff/implied_growth.py): `grid[số năm][mức lãi][P/E bán]` là % lợi nhuận phải tăng mỗi năm. */
+export type ImpliedGrowth = { available: false; reason: "missing" | "loss" } | {
+  available: true; price: number; as_of: string; eps_ttm: number; eps_period: string | null; pe: number;
+  /** Lợi nhuận 12 tháng qua so với năm trước, %; null khi năm trước lỗ hoặc thiếu số */
+  past_growth: number | null;
+  returns: number[]; pes: number[]; years: number[]; grid: Record<string, number[][]>;
+  defaults: { ret: number; pe: number; years: number }; table_returns: number[]; table_pes: number[];
+};
+
+/** Luận điểm của bạn (wyckoff/theses.py), dữ liệu riêng theo tài khoản. */
+export interface ThesisCondition { metric: string; op: "gte" | "lte"; value: number }
+export interface Thesis { note: string; conditions: ThesisCondition[]; saved: string }
+export interface ThesisMetric { key: string; label: string; unit: "%" | "lần"; value: number | null }
+export interface ThesisView {
+  period: string | null; label: string | null; metrics: ThesisMetric[]; max_conditions: number; max_note: number; thesis: Thesis | null;
 }
 
 export interface Financials {
@@ -4004,6 +4088,9 @@ export interface Financials {
   signals?: FinancialSignal[];
   /** Thẻ Bức tranh nhanh ở tab Tổng quan: 12 tháng tới kỳ gần nhất so với 12 tháng trước; null khi không có kỳ nào */
   overview?: FinancialOverview | null;
+  /** Chỉ có ở chế độ quý */
+  brief?: FinancialBrief | null;
+  detail?: FinancialDetail | null;
   tables?: { income_statement: StatementRow[]; balance_sheet: StatementRow[]; cash_flow: StatementRow[] };
 }
 
@@ -4015,7 +4102,7 @@ export interface NotificationItem {
   id: number;
   category: NotificationCategory;
   /** trade: placed, modified, canceled, partial, partial_closed, filled, expired, force_sell; risk: rule_profit,
-   *  rule_loss, rule_near, margin_call, wyplan_confirm, wyplan_stop, wyplan_change; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch, duel_challenge, duel_result; journey: stage_done, chest; account: activated,
+   *  rule_loss, rule_near, margin_call, wyplan_confirm, wyplan_stop, wyplan_change, thesis_broken, thesis_met; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch, duel_challenge, duel_result; journey: stage_done, chest; account: activated,
    *  plan_granted, plan_expiring, plan_expired */
   kind: string;
   title: string;
