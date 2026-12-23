@@ -9,7 +9,8 @@ import type { FundamentalQuick, WyckoffQuick } from "./quick";
 import type { WyckoffOverview } from "./overview";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
-import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
+import type { DuelRoom, DuelRoundResponse } from "./games/duel";
+import type { DuelOrder } from "./games/duelClassic";
 import type { ArcadeLobby, GameBoard, InventoryItem, PlayResult, SeedWallet } from "./games/arcade";
 import type { CycleHome, CycleRun, PhaseId, ShockChoice, Weights } from "./games/cycle";
 import type { DrillBrief, DrillOrderInput, DrillScore } from "./games/order";
@@ -676,14 +677,14 @@ export function getReplayRound(seen: string[]) {
   return request<ReplayRoundResponse>(`${base()}/api/games/replay/round`, jsonBody("POST", { seen }));
 }
 
-/** Một trận Đấu Trường Nến Mù: 80 nến, lệnh của ba bot, luật phí thuế (#103). */
+/** Một trận Đấu Trường Nến Mù: 80 nến, 10 lựa chọn của ba bot và hệ thống, luật (#103). */
 export function getDuelRound(seen: string[]) {
   return request<DuelRoundResponse>(`${base()}/api/games/duel/round`, jsonBody("POST", { seen }));
 }
 
-/** Tạo phòng thách đấu (#103): từ trận vừa chơi (`scenarioId`, `orders`, server chấm lại) hoặc tạo trước ở sảnh (chỉ
+/** Tạo phòng thách đấu (#103): từ trận vừa chơi (`scenarioId`, `picks`, server chấm lại) hoặc tạo trước ở sảnh (chỉ
  *  `seen`, server chọn biểu đồ, chủ phòng đấu sau). Gắn giải nhóm thì thành viên nhận thông báo nên gửi kèm `confirm`. */
-export function createDuelRoom(body: { scenarioId?: string; orders?: DuelOrder[]; seen?: string[]; league?: string | null }) {
+export function createDuelRoom(body: { scenarioId?: string; picks?: string; seen?: string[]; league?: string | null }) {
   const { league, ...rest } = body;
   return request<DuelRoom>(`${base()}/api/games/duels`, jsonBody("POST", { ...rest, ...(league ? { league, confirm: true } : {}) }));
 }
@@ -692,9 +693,9 @@ export function getDuelRoom(code: string, signal?: AbortSignal) {
   return request<DuelRoom>(`${base()}/api/games/duels/${enc(code)}`, { cache: "no-store", signal });
 }
 
-/** Gửi lệnh của lượt nhận thách đấu, server chấm lại (mỗi người một lần). */
-export function playDuelRoom(code: string, orders: DuelOrder[]) {
-  return request<DuelRoom>(`${base()}/api/games/duels/${enc(code)}/play`, jsonBody("POST", { orders }));
+/** Gửi một lượt đấu phòng, server chấm lại (mỗi người một lần): 10 lựa chọn, hoặc nhật ký lệnh với phòng luật cũ. */
+export function playDuelRoom(code: string, moves: { picks: string } | { orders: DuelOrder[] }) {
+  return request<DuelRoom>(`${base()}/api/games/duels/${enc(code)}/play`, jsonBody("POST", moves));
 }
 
 /** Dự Đoán Phiên Mai (#103): màn hình chơi, server tự chấm phiên đã có kết quả. */

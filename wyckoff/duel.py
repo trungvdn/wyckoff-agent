@@ -1,17 +1,10 @@
-"""Đấu Trường Nến Mù (#103, docs/games.md#đấu-trường-nến-mù): luật khớp lệnh, ba bot và kịch bản tổng hợp dự phòng.
+"""Đấu Trường Nến Mù (#103, docs/games.md#đấu-trường-nến-mù): khung trận 80 nến, kịch bản tổng hợp và luật cũ.
 
-Một trận 80 nến ngày: 20 nến hiện sẵn, 60 nến chạy (mỗi giây một nến ở trình duyệt). Người chơi và bot cùng vốn
-`capital_vnd`, cùng tối đa 3 lượt Mua (tất tay) và 3 lượt Bán (bán hết), khớp ở giá đóng cửa của nến hiện tại, lô 100,
-phí mỗi chiều và thuế bán theo `config/paper.yaml`. Hết nến thứ 60 thì tự tất toán ở giá đóng cửa nến cuối (không tính
-vào lượt Bán).
+Luật đang chơi (10 hiệp, lưới đỡ, ba đai) và ba bot ở `wyckoff/duel_net.py`. File này giữ phần dùng chung: số nến, vốn, phí,
+thuế (`DuelRules`), ngưỡng hòa, kịch bản tổng hợp dự phòng khi server chưa có ngân hàng biểu đồ (`wyckoff/duel_bank.py`).
 
-Bot đặt lệnh ở server nhưng **chỉ thấy các nến đã hiện**: `run_bot` đi lần lượt từng phiên, mỗi bước chỉ nhận dữ liệu
-tới phiên đó và rút đúng một số ngẫu nhiên (seed theo kịch bản và bot), nên cắt dữ liệu tại phiên i thì các lệnh tới
-phiên i không đổi (`tests/test_duel.py::test_bot_khong_look_ahead`). Lệnh của người chơi tính lại ở trình duyệt bằng
-cùng công thức (`web/lib/games/duel.ts`); giai đoạn 2 (thách đấu bạn bè) server sẽ chấm lại bằng `Book`.
-
-Kịch bản tổng hợp (`synthetic_scenarios`) dùng khi server chưa có ngân hàng biểu đồ thật (`wyckoff/duel_bank.py`).
-Module không đọc engine, không đổi pha hay tin cậy.
+`Book`, `score_orders` là luật 1 (mua tất tay, bán hết, mỗi giây một nến): chỉ còn dùng cho phòng thách đấu tạo trước ngày
+đổi luật, các phòng này vẫn đấu và chấm theo luật ghi trong phòng. Module không đọc engine, không đổi pha hay tin cậy.
 """
 from __future__ import annotations
 
@@ -30,11 +23,7 @@ TOTAL_BARS = LEAD_BARS + RUN_BARS
 MAX_BUYS = 3
 MAX_SELLS = 3
 LOT = 100
-AVG_BARS = 20             # khối lượng trung bình của bot: 20 phiên trước phiên đang xét
 DRAW_PCT = 0.1            # chênh % lợi nhuận dưới ngưỡng này là hòa
-NO_ENTRY_TAIL = 3         # bot không mở vị thế mới ở ngần này phiên cuối (mua rồi tất toán ngay chỉ mất phí)
-
-BOTS = ("novice", "disciplined", "composite")
 
 
 def to_vnd(price_k: float) -> int:
@@ -119,139 +108,8 @@ class Book:
         return f
 
 
-# ---------------------------------------------------------------------------------------------------------- bot
-
-def _avg_volume(bars: list[dict[str, float]], i: int) -> float:
-    xs = [b["v"] for b in bars[max(0, i - AVG_BARS):i]]
-    return sum(xs) / len(xs) if xs else 0.0
-
-
-class _Bot:
-    """Một bot: `step(i, seen, r)` nhận các nến tới phiên i (đúng `i + 1` nến) và một số ngẫu nhiên, trả lệnh."""
-
-    def __init__(self) -> None:
-        self.entry = 0.0      # giá mua của vị thế đang giữ
-        self.holding = False
-
-    def step(self, i: int, seen: list[dict[str, float]], r: float) -> tuple[str, str] | None:  # pragma: no cover
-        raise NotImplementedError
-
-
-class NoviceBot(_Bot):
-    """Tập sự: vào gần như ngẫu nhiên, hay mua đuổi nến xanh lớn, cắt lỗ muộn (-12%), chốt non khi vừa có lãi."""
-
-    def step(self, i, seen, r):
-        b = seen[i]
-        if not self.holding:
-            bodies = [abs(x["c"] - x["o"]) for x in seen[max(0, i - 10):i]]
-            avg_body = sum(bodies) / len(bodies) if bodies else 0.0
-            if b["c"] > b["o"] and avg_body > 0 and b["c"] - b["o"] > 1.5 * avg_body and r < 0.7:
-                return "BUY", "Mua đuổi nến xanh lớn"
-            if r < 0.06:
-                return "BUY", "Mua theo cảm tính"
-            return None
-        change = b["c"] / self.entry - 1
-        if change <= -0.12:
-            return "SELL", "Cắt lỗ muộn"
-        if change >= 0.03 and r < 0.3:
-            return "SELL", "Chốt lời non"
-        if r < 0.04:
-            return "SELL", "Bán theo cảm tính"
-        return None
-
-
-class DisciplinedBot(_Bot):
-    """Trader Kỷ Luật: mua khi đóng cửa vượt đỉnh 10 phiên với khối lượng trên trung bình; cắt lỗ -5%, chốt +10%."""
-
-    def step(self, i, seen, r):
-        b = seen[i]
-        if not self.holding:
-            top = max(x["h"] for x in seen[max(0, i - 10):i])
-            if b["c"] > top and b["v"] > _avg_volume(seen, i):
-                return "BUY", "Vượt đỉnh 10 phiên, khối lượng trên trung bình"
-            return None
-        change = b["c"] / self.entry - 1
-        if change <= -0.05:
-            return "SELL", "Cắt lỗ -5%"
-        if change >= 0.10:
-            return "SELL", "Chốt lời +10%"
-        return None
-
-
-class CompositeBot(_Bot):
-    """Composite Man Bot: hỗ trợ, kháng cự là đáy, đỉnh của 20 nến hiện sẵn.
-
-    Mua ở Spring (thủng hỗ trợ, khối lượng dưới trung bình, đóng cửa lấy lại hỗ trợ; mức sai là đáy Spring) hoặc SOS
-    (đóng cửa vượt kháng cự, nến tăng, khối lượng từ 1,8 lần trung bình; mức sai là đóng cửa lại dưới kháng cự cũ).
-    Bán khi có UTAD (vượt đỉnh 20 phiên rồi đóng cửa lại dưới, khối lượng dưới trung bình) hoặc thủng mức sai.
-    """
-
-    SOS_VOL = 1.8
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.stop = 0.0
-
-    def step(self, i, seen, r):
-        lead = seen[:LEAD_BARS]
-        support = min(x["l"] for x in lead)
-        resistance = max(x["h"] for x in lead)
-        b = seen[i]
-        avg = _avg_volume(seen, i)
-        if not self.holding:
-            if b["l"] < support <= b["c"] and b["v"] < avg:
-                self.stop = b["l"]
-                return "BUY", "Spring: thủng hỗ trợ, khối lượng thấp, đóng cửa lấy lại hỗ trợ"
-            if b["c"] > resistance and b["c"] > b["o"] and b["v"] >= self.SOS_VOL * avg:
-                self.stop = resistance * 0.98
-                return "BUY", "SOS: vượt kháng cự với khối lượng lớn"
-            return None
-        prev_top = max(x["h"] for x in seen[max(0, i - AVG_BARS):i])
-        if b["h"] > prev_top > b["c"] and b["v"] < avg and b["c"] > self.entry:
-            return "SELL", "UTAD: vượt đỉnh rồi đóng cửa lại dưới, khối lượng thấp"
-        if b["c"] < self.stop:
-            return "SELL", "Thủng lại hỗ trợ, cắt lỗ"
-        return None
-
-
-BOT_CLASSES: dict[str, type[_Bot]] = {"novice": NoviceBot, "disciplined": DisciplinedBot, "composite": CompositeBot}
-
-
 def bot_seed(scenario_id: str, bot: str) -> int:
     return int(hashlib.sha1(f"duel:{scenario_id}:{bot}".encode("utf-8")).hexdigest()[:12], 16)
-
-
-def run_bot(bot: str, bars: list[dict[str, float]], rules: DuelRules, seed: int) -> dict[str, Any]:
-    """Lệnh của bot qua các phiên `LEAD_BARS .. len(bars) - 2`, tất toán ở nến cuối khi đủ 80 nến.
-
-    Mỗi bước chỉ đưa cho bot `bars[:i + 1]` và đúng một số ngẫu nhiên, nên gọi với dữ liệu cắt ngắn ra cùng các lệnh
-    tới phiên cắt (không look-ahead)."""
-    agent = BOT_CLASSES[bot]()
-    rand = random.Random(seed)
-    book = Book(rules)
-    last = TOTAL_BARS - 1
-    for i in range(LEAD_BARS, min(len(bars), last)):
-        r = rand.random()
-        order = agent.step(i, bars[:i + 1], r)
-        if order is None:
-            continue
-        side, reason = order
-        price = bars[i]["c"]
-        if side == "BUY" and i < TOTAL_BARS - NO_ENTRY_TAIL and book.buy_all(i, price, reason):
-            agent.holding, agent.entry = True, price
-        elif side == "SELL" and book.sell_all(i, price, reason):
-            agent.holding, agent.entry = False, 0.0
-    if len(bars) >= TOTAL_BARS and book.qty > 0:
-        book.sell_all(last, bars[last]["c"], "Tất toán cuối trận", settle=True)
-    final = book.nav(bars[min(len(bars), TOTAL_BARS) - 1]["c"])
-    return {"fills": book.fills, "finalNavVnd": final}
-
-
-def with_bots(scenario: dict[str, Any], rules: DuelRules) -> dict[str, Any]:
-    """Kịch bản kèm lệnh của cả ba bot và luật trận (người chơi chọn bot ở sảnh, tái đấu ra cùng lệnh)."""
-    bars = scenario["bars"]
-    bots = {b: run_bot(b, bars, rules, bot_seed(scenario["id"], b)) for b in BOTS}
-    return {**scenario, "bots": bots, "rules": rules.as_dict()}
 
 
 # ---------------------------------------------------------------------------------------- kịch bản tổng hợp

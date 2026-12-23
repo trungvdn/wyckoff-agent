@@ -5,13 +5,13 @@ thống và luật. Trình duyệt gửi mã các sóng đã chơi (lưu ở loc
 thì trả sóng tổng hợp (`source: synthetic`). Chỉ đọc nên không cần `confirm`. Sóng gồm cả 10 nến sau: kết quả lượt gửi ở
 `/api/games/plays` được chấm lại từ 5 lời gọi, giới hạn là số lượt có thưởng mỗi ngày.
 
-`POST /api/games/duel/round`: một trận Đấu Trường Nến Mù (80 nến, lệnh của ba bot, luật phí thuế), cũng gửi kèm mã
+`POST /api/games/duel/round`: một trận Đấu Trường Nến Mù (80 nến, lựa chọn của ba bot và hệ thống, luật), cũng gửi kèm mã
 kịch bản đã chơi; chưa có ngân hàng biểu đồ thật thì trả kịch bản tổng hợp (`source: synthetic`).
 
 Thách đấu bạn bè (#103 giai đoạn 2, `wyckoff/duel_rooms.py`): `POST /api/games/duels` tạo phòng từ trận vừa chơi (nhật ký
 lệnh, server chấm lại) hoặc tạo trước ở sảnh (không gửi lệnh, server chọn biểu đồ; chủ phòng đấu sau); gắn giải nhóm thì
 báo thành viên nên cần `confirm: true`, `GET /api/games/duels/{mã}` xem phòng,
-`POST /api/games/duels/{mã}/play` gửi lệnh của một lượt đấu (một lần mỗi người, cả chủ phòng).
+`POST /api/games/duels/{mã}/play` gửi lựa chọn của một lượt đấu (một lần mỗi người, cả chủ phòng).
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from wyckoff.duel import TOTAL_BARS
 from wyckoff.duel_bank import DuelBank
+from wyckoff.duel_net import ROUNDS
 from wyckoff.duel_rooms import DuelConflict, DuelError, DuelNotFound, DuelRoomStore
 from wyckoff.leagues import LeagueNotFound
 from wyckoff.replay_bank import ReplayBank
@@ -39,16 +40,18 @@ class OrderItem(BaseModel):
 
 
 class CreateBody(BaseModel):
-    # Có cả hai: tạo từ trận vừa chơi với bot. Không có `orders`: tạo trước, server chọn biểu đồ chưa chơi trong `seen`
+    # Có cả hai: tạo từ trận vừa chơi với bot. Không có `picks`: tạo trước, server chọn biểu đồ chưa chơi trong `seen`
     scenarioId: str | None = Field(default=None, min_length=1, max_length=64)
-    orders: list[OrderItem] | None = Field(default=None, max_length=12)
+    picks: str | None = Field(default=None, max_length=ROUNDS)
     seen: list[str] = Field(default_factory=list, max_length=SEEN_MAX)
     league: str | None = Field(default=None, max_length=32)
     confirm: bool = False
 
 
 class PlayBody(BaseModel):
-    orders: list[OrderItem] = Field(default_factory=list, max_length=12)
+    # Luật 2: 10 lựa chọn, mỗi hiệp một chữ. `orders` chỉ cho phòng tạo trước khi đổi luật (nhật ký lệnh)
+    picks: str | None = Field(default=None, max_length=ROUNDS)
+    orders: list[OrderItem] | None = Field(default=None, max_length=12)
 
 
 def game_router(*, bank: ReplayBank, duel_bank: DuelBank, rooms: DuelRoomStore | None = None,
@@ -90,10 +93,9 @@ def game_router(*, bank: ReplayBank, duel_bank: DuelBank, rooms: DuelRoomStore |
             raise HTTPException(400, "Gửi lời thách đấu tới giải nhóm cần xác nhận (confirm: true).")
         if throttle:
             throttle(f"duel-create:{user}", 20, 3600, "Tạo phòng quá nhiều lần, thử lại sau.")
-        if body.orders is not None and not body.scenarioId:
+        if body.picks is not None and not body.scenarioId:
             raise HTTPException(422, "Thiếu mã biểu đồ của trận vừa chơi.")
-        orders = None if body.orders is None else [o.model_dump() for o in body.orders]
-        return run(lambda: store.create(user, body.scenarioId, orders, league=body.league,
+        return run(lambda: store.create(user, body.scenarioId, body.picks, league=body.league,
                                         seen=[x[:32] for x in body.seen]))
 
     @r.get("/api/games/duels/{code}")
@@ -105,7 +107,7 @@ def game_router(*, bank: ReplayBank, duel_bank: DuelBank, rooms: DuelRoomStore |
     def duel_play(code: str, body: PlayBody) -> dict[str, Any]:
         user = current_user()
         store = need_rooms()
-        orders = [o.model_dump() for o in body.orders]
-        return run(lambda: store.play(code[:16], user, orders))
+        orders = None if body.orders is None else [o.model_dump() for o in body.orders]
+        return run(lambda: store.play(code[:16], user, orders, body.picks))
 
     return r

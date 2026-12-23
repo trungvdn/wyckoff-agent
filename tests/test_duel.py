@@ -1,4 +1,4 @@
-"""Đấu Trường Nến Mù (#103): luật khớp lệnh, bot không look-ahead, ngân hàng kịch bản, API (docs/games.md)."""
+"""Đấu Trường Nến Mù (#103): sổ lệnh luật 1 (phòng cũ), ngân hàng kịch bản, API (docs/games.md). Luật đang chơi: test_duel_net.py."""
 from __future__ import annotations
 
 import random
@@ -8,9 +8,9 @@ import pytest
 
 from tests.test_accounts import make, new_user
 from wyckoff.config import Config
-from wyckoff.duel import (BOTS, LEAD_BARS, LOT, MAX_BUYS, MAX_SELLS, TOTAL_BARS, Book, DuelRules, bot_seed, run_bot,
-                          synthetic_scenarios, to_vnd, with_bots)
-from wyckoff.duel_bank import FAMILIES, DuelBank, pick_one, read_bank, save_bank, scenarios_of
+from wyckoff.duel import LEAD_BARS, LOT, MAX_BUYS, MAX_SELLS, TOTAL_BARS, Book, DuelRules, synthetic_scenarios, to_vnd
+from wyckoff.duel_bank import FAMILIES, DuelBank, has_rally, pick_one, read_bank, save_bank, scenarios_of
+from wyckoff.duel_net import BOTS, ROUNDS
 from wyckoff.pipeline import analyze
 from wyckoff.synthetic import make_wyckoff_accumulation, make_wyckoff_distribution
 
@@ -48,44 +48,6 @@ def test_gioi_han_luot_va_tat_toan():
 
 def test_khong_du_mot_lo():
     assert Book(DuelRules(capital_vnd=1_000_000)).buy_all(20, 50) is None   # 100 cổ × 50.000 đ > 1 triệu
-
-
-@pytest.mark.parametrize("scenario", synthetic_scenarios(), ids=lambda s: s["id"])
-def test_bot_khong_look_ahead(scenario):
-    """Cắt dữ liệu tại phiên i: lệnh của bot tới phiên i giống hệt khi có đủ 80 nến."""
-    bars = scenario["bars"]
-    for bot in BOTS:
-        seed = bot_seed(scenario["id"], bot)
-        full = [f for f in run_bot(bot, bars, RULES, seed)["fills"] if f["side"] != "SETTLE"]
-        for cut in range(LEAD_BARS, TOTAL_BARS - 1, 7):
-            part = run_bot(bot, bars[:cut + 1], RULES, seed)["fills"]
-            assert part == [f for f in full if f["i"] <= cut], (bot, cut)
-
-
-@pytest.mark.parametrize("scenario", synthetic_scenarios(), ids=lambda s: s["id"])
-def test_bot_dung_luat(scenario):
-    x = with_bots(scenario, RULES)
-    assert x["rules"]["capitalVnd"] == RULES.capital_vnd and len(x["bars"]) == TOTAL_BARS
-    for bot, run in x["bots"].items():
-        fills = run["fills"]
-        assert sum(f["side"] == "BUY" for f in fills) <= MAX_BUYS and sum(f["side"] == "SELL" for f in fills) <= MAX_SELLS
-        assert all(LEAD_BARS <= f["i"] < TOTAL_BARS for f in fills)
-        sides = [f["side"] for f in fills]
-        assert all(a != b for a, b in zip(sides, sides[1:]))          # mua, bán xen kẽ (tất tay, bán hết)
-        assert all(f["price"] == x["bars"][f["i"]]["c"] for f in fills)  # khớp giá đóng cửa
-        if fills:
-            assert fills[-1]["side"] != "BUY" and run["finalNavVnd"] == fills[-1]["cash"]
-        else:
-            assert run["finalNavVnd"] == RULES.capital_vnd
-        assert with_bots(scenario, RULES)["bots"][bot] == run          # tất định: tái đấu ra cùng lệnh
-
-
-def test_composite_mua_o_spring_va_sos():
-    by_id = {s["id"]: with_bots(s, RULES) for s in synthetic_scenarios()}
-    first = {k: v["bots"]["composite"]["fills"][0]["reason"] for k, v in by_id.items() if v["bots"]["composite"]["fills"]}
-    assert first["syn-spring-1"].startswith("Spring")
-    assert first["syn-sos-1"].startswith("SOS")
-    assert by_id["syn-downtrend-1"]["bots"]["disciplined"]["fills"] == []   # không có đỉnh mới thì đứng ngoài
 
 
 def test_kich_ban_tong_hop_tat_dinh():
@@ -134,6 +96,17 @@ def test_chon_tran_khong_lap_lai():
     assert pick_one(bank, seen, rand)["id"] in seen       # chơi hết thì chơi lại
 
 
+def test_nua_so_tran_co_song_tang():
+    pool = synthetic_scenarios()
+    base = next(x for x in pool if not has_rally(x))
+    tall = {**base, "bars": [dict(b) for b in base["bars"]]}
+    tall["bars"][50]["c"] = tall["bars"][LEAD_BARS - 1]["c"] * 1.3
+    bank = [{**base, "id": f"q{k}", "family": "quiet"} for k in range(9)] + [{**tall, "id": "r", "family": "sos"}]
+    rand = random.Random(5)
+    share = sum(has_rally(pick_one(bank, set(), rand)) for _ in range(2000)) / 2000
+    assert 0.45 < share < 0.55
+
+
 def test_doc_ghi_file_va_du_phong(tmp_path):
     p = tmp_path / "duel_bank.json"
     store = DuelBank(p, lambda: RULES)
@@ -152,4 +125,5 @@ def test_api_tran_dau(tmp_path, db_url):
     c.app.state.duel_bank.path = tmp_path / "duel.json"
     r = c.post("/api/games/duel/round", json={"seen": []}).json()
     assert r["source"] == "synthetic" and len(r["scenario"]["bars"]) == TOTAL_BARS
-    assert r["scenario"]["rules"]["maxBuys"] == MAX_BUYS and set(r["scenario"]["bots"]) == set(BOTS)
+    assert r["scenario"]["rules"]["rounds"] == ROUNDS and set(r["scenario"]["bots"]) == set(BOTS)
+    assert len(r["scenario"]["system"]["why"]) == ROUNDS

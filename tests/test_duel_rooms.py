@@ -11,6 +11,7 @@ from tests.test_accounts import make, new_user
 from tests.test_leagues import NOW, _league, contests, leagues  # noqa: F401
 from wyckoff.duel import LEAD_BARS, TOTAL_BARS, Book, DuelRules, OrderError, outcome_of, score_orders
 from wyckoff.duel_bank import DuelBank
+from wyckoff.duel_net import net_outcome, play
 from wyckoff.duel_rooms import (OPEN_DAYS, DuelConflict, DuelError, DuelNotFound, DuelRoomStore, normalize_code)
 from wyckoff.league_feed import LeagueFeed
 from wyckoff.leagues import LeagueNotFound
@@ -19,6 +20,8 @@ from wyckoff.paper.calendar import TZ
 
 RULES = DuelRules(capital_vnd=100_000_000, fee_pct=0.15, sell_tax_pct=0.1)
 SCN = "syn-spring-1"
+OUT = "O" * 10                     # đứng ngoài cả trận
+HOLD = "O" * 9 + "F"              # chỉ vào ở hiệp cuối: hợp lệ trên mọi biểu đồ
 
 
 def _bank(tmp_path) -> DuelBank:
@@ -84,7 +87,7 @@ def rooms(db, tmp_path, clock, leagues):  # noqa: F811
 
 
 def test_tao_phong_va_nguoi_nhan_dau(rooms, tmp_path):
-    room = rooms.create("lan", SCN, [{"i": 25, "side": "BUY"}])
+    room = rooms.create("lan", SCN, HOLD)
     code = room["code"]
     assert code.startswith("DUEL-") and len(code) == 10 and room["owner"] == {"nickname": "Lua_mua", "you": True, "played": True}
     assert room["played"] and "bots" not in room["scenario"] and len(room["scenario"]["bars"]) == TOTAL_BARS
@@ -93,40 +96,43 @@ def test_tao_phong_va_nguoi_nhan_dau(rooms, tmp_path):
     # Người chưa chơi: thấy lệnh bóng ma theo nến, không thấy kết quả cuối của ai
     seen = rooms.get(code.lower(), "minh")
     assert not seen["played"] and seen["ghost"]["finalNavVnd"] is None and seen["ghost"]["roiPct"] is None
-    assert [f["side"] for f in seen["ghost"]["fills"]] == ["BUY", "SETTLE"]
+    assert seen["ghost"]["picks"] == HOLD and seen["system"] is None and seen["myPicks"] is None
     assert seen["entries"] == [{"nickname": "Lua_mua", "role": "owner", "you": False, "roiPct": None,
                                 "finalNavVnd": None, "outcome": None, "at": seen["createdAt"]}]
 
-    played = rooms.play(code, "minh", [])                       # giữ tiền mặt cả trận
-    owner_roi = score_orders(_bars(tmp_path), RULES, [{"i": 25, "side": "BUY"}])["roiPct"]
-    assert played["result"]["roiPct"] == 0 and played["result"]["outcome"] == outcome_of(0, owner_roi)
+    played = rooms.play(code, "minh", picks=OUT)
+    owner_roi = play(_bars(tmp_path), RULES, HOLD)["roiPct"]
+    assert played["result"]["roiPct"] == 0 and played["result"]["outcome"] == "lose"      # không vào sân thì không thắng
+    assert played["result"]["seeds"] == 0 and played["myPicks"] == OUT and len(played["system"]["picks"]) == 10
     assert played["played"] and played["ghost"]["roiPct"] == pytest.approx(owner_roi)
     assert played["ghost"]["nickname"] == "Lua_mua" and played["result"]["foeRoiPct"] == pytest.approx(owner_roi)
     assert {e["nickname"] for e in played["entries"]} == {"Lua_mua", "Minh_A"}
 
     with pytest.raises(DuelConflict):
-        rooms.play(code, "minh", [])                              # mỗi người một lần
+        rooms.play(code, "minh", picks=OUT)                              # mỗi người một lần
     with pytest.raises(DuelConflict):
-        rooms.play(code, "lan", [])                               # chủ phòng đã đấu lượt của mình
+        rooms.play(code, "lan", picks=OUT)                               # chủ phòng đã đấu lượt của mình
     with pytest.raises(DuelNotFound):
         rooms.get("DUEL-ZZZZZ", "minh")
     with pytest.raises(DuelError):
-        rooms.create("lan", "khong-co", [])
+        rooms.create("lan", "khong-co", OUT)
     with pytest.raises(DuelError):
-        rooms.play(code, "ha", [{"i": 30, "side": "SELL"}])
+        rooms.play(code, "ha", picks="H" + "O" * 9)
+    with pytest.raises(DuelError, match="Tải lại trang"):
+        rooms.play(code, "ha", [])                                # trang bản cũ gửi nhật ký lệnh
 
 
 def test_het_han_van_xem_duoc(rooms, clock):
-    code = rooms.create("lan", SCN, [])["code"]
+    code = rooms.create("lan", SCN, OUT)["code"]
     clock["now"] += timedelta(days=OPEN_DAYS, seconds=1)
     assert rooms.get(code, "minh")["open"] is False
     with pytest.raises(DuelConflict):
-        rooms.play(code, "minh", [])
+        rooms.play(code, "minh", picks=OUT)
 
 
 def test_chu_phong_nhan_chuong_khi_co_nguoi_dau(db, rooms):
-    code = rooms.create("lan", SCN, [])["code"]
-    rooms.play(code, "minh", [])
+    code = rooms.create("lan", SCN, OUT)["code"]
+    rooms.play(code, "minh", picks=OUT)
     items = NotificationStore(db).for_user("lan").list("contest")["items"]
     assert [(n["kind"], n["link"]) for n in items] == [("duel_result", f"/tro-choi/dau-truong-nen-mu?phong={code}")]
     assert "Minh_A" in items[0]["body"] and "hòa" in items[0]["body"]
@@ -136,14 +142,14 @@ def test_gan_giai_nhom_bang_tin_va_chuong(db, rooms, leagues):  # noqa: F811
     lg = _league(leagues)
     leagues.join(lg.invite_code, "minh", NOW, rules_version=1)
     with pytest.raises(LeagueNotFound):
-        rooms.create("ha", SCN, [], league=lg.code)               # người ngoài không gắn được
-    code = rooms.create("lan", SCN, [{"i": 25, "side": "BUY"}], league=lg.code)["code"]
+        rooms.create("ha", SCN, OUT, league=lg.code)               # người ngoài không gắn được
+    code = rooms.create("lan", SCN, HOLD, league=lg.code)["code"]
     assert rooms.get(code, "minh")["league"] == {"code": lg.code, "name": lg.name}
     notes = NotificationStore(db).for_user("minh").list("contest")["items"]
     duel = [n for n in notes if n["kind"] == "duel_challenge"]
     assert len(duel) == 1 and code in duel[0]["body"] and duel[0]["link"].endswith(code)
 
-    rooms.play(code, "minh", [])
+    rooms.play(code, "minh", picks=OUT)
     feed = LeagueFeed(leagues).feed(lg.code, "minh")["items"]
     duels = {x["text"]: x.get("link") for x in feed if x["kind"] == "duel"}
     assert duels[f"Lua_mua mở phòng thách đấu 1v1 {code}"] == f"/tro-choi/dau-truong-nen-mu?phong={code}"
@@ -162,25 +168,41 @@ def test_tao_phong_truoc_chu_phong_dau_sau(db, rooms, tmp_path):
     assert not room["played"] and room["ghost"] is None and room["entries"] == [] and room["owner"]["played"] is False
     assert len(room["scenario"]["bars"]) == TOTAL_BARS and "bots" not in room["scenario"]
 
-    first = rooms.play(code, "minh", [])
+    first = rooms.play(code, "minh", picks=OUT)
     assert first["ghost"] is None and first["result"]["outcome"] is None and first["entries"][0]["outcome"] is None
     assert [n["body"] for n in NotificationStore(db).for_user("lan").list("contest")["items"]] == [
         f"Minh_A đã đấu phòng {code}, tới lượt bạn đấu"]
-    rooms.play(code, "ha", [])                                    # người thứ hai cũng chờ chủ phòng
+    rooms.play(code, "ha", picks=HOLD)                                    # người thứ hai cũng chờ chủ phòng
 
     seen = rooms.get(code, "lan")
     assert seen["ghost"]["nickname"] == "Minh_A" and seen["ghost"]["roiPct"] is None   # chưa đấu: không lộ kết quả
     bars = room["scenario"]["bars"]
-    orders = [{"i": 30, "side": "BUY"}]
-    mine = rooms.play(code, "lan", orders)
-    roi = score_orders(bars, RULES, orders)["roiPct"]
-    assert mine["result"]["outcome"] == outcome_of(roi, 0) and mine["mine"]["role"] == "owner"
+    mine = rooms.play(code, "lan", picks=HOLD)
+    roi = play(bars, RULES, HOLD)["roiPct"]
+    assert mine["result"]["outcome"] == "win" and mine["mine"]["role"] == "owner"       # Minh không vào sân
     assert {e["nickname"]: e["outcome"] for e in mine["entries"] if e["role"] == "guest"} == {
-        "Minh_A": outcome_of(0, roi), "Ha_spring": outcome_of(0, roi)}
+        "Minh_A": "lose", "Ha_spring": net_outcome(roi, roi, True)}
     body = NotificationStore(db).for_user("minh").list("contest")["items"][0]["body"]
     assert body.startswith(f"Lua_mua đã đấu phòng {code}: bạn ")
     with pytest.raises(DuelConflict):
-        rooms.play(code, "lan", [])
+        rooms.play(code, "lan", picks=OUT)
+
+
+def test_phong_luat_cu_van_dau_va_cham_theo_luat_cu(db, rooms, tmp_path):
+    """Phòng tạo trước 23/12/2026 (rules không có `version`, chủ phòng có nhật ký lệnh): vẫn đấu bằng Mua, Bán."""
+    code = rooms.create("lan", SCN, OUT)["code"]
+    bars, orders = _bars(tmp_path), [{"i": 25, "side": "BUY"}]
+    own = score_orders(bars, RULES, orders)
+    with db.connect(write=True) as c:
+        c.execute("UPDATE game_duels SET rules = ? WHERE code = ?", (json.dumps(RULES.as_dict()), code))
+        c.execute("UPDATE game_duel_entries SET orders = ?, fills = ?, roi_pct = ?, final_nav = ?",
+                  (json.dumps(orders), json.dumps(own["fills"]), own["roiPct"], own["finalNavVnd"]))
+    seen = rooms.get(code, "minh")
+    assert seen["ghost"]["picks"] is None and [f["side"] for f in seen["ghost"]["fills"]] == ["BUY", "SETTLE"]
+    with pytest.raises(DuelError):
+        rooms.play(code, "minh", picks=OUT)
+    r = rooms.play(code, "minh", [])
+    assert r["result"]["outcome"] == outcome_of(0, own["roiPct"]) and r["system"] is None
 
 
 # ---------------------------------------------------------------------- API
@@ -188,26 +210,26 @@ def test_tao_phong_truoc_chu_phong_dau_sau(db, rooms, tmp_path):
 
 def test_api_thach_dau(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    assert c.post("/api/games/duels", json={"scenarioId": SCN, "orders": []}).status_code == 401
+    assert c.post("/api/games/duels", json={"scenarioId": SCN, "picks": OUT}).status_code == 401
     new_user(c, mailer, "an@example.com")
     c.app.state.duel_bank.path = tmp_path / "duel.json"
-    room = c.post("/api/games/duels", json={"scenarioId": SCN, "orders": [{"i": 25, "side": "BUY"}]}).json()
+    room = c.post("/api/games/duels", json={"scenarioId": SCN, "picks": HOLD}).json()
     code = room["code"]
     assert room["played"] and c.get(f"/api/games/duels/{code}").json()["owner"]["you"]
-    assert c.post(f"/api/games/duels/{code}/play", json={"orders": []}).status_code == 409
+    assert c.post(f"/api/games/duels/{code}/play", json={"picks": OUT}).status_code == 409
     assert c.get("/api/games/duels/DUEL-ZZZZZ").status_code == 404
-    bad = c.post("/api/games/duels", json={"scenarioId": SCN, "orders": [{"i": 30, "side": "SELL"}]})
+    bad = c.post("/api/games/duels", json={"scenarioId": SCN, "picks": "H" + "O" * 9})
     assert bad.status_code == 422
-    assert c.post("/api/games/duels", json={"scenarioId": SCN, "orders": [], "league": "ABC"}).status_code == 400
-    assert c.post("/api/games/duels", json={"orders": []}).status_code == 422
+    assert c.post("/api/games/duels", json={"scenarioId": SCN, "picks": OUT, "league": "ABC"}).status_code == 400
+    assert c.post("/api/games/duels", json={"picks": OUT}).status_code == 422
     fresh = c.post("/api/games/duels", json={"seen": []}).json()            # tạo trước, chưa đấu
     assert not fresh["played"] and fresh["ghost"] is None
-    assert c.post(f"/api/games/duels/{fresh['code']}/play", json={"orders": []}).json()["mine"]["role"] == "owner"
+    assert c.post(f"/api/games/duels/{fresh['code']}/play", json={"picks": OUT}).json()["mine"]["role"] == "owner"
 
     c.post("/api/auth/logout", json={})
     new_user(c, mailer, "binh@example.com")
     got = c.get(f"/api/games/duels/{code.lower()}").json()
     assert not got["played"] and got["ghost"]["roiPct"] is None
-    r = c.post(f"/api/games/duels/{code}/play", json={"orders": [{"i": 30, "side": "BUY"}]})
+    r = c.post(f"/api/games/duels/{code}/play", json={"picks": HOLD})
     assert r.status_code == 200 and r.json()["result"]["outcome"] in ("win", "draw", "lose")
-    assert c.post(f"/api/games/duels/{code}/play", json={"orders": []}).status_code == 409
+    assert c.post(f"/api/games/duels/{code}/play", json={"picks": OUT}).status_code == 409

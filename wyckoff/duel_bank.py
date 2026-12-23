@@ -24,11 +24,13 @@ from typing import Any, Callable, Iterable
 import pandas as pd
 
 from wyckoff.detectors.models import EventType
-from wyckoff.duel import LEAD_BARS, RUN_BARS, TOTAL_BARS, DuelRules, synthetic_scenarios, with_bots
+from wyckoff.duel import LEAD_BARS, RUN_BARS, TOTAL_BARS, DuelRules, synthetic_scenarios
+from wyckoff.duel_net import with_bots
 
 BANK_VERSION = 1
 MIN_GAP = 40              # hai kịch bản của cùng mã: phiên đầu cách nhau ít nhất ngần này
 OFFSET_MIN, OFFSET_MAX = 10, 40   # sự kiện neo rơi vào phiên chạy thứ 10..40
+RALLY_PCT = 15.0          # đoạn có lúc giá đóng cửa tăng từ ngần này so với nến cuối hiện sẵn là "có sóng tăng"
 MAX_EVENTS = 8            # số sự kiện liệt kê ở màn tổng kết
 
 FAMILIES = ("spring", "sos", "utad", "sow", "quiet")
@@ -163,11 +165,19 @@ def read_bank(path: str | Path) -> list[dict[str, Any]]:
             and len(x.get("bars", [])) == TOTAL_BARS]
 
 
+def has_rally(x: dict[str, Any]) -> bool:
+    c0 = x["bars"][LEAD_BARS - 1]["c"]
+    return (max(b["c"] for b in x["bars"][LEAD_BARS:]) / c0 - 1) * 100 >= RALLY_PCT
+
+
 def pick_one(bank: list[dict[str, Any]], seen: set[str], rand: random.Random | None = None) -> dict[str, Any]:
-    """Một kịch bản chưa chơi: chọn nhóm ngẫu nhiên trong các nhóm còn kịch bản chưa chơi rồi chọn trong nhóm (để
-    nhóm ít kịch bản vẫn hay gặp); chơi hết thì chọn lại từ cả ngân hàng."""
+    """Một kịch bản chưa chơi. Một nửa số trận có sóng tăng (`has_rally`), nửa còn lại thì không: ngoài đời đoạn có sóng
+    ít hơn, để đúng tỷ lệ đó thì quá nhiều trận chỉ đứng ngoài. Trong phần đã chọn, lấy nhóm ngẫu nhiên rồi lấy trong nhóm
+    (để nhóm ít kịch bản vẫn hay gặp); chơi hết thì chọn lại từ cả ngân hàng."""
     rand = rand or random.Random()
     fresh = [x for x in bank if x["id"] not in seen] or bank
+    want = rand.random() < 0.5
+    fresh = [x for x in fresh if has_rally(x) == want] or fresh
     families = sorted({x["family"] for x in fresh})
     family = rand.choice(families)
     return rand.choice([x for x in fresh if x["family"] == family])
@@ -196,7 +206,7 @@ class DuelBank:
             return self._items
 
     def round(self, seen: Iterable[str], rand: random.Random | None = None) -> dict[str, Any]:
-        """Một trận: kịch bản kèm lệnh ba bot và luật. `source`: real (biểu đồ thật) hoặc synthetic (chưa có file).
+        """Một trận: kịch bản kèm lựa chọn của ba bot, hệ thống và luật. `source`: real (biểu đồ thật) hoặc synthetic (chưa có file).
         `unseen`: số kịch bản chưa chơi trong ngân hàng, trước trận này."""
         seen_set = set(seen)
         bank = self.all()
