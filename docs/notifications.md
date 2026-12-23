@@ -67,7 +67,7 @@ Dự Đoán Phiên Mai (#103) ghi chung nhóm này khi `PulseStore.settle` chấ
 
 | Khóa | Loại | Nội dung |
 |---|---|---|
-| `pulse:<ngày>` | `pulse_result` Kết quả Dự Đoán Phiên Mai | Người có phiếu của phiên đó, khi phiên được chấm (#103, `wyckoff/pulse.py`): số câu đúng, Hạt Mầm, huy hiệu khi đúng 3/3 ([trò chơi](games.md#dự-đoán-phiên-mai)) |
+| `pulse:<ngày>` | `pulse_result` Kết quả Dự Đoán Phiên Mai | Người có phiếu của phiên đó, khi phiên được chấm (#103, `wyckoff/pulse.py`): ô bướm đậu, Hạt Mầm hái được ([trò chơi](games.md#dự-đoán-phiên-mai)) |
 
 ## Giải nhóm
 

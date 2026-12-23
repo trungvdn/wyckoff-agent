@@ -1,83 +1,60 @@
-"use client";
-
-// Phiếu đã gieo của Dự Đoán Phiên Mai (#103): con dấu ĐÃ GIEO HẠT, 3 lựa chọn, đồng hồ tới giờ chốt sổ (đổi được) hoặc
-// tới giờ có kết quả (đã khóa), nút Thay đổi lựa chọn; bên dưới là phiếu gần nhất đã khóa (chờ kết quả hoặc đã chấm).
-import { Clock3, Hourglass, Lock, Pencil, Sprout } from "lucide-react";
+// Phiếu đã gieo của Dự Đoán Phiên Mai (#103): hai luống ngủ chờ trời sáng (kèm tỷ lệ hạt của cả vườn khi đủ phiếu), nút dời hạt tới
+// giờ chốt sổ. Sau giờ chốt sổ thì hiện cách gieo của hệ thống. Thêm thẻ phiếu phiên trước ở sảnh.
+import { Clock3, Sprout } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Card, cx } from "@/components/ui/Card";
-import { fmtCountdown, fmtDate, fmtDateShort, fmtHourMinute, fmtInt, fmtWeekdayDate } from "@/lib/format";
-import { MAX_SEEDS, optionLabel, outcomeOf, QUESTION_IDS, type PulseOutcome, type PulseView } from "@/lib/games/pulse";
+import { fmtDate, fmtDateShort, fmtHourMinute, fmtInt } from "@/lib/format";
+import type { PulseBed, PulseCrowd, PulseLast, PulseRound } from "@/lib/games/pulse";
+import { GardenBed } from "./GardenBed";
+import { GHOST, PRIMARY } from "./styles";
 
-const SHORT = ["VN-Index", "Dòng tiền", "Thanh khoản HOSE"];
-
-export function PulseTicket({ data, remain, onEdit }: { data: PulseView; remain: number | null; onEdit: () => void }) {
-  const s = data.session;
-  const mine = data.mine!;
-  const open = s.status === "open";
+export function SleepingGarden({ beds, yields, round, crowd, resultsAt, lockAt, onEdit, onPractice, onHome }: {
+  beds: PulseBed[];
+  yields: number[];
+  round: PulseRound;
+  crowd?: PulseCrowd | null;
+  resultsAt: string;
+  /** Có giờ chốt sổ: phiếu còn dời được */
+  lockAt?: string;
+  onEdit?: () => void;
+  onPractice?: () => void;
+  onHome?: () => void;
+}) {
   return (
-    <section aria-labelledby="pulse-ticket" className="relative flex animate-game-rise flex-col overflow-hidden rounded-2xl border border-line bg-surface">
-      <div aria-hidden className="pointer-events-none absolute -top-28 -right-20 size-72 rounded-full bg-pos/10 blur-3xl" />
-      <span aria-hidden className="absolute top-5 right-4 rotate-[-8deg] rounded-md border-2 border-pos/70 px-2.5 py-1 font-mono text-xs font-black tracking-widest text-pos/80 uppercase sm:right-6 sm:text-sm">
-        Đã gieo hạt
-      </span>
-      <div className="relative flex flex-col gap-1 px-4 pt-6 pb-4 pr-36 sm:px-7 sm:pr-48">
-        <p className="m-0 font-mono text-xs font-semibold tracking-wider text-pos">PHIẾU DỰ ĐOÁN</p>
-        <h1 id="pulse-ticket" className="m-0 text-[22px] leading-tight font-bold text-fg sm:text-[26px]">Phiên {fmtWeekdayDate(s.day)}</h1>
-        <p className="m-0 text-sm text-fg-2">
-          Quay lại vào {fmtHourMinute(s.results_at)} {fmtWeekdayDate(s.day)} để nhận tới +{MAX_SEEDS} Hạt Mầm.
-        </p>
-      </div>
-
-      <ol className="relative m-0 grid list-none grid-cols-1 gap-2 px-4 p-0 sm:grid-cols-3 sm:px-7">
-        {QUESTION_IDS.map((q, i) => (
-          <li key={q} className="flex flex-col gap-0.5 rounded-lg border border-line bg-raised px-3 py-2.5">
-            <span className="text-xs text-muted">{i + 1}. {SHORT[i]}</span>
-            <span className="text-[15px] font-semibold text-fg">{optionLabel(data.questions, q, mine[q])}</span>
-          </li>
+    <>
+      <div className="grid gap-2 lg:grid-cols-2 lg:gap-3">
+        {beds.map((b, i) => (
+          <GardenBed key={b.id} bed={b} index={i as 0 | 1} yields={yields} strip={round.strip}
+            state={{ plots: round.plots[i], machine: round.machine?.plots[i], crowd: crowd?.pct?.[i] }} />
         ))}
-      </ol>
-
-      <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-4 sm:px-7">
-        <div className="flex items-center gap-3">
-          <span className={cx("grid size-9 place-items-center rounded-full", open ? "bg-pos/15 text-pos" : "bg-raised text-muted")}>
-            {open ? <Hourglass className="size-4" aria-hidden /> : <Lock className="size-4" aria-hidden />}
-          </span>
-          <div className="leading-tight">
-            <p className="m-0 font-mono text-lg font-bold text-fg tabular-nums" role="timer">{fmtCountdown(remain)}</p>
-            <p className="m-0 text-xs text-muted">
-              {open ? `Đổi được tới ${fmtHourMinute(s.lock_at)} ${fmtDateShort(s.lock_at)}` : "Đã chốt sổ, chờ kết quả"}
-            </p>
-          </div>
-        </div>
-        {open && (
-          <Button variant="ghost" onClick={onEdit} className="inline-flex items-center gap-2"><Pencil className="size-4" aria-hidden />Thay đổi lựa chọn</Button>
-        )}
       </div>
-    </section>
+      <section aria-label="Phiếu đã gieo" className="game-card flex flex-col gap-3 rounded-2xl p-3.5 lg:min-h-32 lg:flex-row lg:items-center lg:gap-5 lg:px-5">
+        <div className="flex flex-1 flex-col gap-1 text-[15px] leading-snug text-fg-2">
+          <h2 className="m-0 text-[22px] leading-tight font-bold text-fg">Vườn đang ngủ</h2>
+          <p className="m-0 tabular-nums">Sau {fmtHourMinute(resultsAt)} ngày {fmtDateShort(resultsAt)} quay lại xem bướm đậu ô nào.{lockAt && ` Trước ${fmtHourMinute(lockAt)} vẫn dời hạt được.`}</p>
+          <p className="m-0">{lockAt ? "Cách gieo của hệ thống chỉ mở sau khi chốt sổ." : round.machine ? "Đã chốt sổ nên hệ thống cho xem cách gieo của nó (máy)." : "Đã chốt sổ, chờ kết quả phiên."}</p>
+          {crowd?.pct && <p className="m-0 text-sm text-muted">Cả vườn: tỷ lệ hạt của {crowd.sample ? "mọi người (số liệu mẫu, máy phát triển)" : `${fmtInt(crowd.total)} phiếu`} ở từng ô.</p>}
+        </div>
+        <div className="flex flex-col gap-2 max-lg:pr-14">
+          {onEdit && <button type="button" onClick={onEdit} className={PRIMARY}>Dời hạt</button>}
+          {onHome && <button type="button" onClick={onHome} className={PRIMARY}>Về vườn</button>}
+          {onPractice && <button type="button" onClick={onPractice} className={GHOST}>Dạo vườn tập</button>}
+        </div>
+      </section>
+    </>
   );
 }
 
-/** Phiếu gần nhất đã khóa (phiên trước): chờ kết quả hoặc đã chấm, mở lại màn đối chiếu. */
-export function LastBallot({ data, onOpen }: { data: PulseView; onOpen: (o: PulseOutcome) => void }) {
-  const last = data.last!;
-  const out = outcomeOf(last);
+/** Phiếu gần nhất đã khóa: chờ trời sáng hoặc đã hái. */
+export function LastBallot({ last, onOpen }: { last: PulseLast; onOpen: () => void }) {
+  const done = last.status === "resolved";
   return (
-    <Card labelledBy="pulse-last" className="gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="pulse-last" className="m-0 text-sm font-semibold text-fg">Phiếu phiên {fmtDate(last.day)}</h2>
-        {out
-          ? <span className="inline-flex items-center gap-1 font-mono text-sm font-semibold text-pos tabular-nums"><Sprout className="size-4" aria-hidden />Đúng {out.correct}/3 · +{fmtInt(out.seeds)}</span>
-          : <span className="inline-flex items-center gap-1 text-xs text-muted"><Clock3 className="size-3.5" aria-hidden />Có kết quả sau {fmtHourMinute(last.results_at)} {fmtDateShort(last.results_at)}</span>}
-      </div>
-      <ul className="m-0 grid list-none grid-cols-1 gap-1 p-0 text-sm sm:grid-cols-3">
-        {QUESTION_IDS.map((q, i) => (
-          <li key={q} className="truncate text-fg-2">
-            <span className="text-muted">{SHORT[i]}: </span>
-            <span className={cx(out ? (out.hits[q] ? "text-pos" : "text-neg") : "text-fg")}>{optionLabel(data.questions, q, last.picks[q])}</span>
-          </li>
-        ))}
-      </ul>
-      {out && <Button variant="ghost" onClick={() => onOpen(out)} className="w-fit">Xem đối chiếu kết quả</Button>}
-    </Card>
+    <section aria-label={`Phiếu phiên ${fmtDate(last.day)}`} className="game-card flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-4 py-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-game-pulse/18 text-game-pulse">{done ? <Sprout className="size-5" aria-hidden /> : <Clock3 className="size-5" aria-hidden />}</span>
+      <p className="m-0 min-w-0 flex-1 text-[15px] leading-snug text-fg-2 tabular-nums">
+        <b className="block text-fg">Phiên {fmtDate(last.day)}</b>
+        {done ? <>{last.legacy && `Phiếu ba câu, đúng ${fmtInt(last.correct)}/3. `}Hái được <b className="text-pos">+{fmtInt(last.seeds)}</b> Hạt Mầm</> : `Có kết quả sau ${fmtHourMinute(last.results_at)} ${fmtDateShort(last.results_at)}`}
+      </p>
+      {last.round && <Button variant="ghost" onClick={onOpen}>{done ? "Xem lại" : "Xem vườn"}</Button>}
+    </section>
   );
 }

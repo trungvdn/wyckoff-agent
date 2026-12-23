@@ -3686,7 +3686,7 @@ def create_app(settings: Settings | None = None,
                                          lambda: datetime.now(tz), leagues=leagues)
     app.include_router(game_router(bank=app.state.replay_bank, duel_bank=app.state.duel_bank,
                                    rooms=app.state.duel_rooms, current_user=current_user, throttle=throttle))
-    # Dự Đoán Phiên Mai (#103, wyckoff/pulse.py): phiếu 3 câu mỗi phiên, chấm từ cache/, sổ Hạt Mầm game_seeds
+    # Dự Đoán Phiên Mai (#103, wyckoff/pulse.py): gieo hạt mỗi phiên, chấm từ cache/, sổ Hạt Mầm game_seeds
     pulse_cfg = load_pulse_config()
     app.state.pulse = PulseStore(db, lambda: pulse_cfg, MarketReader(settings.cache_dir), lambda: datetime.now(tz),
                                  holidays=paper_holidays, names=contests.displays, dev=settings.pulse_dev)

@@ -1,17 +1,46 @@
-// Dự Đoán Phiên Mai (#103, docs/games.md#dự-đoán-phiên-mai): kiểu dữ liệu của /api/games/pulse*. Server tính cửa sổ phiếu,
-// chấm, Hạt Mầm, tỷ lệ cộng đồng và bảng tuần; giao diện chỉ hiển thị.
+// Dự Đoán Phiên Mai (#103, docs/games.md#dự-đoán-phiên-mai): kiểu dữ liệu của /api/games/pulse* và vài phép tính hiển thị. Server giữ
+// luật (mốc chia ô, phần hái theo số hạt, cách gieo của hệ thống), cửa sổ phiếu, chấm, Hạt Mầm. File này không import gì để test chạy được.
 
-export type PulseQuestionId = "index" | "sector" | "volume";
-export type PulseTone = "pos" | "flat" | "neg";
-export type PulsePicks = Record<PulseQuestionId, string>;
+/** Số hạt ở 5 ô của hai luống: [chỉ số, khối lượng] */
+export type PulsePlots = number[][];
 
-export interface PulseOption { id: string; label: string; hint: string; tone: PulseTone }
-export interface PulseQuestion { id: PulseQuestionId; title: string; options: PulseOption[] }
+export interface PulseBed {
+  id: "index" | "volume";
+  title: string;
+  zones: { label: string; range: string }[];
+  /** 4 mốc % chia 5 ô, đúng mốc thì thuộc ô bên trái */
+  edges: number[];
+}
+
+export interface PulseStrip {
+  /** Phiên cuối của dải */
+  day: string;
+  /** % thay đổi VN-Index */
+  index: number[];
+  /** Khối lượng so với trung bình 20 phiên (1 = bằng trung bình) */
+  volume: number[];
+}
+
+export interface PulseMachine {
+  plots: PulsePlots;
+  /** Số lần trên 100 phiên cũ giống nhất rơi vào từng ô */
+  chances: number[][];
+}
+
+/** Một phiên: phiếu, dải lịch sử, và khi đã chốt sổ thì cách gieo của hệ thống, khi đã chấm thì ô trúng. */
+export interface PulseRound {
+  day: string;
+  plots: PulsePlots;
+  strip: PulseStrip | null;
+  machine: PulseMachine | null;
+  win?: number[];
+  pct?: number[];
+}
 
 export interface PulseSession {
   /** Phiên được dự đoán */
   day: string;
-  /** Phiên liền trước ("hôm nay" trong câu hỏi) */
+  /** Phiên liền trước ("nay" trên luống khối lượng) */
   ref_day: string;
   opens_at: string;
   lock_at: string;
@@ -24,48 +53,42 @@ export interface PulseCrowd {
   total: number;
   /** Số liệu mẫu của máy phát triển (WYCKOFF_PULSE_DEV=1) */
   sample: boolean;
-  /** null khi chưa đủ phiếu để hiện tỷ lệ */
-  pct: Record<PulseQuestionId, Record<string, number>> | null;
-}
-
-export interface PulseAnswers { index: string; sector: string[]; volume: string }
-
-export interface PulseStats {
-  index: { close: number; prev_close: number; change: number; change_pct: number };
-  volume: { now: number; prev: number; change_pct: number | null };
-  sectors: { id: string; label: string; value_pct: number | null; price_pct: number | null }[];
+  /** % hạt của mọi người ở từng ô; null khi chưa đủ phiếu */
+  pct: number[][] | null;
 }
 
 export interface PulseLast {
   day: string;
-  picks: PulsePicks;
+  /** Phiếu ba câu gieo trước khi đổi luật: không có `round` */
+  legacy: boolean;
   status: "pending" | "resolved";
   results_at: string;
-  correct?: number;
-  seeds?: number;
-  answers?: PulseAnswers;
-  hits?: Record<PulseQuestionId, boolean>;
-  stats?: PulseStats;
+  correct: number | null;
+  seeds: number | null;
+  round: PulseRound | null;
 }
 
-export interface PulseBoardRow { rank: number; name: string; correct: number; total: number; pct: number; sessions: number; me: boolean }
+export interface PulseBoardRow { rank: number; name: string; seeds: number; avg: number; sessions: number; me: boolean }
 
 export interface PulseView {
   now: string;
   session: PulseSession;
-  questions: PulseQuestion[];
-  rewards: { correct: number; seeds: number }[];
-  mine: (PulsePicks & { updated: string }) | null;
-  crowd: PulseCrowd;
-  bulletin: { day: string; items: string[]; sectors: Record<string, number | null> } | null;
+  beds: PulseBed[];
+  /** Ô trúng có n hạt thì hái được yields[n] Hạt Mầm */
+  yields: number[];
+  strip: PulseStrip | null;
+  /** `plots` null: phiếu ba câu cũ của phiên này */
+  mine: { plots: PulsePlots | null; updated: string } | null;
+  crowd: PulseCrowd | null;
   streak: number;
   seeds: number;
-  oracle: { badge: string; count: number };
   last: PulseLast | null;
   history: { day: string; correct: number | null; seeds: number | null; resolved: boolean }[];
   board: { week: "this" | "last"; from: string; sessions: number; sample: boolean; rows: PulseBoardRow[]; me: PulseBoardRow | null };
   dev: boolean;
 }
+
+export interface PulsePractice { beds: PulseBed[]; yields: number[]; rounds: Omit<PulseRound, "plots">[] }
 
 export interface PulseSummary {
   now: string;
@@ -75,59 +98,29 @@ export interface PulseSummary {
   lock_at: string;
   voted: boolean;
   streak: number;
-  last: { day: string; status: "pending" | "resolved"; correct: number | null; seeds: number | null } | null;
+  last: { day: string; status: "pending" | "resolved"; seeds: number | null } | null;
 }
 
-export interface PulseSimulation {
-  day: string;
-  picks: PulsePicks;
-  answers: PulseAnswers;
-  hits: Record<PulseQuestionId, boolean>;
-  correct: number;
-  seeds: number;
-  total: number;
-  simulated: true;
-  badge: string | null;
-}
+export interface PulseSimulation { round: PulseRound; seeds: number; total: number }
 
-/** Kết quả hiển thị ở màn Trả kết quả: phiếu đã chấm thật hoặc bản giả lập của máy phát triển. */
-export interface PulseOutcome {
-  day: string;
-  picks: PulsePicks;
-  answers: PulseAnswers;
-  hits: Record<PulseQuestionId, boolean>;
-  correct: number;
-  seeds: number;
-  simulated: boolean;
-}
-
-export const QUESTION_IDS: PulseQuestionId[] = ["index", "sector", "volume"];
 export const MAX_SEEDS = 30;
+export const EMPTY_PLOTS: PulsePlots = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
 
-/** Màu chữ, viền, nền nhẹ theo sắc thái lựa chọn: tăng xanh ngọc, đi ngang vàng tham chiếu, giảm đỏ. */
-export const TONE: Record<PulseTone, { text: string; ring: string; tab: string; soft: string; bar: string }> = {
-  pos: { text: "text-pos", ring: "border-pos", tab: "before:border-pos", soft: "bg-pos/10", bar: "bg-pos" },
-  flat: { text: "text-ref", ring: "border-ref", tab: "before:border-ref", soft: "bg-ref/10", bar: "bg-ref" },
-  neg: { text: "text-neg", ring: "border-neg", tab: "before:border-neg", soft: "bg-neg/10", bar: "bg-neg" },
-};
+const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 
-/** Nhãn lựa chọn theo mã (đáp án câu nhóm ngành có thể có nhiều nhóm bằng nhau). */
-export function optionLabel(questions: PulseQuestion[], q: PulseQuestionId, id: string | string[] | undefined): string {
-  if (id == null) return "—";
-  const ids = Array.isArray(id) ? id : [id];
-  const opts = questions.find((x) => x.id === q)?.options ?? [];
-  return ids.map((i) => opts.find((o) => o.id === i)?.label ?? i).join(", ") || "—";
-}
+/** Số hạt chưa gieo của cả hai luống. */
+export const seedsLeft = (plots: PulsePlots, yields: number[]): number => sum(plots.map((bed) => yields.length - 1 - sum(bed)));
 
-export function outcomeOf(last: PulseLast): PulseOutcome | null {
-  if (last.status !== "resolved" || !last.answers || !last.hits) return null;
-  return { day: last.day, picks: last.picks, answers: last.answers, hits: last.hits, correct: last.correct ?? 0,
-    seeds: last.seeds ?? 0, simulated: false };
+/** Hạt Mầm hái được khi bướm đậu ở các ô `win`. */
+export const harvestOf = (plots: PulsePlots, win: number[], yields: number[]): number => sum(win.map((z, bed) => yields[plots[bed][z]]));
+
+export function harvestTitle(seeds: number): string {
+  return seeds >= 20 ? "Mùa bội thu!" : seeds >= 12 ? "Được mùa!" : seeds > 0 ? "Cũng có hoa" : "Mất mùa";
 }
 
 const SEEN_KEY = "mamola.pulse.seen";
 
-/** Phiên đã xem màn kết quả (chỉ để không tự mở lại), lưu trên trình duyệt. */
+/** Phiên đã xem màn trời sáng (chỉ để không tự mở lại), lưu trên trình duyệt. */
 export function resultSeen(day: string): boolean {
   try {
     return window.localStorage.getItem(SEEN_KEY) === day;
