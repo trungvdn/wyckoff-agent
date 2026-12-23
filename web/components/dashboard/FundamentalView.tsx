@@ -148,7 +148,7 @@ function PinnedQuote({ summary: s, shown }: { summary: StockSummary | null; show
 function SectionSwitch({ symbol }: { symbol: string }) {
   const item = "inline-flex h-full items-center rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors";
   return (
-    <nav aria-label="Mục phân tích" className="flex h-10 flex-none items-center max-[399px]:w-full max-[399px]:[&>*]:flex-1 max-[399px]:[&>*]:justify-center rounded-lg border border-line-strong bg-sunken p-0.5">
+    <nav aria-label="Mục phân tích" className="flex h-10 wide:h-8 flex-none items-center max-[399px]:w-full max-[399px]:[&>*]:flex-1 max-[399px]:[&>*]:justify-center rounded-lg border border-line-strong bg-sunken p-0.5">
       <span aria-current="page" className={cx(item, "bg-raised text-fg shadow-sm")}>Cơ bản</span>
       <Link href={`${STOCKS_HREF}/${symbol}`} className={cx(item, "text-fg-2 hover:text-fg")}>Wyckoff</Link>
     </nav>
@@ -251,14 +251,10 @@ export function FundamentalView({ symbol }: { symbol: string }) {
         <>
           <SectionSwitch symbol={symbol} />
           <div className="min-w-0 flex-1 basis-32 sm:w-auto sm:flex-none"><TickerForm current={symbol} tf="1D" fundamental terminal inputId="ticker-fa" /></div>
-          <TradeButtons symbol={symbol} />
-          {/* Ở tab Luận điểm nút ẩn nhưng giữ chỗ để thanh mã không đổi chiều cao; điện thoại dùng tab, không có nút này */}
-          <button type="button" onClick={() => choose("luan-diem")}
-            className="h-10 min-w-32 cursor-pointer rounded-lg border border-pos/50 max-sm:hidden px-3.5 text-sm font-semibold whitespace-nowrap text-pos hover:bg-pos-soft aria-hidden:invisible" aria-hidden={tab === "luan-diem" || undefined}>
-            {thesis.view?.thesis ? "Luận điểm" : "Viết luận điểm"}
-          </button>
+          {/* Cả hàng cùng cao: 40px, từ màn rộng 32px như ô mã. Chỉ nút trực tiếp, không đụng nút trong hộp đặt lệnh */}
+          <div className="contents sm:[&>div>button]:h-10 wide:[&>div>button]:h-8! wide:[&>div>button]:min-w-14 wide:[&>div>button]:px-3 wide:[&>div>button]:text-[13px]"><TradeButtons symbol={symbol} /></div>
           {/* Góp ý gắn vào thanh mã như trang Phương pháp Wyckoff: nút nổi (linh vật) ẩn, không che thẻ KPI, biểu đồ, nhãn bài học */}
-          <SupportEntry className="h-10 w-10 flex-none justify-center rounded-lg px-0 [&>span]:hidden" />
+          <SupportEntry className="h-10! w-10 flex-none justify-center rounded-lg px-0! wide:h-8! wide:w-8 [&>span]:hidden" />
         </>
       )} />
       <div ref={headerEnd} aria-hidden="true" className="-mt-3 h-0" />
