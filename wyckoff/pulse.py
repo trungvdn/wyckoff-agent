@@ -1,16 +1,18 @@
 """Dự Đoán Phiên Mai (Daily Market Pulse, #103, docs/games.md#dự-đoán-phiên-mai).
 
-Mỗi phiên giao dịch có một phiếu 3 câu: VN-Index đóng cửa Xanh / Đi ngang / Đỏ (ngưỡng ±`index_flat_points` điểm), nhóm
-ngành có giá trị giao dịch tăng mạnh nhất so với phiên trước (rổ mã trong `config/pulse.yaml`), khối lượng khớp HOSE
-(cột volume của VN-Index) Bùng nổ / Tương đương / Sụt giảm (ngưỡng ±`volume_band_pct` %). Code chấm mọi kết quả từ
-`cache/` (bất biến 3), không gọi mạng.
+Mỗi phiên giao dịch có một phiếu gieo hạt: hai luống (VN-Index đi đâu, khối lượng HOSE đông hay vắng so với phiên trước),
+mỗi luống rải 10 hạt lên 5 ô kết quả (`plots`). Ô trúng có n hạt thì hái được `yields[n]` Hạt Mầm, trồng dày thì chen nhau.
+Luật và cách gieo của hệ thống ở `wyckoff/pulse_garden.py`; mốc chia ô ở `config/pulse.yaml`. Code chấm mọi kết quả từ
+`cache/` (bất biến 3), không gọi mạng. Phiếu 3 câu gieo trước khi đổi luật (`plots` trống) vẫn được chấm theo luật cũ.
+
+Cách gieo của hệ thống chỉ trả về cho phiên đã chốt sổ; phiên đang mở không có trường này trong phản hồi.
 
 Cửa sổ phiếu (giờ Việt Nam, `config/holidays.yaml`): phiếu của phiên T mở lúc `open_at` (15:00) của phiên giao dịch liền
 trước T và chốt sổ lúc `lock_at` (08:45) của T. Thứ Bảy, Chủ nhật, ngày nghỉ thì phiên kế tiếp là ngày giao dịch đầu tiên
 sau đó. Từ 08:45 tới 15:00 của một phiên không có phiếu mở (phiếu phiên đó đã khóa, phiếu phiên sau chưa mở).
 
-Chấm (`settle`) khi `cache/` đã có nến của phiên T, sớm nhất `results_at` (15:15): mỗi phiếu ghi số câu đúng, Hạt Mầm
-(`rewards`), thêm dòng vào sổ `game_seeds` (chỉ thêm, mỗi phiếu một dòng nhờ `ref` duy nhất) và chuông thông báo. Server
+Chấm (`settle`) khi `cache/` đã có nến của phiên T, sớm nhất `results_at` (15:15): mỗi phiếu ghi Hạt Mầm hái được,
+thêm dòng vào sổ `game_seeds` (chỉ thêm, mỗi phiếu một dòng nhờ `ref` duy nhất) và chuông thông báo. Server
 tự chấm khi có người mở trang sau giờ đó; `scripts/pulse_settle.py` chấm cho mọi người theo lịch.
 
 Tỷ lệ cộng đồng và bảng Tiên Tri Tuần tính từ phiếu thật; dưới `crowd_min_votes` phiếu thì không hiện tỷ lệ. Số liệu mẫu
@@ -37,13 +39,13 @@ from wyckoff import notifications as nt
 from wyckoff.db import Database, sql_step
 from wyckoff.fmt import vn_num
 from wyckoff.paper.calendar import TZ, is_trading_day, next_trading_day, previous_trading_day
+from wyckoff.pulse_garden import BEDS, ZONES, Garden, harvest, zone_of
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config" / "pulse.yaml"
 INDEX_SYMBOL = "VNINDEX"
 PULSE_HREF = "/tro-choi/du-doan-phien-mai"
-QUESTIONS = ("index", "sector", "volume")
-ORACLE_BADGE = "Nhà Tiên Tri Phố Wall"
+PRACTICE_ROUNDS = 3
 
 MIGRATIONS = [
     sql_step(1, "phiếu Dự Đoán Phiên Mai, kết quả phiên, sổ Hạt Mầm",
@@ -73,29 +75,22 @@ MIGRATIONS = [
                  amount INTEGER NOT NULL,
                  created TEXT NOT NULL,
                  UNIQUE (user_key, ref))"""),
-]
-
-INDEX_OPTIONS = [
-    {"id": "up", "label": "Xanh tăng điểm", "hint": "Tăng trên +{n} điểm", "tone": "pos"},
-    {"id": "flat", "label": "Đi ngang / Tham chiếu", "hint": "Trong khoảng -{n} đến +{n} điểm", "tone": "flat"},
-    {"id": "down", "label": "Đỏ giảm điểm", "hint": "Giảm quá -{n} điểm", "tone": "neg"},
-]
-VOLUME_OPTIONS = [
-    {"id": "boom", "label": "Bùng nổ", "hint": "Cao hơn hôm nay trên {n}%", "tone": "pos"},
-    {"id": "flat", "label": "Tương đương hôm nay", "hint": "Chênh trong khoảng ±{n}%", "tone": "flat"},
-    {"id": "dry", "label": "Sụt giảm / Cạn cung", "hint": "Thấp hơn hôm nay trên {n}%", "tone": "neg"},
+    # Luật gieo hạt: `plots` là JSON [[5 ô], [5 ô]]. Phiếu 3 câu cũ giữ nguyên cột, `plots` để trống.
+    sql_step(2, "phiếu gieo hạt: hai luống, mỗi luống 5 ô",
+             "ALTER TABLE pulse_votes ADD COLUMN IF NOT EXISTS plots TEXT",
+             "ALTER TABLE pulse_votes ALTER COLUMN index_pick DROP NOT NULL",
+             "ALTER TABLE pulse_votes ALTER COLUMN sector_pick DROP NOT NULL",
+             "ALTER TABLE pulse_votes ALTER COLUMN volume_pick DROP NOT NULL"),
 ]
 
 # Số liệu mẫu cho máy phát triển (WYCKOFF_PULSE_DEV=1), luôn gắn nhãn "mẫu" trên giao diện
-SAMPLE_CROWD = {"index": {"up": 58, "flat": 15, "down": 27},
-                "sector": {"bank": 34, "securities": 31, "realestate": 21, "steel": 14},
-                "volume": {"boom": 41, "flat": 37, "dry": 22}}
-SAMPLE_BOARD = [("Cú Đêm Phố Núi", 13, 15), ("Sóng Ngầm", 12, 15), ("Bò Tót Bình Tĩnh", 11, 15),
-                ("Lão Ngư Ông", 8, 12), ("Mầm Non Kiên Nhẫn", 7, 12)]
+SAMPLE_CROWD = [[8, 19, 41, 22, 10], [9, 26, 34, 21, 10]]
+SAMPLE_BOARD = [("Cú Đêm Phố Núi", 92, 5), ("Sóng Ngầm", 85, 5), ("Bò Tót Bình Tĩnh", 66, 4), ("Lão Ngư Ông", 61, 4),
+                ("Mầm Non Kiên Nhẫn", 43, 3)]
 
 
 class PulseError(ValueError):
-    """Phiếu không hợp lệ (thiếu câu, lựa chọn sai)."""
+    """Phiếu không hợp lệ (thiếu luống, sai số hạt)."""
 
 
 class PulseClosed(RuntimeError):
@@ -121,6 +116,10 @@ class PulseConfig:
     lock_at: time = time(8, 45)
     open_at: time = time(15, 0)
     results_at: time = time(15, 15)
+    index_edges_pct: tuple[float, ...] = (-1.2, -0.4, 0.4, 1.2)
+    volume_edges_pct: tuple[float, ...] = (-25.0, -10.0, 10.0, 25.0)
+    yields: tuple[int, ...] = (0, 3, 6, 8, 10, 11, 12, 13, 14, 15, 15)
+    # Luật phiếu 3 câu cũ, chỉ còn để chấm phiếu gieo trước khi đổi luật
     index_flat_points: float = 2.0
     volume_band_pct: float = 10.0
     rewards: tuple[tuple[int, int], ...] = ((1, 5), (2, 15), (3, 30))
@@ -132,10 +131,13 @@ class PulseConfig:
     def reward(self, correct: int) -> int:
         return dict(self.rewards).get(correct, 0)
 
-    def options(self, q: str) -> list[str]:
-        if q == "sector":
-            return [s.id for s in self.sectors]
-        return [o["id"] for o in (INDEX_OPTIONS if q == "index" else VOLUME_OPTIONS)]
+    @property
+    def seeds_per_bed(self) -> int:
+        return len(self.yields) - 1
+
+    @property
+    def edges(self) -> tuple[tuple[float, ...], tuple[float, ...]]:
+        return self.index_edges_pct, self.volume_edges_pct
 
 
 def _time(s: Any, default: time) -> time:
@@ -147,7 +149,7 @@ def _time(s: Any, default: time) -> time:
 
 def load_config(path: str | Path = CONFIG_PATH) -> PulseConfig:
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    known = {"lock_at", "open_at", "results_at", "index_flat_points", "volume_band_pct", "rewards", "crowd_min_votes",
+    known = {"lock_at", "open_at", "results_at", "index_edges_pct", "volume_edges_pct", "yields", "index_flat_points", "volume_band_pct", "rewards", "crowd_min_votes",
              "board_min_sessions", "board_size", "sectors"}
     extra = set(raw) - known
     if extra:
@@ -157,7 +159,15 @@ def load_config(path: str | Path = CONFIG_PATH) -> PulseConfig:
                     for s in raw.get("sectors") or [])
     if len({s.id for s in sectors}) != len(sectors) or not sectors:
         raise ValueError("Cần ít nhất một nhóm ngành, mã nhóm không trùng nhau.")
+    edges = {k: tuple(float(x) for x in raw.get(k) or getattr(d, k)) for k in ("index_edges_pct", "volume_edges_pct")}
+    if any(len(e) != ZONES - 1 or list(e) != sorted(set(e)) for e in edges.values()):
+        raise ValueError(f"Mỗi luống cần {ZONES - 1} mốc tăng dần.")
+    yields = tuple(int(x) for x in raw.get("yields") or d.yields)
+    steps = [b - a for a, b in zip(yields, yields[1:])]
+    if len(yields) < 2 or yields[0] != 0 or min(steps) < 0 or steps != sorted(steps, reverse=True):
+        raise ValueError("yields phải bắt đầu từ 0, không giảm, và mỗi hạt thêm không được hơn hạt trước.")
     return PulseConfig(
+        **edges, yields=yields,
         lock_at=_time(raw.get("lock_at"), d.lock_at), open_at=_time(raw.get("open_at"), d.open_at),
         results_at=_time(raw.get("results_at"), d.results_at),
         index_flat_points=float(raw.get("index_flat_points", d.index_flat_points)),
@@ -177,6 +187,7 @@ class MarketReader:
     def __init__(self, cache_dir: str | Path) -> None:
         self.cache_dir = Path(cache_dir)
         self._memo: dict[str, tuple[float, list[tuple[date, float, float]]]] = {}
+        self._garden: tuple[list[tuple[date, float, float]], PulseConfig, Garden] | None = None
 
     def rows(self, symbol: str) -> list[tuple[date, float, float]]:
         path = self.cache_dir / f"{symbol.upper()}_1D.csv"
@@ -198,6 +209,14 @@ class MarketReader:
         self._memo[symbol] = (mtime, out)
         return out
 
+    def garden(self, cfg: PulseConfig) -> Garden:
+        """Bộ tính của luật gieo hạt trên VN-Index, dựng lại khi file nến hoặc cấu hình đổi."""
+        rows = self.rows(INDEX_SYMBOL)
+        hit = self._garden
+        if hit is None or hit[0] is not rows or hit[1] != cfg:
+            hit = self._garden = (rows, cfg, Garden(rows, cfg.edges, cfg.yields, cfg.seeds_per_bed))
+        return hit[2]
+
     def pair(self, symbol: str, day: date) -> tuple[tuple[date, float, float], tuple[date, float, float]] | None:
         """Nến của `day` và nến liền trước trong file; thiếu thì None."""
         rows = self.rows(symbol)
@@ -208,18 +227,13 @@ class MarketReader:
                 break
         return None
 
-    def latest_day(self, upto: date) -> date | None:
-        """Phiên gần nhất có VN-Index, không sau `upto`."""
-        days = [r[0] for r in self.rows(INDEX_SYMBOL) if r[0] <= upto]
-        return days[-1] if days else None
-
 
 def _pct(now: float, before: float) -> float | None:
     return None if not before else (now / before - 1) * 100
 
 
 def day_stats(market: MarketReader, cfg: PulseConfig, day: date) -> dict[str, Any] | None:
-    """Số đo của phiên `day` so với phiên liền trước và đáp án 3 câu. Chưa có nến VN-Index của `day` thì None."""
+    """Số đo của phiên `day` so với phiên liền trước, ô trúng của hai luống (`win`) và đáp án phiếu 3 câu cũ (`answers`). Chưa có nến VN-Index của `day` thì None."""
     idx = market.pair(INDEX_SYMBOL, day)
     if idx is None:
         return None
@@ -253,37 +267,30 @@ def day_stats(market: MarketReader, cfg: PulseConfig, day: date) -> dict[str, An
             "index": {"close": c, "prev_close": pc, "change": change, "change_pct": round(_pct(c, pc) or 0, 2)},
             "volume": {"now": int(v), "prev": int(pv), "change_pct": None if vol_pct is None else round(vol_pct, 2)},
             "sectors": sectors,
+            "win": _win(cfg, _pct(c, pc), vol_pct),
             "answers": {"index": index_ans, "sector": winners, "volume": vol_ans}}
 
 
-def _signed(x: float, d: int = 2) -> str:
-    return ("+" if x > 0 else "") + vn_num(x, d)
+def _win(cfg: PulseConfig, index_pct: float | None, volume_pct: float | None) -> list[int] | None:
+    if index_pct is None or volume_pct is None:
+        return None
+    return [zone_of(round(p, 2), e) for p, e in zip((index_pct, volume_pct), cfg.edges)]
 
 
-def bulletin(stats: dict[str, Any]) -> list[str]:
-    """3 dòng tóm tắt phiên, viết theo mẫu từ số liệu (không gọi LLM)."""
-    ix, vol = stats["index"], stats["volume"]
-    verb = "tăng" if ix["change"] > 0 else "giảm" if ix["change"] < 0 else "đứng giá"
-    lines = [f"VN-Index đóng cửa {vn_num(ix['close'])} điểm, {verb} {vn_num(abs(ix['change']))} điểm "
-             f"({_signed(ix['change_pct'])}%)."]
-    vol_text = f"Khối lượng khớp HOSE {vn_num(vol['now'] / 1e6, 1)} triệu cổ phiếu"
-    if vol["change_pct"] is not None:
-        vol_text += f", {'tăng' if vol['change_pct'] >= 0 else 'giảm'} {vn_num(abs(vol['change_pct']), 1)}% so với phiên trước"
-    lines.append(vol_text + ".")
-    moved = [s for s in stats["sectors"] if s["price_pct"] is not None]
-    if moved:
-        best = max(moved, key=lambda s: s["price_pct"])
-        worst = min(moved, key=lambda s: s["price_pct"])
-        flow = max((s for s in moved if s["value_pct"] is not None), key=lambda s: s["value_pct"], default=None)
-        weak = "tăng ít nhất" if worst["price_pct"] > 0 else "yếu nhất"
-        text = f"{best['label']} mạnh nhất ({_signed(best['price_pct'])}%), {worst['label']} {weak} ({_signed(worst['price_pct'])}%)"
-        if flow is not None:
-            text += f"; giá trị giao dịch {flow['label']} {'tăng' if flow['value_pct'] >= 0 else 'giảm'} {vn_num(abs(flow['value_pct']), 1)}%"
-        lines.append(text + ".")
-    return lines
+def _ranges(edges: Iterable[float], digits: int) -> list[str]:
+    """Nhãn khoảng của 5 ô, ví dụ "dưới -1,2%", "tới -0,4%", "±0,4%", "tới 1,2%", "trên 1,2%"."""
+    a, b, c, d = (vn_num(x, digits) for x in edges)
+    return [f"dưới {a}%", f"tới {b}%", f"±{c}%" if b == f"-{c}" else f"{b} tới {c}%", f"tới {d}%", f"trên {d}%"]
 
 
-def score(picks: dict[str, str], answers: dict[str, Any]) -> dict[str, bool]:
+def bed_view(cfg: PulseConfig) -> list[dict[str, Any]]:
+    return [{"id": b["id"], "title": b["title"], "edges": list(e),
+             "zones": [{"label": lb, "range": rg} for lb, rg in zip(b["labels"], _ranges(e, digits))]}
+            for b, e, digits in zip(BEDS, cfg.edges, (1, 0))]
+
+
+def legacy_score(picks: dict[str, str], answers: dict[str, Any]) -> dict[str, bool]:
+    """Chấm phiếu 3 câu gieo trước khi đổi sang luật gieo hạt."""
     return {"index": picks["index"] == answers["index"], "sector": picks["sector"] in (answers["sector"] or []),
             "volume": picks["volume"] == answers["volume"]}
 
@@ -337,11 +344,12 @@ class PulseStore:
 
     # ------------------------------------------------------------------ đọc
 
-    def _picks(self, user: str, day: date) -> dict[str, Any] | None:
+    def _mine(self, user: str, day: date) -> dict[str, Any] | None:
+        """Phiếu của phiên `day`; `plots` None là phiếu 3 câu cũ, vẫn được chấm nếu không gieo lại."""
         with self._read() as c:
-            r = c.execute("SELECT index_pick, sector_pick, volume_pick, updated FROM pulse_votes "
-                          "WHERE user_key = ? AND day = ?", (user, day.isoformat())).fetchone()
-        return None if r is None else {"index": r[0], "sector": r[1], "volume": r[2], "updated": r[3]}
+            r = c.execute("SELECT plots, updated FROM pulse_votes WHERE user_key = ? AND day = ?",
+                          (user, day.isoformat())).fetchone()
+        return None if r is None else {"plots": r[0] and json.loads(r[0]), "updated": r[1]}
 
     def seeds(self, user: str) -> int:
         with self._read() as c:
@@ -365,23 +373,18 @@ class PulseStore:
         return n
 
     def crowd(self, day: date) -> dict[str, Any]:
-        cfg = self.cfg()
+        """Tỷ lệ hạt của mọi người ở từng ô, chỉ khi đủ phiếu."""
         with self._read() as c:
-            rows = c.execute("SELECT index_pick, sector_pick, volume_pick FROM pulse_votes WHERE day = ?",
-                             (day.isoformat(),)).fetchall()
+            rows = c.execute("SELECT plots FROM pulse_votes WHERE day = ? AND plots IS NOT NULL", (day.isoformat(),)).fetchall()
         total = len(rows)
-        if total < cfg.crowd_min_votes:
-            if self.dev:
-                return {"total": total, "sample": True, "pct": SAMPLE_CROWD}
-            return {"total": total, "sample": False, "pct": None}
-        pct: dict[str, dict[str, int]] = {}
-        for qi, q in enumerate(QUESTIONS):
-            counts = {o: 0 for o in cfg.options(q)}
-            for r in rows:
-                if r[qi] in counts:
-                    counts[r[qi]] += 1
-            pct[q] = _round_pct(counts, total)
-        return {"total": total, "sample": False, "pct": pct}
+        if total < self.cfg().crowd_min_votes:
+            return {"total": total, "sample": self.dev, "pct": SAMPLE_CROWD if self.dev else None}
+        sums = [[0] * ZONES for _ in BEDS]
+        for (raw,) in rows:
+            for bed, plots in zip(sums, json.loads(raw)):
+                for i, n in enumerate(plots):
+                    bed[i] += n
+        return {"total": total, "sample": False, "pct": [_round_pct(b) for b in sums]}
 
     def history(self, user: str, limit: int = 5) -> list[dict[str, Any]]:
         with self._read() as c:
@@ -394,31 +397,33 @@ class PulseStore:
             r = c.execute("SELECT data FROM pulse_results WHERE day = ?", (day.isoformat(),)).fetchone()
         return None if r is None else json.loads(r[0])
 
+    def _round(self, day: date, plots: list[list[int]], *, reveal: bool) -> dict[str, Any]:
+        """Dải lịch sử và phiếu của một phiên; `reveal` (đã chốt sổ) mới kèm cách gieo của hệ thống."""
+        g = self.market.garden(self.cfg())
+        return {"day": day.isoformat(), "plots": plots, "strip": g.strip(day), "machine": g.machine(day) if reveal else None}
+
     def last_ballot(self, user: str, w: Window) -> dict[str, Any] | None:
-        """Phiếu gần nhất đã khóa (trước phiên đang mở): chờ kết quả hoặc đã chấm, kèm bảng đối chiếu."""
+        """Phiếu gần nhất đã khóa (trước phiên đang mở): chờ kết quả hoặc đã chấm, kèm cách gieo của hệ thống."""
         with self._read() as c:
-            r = c.execute("SELECT day, index_pick, sector_pick, volume_pick, correct, seeds, resolved_at FROM pulse_votes "
+            r = c.execute("SELECT day, plots, correct, seeds, resolved_at FROM pulse_votes "
                           "WHERE user_key = ? AND day < ? ORDER BY day DESC LIMIT 1",
                           (user, w.target.isoformat())).fetchone()
         if r is None:
             return None
         day = date.fromisoformat(r[0])
-        picks = {"index": r[1], "sector": r[2], "volume": r[3]}
-        out: dict[str, Any] = {"day": r[0], "picks": picks, "status": "resolved" if r[6] else "pending",
-                               "results_at": datetime.combine(day, self.cfg().results_at, TZ).isoformat()}
-        if r[6]:
-            res = self.result(day)
-            out.update(correct=r[4], seeds=r[5], resolved_at=r[6], answers=res and res["answers"],
-                       hits=res and score(picks, res["answers"]), stats=res and _public_stats(res))
+        out: dict[str, Any] = {"day": r[0], "legacy": r[1] is None, "status": "resolved" if r[4] else "pending",
+                               "results_at": datetime.combine(day, self.cfg().results_at, TZ).isoformat(),
+                               "correct": r[2], "seeds": r[3], "round": None}
+        if r[1]:
+            rnd = self._round(day, json.loads(r[1]), reveal=True)
+            res = self.result(day) if r[4] else None
+            if res:
+                rnd.update(win=res["win"], pct=[res["index"]["change_pct"], res["volume"]["change_pct"]])
+            out["round"] = rnd
         return out
 
-    def oracle_count(self, user: str) -> int:
-        with self._read() as c:
-            r = c.execute("SELECT COUNT(*) FROM pulse_votes WHERE user_key = ? AND correct = 3", (user,)).fetchone()
-        return int(r[0])
-
     def board(self, user: str) -> dict[str, Any]:
-        """Tiên Tri Tuần: tỷ lệ câu đúng trong tuần (thứ Hai - Chủ nhật), chỉ phiếu đã chấm; tuần này chưa chấm phiên nào
+        """Tiên Tri Tuần: Hạt Mầm trung bình mỗi phiên trong tuần (thứ Hai - Chủ nhật), chỉ phiếu đã chấm; tuần này chưa chấm phiên nào
         thì lấy tuần trước. Cần ít nhất `board_min_sessions` phiên (hoặc mọi phiên đã chấm trong tuần nếu ít hơn)."""
         cfg = self.cfg()
         today = self.now().astimezone(TZ).date()
@@ -426,15 +431,15 @@ class PulseStore:
         for start, label in ((monday, "this"), (monday - timedelta(days=7), "last")):
             end = start + timedelta(days=6)
             with self._read() as c:
-                rows = c.execute("SELECT user_key, day, correct FROM pulse_votes WHERE resolved_at IS NOT NULL "
+                rows = c.execute("SELECT user_key, day, seeds FROM pulse_votes WHERE resolved_at IS NOT NULL "
                                  "AND day >= ? AND day <= ?", (start.isoformat(), end.isoformat())).fetchall()
             if rows:
                 break
         else:
             if self.dev:
                 return {"week": "this", "from": monday.isoformat(), "sessions": 3, "sample": True, "me": None,
-                        "rows": [{"rank": i + 1, "name": n, "correct": k, "total": t, "pct": round(k / t * 100),
-                                  "sessions": t // 3, "me": False} for i, (n, k, t) in enumerate(SAMPLE_BOARD)]}
+                        "rows": [{"rank": i + 1, "name": n, "seeds": k, "avg": round(k / t, 1), "sessions": t, "me": False}
+                                 for i, (n, k, t) in enumerate(SAMPLE_BOARD)]}
             return {"week": "this", "from": monday.isoformat(), "sessions": 0, "sample": False, "rows": [], "me": None}
         days = {r[1] for r in rows}
         need = min(cfg.board_min_sessions, len(days))
@@ -442,21 +447,13 @@ class PulseStore:
         for u, _, k in rows:
             per.setdefault(u, []).append(int(k or 0))
         ranked = sorted(((u, sum(ks), len(ks)) for u, ks in per.items() if len(ks) >= need),
-                        key=lambda x: (-x[1] / (3 * x[2]), -x[1], -x[2], x[0]))
+                        key=lambda x: (-x[1] / x[2], -x[2], x[0]))
         names = self.names([u for u, _, _ in ranked]) if self.names else {}
-        items = [{"rank": i + 1, "name": names.get(u, "Người chơi ẩn danh"), "correct": k, "total": 3 * n,
-                  "pct": round(k / (3 * n) * 100), "sessions": n, "me": u == user} for i, (u, k, n) in enumerate(ranked)]
+        items = [{"rank": i + 1, "name": names.get(u, "Người chơi ẩn danh"), "seeds": k, "avg": round(k / n, 1),
+                  "sessions": n, "me": u == user} for i, (u, k, n) in enumerate(ranked)]
         me = next((x for x in items if x["me"]), None)
         return {"week": label, "from": start.isoformat(), "sessions": len(days), "sample": False,
                 "rows": items[:cfg.board_size], "me": me if me and me["rank"] > cfg.board_size else None}
-
-    def bulletin(self, w: Window) -> dict[str, Any] | None:
-        day = self.market.latest_day(w.ref)
-        stats = day_stats(self.market, self.cfg(), day) if day else None
-        if stats is None:
-            return None
-        return {"day": stats["day"], "items": bulletin(stats),
-                "sectors": {s["id"]: s["price_pct"] for s in stats["sectors"]}}
 
     def view(self, user: str) -> dict[str, Any]:
         """Toàn bộ màn hình chơi cho `user`. Tự chấm các phiên đã có kết quả trước khi trả."""
@@ -464,36 +461,30 @@ class PulseStore:
         cfg = self.cfg()
         now = self.now().astimezone(TZ)
         w = window(now, cfg, self.holidays)
-        mine = self._picks(user, w.target)
-        n = cfg.index_flat_points
-        b = cfg.volume_band_pct
-        questions = [
-            {"id": "index", "title": "VN-Index phiên mai sẽ đóng cửa như thế nào?",
-             "options": [{**o, "hint": o["hint"].format(n=vn_num(n, 0))} for o in INDEX_OPTIONS]},
-            {"id": "sector", "title": "Nhóm ngành nào sẽ hút dòng tiền mạnh nhất phiên mai?",
-             "options": [{"id": s.id, "label": s.label, "hint": f"{len(s.symbols)} mã", "tone": "flat"}
-                         for s in cfg.sectors]},
-            {"id": "volume", "title": "Thanh khoản sàn HOSE phiên mai sẽ ra sao so với hôm nay?",
-             "options": [{**o, "hint": o["hint"].format(n=vn_num(b, 0))} for o in VOLUME_OPTIONS]},
-        ]
+        mine = self._mine(user, w.target)
         return {
             "now": now.isoformat(),
             "session": {"day": w.target.isoformat(), "ref_day": w.ref.isoformat(), "opens_at": w.opens_at.isoformat(),
                         "lock_at": w.lock_at.isoformat(), "results_at": w.results_at.isoformat(),
                         "status": "open" if w.is_open(now) else "waiting"},
-            "questions": questions,
-            "rewards": [{"correct": k, "seeds": v} for k, v in cfg.rewards],
+            "beds": bed_view(cfg),
+            "yields": list(cfg.yields),
+            "strip": self.market.garden(cfg).strip(w.target),
             "mine": mine,
-            "crowd": self.crowd(w.target),
-            "bulletin": self.bulletin(w),
+            "crowd": self.crowd(w.target) if mine and mine["plots"] else None,
             "streak": self.streak(user, w),
             "seeds": self.seeds(user),
-            "oracle": {"badge": ORACLE_BADGE, "count": self.oracle_count(user)},
             "last": self.last_ballot(user, w),
             "history": self.history(user),
             "board": self.board(user),
             "dev": self.dev,
         }
+
+    def practice(self) -> dict[str, Any]:
+        """Vườn tập: vài phiên thật đã qua, chấm ngay ở trình duyệt, không cộng Hạt Mầm."""
+        cfg = self.cfg()
+        rnd = random.Random(secrets.randbits(32))
+        return {"beds": bed_view(cfg), "yields": list(cfg.yields), "rounds": self.market.garden(cfg).practice(PRACTICE_ROUNDS, rnd)}
 
     def summary(self, user: str) -> dict[str, Any]:
         """Banner nhắc ở trang Hôm nay, Thị trường: trạng thái phiếu, chuỗi, kết quả phiếu gần nhất."""
@@ -504,24 +495,22 @@ class PulseStore:
         last = self.last_ballot(user, w)
         return {"now": now.isoformat(), "day": w.target.isoformat(), "status": "open" if w.is_open(now) else "waiting",
                 "opens_at": w.opens_at.isoformat(), "lock_at": w.lock_at.isoformat(),
-                "voted": self._picks(user, w.target) is not None, "streak": self.streak(user, w),
-                "last": None if last is None else {k: last.get(k) for k in ("day", "status", "correct", "seeds")}}
+                "voted": self._mine(user, w.target) is not None, "streak": self.streak(user, w),
+                "last": None if last is None else {k: last.get(k) for k in ("day", "status", "seeds")}}
 
     # ------------------------------------------------------------------ ghi
 
-    def _check(self, picks: dict[str, str]) -> dict[str, str]:
-        cfg = self.cfg()
-        out = {}
-        for q in QUESTIONS:
-            v = str(picks.get(q) or "")
-            if v not in cfg.options(q):
-                raise PulseError(f"Lựa chọn không hợp lệ ở câu {QUESTIONS.index(q) + 1}.")
-            out[q] = v
-        return out
+    def _check(self, plots: Any) -> list[list[int]]:
+        per_bed = self.cfg().seeds_per_bed
+        if len(plots) != len(BEDS) or any(len(b) != ZONES or min(b) < 0 for b in plots):
+            raise PulseError("Phiếu cần đủ hai luống, mỗi luống năm ô.")
+        if any(sum(b) != per_bed for b in plots):
+            raise PulseError(f"Mỗi luống gieo đúng {per_bed} hạt.")
+        return [[int(n) for n in b] for b in plots]
 
-    def vote(self, user: str, picks: dict[str, str]) -> dict[str, Any]:
-        """Gieo hoặc đổi phiếu của phiên kế tiếp, chỉ trong cửa sổ mở."""
-        p = self._check(picks)
+    def vote(self, user: str, plots: list[list[int]]) -> dict[str, Any]:
+        """Gieo hoặc dời hạt của phiên kế tiếp, chỉ trong cửa sổ mở. Gieo lại thì thay phiếu 3 câu cũ nếu có."""
+        p = self._check(plots)
         ensure(self.db)
         now = self.now().astimezone(TZ)
         w = window(now, self.cfg(), self.holidays)
@@ -529,12 +518,11 @@ class PulseStore:
             raise PulseClosed("Phiếu phiên kế tiếp chưa mở hoặc đã qua giờ chốt sổ.")
         stamp = now.isoformat(timespec="seconds")
         with self.db.connect(write=True) as c:
-            c.execute("INSERT INTO pulse_votes (user_key, day, index_pick, sector_pick, volume_pick, created, updated) "
-                      "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_key, day) DO UPDATE SET "
-                      "index_pick = EXCLUDED.index_pick, sector_pick = EXCLUDED.sector_pick, "
-                      "volume_pick = EXCLUDED.volume_pick, updated = EXCLUDED.updated "
+            c.execute("INSERT INTO pulse_votes (user_key, day, plots, created, updated) VALUES (?, ?, ?, ?, ?) "
+                      "ON CONFLICT (user_key, day) DO UPDATE SET plots = EXCLUDED.plots, index_pick = NULL, "
+                      "sector_pick = NULL, volume_pick = NULL, updated = EXCLUDED.updated "
                       "WHERE pulse_votes.resolved_at IS NULL",
-                      (user, w.target.isoformat(), p["index"], p["sector"], p["volume"], stamp, stamp))
+                      (user, w.target.isoformat(), json.dumps(p), stamp, stamp))
         return self.view(user)
 
     def settle(self, day: date) -> dict[str, Any] | None:
@@ -542,7 +530,7 @@ class PulseStore:
         Trả số phiếu vừa chấm, hoặc None khi chưa có dữ liệu."""
         cfg = self.cfg()
         stats = day_stats(self.market, cfg, day)
-        if stats is None or stats["answers"]["volume"] is None:
+        if stats is None or stats["win"] is None:
             return None
         ensure(self.db)
         nt.ensure(self.db)
@@ -556,13 +544,22 @@ class PulseStore:
             c.execute("INSERT INTO pulse_results (day, data, created) VALUES (?, ?, ?) ON CONFLICT (day) DO NOTHING",
                       (day.isoformat(), json.dumps(stats, ensure_ascii=False, separators=(",", ":")), stamp))
             row = c.execute("SELECT data FROM pulse_results WHERE day = ?", (day.isoformat(),)).fetchone()
-            answers = json.loads(row[0])["answers"]
-            votes = c.execute("SELECT id, user_key, index_pick, sector_pick, volume_pick FROM pulse_votes "
+            saved = json.loads(row[0])
+            win = saved.get("win")
+            if win is None:          # kết quả ghi trước luật gieo hạt
+                win = _win(cfg, saved["index"]["change_pct"], saved["volume"]["change_pct"])
+                c.execute("UPDATE pulse_results SET data = ? WHERE day = ?",
+                          (json.dumps({**saved, "win": win}, ensure_ascii=False, separators=(",", ":")), day.isoformat()))
+            votes = c.execute("SELECT id, user_key, plots, index_pick, sector_pick, volume_pick FROM pulse_votes "
                               "WHERE day = ? AND resolved_at IS NULL", (day.isoformat(),)).fetchall()
-            for vid, user, ip, sp, vp in votes:
-                hits = score({"index": ip, "sector": sp, "volume": vp}, answers)
-                k = sum(hits.values())
-                seeds = cfg.reward(k)
+            for vid, user, plots, ip, sp, vp in votes:
+                if plots:            # `correct` là số luống có hoa (0-2)
+                    sown = json.loads(plots)
+                    seeds = harvest(sown, win, cfg.yields)
+                    k = sum(1 for bed, z in zip(sown, win) if bed[z])
+                else:
+                    k = sum(legacy_score({"index": ip, "sector": sp, "volume": vp}, saved["answers"]).values())
+                    seeds = cfg.reward(k)
                 c.execute("UPDATE pulse_votes SET correct = ?, seeds = ?, resolved_at = ? WHERE id = ?",
                           (k, seeds, stamp, vid))
                 if seeds:
@@ -572,12 +569,16 @@ class PulseStore:
                     seed_bonus(c, user, f"pulse:{day.isoformat()}", seeds, now)     # Thẻ Nhân Đôi Hạt Mầm
                 label = day.strftime("%d/%m/%Y")
                 title = f"Kết quả Dự Đoán Phiên Mai {label}"
-                body = (f"Đúng {k}/3 câu, +{seeds} Hạt Mầm" + (f", huy hiệu {ORACLE_BADGE}." if k == 3 else ".")
-                        if seeds else "Chưa đúng câu nào, hẹn bạn phiên sau.")
+                if plots:
+                    where = " và ".join(f"“{b['labels'][z]}”" for b, z in zip(BEDS, win))
+                    body = f"Bướm đậu {where}. " + (f"Bạn hái được +{seeds} Hạt Mầm." if seeds else "Lần này chưa có hoa, hẹn bạn phiên sau.")
+                else:
+                    body = f"Đúng {k}/3 câu, +{seeds} Hạt Mầm." if seeds else "Chưa đúng câu nào, hẹn bạn phiên sau."
                 nt.push(c, user, "contest", "pulse_result", title, body, key=f"pulse:{day.isoformat()}", at=now,
-                        data={"day": day.isoformat(), "correct": k, "seeds": seeds}, link=PULSE_HREF)
+                        data={"day": day.isoformat(), "seeds": seeds,
+                              **({"zones": [b["labels"][z] for b, z in zip(BEDS, win)]} if plots else {"correct": k})}, link=PULSE_HREF)
                 done += 1
-        return {"day": day.isoformat(), "settled": done, "answers": answers}
+        return {"day": day.isoformat(), "settled": done, "win": win}
 
     def due_days(self) -> list[date]:
         """Phiên có phiếu chưa chấm và đã tới giờ chấm."""
@@ -598,45 +599,35 @@ class PulseStore:
         return [r for r in (self.settle(d) for d in self.due_days()) if r is not None]
 
     def simulate(self, user: str) -> dict[str, Any]:
-        """Chỉ máy phát triển: giả lập đóng cửa phiên đang mở với kết quả ngẫu nhiên (mỗi câu một nửa khả năng trùng lựa
-        chọn của người chơi), cộng Hạt Mầm `pulse_sim`. Không ghi kết quả phiên, không đổi phiếu, không vào bảng xếp hạng."""
+        """Chỉ máy phát triển: giả lập đóng cửa phiên đang mở, bướm đậu ngẫu nhiên, cộng Hạt Mầm `pulse_sim`. Không ghi kết
+        quả phiên, không đổi phiếu, không vào bảng xếp hạng."""
         if not self.dev:
             raise PulseClosed("Chỉ có ở máy phát triển.")
         cfg = self.cfg()
         now = self.now().astimezone(TZ)
         w = window(now, cfg, self.holidays)
-        mine = self._picks(user, w.target)
-        if mine is None:
-            raise PulseError("Hãy gieo phiếu trước khi giả lập.")
+        mine = self._mine(user, w.target)
+        if mine is None or not mine["plots"]:
+            raise PulseError("Hãy gieo hạt trước khi giả lập.")
         rnd = random.Random(secrets.randbits(32))
-        answers: dict[str, Any] = {}
-        for q in QUESTIONS:
-            pick = mine[q] if rnd.random() < 0.5 else rnd.choice([o for o in cfg.options(q) if o != mine[q]])
-            answers[q] = [pick] if q == "sector" else pick
-        picks = {q: mine[q] for q in QUESTIONS}
-        hits = score(picks, answers)
-        k = sum(hits.values())
-        seeds = cfg.reward(k)
+        pct = [round(rnd.uniform(1.5 * e[0], 1.5 * e[-1]), 2) for e in cfg.edges]
+        win = [zone_of(p, e) for p, e in zip(pct, cfg.edges)]
+        seeds = harvest(mine["plots"], win, cfg.yields)
         if seeds:
             with self.db.connect(write=True) as c:
                 c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, ?, ?, ?, ?)",
                           (user, "pulse_sim", f"pulse-sim:{secrets.token_hex(6)}", seeds, now.isoformat(timespec="seconds")))
-        return {"day": w.target.isoformat(), "picks": picks, "answers": answers, "hits": hits, "correct": k,
-                "seeds": seeds, "total": self.seeds(user), "simulated": True,
-                "badge": ORACLE_BADGE if k == 3 else None}
+        return {"round": {**self._round(w.target, mine["plots"], reveal=True), "win": win, "pct": pct}, "seeds": seeds,
+                "total": self.seeds(user)}
 
 
-def _public_stats(res: dict[str, Any]) -> dict[str, Any]:
-    return {"index": res["index"], "volume": res["volume"],
-            "sectors": [{k: s[k] for k in ("id", "label", "value_pct", "price_pct")} for s in res["sectors"]]}
-
-
-def _round_pct(counts: dict[str, int], total: int) -> dict[str, int]:
+def _round_pct(counts: list[int]) -> list[int]:
     """% làm tròn sao cho tổng đúng 100 (phần dư lớn nhất được cộng trước)."""
+    total = sum(counts)
     if not total:
-        return {k: 0 for k in counts}
-    raw = {k: v * 100 / total for k, v in counts.items()}
-    out = {k: int(x) for k, x in raw.items()}
-    for k in sorted(raw, key=lambda k: -(raw[k] - out[k]))[:100 - sum(out.values())]:
-        out[k] += 1
+        return [0] * len(counts)
+    raw = [n * 100 / total for n in counts]
+    out = [int(x) for x in raw]
+    for i in sorted(range(len(raw)), key=lambda i: out[i] - raw[i])[:100 - sum(out)]:
+        out[i] += 1
     return out

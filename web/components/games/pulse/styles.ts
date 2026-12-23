@@ -1,0 +1,3 @@
+/** Nút chính, nút phụ của Dự Đoán Phiên Mai (#103). */
+export const PRIMARY = "inline-flex h-[50px] min-w-[138px] cursor-pointer items-center justify-center gap-2 rounded-xl border-0 bg-game-pulse px-4 text-[17px] font-bold whitespace-nowrap text-on-pulse shadow-[inset_0_-4px_0_var(--color-game-shadow)] transition-[transform,opacity] active:enabled:translate-y-0.5 disabled:cursor-default disabled:opacity-50 lg:h-[54px] lg:min-w-[210px] lg:px-6";
+export const GHOST = "inline-flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line-strong bg-transparent px-4 text-[15px] font-semibold whitespace-nowrap text-fg-2 hover:border-current hover:text-fg";

@@ -34,11 +34,11 @@ export function PulseBanner({ className, compact }: { className?: string; compac
     title = `Dự đoán phiên ${fmtDateShort(data.day)}: bạn chưa gieo hạt`;
     detail = `Chốt sổ sau ${fmtCountdown(Date.parse(data.lock_at) - now)}`;
   } else if (open) {
-    title = `Đã gieo phiếu phiên ${fmtDateShort(data.day)}`;
-    detail = `Đổi lựa chọn được tới ${fmtHourMinute(data.lock_at)} ${fmtDateShort(data.lock_at)}`;
+    title = `Đã gieo hạt cho phiên ${fmtDateShort(data.day)}`;
+    detail = `Dời hạt được tới ${fmtHourMinute(data.lock_at)} ${fmtDateShort(data.lock_at)}`;
   } else if (resolved && data.last) {
-    title = `Kết quả phiên ${fmtDateShort(data.last.day)}: đúng ${fmtInt(data.last.correct)}/3 câu`;
-    detail = `+${fmtInt(data.last.seeds)} Hạt Mầm · phiếu mới mở ${fmtHourMinute(data.opens_at)}`;
+    title = `Phiên ${fmtDateShort(data.last.day)}: hái được +${fmtInt(data.last.seeds)} Hạt Mầm`;
+    detail = `Vườn mới mở ${fmtHourMinute(data.opens_at)}`;
   } else {
     title = "Dự Đoán Phiên Mai";
     detail = `Phiếu phiên ${fmtDateShort(data.day)} mở lúc ${fmtHourMinute(data.opens_at)}`;

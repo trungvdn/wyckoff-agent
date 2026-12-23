@@ -266,10 +266,23 @@ function league(d: Record<string, unknown>): Parts {
   };
 }
 
-/** Dự Đoán Phiên Mai (#103): số câu đúng và Hạt Mầm của phiếu. */
+/** Dự Đoán Phiên Mai (#103): ô bướm đậu và Hạt Mầm hái được; phiếu ba câu cũ thì số câu đúng. */
 function pulse(d: Record<string, unknown>): Parts {
   const correct = num(d.correct);
   const seeds = num(d.seeds);
+  const zones = Array.isArray(d.zones) ? d.zones.map(String) : null;
+  if (zones) {
+    return {
+      head: <Headline left={<><Caption>Hái được</Caption><Figure>{seeds != null ? `+${fmtInt(seeds)}` : "—"}</Figure></>} />,
+      rest: (
+        <Section title="Bướm đậu ở">
+          <Row label="VN-Index" text>{zones[0] ?? "—"}</Row>
+          <Row label="Khối lượng HOSE" text>{zones[1] ?? "—"}</Row>
+          <Row label="Phiên">{fmtDate(str(d.day))}</Row>
+        </Section>
+      ),
+    };
+  }
   return {
     head: <Headline
       left={<><Caption>Số câu đúng</Caption><Figure>{correct != null ? `${fmtInt(correct)}/3` : "—"}</Figure></>}

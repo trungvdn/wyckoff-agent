@@ -193,27 +193,39 @@ function Duel() {
   );
 }
 
-/** Dự Đoán Phiên Mai: ba lựa chọn Xanh / Đi ngang / Đỏ, thanh tâm lý đám đông, đồng hồ chốt sổ. */
+/** Dự Đoán Phiên Mai: luống năm ô trồng số mầm khác nhau, hoa nở ở ô bướm đậu. */
 function Pulse() {
-  const opts = [{ x: 14, label: "Xanh", cls: "fill-pos/20 stroke-pos", text: "fill-pos", on: true },
-    { x: 92, label: "Ngang", cls: "fill-raised stroke-line-strong", text: "fill-fg-2" },
-    { x: 170, label: "Đỏ", cls: "fill-raised stroke-line-strong", text: "fill-fg-2" }];
+  const seeds = [1, 3, 4, 2, 1];
   return (
-    <Frame label="Ba lựa chọn dự đoán VN-Index, thanh tỷ lệ cộng đồng và đồng hồ chốt sổ">
-      {opts.map((o) => (
-        <g key={o.label}>
-          <rect x={o.x} y={22} width={70} height={40} rx={8} className={o.cls} strokeWidth={o.on ? 1.6 : 1} />
-          <text x={o.x + 35} y={47} textAnchor="middle" className={`${o.text} text-[12px] font-bold`}>{o.label}</text>
-        </g>
-      ))}
-      <rect x={14} y={80} width={226} height={10} rx={5} className="fill-neg/70" />
-      <rect x={14} y={80} width={131} height={10} rx={5} className="fill-pos" />
-      <text x={14} y={110} className="fill-pos text-[10px] font-semibold">Cùng bạn 58%</text>
-      <text x={240} y={110} textAnchor="end" className="fill-neg text-[10px] font-semibold">Khác bạn 42%</text>
-      <rect x={252} y={46} width={56} height={32} rx={8} className="fill-medal-gold/15 stroke-medal-gold" strokeWidth={1} />
-      <text x={280} y={66} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">08:45</text>
-      <text x={280} y={98} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">+30</text>
-      <text x={280} y={112} textAnchor="middle" className="fill-muted text-[9px]">Hạt Mầm</text>
+    <Frame label="Luống đất năm ô, hoa nở ở ô bướm đậu">
+      <rect x={-PAD} width={W} height={H} className="fill-garden-day" />
+      <rect x={-PAD} y={72} width={W} height={42} className="fill-garden-day-mid" />
+      <circle cx={282} cy={22} r={11} className="fill-garden-petal" />
+      <rect x={128} width={64} height={H} className="fill-garden-moon" opacity={0.45} />
+      <rect x={-PAD} y={114} width={W} height={36} className="fill-garden-soil" />
+      <rect x={-PAD} y={112} width={W} height={4} className="fill-garden-ridge" />
+      {seeds.map((n, z) => Array.from({ length: n }, (_, i) => {
+        const x = 32 + z * 64 + (i - (n - 1) / 2) * 13;
+        const top = 112 - 30 - (i % 2) * 9;
+        return z === 2 ? (
+          <g key={`${z}-${i}`}>
+            <path d={`M${x} 118V${top}`} strokeWidth={2.4} className="stroke-garden-stem" />
+            {[0, 60, 120, 180, 240, 300].map((a) => <ellipse key={a} cx={x} cy={top - 5} rx={3.2} ry={5} transform={`rotate(${a} ${x} ${top})`} className={i % 2 ? "fill-garden-petal-2" : "fill-garden-petal"} />)}
+            <circle cx={x} cy={top} r={3} className="fill-garden-core" />
+          </g>
+        ) : (
+          <g key={`${z}-${i}`}>
+            <path d={`M${x} 118V104`} strokeWidth={2.2} className="stroke-garden-stem" />
+            <path d={`M${x} 110c-7 1-8-4-8-6 5-1 8 2 8 6zM${x} 107c0-6 4-7 8-6 0 4-3 7-8 6z`} className="fill-garden-leaf" />
+          </g>
+        );
+      }))}
+      {[1, 2, 3, 4].map((i) => <path key={i} d={`M${i * 64} 0V150`} className="stroke-garden-soil-deep" opacity={0.25} />)}
+      <g transform="translate(141 34)">
+        <path d="M18 15C13 2 1 3 3 11s10 9 15 5zM18 15C23 2 35 3 33 11s-10 9-15 5z" className="fill-garden-wing" />
+        <path d="M18 17c-7 0-11 7-7 11s8-4 7-11zM18 17c7 0 11 7 7 11s-8-4-7-11z" className="fill-garden-wing-2" />
+        <path d="M18 12v15" strokeWidth={2.4} strokeLinecap="round" className="stroke-garden-body" />
+      </g>
     </Frame>
   );
 }

@@ -465,6 +465,47 @@
   --color-sea-hull-deep: #5F3120;   /* mạn thuyền */
   --color-sea-mast: #4A3226;        /* cột buồm */
   --color-on-signal: #221004;       /* chữ trên nút màu chủ đề */
+  /* Dự Đoán Phiên Mai (#103, components/games/pulse/): tranh khu vườn, giống nhau ở hai bộ màu */
+  --color-on-pulse: #241A02;            /* chữ trên nút màu chủ đề */
+  --color-garden-night: #141B38;        /* trời đêm, mép trên */
+  --color-garden-night-mid: #4B4A78;    /* trời đêm, giữa */
+  --color-garden-night-low: #C9826B;    /* trời đêm, chân trời */
+  --color-garden-day: #7CC4EC;          /* trời sáng, mép trên */
+  --color-garden-day-mid: #D6EEF7;      /* trời sáng, giữa */
+  --color-garden-day-low: #FBE9C0;      /* trời sáng, chân trời */
+  --color-garden-moon: #F7E9BE;         /* mặt trăng, số trên nền đêm, vạch chia ô */
+  --color-garden-ink: #12303F;          /* số trên nền sáng */
+  --color-garden-soil: #6B4327;         /* đất */
+  --color-garden-soil-deep: #4A2D1A;    /* đất, phần dưới */
+  --color-garden-ridge: #85573A;        /* gờ đất */
+  --color-garden-leaf: #6CCB5F;         /* lá */
+  --color-garden-stem: #3F9A45;         /* thân cây */
+  --color-garden-petal: #FFD34D;        /* cánh hoa, mặt trời */
+  --color-garden-petal-2: #FF9F43;      /* cánh hoa thứ hai */
+  --color-garden-core: #8A4B12;         /* nhụy hoa */
+  --color-garden-wing: #FF8A3D;         /* cánh bướm */
+  --color-garden-wing-2: #FFC24D;       /* cánh bướm dưới */
+  --color-garden-body: #2A1A10;         /* thân bướm */
+  /* Màu năm ô của luống chỉ số (rơi mạnh tới tăng mạnh) và luống khối lượng (vắng hẳn tới đông hẳn) */
+  --color-plot-index-0: #F05252;
+  --color-plot-index-1: #A8504F;
+  --color-plot-index-2: #D9B13B;
+  --color-plot-index-3: #2F8F6E;
+  --color-plot-index-4: #1FCB8F;
+  --color-plot-volume-0: #33506E;
+  --color-plot-volume-1: #44709C;
+  --color-plot-volume-2: #5790CA;
+  --color-plot-volume-3: #79B4EC;
+  --color-plot-volume-4: #B5DAFF;
+  --animate-garden-sprout: garden-grow 250ms ease-out backwards;
+  --animate-garden-bloom: garden-grow 500ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  @keyframes garden-grow {
+    from { transform: scale(0); }
+  }
+  --animate-garden-flap: garden-flap 240ms ease-in-out infinite alternate;
+  @keyframes garden-flap {
+    to { transform: scaleX(0.45); }
+  }
   --animate-sea-cargo: sea-cargo 600ms ease-out;   /* món hàng vừa đổi giá trên thuyền */
   @keyframes sea-cargo {
     40% { transform: scale(1.35); }
@@ -832,6 +873,17 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-on-signal: #FFFFFF;
     --color-game-order: #047857;
     --color-game-pulse: #B45309;
+    --color-on-pulse: #FFFFFF;
+    --color-plot-index-0: #B42323;
+    --color-plot-index-1: #D9706A;
+    --color-plot-index-2: #A87B00;
+    --color-plot-index-3: #4FA083;
+    --color-plot-index-4: #047857;
+    --color-plot-volume-0: #A9C3DD;
+    --color-plot-volume-1: #83A9CF;
+    --color-plot-volume-2: #5B8DC0;
+    --color-plot-volume-3: #35709F;
+    --color-plot-volume-4: #174F86;
     --color-game-locked: #7C3AED;
     --color-game-chest: #B45309;
     --color-game-rank: #047857;

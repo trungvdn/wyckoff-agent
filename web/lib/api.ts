@@ -13,7 +13,7 @@ import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
 import type { ArcadeLobby, GameBoard, InventoryItem, PlayResult, SeedWallet } from "./games/arcade";
 import type { CycleHome, CycleRun, PhaseId, ShockChoice, Weights } from "./games/cycle";
 import type { DrillBrief, DrillOrderInput, DrillScore } from "./games/order";
-import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
+import type { PulsePlots, PulsePractice, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
 import type { AgendaData, HeatMapData, ImpactData, LabSeries } from "./macroLab";
 import type { FeedbackStatus } from "./types";
@@ -707,9 +707,14 @@ export function getPulseSummary(signal?: AbortSignal) {
   return request<PulseSummary>(`${base()}/api/games/pulse/summary`, { cache: "no-store", signal });
 }
 
-/** Gieo hoặc đổi phiếu trước giờ chốt sổ (409 khi đã khóa). */
-export function votePulse(picks: PulsePicks) {
-  return request<PulseView>(`${base()}/api/games/pulse/vote`, jsonBody("POST", picks));
+/** Vườn tập của Dự Đoán Phiên Mai: vài phiên thật đã qua kèm kết quả, không cộng Hạt Mầm. */
+export function getPulsePractice(signal?: AbortSignal) {
+  return request<PulsePractice>(`${base()}/api/games/pulse/practice`, { cache: "no-store", signal });
+}
+
+/** Gieo hoặc dời hạt trước giờ chốt sổ (409 khi đã khóa). */
+export function votePulse(plots: PulsePlots) {
+  return request<PulseView>(`${base()}/api/games/pulse/vote`, jsonBody("POST", { plots }));
 }
 
 /** Chỉ máy phát triển (WYCKOFF_PULSE_DEV=1): giả lập đóng cửa phiên và trả thưởng. */
