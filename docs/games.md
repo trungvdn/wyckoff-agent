@@ -7,7 +7,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Không dùng tiền thật, không khuyến nghị mua bán (bất biến 6): trò chơi chỉ rèn mắt đọc cung cầu theo Wyckoff và kỷ luật. Màn hình chơi ghi rõ "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán".
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
-- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng, Thám Tử, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô, Vòng Quay và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt.
+- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng, Thám Tử, Thống Đốc, Tín Hiệu Vĩ Mô, Vòng Quay và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân.
 
 ## Mười ba trò chơi
 
@@ -19,7 +19,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 7 | Đấu Trường Nến Mù | Đấu 1v1 với bot trên biểu đồ ẩn danh, 60 nến chạy mỗi giây một nến, [mục dưới](#đấu-trường-nến-mù) | Đang mở, `/tro-choi/dau-truong-nen-mu` |
 | 8 | Dự Đoán Phiên Mai | Daily Market Pulse: phiếu 3 câu mỗi phiên (VN-Index, nhóm ngành hút tiền, thanh khoản HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
 | 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, phân bổ 4 lớp tài sản theo bản tin vĩ mô, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
-| 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: đọc P/E, P/B, tăng trưởng lợi nhuận, ROE so với ngành của doanh nghiệp hư cấu, chốt Rẻ / Hợp lý / Đắt trong 60 giây, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
+| 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: mở từng quả cân là chỉ số của doanh nghiệp hư cấu, gõ búa tìm quả rỗng ruột, chốt Rẻ / Hợp lý / Đắt, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
 | 11 | Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất | Điều hành lãi suất qua 6 quý giữ GDP, CPI, tỷ giá trong vùng an toàn; biến cố ngẫu nhiên hoặc khủng hoảng 2008, 2022, [mục dưới](#thống-đốc-ngân-hàng) | Đang mở, `/tro-choi/thong-doc` |
 | 12 | Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? | 5 bản tin vĩ mô khẩn, chọn 1 trong 3 nhóm ngành hưởng lợi mạnh nhất trong 45 giây, xem chuỗi truyền dẫn, điểm Combo Streak, [mục dưới](#tín-hiệu-vĩ-mô) | Đang mở, `/tro-choi/tin-hieu-vi-mo` |
 | 13 | Thử Thách Bản Lĩnh Vào Lệnh | Tactical Order Simulator: 3 lệnh mỗi ván (phiên ATO, liên tục, ATC), chọn Mua/Bán, LO/ATO/ATC/MP, giá, khối lượng, Tiền mặt hay Margin và luận điểm trong 60 giây, chấm 4 trụ cột, [mục dưới](#thử-thách-bản-lĩnh-vào-lệnh) | Đang mở, `/tro-choi/ban-linh-vao-lenh` |
@@ -393,42 +393,48 @@ Cùng ngôn ngữ với Thám Tử Báo Cáo Tài Chính, màu nhận diện `ga
 
 ## Cân Định Giá: Đắt Hay Rẻ?
 
-Valuation Scale, thẻ thứ 6 ở lưới Sảnh Gieo Hạt. Người dùng giao ngày 06/12/2026 (đề bài chi tiết: 5 tình huống, giao diện, lưới 3 x 2), nhánh `feat/103-sanh-gieo-hat`. Rèn đọc chỉ số định giá của khóa Phân tích cơ bản chương 5 (P/E, P/B, ROE, PEG). Chạy hết ở trình duyệt; chỉ gửi kết quả lượt lên ví chung. Luồng: **sảnh chờ → 5 doanh nghiệp → tổng kết**. Đường dẫn `/tro-choi/can-dinh-gia`, mục con trong menu Trò chơi.
+Valuation Scale, rèn đọc chỉ số định giá của khóa Phân tích cơ bản (P/E, P/B, ROE, chất lượng lợi nhuận). Bản đầu 06/12/2026; **luật tự tay cân** duyệt theo mockup ngày 23/12/2026, nhánh `improve/103-can-dinh-gia-tu-tay-can`. Đường dẫn `/tro-choi/can-dinh-gia`, chạy hết ở trình duyệt, chỉ gửi kết quả lượt lên ví chung. Luồng: **sảnh chờ → 5 khách → tổng kết**.
 
-**Tình huống** (`web/lib/games/valuationCases.ts`): 8 doanh nghiệp **hư cấu**, ẩn tên mã (`companyAlias`, ví dụ "Mã ẩn #A17 · Cỗ máy thép cũ"), mỗi tình huống có `industry`, một câu bối cảnh `teaser`, `metrics` (P/E, P/B, tăng trưởng EPS %/năm, ROE %, mỗi chỉ số kèm trung bình ngành), 3 dấu hiệu từ báo cáo `signals` (nợ vay, dòng tiền, cổ tức, lãi bất thường), `correctVerdict` (`UNDERVALUED` / `FAIR` / `OVERVALUED`), nhãn đáp án `verdictLabel`, lời Cố vấn Mamola `mentorExplanation` và bài khóa Cơ bản để đọc lại. 5 tình huống gốc theo đề bài:
+Vì sao đổi: ở bản đầu chiếc cân chỉ để ngắm, bốn chỉ số và ba dấu hiệu bày sẵn, tô sẵn màu, người chơi bấm một trong ba nút; chỉ có 8 tình huống nên nhanh thuộc.
 
-| Tình huống | P/E (ngành) | Điểm chốt | Đáp án |
-|---|---|---|---|
-| Bẫy giá trị, thép | 6,5x (14x) | Doanh thu, lợi nhuận giảm 3 năm, nợ vay 2,1 lần vốn chủ | Đắt |
-| GARP, phần mềm | 15x (15x) | Lợi nhuận +35%/năm, ROE 24%, PEG 0,43 | Rẻ |
-| Bong bóng, năng lượng | 45x (16x) | P/B 5,2x, ROE 8%, dòng tiền kinh doanh âm | Đắt |
-| Chu kỳ ở đáy, vận tải biển | 40x (12x) | Cả ngành lãi giảm ở đáy chu kỳ giá cước nên P/E vọt; P/B 0,8x, nợ 0,3 lần, giá cước quý gần nhất +20% | Rẻ |
-| Cân bằng, cấp nước | 13,5x (13x) | +12%/năm, ROE 16%, cổ tức tiền mặt đều | Hợp lý |
+### Luật
 
-Thêm 3 biến thể để các lượt không lặp y hệt: ngân hàng P/B dưới 1 mà ROE cao hơn ngành (Rẻ), P/E thấp giả tạo vì lãi bán công ty con (Đắt, có thêm `core`: P/E 17x và lợi nhuận −15%/năm trên lãi cốt lõi), hàng tiêu dùng P/B cao đi kèm ROE cao (Hợp lý). Rà soát 06/12/2026: số liệu, dấu hiệu, đáp án và lời cố vấn của từng tình huống khớp nhau; dấu hiệu "doanh thu giảm 3 năm" thuộc A17 (thép), không thuộc D21 (vận tải biển). Mỗi lượt lấy 5 tình huống, ưu tiên chưa gặp (`mamola.valuation.seen`).
+- Mỗi khách là một doanh nghiệp **hư cấu** với một câu tự giới thiệu, thường để lộ manh mối ("À, có bán một công ty con").
+- **Sáu quả cân úp:** P/E, P/B, Tăng trưởng, ROE, Nợ vay, Tiền thật (ngân hàng thay hai quả cuối bằng Nợ xấu, Dự phòng). Mở quả nào, quả đó rơi xuống đĩa Giá trị hoặc Giá phải trả theo lực kéo `w` (−4 tới 4), ngang ngành thì không kéo; cân và kim nghiêng theo tổng.
+- **Quả rỗng ruột** (`hollow`): số trông mạnh nhưng do khoản một lần hoặc chu kỳ. Cả lượt có **2 nhát búa** (`KNOCKS`): gõ trúng thì vỡ, các quả cùng nguyên nhân đang trên cân vỡ theo; gõ nhầm thì biết quả đó đặc ruột.
+- **Chốt** Rẻ / Hợp lý / Đắt sau khi mở ít nhất 3 quả (`MIN_OPEN`). Không có đồng hồ: áp lực nằm ở việc mở thêm hay chốt.
+- **Đáp án** (`truthOf`): đủ sáu quả, bỏ quả rỗng; tổng từ +3 là Rẻ, từ −3 là Đắt, ở giữa là Hợp lý (`LEAN`). Chốt xong các quả còn lại lần lượt lên cân, quả rỗng vỡ, kim dừng ở đáp án.
+- **Hạt Mầm:** giữ 5 mầm, từ quả thứ tư mỗi quả mất một mầm; đúng thì mỗi mầm còn giữ được 2 Hạt Mầm (10, 8, 6, 4), sai thì 0; tiếp đủ 5 khách +10 (`COMPLETION_BONUS`), lượt tối đa 60.
+- **Danh hiệu** theo số khách cân đúng: 0–2 Người mua theo P/E, 3–4 Nhà phân tích giá trị, 5 Bậc thầy định giá.
+- Phím 1 Rẻ, 2 Hợp lý, 3 Đắt, Esc cất búa.
 
-**Luật** (`web/lib/games/valuation.ts`): 60 giây mỗi câu (người dùng đổi từ 15 giây ngày 06/12/2026), đúng +10 Hạt Mầm, sai hoặc hết giờ +0, xong lượt thưởng thêm +10 (`COMPLETION_BONUS`); lượt tối đa 60. Một câu chỉ chấm một lần (`answeredRef`), bấm trùng lúc hết giờ không ghi hai kết quả. Phím 1 Rẻ, 2 Hợp lý, 3 Đắt, P tạm dừng (Esc tiếp tục), rời tab tự tạm dừng và che số liệu. Danh hiệu theo số câu đúng: 0–2 Người mua theo P/E, 3–4 Nhà phân tích giá trị, 5 Bậc thầy định giá. Kỷ lục ở `mamola.valuation.best`. Chơi lại bộ đã biết đáp án không cộng Hạt Mầm.
+### Bộ doanh nghiệp
 
-**PEG** trong bảng giải thích do `pegText` tính từ `metrics` của chính tình huống (P/E ÷ tăng trưởng EPS), không gõ tay: dưới 0,5 món hời tăng trưởng, dưới 1 hấp dẫn, quanh 1 hợp lý, trên 1,5 bắt đầu đắt, trên 2 kỳ vọng quá cao; tăng trưởng không dương thì ghi PEG không tính được và riêng P/E không đủ kết luận (lời trung tính, đúng cho cả D21 đáp án Rẻ). Tình huống có `core` (lãi một lần) thì ghi PEG trên số báo cáo là ảo rồi tính lại trên lãi cốt lõi.
+21 khách ở `web/lib/games/valuationCases.ts` (7 Rẻ, 6 Hợp lý, 8 Đắt; 9 khách có quả rỗng ruột). Mỗi lượt 5 khách, ưu tiên khách chưa gặp (`mamola.valuation.seen2`), luôn có 1–3 khách mang quả rỗng và ít nhất hai đáp án khác nhau (`goodRun`). Thêm khách thì thêm biểu tượng ở `CompanyIcon.tsx` và chạy `npm run test:unit` trong `web/`: test kiểm hướng kéo khớp với số so với ngành, tỷ lệ ba đáp án, câu chữ và độ cân bằng.
 
-**Giao diện** (`web/components/games/valuation/`), cùng bố cục Thám Tử Báo Cáo Tài Chính, màu nhận diện `verdict-fair`:
+Độ cân bằng, trung bình trên mọi cách chọn quả của 21 khách:
 
-- **Thanh trạng thái** (`ValuationHud`): tên trò, Doanh nghiệp N/5 (từ `lg` kèm số câu đúng, dải tiến độ gọn hơn), số dư **Ví Hạt Mầm** chung (`useSeedWallet`), Hạt Mầm của lượt này, đồng hồ vòng 60 giây (đỏ ở 10 giây cuối), nút tạm dừng, dải tiến độ 5 doanh nghiệp. Điện thoại có đồng hồ nhỏ nổi ở góc trái dưới.
-- **Thẻ doanh nghiệp** (`CompanyCard`, 7/12 cột từ `lg`, vừa một màn hình 1280 x 800): tên ẩn danh, ngành, bối cảnh; hàng trên là **chiếc cân 2 đĩa** thu gọn (`ValuationScale compact`, khoảng 65%) cạnh khung dấu hiệu từ báo cáo. Cân SVG: đĩa trái "Giá trị", đĩa phải "Thị giá" (phải trả); rê chuột hay focus nút thì cân nghiêng thử (Rẻ nghiêng trái, Hợp lý cân bằng, Đắt nghiêng phải); chốt xong cân chuyển trong 500ms về **đáp án đúng** (không theo lựa chọn) kèm nhãn "Đáp án"; chưa chọn thì đung đưa nhẹ (tắt khi giảm chuyển động). **Thẻ KPI 2 x 2** (`MetricsBoard`, `grid-cols-2`): mỗi thẻ có tên và gợi ý (P/E • Hệ số giá/lãi, P/B • Giá/Giá trị sổ sách, Tăng trưởng EPS, ROE • Hiệu quả sinh lời), số của doanh nghiệp cỡ lớn cạnh "Ngành: …", thanh đối chiếu có vạch ngành ở giữa và chấm doanh nghiệp (`benchPos`: P/E, P/B theo tỷ lệ log, gấp 4 lần chạm mép; chỉ số % theo chênh điểm, 30 điểm chạm mép), nhãn `badgeOf` ("Dưới giá trị sổ sách", "Lợi nhuận sụt giảm", "Cao gấp 3,3x ngành", "Thấp hơn ngành 54%", "Nhanh hơn ngành 23 điểm %", "Ngang ngành" khi lệch dưới 10%, hoặc dưới 2 điểm % với chỉ số %). Màu theo hướng từng chỉ số kéo định giá: xanh ngọc về phía rẻ (P/E, P/B thấp hơn; tăng trưởng, ROE cao hơn), đỏ về phía đắt, xanh dương ngang ngành; đây là gợi ý từng chỉ số, không phải đáp án (bẫy giá trị có P/E xanh nhưng tăng trưởng đỏ). Dấu hiệu từ báo cáo hiện trung tính.
-- **3 nút chốt** (`VerdictButtons`, 5/12 cột): RẺ — MÓN HỜI (`verdict-cheap` #10B981), HỢP LÝ — TÍCH SẢN (`verdict-fair` #38BDF8), ĐẮT — BONG BÓNG (`verdict-rich` #EF4444), chữ `on-verdict`; token ở `app/globals.css`, giao diện Sáng dùng sắc đậm hơn. Điện thoại (dưới `lg`): thẻ doanh nghiệp dài nên thêm thanh 3 nút gọn dính đáy màn (`VerdictDock`, chỉ dựng ở màn hẹp, `data-floating-bottom` đẩy nút Lắng Nghe lên trên), đồng hồ nhỏ nổi ngay trên thanh.
-- **Bảng giải thích** (`VerdictPanel`, thay chỗ 3 nút): Cân chuẩn / Lệch cân / Hết giờ, +10 Hạt Mầm, bạn chốt gì, đáp án, dòng PEG, lời Cố vấn Mamola cạnh linh vật, link bài đọc lại, nút **Câu tiếp theo** (Enter).
-- **Tổng kết** (`ValuationSummary`): danh hiệu, số câu đúng, Hạt Mầm đếm dần, dòng cách tính "20 Hạt Mầm (2 câu đúng) + 10 Hạt Mầm (Thưởng hoàn thành) = 30" (chơi lại bộ đã biết đáp án ghi không cộng Hạt Mầm), kỷ lục, danh sách doanh nghiệp kèm bạn chốt và đáp án, dòng xác nhận ví (`SeedReceipt`), pháo giấy khi đúng từ 4 câu hoặc lập kỷ lục; nút Bộ doanh nghiệp mới, Chơi lại bộ này, Trò chơi khác.
+| Cách chơi | Đúng | Hạt Mầm mỗi khách |
+|---|---|---|
+| Xem tiền, nợ, tăng trưởng trước, mở thêm khi kim sát ranh, búa luôn trúng | 100% | 7,7 |
+| Mở 3 quả bất kỳ, búa luôn trúng | 74% | 7,4 |
+| Mở 3 quả bất kỳ, không dùng búa | 57% | 5,7 |
+| Mở cả 6 quả, búa luôn trúng | 100% | 4,0 |
+| Mở cả 6 quả, không dùng búa | 71% | 2,9 |
 
-Hạt Mầm cộng vào ví chung ở server qua `POST /api/games/plays` (`game = "valuation"`, `PLAY_MAX` 60, `DAILY_PLAYS` 10). Màn chơi ghi rõ doanh nghiệp hư cấu, không phải doanh nghiệp thật, không khuyến nghị mua bán.
+Hạt Mầm cộng vào ví chung qua `POST /api/games/plays` (`game = "valuation"`, `PLAY_MAX` 60, `DAILY_PLAYS` 10); `detail.correct` dùng cho tiêu chí chứng nhận ([certificates.md](certificates.md)). Kỷ lục trên máy ở `mamola.valuation.best2`, tách khỏi điểm luật cũ; Bảng Vàng ở server vẫn tính chung vì mức tối đa không đổi. Bỏ nút Chơi lại bộ này vì đã biết đáp án.
 
 ### File
 
 | File | Vai trò |
 |---|---|
-| `web/lib/games/valuationCases.ts` | 8 tình huống, kiểu `ValuationCase`, `Verdict`, 60 giây mỗi câu |
-| `web/lib/games/valuation.ts` | Chọn bộ, kết luận và màu, so sánh với ngành (`compareOf`, `leanOf`, `benchPos`, `badgeOf`), `pegText`, thưởng hoàn thành, danh hiệu, kỷ lục |
-| `web/components/games/valuation/ValuationGame.tsx` | Điều phối: sảnh, câu, đồng hồ, tạm dừng, phím tắt, gửi kết quả lên ví |
-| `web/components/games/valuation/ValuationLobby.tsx`, `ValuationHud.tsx`, `CompanyCard.tsx`, `ValuationScale.tsx`, `MetricsBoard.tsx`, `VerdictButtons.tsx`, `VerdictPanel.tsx`, `ValuationSummary.tsx` | Sảnh chờ, thanh trạng thái, thẻ doanh nghiệp, chiếc cân, bảng chỉ số, 3 nút, bảng giải thích, tổng kết |
+| `web/lib/games/valuationCases.ts` | 21 khách, luật cân, chọn lượt; không import để `node --test` chạy được |
+| `web/lib/games/valuation.ts` | Nhãn, màu, cách hiện số, danh hiệu, kỷ lục |
+| `web/lib/valuation.test.mjs` | Test luật, bộ khách, độ cân bằng |
+| `web/components/games/valuation/ValuationGame.tsx` | Điều phối lượt, thẻ khách, thẻ kết quả, nút chốt |
+| `web/components/games/valuation/BalanceScale.tsx` | Chiếc cân SVG nghiêng bằng lò xo, quả cân gõ được |
+| `web/components/games/valuation/WeightShelf.tsx` | Kệ sáu quả cân, mầm đang giữ, búa |
+| `web/components/games/valuation/ValuationLobby.tsx`, `ValuationSummary.tsx`, `CompanyIcon.tsx` | Sảnh, tổng kết, biểu tượng |
 | `web/app/tro-choi/can-dinh-gia/page.tsx` | Trang |
 
 ## Thống Đốc Ngân Hàng
