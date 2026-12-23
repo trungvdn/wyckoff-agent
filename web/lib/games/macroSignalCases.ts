@@ -1,222 +1,152 @@
-// Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? (#103): 8 bản tin vĩ mô minh họa và danh mục nhóm ngành. Số liệu là minh họa, gần với
-// biên độ từng gặp ở Việt Nam và thế giới nhưng không phải số của một kỳ công bố cụ thể; không có mã cổ phiếu. Mỗi bản tin có
-// 3 nhóm ngành để chọn, đáp án là nhóm hưởng lợi trực tiếp và mạnh nhất theo cơ chế truyền dẫn (`chain`), kèm một dòng vì sao
-// hai nhóm còn lại không phải đáp án. Dạy đọc tín hiệu, không phải khuyến nghị mua bán (docs/games.md#tín-hiệu-vĩ-mô).
+// Tín Hiệu Vĩ Mô (#103): luật, đội thuyền ngành và tin tức. Không import gì để `node --test` chạy được.
+//
+// Tin đẩy bốn thứ: lãi vay, đô la, dầu, đơn hàng. Mỗi thuyền ngành THU (+) hoặc TRẢ (-) vài thứ trong đó: thu thứ đang đắt lên thì
+// nổi, trả thứ đang đắt lên thì chìm; nhiều tin cùng lúc thì cộng lại, có khi bù nhau. Người chơi đọc tin, cắm tối đa 3 cờ đoán
+// nổi hay chìm; đúng được Hạt Mầm bằng độ mạnh, sai mất một mạng. Tin nhiễu (tin đồn, báo cũ) không đẩy gì cả.
+//
+// Tin là hư cấu, quan hệ thu trả giản lược để dạy cơ chế; không có mã cổ phiếu, không khuyến nghị mua bán. docs/games.md#tín-hiệu-vĩ-mô.
 
-export type SectorId =
-  | "bank" | "realestate" | "securities" | "export" | "staples" | "logistics" | "oil" | "construction" | "aviation";
-
-/** Tên nhóm ngành và một dòng mô tả hiện dưới nút chọn */
-export const SECTORS: Record<SectorId, { name: string; hint: string }> = {
-  bank: { name: "Ngân hàng", hint: "Cho vay, huy động, thu nhập lãi thuần" },
-  realestate: { name: "Bất động sản", hint: "Nhà ở, khu công nghiệp, dự án" },
-  securities: { name: "Chứng khoán", hint: "Môi giới, cho vay margin" },
-  export: { name: "Xuất khẩu & Dệt may", hint: "Doanh thu bằng USD, chi phí bằng VND" },
-  staples: { name: "Tiêu dùng thiết yếu", hint: "Thực phẩm, đồ uống, hàng gia dụng" },
-  logistics: { name: "Cảng biển & Logistics", hint: "Sản lượng hàng, giá cước vận tải" },
-  oil: { name: "Dầu khí", hint: "Khai thác, dịch vụ, phân phối nhiên liệu" },
-  construction: { name: "Xây dựng & Vật liệu", hint: "Nhà thầu, thép, xi măng, đá" },
-  aviation: { name: "Hàng không", hint: "Nhiên liệu, thuê tàu bay trả bằng USD" },
-};
-
-/** Đơn vị phần thay đổi: điểm % cho lãi suất, tỷ lệ; % cho giá, sản lượng; điểm cho PMI */
-export type ChangeUnit = "điểm %" | "%" | "điểm";
-
-export type Indicator = {
-  label: string;
-  /** Giá trị hiện tại (minh họa) và số chữ số thập phân khi hiển thị */
-  value: number;
-  digits: 0 | 1 | 2;
-  /** Hậu tố sau giá trị: "%", " USD/thùng", " tỷ đồng"... */
-  unit: string;
-  /** Thay đổi so với kỳ trước, có dấu */
-  change: number;
-  changeUnit: ChangeUnit;
-};
-
-export type SignalCase = {
-  id: string;
-  /** Vùng của bản tin: Việt Nam hay Thế giới */
-  region: "Việt Nam" | "Thế giới";
-  headline: string;
-  /** Một hai câu bối cảnh dưới tiêu đề */
-  body: string;
-  indicators: Indicator[];
-  /** Ba nhóm ngành để chọn (thứ tự hiển thị trộn mỗi ván) */
-  options: [SectorId, SectorId, SectorId];
-  answer: SectorId;
-  /** Chuỗi truyền dẫn vĩ mô, 3–4 mắt xích */
-  chain: string[];
-  /** Nhãn kiến thức hiện cạnh chuỗi */
-  tag: string;
-  /** Một dòng kiến thức hiện sau lượt chơi */
-  lesson: string;
-  /** Vì sao hai nhóm còn lại không phải đáp án */
-  notes: Partial<Record<SectorId, string>>;
-};
-
-export const CASES: SignalCase[] = [
-  {
-    id: "ha-lai-suat",
-    region: "Việt Nam",
-    headline: "Ngân hàng Nhà nước hạ lãi suất điều hành 0,5 điểm %",
-    body: "Lãi suất tái cấp vốn về mức thấp nhất nhiều năm. Các ngân hàng lớn đồng loạt giảm lãi vay mua nhà.",
-    indicators: [
-      { label: "Lãi suất tái cấp vốn", value: 4, digits: 2, unit: "%", change: -0.5, changeUnit: "điểm %" },
-      { label: "Lãi vay mua nhà bình quân", value: 8.2, digits: 1, unit: "%", change: -0.9, changeUnit: "điểm %" },
-      { label: "Tăng trưởng tín dụng", value: 9.8, digits: 1, unit: "%", change: 1.2, changeUnit: "điểm %" },
-      { label: "Lạm phát CPI", value: 3.1, digits: 1, unit: "%", change: -0.2, changeUnit: "điểm %" },
-    ],
-    options: ["staples", "realestate", "export"],
-    answer: "realestate",
-    chain: ["Lãi suất điều hành giảm", "Lãi vay mua nhà, vay làm dự án rẻ hơn", "Người mua quay lại, chủ đầu tư mở bán", "Doanh số bất động sản phục hồi"],
-    tag: "Truyền dẫn lãi suất",
-    lesson: "Ngành dùng đòn bẩy cao và bán hàng nhờ vốn vay nhạy nhất với lãi suất: bất động sản đứng đầu danh sách.",
-    notes: {
-      staples: "Người dân vẫn mua thực phẩm, đồ uống dù lãi suất cao hay thấp: hưởng lợi rất gián tiếp.",
-      export: "Lãi suất thấp có thể làm VND yếu nhẹ, nhưng tác động nhỏ hơn nhiều so với bất động sản.",
-    },
-  },
-  {
-    id: "ty-gia-tang",
-    region: "Thế giới",
-    headline: "USD/VND lập đỉnh mới khi Fed giữ lãi suất cao lâu hơn",
-    body: "Chỉ số USD tăng mạnh, dòng vốn rời thị trường mới nổi. Đồng Việt Nam mất giá 4% trong một quý.",
-    indicators: [
-      { label: "Tỷ giá USD/VND", value: 26150, digits: 0, unit: " đồng", change: 4, changeUnit: "%" },
-      { label: "Lãi suất Fed", value: 5.25, digits: 2, unit: "%", change: 0, changeUnit: "điểm %" },
-      { label: "Chỉ số USD (DXY)", value: 106.2, digits: 1, unit: " điểm", change: 3.1, changeUnit: "%" },
-    ],
-    options: ["export", "aviation", "bank"],
-    answer: "export",
-    chain: ["VND mất giá so với USD", "Mỗi USD doanh thu đổi được nhiều đồng hơn", "Lương công nhân trả bằng VND gần như không đổi", "Biên lợi nhuận xuất khẩu nới rộng"],
-    tag: "Truyền dẫn tỷ giá",
-    lesson: "Doanh nghiệp thu bằng USD mà chi bằng VND hưởng lợi khi VND yếu; ai vay hay chi phí bằng USD thì thiệt.",
-    notes: {
-      aviation: "Nhiên liệu và tiền thuê tàu bay trả bằng USD: tỷ giá tăng đẩy chi phí lên.",
-      bank: "Tỷ giá căng thường kéo lãi suất liên ngân hàng lên, gây áp lực cho chi phí vốn.",
-    },
-  },
-  {
-    id: "lam-phat",
-    region: "Việt Nam",
-    headline: "CPI vượt trần 4,5%, giá lương thực tăng mạnh",
-    body: "Giá gạo, thịt lợn và xăng dầu cùng đi lên. Thị trường lo ngại lãi suất sẽ phải tăng để kìm lạm phát.",
-    indicators: [
-      { label: "Lạm phát CPI", value: 4.8, digits: 1, unit: "%", change: 1.1, changeUnit: "điểm %" },
-      { label: "Giá nhóm lương thực", value: 6.5, digits: 1, unit: "%", change: 2.4, changeUnit: "điểm %" },
-      { label: "Lãi suất huy động 12 tháng", value: 5.6, digits: 1, unit: "%", change: 0.4, changeUnit: "điểm %" },
-    ],
-    options: ["realestate", "securities", "staples"],
-    answer: "staples",
-    chain: ["Lạm phát tăng", "Người dân cắt chi tiêu không cần thiết, giữ chi tiêu thiết yếu", "Doanh nghiệp thiết yếu chuyển được chi phí vào giá bán", "Doanh thu giữ vững, ít co cầu"],
-    tag: "Ngành phòng thủ",
-    lesson: "Khi lạm phát cao, hàng thiết yếu có cầu ít co giãn và tăng giá được: đây là nhóm phòng thủ.",
-    notes: {
-      realestate: "Lạm phát cao dễ kéo lãi suất lên, bất lợi cho người vay mua nhà.",
-      securities: "Lo ngại thắt chặt tiền tệ làm dòng tiền và thanh khoản cổ phiếu giảm.",
-    },
-  },
-  {
-    id: "pmi-phuc-hoi",
-    region: "Thế giới",
-    headline: "PMI Mỹ và châu Âu cùng vượt 50, đơn hàng xuất khẩu mới tăng",
-    body: "Sản xuất ở các thị trường mua hàng lớn của Việt Nam mở rộng trở lại. Giá cước container tăng theo.",
-    indicators: [
-      { label: "PMI sản xuất Mỹ", value: 52.4, digits: 1, unit: " điểm", change: 2.1, changeUnit: "điểm" },
-      { label: "PMI sản xuất EU", value: 51, digits: 1, unit: " điểm", change: 1.8, changeUnit: "điểm" },
-      { label: "PMI Việt Nam", value: 52.8, digits: 1, unit: " điểm", change: 3, changeUnit: "điểm" },
-      { label: "Giá cước container", value: 2450, digits: 0, unit: " USD", change: 18, changeUnit: "%" },
-    ],
-    options: ["logistics", "bank", "staples"],
-    answer: "logistics",
-    chain: ["Đơn hàng sản xuất toàn cầu tăng", "Hàng xuất nhập khẩu qua cảng nhiều hơn", "Sản lượng container và giá cước cùng tăng", "Doanh thu cảng biển, vận tải tăng"],
-    tag: "Chu kỳ thương mại",
-    lesson: "PMI trên 50 nghĩa là sản xuất mở rộng; nhóm vận chuyển hàng hóa hưởng lợi cả về sản lượng lẫn giá cước.",
-    notes: {
-      bank: "Ngân hàng hưởng lợi gián tiếp khi doanh nghiệp vay thêm, chậm hơn và nhỏ hơn.",
-      staples: "Cầu thiết yếu trong nước ít phụ thuộc đơn hàng xuất khẩu.",
-    },
-  },
-  {
-    id: "noi-tin-dung",
-    region: "Việt Nam",
-    headline: "Ngân hàng Nhà nước nới hạn mức tăng trưởng tín dụng lên 16%",
-    body: "Nhiều ngân hàng được cấp thêm room giữa năm. Lãi suất liên ngân hàng hạ nhiệt, nợ xấu đi xuống.",
-    indicators: [
-      { label: "Hạn mức tín dụng cả năm", value: 16, digits: 1, unit: "%", change: 2, changeUnit: "điểm %" },
-      { label: "Tín dụng 8 tháng", value: 10.5, digits: 1, unit: "%", change: 2.3, changeUnit: "điểm %" },
-      { label: "Lãi suất liên ngân hàng", value: 3.1, digits: 1, unit: "%", change: -0.6, changeUnit: "điểm %" },
-      { label: "Tỷ lệ nợ xấu", value: 2.1, digits: 1, unit: "%", change: -0.2, changeUnit: "điểm %" },
-    ],
-    options: ["aviation", "oil", "bank"],
-    answer: "bank",
-    chain: ["Hạn mức tín dụng được nới", "Ngân hàng cho vay được nhiều hơn", "Dư nợ tăng nhanh hơn chi phí vốn", "Thu nhập lãi thuần tăng"],
-    tag: "Truyền dẫn tín dụng",
-    lesson: "Tín dụng là \"sản lượng\" của ngân hàng: room nới và nợ xấu giảm là tín hiệu trực tiếp nhất cho nhóm này.",
-    notes: {
-      aviation: "Hàng không phụ thuộc giá nhiên liệu và khách du lịch hơn là hạn mức tín dụng.",
-      oil: "Dầu khí đi theo giá dầu thế giới, không theo room tín dụng trong nước.",
-    },
-  },
-  {
-    id: "gia-dau",
-    region: "Thế giới",
-    headline: "Giá dầu Brent tăng 25% sau khi OPEC+ cắt giảm sản lượng",
-    body: "Nguồn cung dầu thế giới bị thu hẹp. Giá xăng trong nước điều chỉnh tăng ba kỳ liên tiếp.",
-    indicators: [
-      { label: "Giá dầu Brent", value: 96, digits: 0, unit: " USD/thùng", change: 25, changeUnit: "%" },
-      { label: "Giá xăng trong nước", value: 24850, digits: 0, unit: " đồng/lít", change: 9, changeUnit: "%" },
-      { label: "CPI nhóm giao thông", value: 7, digits: 1, unit: "%", change: 3.2, changeUnit: "điểm %" },
-    ],
-    options: ["aviation", "oil", "logistics"],
-    answer: "oil",
-    chain: ["Giá dầu thế giới tăng", "Giá bán dầu thô, khí tăng; chi phí khai thác gần như cố định", "Biên lợi nhuận thượng nguồn nới rộng", "Dự án thăm dò đẩy nhanh, dịch vụ dầu khí có thêm việc"],
-    tag: "Giá hàng hóa",
-    lesson: "Giá hàng hóa tăng có lợi cho bên bán hàng hóa đó và bất lợi cho ngành dùng nó làm chi phí đầu vào.",
-    notes: {
-      aviation: "Nhiên liệu chiếm phần lớn chi phí bay: giá dầu tăng làm lợi nhuận hàng không giảm.",
-      logistics: "Vận tải cũng tốn thêm nhiên liệu; giá cước có tăng nhưng thường đi sau chi phí.",
-    },
-  },
-  {
-    id: "dong-tien-chung-khoan",
-    region: "Việt Nam",
-    headline: "Lãi suất tiết kiệm thấp kỷ lục, thị trường được nâng hạng",
-    body: "Gửi tiết kiệm kém hấp dẫn, nhà đầu tư cá nhân mở tài khoản mới với tốc độ cao nhất ba năm.",
-    indicators: [
-      { label: "Lãi suất huy động 12 tháng", value: 4.7, digits: 1, unit: "%", change: -0.8, changeUnit: "điểm %" },
-      { label: "Thanh khoản bình quân HOSE", value: 28500, digits: 0, unit: " tỷ đồng", change: 45, changeUnit: "%" },
-      { label: "Tài khoản mở mới trong tháng", value: 210000, digits: 0, unit: "", change: 60, changeUnit: "%" },
-    ],
-    options: ["securities", "staples", "aviation"],
-    answer: "securities",
-    chain: ["Tiết kiệm kém hấp dẫn", "Dòng tiền chuyển sang cổ phiếu", "Thanh khoản và dư nợ margin tăng", "Phí môi giới, lãi margin của công ty chứng khoán tăng"],
-    tag: "Dòng tiền và thanh khoản",
-    lesson: "Công ty chứng khoán sống bằng thanh khoản: lãi suất tiền gửi thấp và tài khoản mới tăng là chất xúc tác trực tiếp.",
-    notes: {
-      staples: "Doanh thu hàng thiết yếu không phụ thuộc thanh khoản thị trường chứng khoán.",
-      aviation: "Hàng không đi theo du lịch và giá nhiên liệu, không theo dòng tiền cổ phiếu.",
-    },
-  },
-  {
-    id: "dau-tu-cong",
-    region: "Việt Nam",
-    headline: "Giải ngân đầu tư công tăng 30%, hàng loạt cao tốc khởi công",
-    body: "Chính phủ đẩy nhanh các dự án hạ tầng giao thông. Giá thép xây dựng tăng nhờ cầu trong nước.",
-    indicators: [
-      { label: "Giải ngân đầu tư công 9 tháng", value: 480000, digits: 0, unit: " tỷ đồng", change: 30, changeUnit: "%" },
-      { label: "Giá thép xây dựng", value: 15200, digits: 0, unit: " đồng/kg", change: 5, changeUnit: "%" },
-      { label: "Sản lượng xi măng tiêu thụ", value: 52, digits: 0, unit: " triệu tấn", change: 8, changeUnit: "%" },
-    ],
-    options: ["staples", "construction", "aviation"],
-    answer: "construction",
-    chain: ["Ngân sách giải ngân cho hạ tầng", "Nhà thầu có việc, khối lượng thi công tăng", "Cầu thép, xi măng, đá, nhựa đường tăng", "Doanh thu nhóm xây dựng và vật liệu tăng"],
-    tag: "Chính sách tài khóa",
-    lesson: "Đầu tư công là chi tiêu của nhà nước: tiền đi thẳng vào nhà thầu và nhà cung cấp vật liệu trước tiên.",
-    notes: {
-      staples: "Chi tiêu hạ tầng chỉ tác động gián tiếp tới tiêu dùng qua việc làm, chậm hơn nhiều.",
-      aviation: "Cao tốc mới còn có thể cạnh tranh với đường bay ngắn.",
-    },
-  },
+/** [lãi vay, đô la, dầu, đơn hàng] */
+export type Push = [number, number, number, number];
+export type FactorIcon = "rate" | "dollar" | "oil" | "orders";
+export const FACTORS: { name: string; icon: FactorIcon; up: string; down: string }[] = [
+  { name: "lãi vay", icon: "rate", up: "lãi vay đắt lên", down: "lãi vay rẻ đi" },
+  { name: "đô la", icon: "dollar", up: "đô la đắt lên", down: "đô la rẻ đi" },
+  { name: "dầu", icon: "oil", up: "dầu đắt lên", down: "dầu rẻ đi" },
+  { name: "đơn hàng", icon: "orders", up: "đơn hàng nhiều lên", down: "đơn hàng ít đi" },
 ];
+
+export type BoatId = "realestate" | "aviation" | "textile" | "oil" | "port" | "steel" | "car" | "seafood";
+/** cargo: dương là thu, âm là trả, 2 là nhiều */
+export type Boat = { id: BoatId; name: string; cargo: Push };
+export const BOATS: Boat[] = [
+  { id: "realestate", name: "Nhà đất", cargo: [-2, 0, 0, 0] },
+  { id: "aviation", name: "Hàng không", cargo: [0, -1, -2, 0] },
+  { id: "textile", name: "Dệt may", cargo: [0, 1, 0, 2] },
+  { id: "oil", name: "Dầu khí", cargo: [0, 0, 2, 0] },
+  { id: "port", name: "Cảng biển", cargo: [0, 0, -1, 2] },
+  { id: "steel", name: "Thép", cargo: [-1, -1, 0, 1] },
+  { id: "car", name: "Ô tô nhập", cargo: [-1, -2, 0, 0] },
+  { id: "seafood", name: "Thủy sản", cargo: [0, 1, -1, 1] },
+];
+
+/** push null: tin nhiễu */
+export type News = { title: string; note: string; push: Push | null };
+export const SIGNALS: News[] = [
+  { title: "OPEC giảm khai thác", note: "Các nước bán dầu khóa bớt van", push: [0, 0, 1, 0] },
+  { title: "Mỹ xả kho dầu dự trữ", note: "Hàng triệu thùng ra chợ", push: [0, 0, -1, 0] },
+  { title: "Chiến sự gần mỏ dầu", note: "Tàu chở dầu quay đầu", push: [0, 0, 1, 0] },
+  { title: "Tìm ra mỏ dầu khổng lồ", note: "Khai thác ngay trong năm", push: [0, 0, -1, 0] },
+  { title: "Mỹ tăng lãi suất", note: "Tiền thế giới chạy về Mỹ", push: [0, 1, 0, 0] },
+  { title: "Mỹ hạ lãi suất", note: "Tiền rời Mỹ đi tìm chỗ khác", push: [0, -1, 0, 0] },
+  { title: "Kiều hối về kỷ lục", note: "Người xa quê gửi tiền ăn Tết", push: [0, -1, 0, 0] },
+  { title: "Dân đổ xô găm ngoại tệ", note: "Ai cũng muốn giữ, ít người bán", push: [0, 1, 0, 0] },
+  { title: "Ngân hàng Nhà nước nới tiền", note: "Vay mượn dễ thở hơn", push: [-1, 0, 0, 0] },
+  { title: "Lạm phát vượt trần", note: "Ngân hàng Nhà nước phải siết", push: [1, 0, 0, 0] },
+  { title: "Các ngân hàng đua hút tiền gửi", note: "Két đang thiếu tiền", push: [1, 0, 0, 0] },
+  { title: "Tiền gửi đầy két ngân hàng", note: "Cho vay không hết", push: [-1, 0, 0, 0] },
+  { title: "Dân Mỹ mua sắm tưng bừng", note: "Kệ hàng vơi nhanh", push: [0, 0, 0, 1] },
+  { title: "Mỹ dựng rào thuế quan", note: "Hàng ngoại khó vào", push: [0, 0, 0, -1] },
+  { title: "Hiệp định thương mại có hiệu lực", note: "Cửa châu Âu mở rộng", push: [0, 0, 0, 1] },
+  { title: "Khách Tây thắt lưng buộc bụng", note: "Kho hàng ế đầy", push: [0, 0, 0, -1] },
+  { title: "Dịch bệnh, nhiều nước đóng cửa", note: "Máy bay nằm đất, xưởng tắt đèn", push: [0, 0, -1, -1] },
+  { title: "Trung Quốc mở cửa trở lại", note: "Nhà máy khát nhiên liệu, khách đông", push: [0, 0, 1, 1] },
+  { title: "Vốn ngoại ồ ạt rút đi", note: "Đổi sang ngoại tệ, két ngân hàng cạn", push: [1, 1, 0, 0] },
+  { title: "Vốn ngoại ồ ạt đổ vào", note: "Ngoại tệ dồi dào, tiền rẻ", push: [-1, -1, 0, 0] },
+];
+export const NOISES: News[] = [
+  { title: "Nghe đồn xăng sắp tăng gấp đôi", note: "Bài đăng ẩn danh, không nguồn", push: null },
+  { title: "Đô la lập đỉnh", note: "Báo cũ hai năm trước, nay chia sẻ lại", push: null },
+  { title: "Thầy bói đoán lãi suất", note: "Livestream đêm qua: sắp về 0", push: null },
+  { title: "Sếp giấu tên: đơn hàng sắp ngập", note: "Tin nhắn chuyền tay trong nhóm kín", push: null },
+  { title: "Dầu sắp cạn trong tuần này", note: "Trang câu lượt xem, không nguồn", push: null },
+];
+
+/** Mỗi chặng: single là tin đẩy một thứ, double hai thứ, any tùy ý, noise tin nhiễu */
+type Slot = "single" | "double" | "any" | "noise";
+export const STAGES: Slot[][] = [["single"], ["double"], ["single", "noise"], ["single", "any"], ["any", "any", "noise"]];
+export const FLAGS = 3;
+export const LIVES = 3;
+export const FLEET = 6;
+/** Thưởng khi về bến còn nguyên mạng */
+export const WHOLE_BONUS = 10;
+
+export type Stage = { news: News[]; boats: Boat[]; push: Push };
+/** Cờ theo vị trí thuyền: 1 đoán nổi, -1 đoán chìm */
+export type Flags = Record<number, 1 | -1>;
+
+export const moveOf = (b: Boat, push: Push | null) => (push ? b.cargo.reduce((s, c, k) => s + c * push[k], 0) : 0);
+const total = (news: News[]) => [0, 1, 2, 3].map((k) => news.reduce((s, n) => s + (n.push?.[k] ?? 0), 0)) as Push;
+const width = (p: Push) => p.filter((v) => v !== 0).length;
+
+/** Ba cờ tốt nhất của chặng: thuyền chạy mạnh nhất trước */
+export const bestFlags = (s: Stage) =>
+  s.boats.map((b, i) => ({ i, move: moveOf(b, s.push) })).filter((x) => x.move !== 0).sort((a, b) => Math.abs(b.move) - Math.abs(a.move)).slice(0, FLAGS);
+export const maxGain = (s: Stage) => bestFlags(s).reduce((n, x) => n + Math.abs(x.move), 0);
+
+/** Chấm cờ: đúng hướng được độ mạnh, sai hướng hoặc thuyền đứng yên mất một mạng */
+export function scoreFlags(s: Stage, flags: Flags): { gain: number; lost: number } {
+  let gain = 0, lost = 0;
+  for (const [i, dir] of Object.entries(flags)) {
+    const move = moveOf(s.boats[Number(i)], s.push);
+    if (move * dir > 0) gain += Math.abs(move);
+    else lost += 1;
+  }
+  return { gain, lost };
+}
+
+const listed = (b: Boat, push: Push, keep: (v: number) => boolean) =>
+  b.cargo.map((c, k) => ({ c, k, v: c * push[k] })).filter((p) => p.v !== 0 && keep(p.v)).sort((x, y) => Math.abs(y.v) - Math.abs(x.v))
+    .map((p) => `${p.c > 0 ? "thu" : "trả"} ${FACTORS[p.k].name}, ${push[p.k] > 0 ? FACTORS[p.k].up : FACTORS[p.k].down}`).join("; ");
+
+/** Vì sao thuyền nổi, chìm hay đứng yên */
+export function reasonOf(b: Boat, push: Push): string {
+  const move = moveOf(b, push);
+  if (!move) return b.cargo.some((c, k) => c * push[k] !== 0) ? "lợi và hại bù nhau nên đứng yên." : "không chở thứ nào vừa đổi giá nên đứng yên.";
+  const against = listed(b, push, (v) => v * move < 0);
+  return `${listed(b, push, (v) => v * move > 0)}.${against ? ` Bớt một phần vì ${against}.` : ""}`;
+}
+
+function shuffle<T>(xs: readonly T[]): T[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function pickNews(slots: Slot[], used: Set<string>, seen: readonly string[]): News[] | null {
+  const freshFirst = (xs: News[]) => shuffle(xs).sort((a, b) => Number(seen.includes(a.title)) - Number(seen.includes(b.title)));
+  const real = freshFirst(SIGNALS), noise = freshFirst(NOISES);
+  const out: News[] = [];
+  for (const slot of slots) {
+    const n = (slot === "noise" ? noise : real).find((x) => {
+      if (used.has(x.title) || out.includes(x)) return false;
+      if (!x.push) return true;
+      if (slot !== "any" && width(x.push) !== (slot === "single" ? 1 : 2)) return false;
+      // Hai tin cùng chặng không đẩy cùng một thứ
+      return out.every((o) => !o.push || o.push.every((v, k) => v === 0 || x.push![k] === 0));
+    });
+    if (!n) return null;
+    out.push(n);
+  }
+  return shuffle(out);
+}
+
+/** Năm chặng; mỗi chặng có ít nhất ba thuyền chạy, đủ cả nổi lẫn chìm. Ưu tiên tin chưa gặp ở các ván trước. */
+export function makeVoyage(seen: readonly string[] = []): Stage[] {
+  const used = new Set<string>();
+  return STAGES.map((slots) => {
+    for (let tries = 0; ; tries += 1) {
+      const news = pickNews(slots, used, tries < 40 ? seen : []);
+      if (!news) continue;
+      const boats = shuffle(BOATS).slice(0, FLEET);
+      const push = total(news);
+      const moves = boats.map((b) => moveOf(b, push));
+      if (moves.filter((m) => m !== 0).length < FLAGS || !moves.some((m) => m > 0) || !moves.some((m) => m < 0)) continue;
+      news.forEach((n) => used.add(n.title));
+      return { news, boats, push };
+    }
+  });
+}

@@ -301,29 +301,22 @@ function Governor() {
 }
 
 function Signal() {
-  // Dải Bản tin khẩn, 3 thẻ chỉ số có mũi tên, chuỗi 3 mắt xích dẫn tới nhóm ngành được chọn
-  const inds = [{ x: 14, t: "Lãi suất", up: false }, { x: 104, t: "Tỷ giá", up: true }, { x: 194, t: "PMI", up: true }];
-  const chain = [44, 124, 204];
+  // Ba thuyền ngành trên một con sóng: một nổi, một chìm, một đứng yên, cờ đoán trên cột buồm
+  const boats = [{ x: 62, y: 62, flag: "fill-pos" }, { x: 148, y: 92, flag: "fill-neg" }, { x: 234, y: 76, flag: "" }];
   return (
-    <Frame label="Bản tin vĩ mô khẩn với ba chỉ số có mũi tên tăng giảm, chuỗi truyền dẫn dẫn tới một nhóm ngành">
-      <rect x={14} y={12} width={262} height={18} rx={5} className="fill-game-signal/20" />
-      <circle cx={26} cy={21} r={4} className="fill-game-signal" />
-      <text x={36} y={25} className="fill-game-signal text-[10px] font-black">BẢN TIN VĨ MÔ KHẨN</text>
-      {inds.map((d) => (
-        <g key={d.t}>
-          <rect x={d.x} y={38} width={82} height={34} rx={6} className="fill-raised stroke-line" />
-          <text x={d.x + 8} y={52} className="fill-muted text-[9px]">{d.t}</text>
-          <path d={d.up ? `M${d.x + 62} 64 l6 -8 l6 8` : `M${d.x + 62} 56 l6 8 l6 -8`} className={d.up ? "fill-none stroke-pos" : "fill-none stroke-neg"} strokeWidth={2.5} strokeLinecap="round" />
-          <rect x={d.x + 8} y={58} width={36} height={7} rx={3} className="fill-fg-2/60" />
+    <Frame label="Ba con thuyền ngành trên mặt biển, một thuyền nổi trên đỉnh sóng, một thuyền chìm dưới lòng sóng">
+      <circle cx={106} cy={24} r={11} className="fill-sea-sun" />
+      {boats.map((b) => (
+        <g key={b.x} transform={`translate(${b.x} ${b.y})`}>
+          <path d="M-1 -42h2v38h-2z" className="fill-sea-mast" />
+          <path d="M2 -40c15 3 19 15 18 28H2z" className="fill-sea-sail" />
+          <path d="M-2 -35c-10 4 -15 13 -16 23h16z" className="fill-sea-sail opacity-80" />
+          {b.flag && <path d="M0 -44h-13l3 4 -3 4h13z" className={b.flag} />}
+          <path d="M-26 -8h52l-8 14h-36z" className="fill-sea-hull" />
         </g>
       ))}
-      {chain.map((x, i) => (
-        <g key={x}>
-          <rect x={x - 30} y={86} width={60} height={26} rx={6} className={i === 2 ? "fill-pos-soft stroke-pos" : "fill-sunken stroke-line-strong"} />
-          <circle cx={x - 18} cy={99} r={5} className={i === 2 ? "fill-pos" : "fill-game-signal"} />
-          {i < 2 && <path d={`M${x + 33} 99 h12 m-4 -4 l4 4 l-4 4`} className="fill-none stroke-game-signal" strokeWidth={2} strokeLinecap="round" />}
-        </g>
-      ))}
+      <path d="M-40 64H8C40 60 80 60 104 78S170 104 196 88 260 74 282 80H400V200H-40z" className="fill-sea-water opacity-90" />
+      <path d="M-40 64H8C40 60 80 60 104 78S170 104 196 88 260 74 282 80H400" className="fill-none stroke-sea-foam" strokeWidth={2} />
     </Frame>
   );
 }
