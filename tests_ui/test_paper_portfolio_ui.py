@@ -64,12 +64,58 @@ def test_tai_loi_giu_so_cu_va_thu_lai(holding: Page) -> None:
     page.route("**/api/paper/portfolio*", lambda r: r.abort())
     menu = page.get_by_role("navigation", name="Trang")
     for tab, path in (("Lịch sử", "lich-su"), ("Danh mục", "danh-muc")):
-        menu.get_by_role("link", name="Đầu tư giả lập").hover()
-        menu.get_by_role("group", name="Mục con Đầu tư giả lập").get_by_role("link", name=tab).click()
+        link = menu.get_by_role("group", name="Mục con Đầu tư giả lập").get_by_role("link", name=tab)
+        for _ in range(10):      # trang chưa gắn xong sự kiện thì lần rê đầu không mở menu con: rê ra rồi rê lại
+            page.mouse.move(700, 700)
+            menu.get_by_role("link", name="Đầu tư giả lập").hover()
+            page.wait_for_timeout(200)
+            if link.is_visible():
+                break
+        link.click()
         page.wait_for_url(f"**{PATH}/{path}")
+        expect(page).to_have_title(re.compile(tab))      # menu con tự đóng khi trang đổi xong, rê trước lúc đó thì bị đóng
     alert = page.get_by_role("alert").filter(has_text="Chưa cập nhật được danh mục")
     expect(alert).to_be_visible()
     expect(group).to_be_visible()
     page.unroute("**/api/paper/portfolio*")
     alert.get_by_role("button", name="Thử lại").click()
     expect(alert).to_have_count(0)
+
+
+def test_can_ty_trong_mo_phieu_dien_san_va_luu(holding: Page) -> None:
+    page = holding
+    page.goto(f"{PATH}/danh-muc")
+    page.get_by_role("tab", name="Cân tỷ trọng").click()
+    card = page.get_by_role("region", name="Đặt tỷ trọng bạn muốn")
+    expect(card).to_contain_text("Giữ nguyên")
+    expect(card.get_by_role("button", name="Xem lại lệnh")).to_be_disabled()
+    box = card.get_by_role("textbox", name="Tỷ trọng muốn giữ của DEMO, phần trăm")
+    box.fill("0")
+    box.press("Enter")
+    expect(card.get_by_role("button", name="Bán 200 cp DEMO")).to_be_enabled()
+    card.get_by_role("button", name="Về như hiện tại").click()
+    expect(card.get_by_role("button", name="Xem lại lệnh")).to_be_disabled()
+    box.fill("0")
+    box.press("Enter")
+    card.get_by_role("button", name="Xem lại 1 lệnh").click()
+    page.wait_for_url(re.compile(rf"{PATH}\?.*ma=DEMO"))
+    expect(page.get_by_role("button", name="Đặt lệnh Bán")).to_be_visible()
+    expect(page.get_by_role("textbox", name="Khối lượng (cổ phiếu)")).to_have_value("200")
+    page.goto(f"{PATH}/danh-muc")                                            # tỷ trọng đã lưu lúc mở phiếu, chưa có lệnh nào được đặt
+    page.get_by_role("tab", name="Cân tỷ trọng").click()
+    expect(box).to_have_value("0")
+    expect(card.get_by_role("button", name="Bán 200 cp DEMO")).to_be_visible()
+
+
+def test_thu_kich_ban_keo_muc_va_tai_loi(holding: Page) -> None:
+    page = holding
+    page.route("**/api/paper/scenario*", lambda r: r.abort())
+    page.goto(f"{PATH}/danh-muc")
+    page.get_by_role("tab", name="Thử kịch bản").click()
+    alert = page.get_by_role("alert").filter(has_text="Không tính được kịch bản")
+    expect(alert).to_be_visible()
+    page.unroute("**/api/paper/scenario*")
+    alert.get_by_role("button", name="Thử lại").click()
+    card = page.get_by_role("region", name="Nếu VN-Index thay đổi")
+    expect(card).to_be_visible()
+    expect(page.get_by_role("region", name="Các mã có đi cùng nhau không")).to_contain_text("Cần giữ từ hai mã")

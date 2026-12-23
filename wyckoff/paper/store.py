@@ -208,6 +208,14 @@ MIGRATIONS = [
                  note TEXT NOT NULL,
                  updated TEXT NOT NULL,
                  PRIMARY KEY (account_id, order_id))"""),
+    sql_step(13, "đầu tư giả lập: tỷ trọng người dùng muốn giữ cho từng mã, phần Cân tỷ trọng của tab Danh mục (#85)",
+             """CREATE TABLE IF NOT EXISTS paper_targets (
+                 account_id BIGINT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 symbol TEXT NOT NULL,
+                 weight_pct DOUBLE PRECISION NOT NULL,
+                 updated TEXT NOT NULL,
+                 PRIMARY KEY (account_id, symbol))"""),
 ]
 
 RULE_STATES = ("none", "near", "met")   # thứ tự tăng dần: chỉ báo khi lên bậc
@@ -1256,6 +1264,38 @@ class PaperStore:
             c.execute("DELETE FROM paper_rule_states WHERE rule_id = ? AND user_key = ?", (rule_id, self.user))
         return bool(n)
 
+    def targets(self, now: datetime, opened: dict[str, str]) -> dict[str, float]:
+        """Tỷ trọng muốn giữ (% theo mã) đã lưu của tài khoản đang chọn; đặt lại vốn thì bắt đầu trống. `opened`: mã đang giữ
+        -> phiên mở vị thế. Mức lưu trước lần nắm giữ hiện tại bỏ qua: bán hết rồi mua lại thì không dùng mức 0% cũ."""
+        with self._connect(write=True) as c:
+            acc = self._account(c, now, create=True)
+            assert acc is not None
+            rows = c.execute("SELECT symbol, weight_pct, updated FROM paper_targets WHERE account_id = ? AND user_key = ? ORDER BY symbol",
+                             (acc.id, self.user)).fetchall()
+        return {r[0]: float(r[1]) for r in rows if r[0] in opened and r[2][:10] >= opened[r[0]]}
+
+    def set_targets(self, targets: dict[str, float], now: datetime) -> None:
+        """Thay toàn bộ tỷ trọng đã lưu của tài khoản đang chọn (trống là xóa). Tài khoản giải đã đóng thì `AccountClosed`."""
+        with self._connect(write=True) as c:
+            acc = self._account(c, now, create=True)
+            assert acc is not None
+            c.lock(f"paper:{acc.id}")
+            if acc.closed_at is not None:
+                raise AccountClosed(CLOSED_MSG)
+            c.execute("DELETE FROM paper_targets WHERE account_id = ? AND user_key = ?", (acc.id, self.user))
+            for sym, pct in sorted(targets.items()):
+                c.execute("INSERT INTO paper_targets (account_id, user_key, symbol, weight_pct, updated) VALUES (?, ?, ?, ?, ?)",
+                          (acc.id, self.user, sym.upper(), pct, _iso(now)))
+
+    def open_orders(self, now: datetime) -> list[Order]:
+        """Lệnh đang chờ khớp của tài khoản đang chọn."""
+        with self._connect(write=True) as c:
+            acc = self._account(c, now, create=True)
+            assert acc is not None
+            rows = c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE account_id = ? AND status = ? ORDER BY id",
+                             (acc.id, OPEN)).fetchall()
+        return [_order(r) for r in rows]
+
     def alerted(self, account_id: int) -> set[tuple[int, str]]:
         """(quy tắc, phiên mở vị thế) đã báo: mỗi lần nắm giữ, một quy tắc chỉ báo lần đầu đạt."""
         with self._connect() as c:
@@ -1328,7 +1368,8 @@ class PaperStore:
     # ------------------------------------------------------------------ chơi thử (#88)
 
     USER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_ledger", "paper_rules", "paper_rule_alerts",
-                   "paper_rule_states", "paper_rule_hits", "paper_rights", "paper_trade_notes", "user_notifications")
+                   "paper_rule_states", "paper_rule_hits", "paper_rights", "paper_trade_notes", "paper_targets",
+                   "user_notifications")
 
     def claim(self, source: str, now: datetime) -> bool:
         """Chuyển dữ liệu của người dùng `source` (phiên chơi thử) sang người dùng của store. Chỉ khi tài khoản ảo đang mở

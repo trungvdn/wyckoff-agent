@@ -40,6 +40,7 @@ export function PortfolioSkeleton() {
     <main aria-busy="true" className="flex flex-col gap-4 sm:gap-5">
       <div className="flex h-[239px] flex-col gap-2 md:max-wide:h-[180px] wide:h-[100px]"><Skeleton className="h-5 w-28" /><Skeleton className="h-12 w-72 max-w-full" /><Skeleton className="h-5 w-64 max-w-full" /></div>
       <Skeleton className="h-14 w-full sm:h-[63px]" />
+      <Skeleton className="h-11 w-72 max-w-full" />
       <Card className="min-h-[190px]"><Skeleton className="h-6 w-36" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></Card>
       <Card className="min-h-[460px]"><Skeleton className="h-6 w-40" /><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></Card>
     </main>

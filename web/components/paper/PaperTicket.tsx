@@ -62,7 +62,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
   /** Kho lệnh đang soạn, để biểu đồ vẽ đường giá đặt và báo lại giá khi kéo */
   draft: DraftStore;
   /** Giá bấm ở khung Bước giá (#89); `n` tăng mỗi lần bấm để bấm lại cùng giá vẫn điền */
-  pick?: { price: number; n: number } | null;
+  pick?: { price: number; quantity?: number | null; n: number } | null;
   /** Tăng khi bấm nhãn Chốt lãi / Chốt lỗ ở Nắm giữ: chuyển sang chiều Bán và mở khối Quy tắc bán */
   sellRequest?: number;
   /** Chiều lệnh chọn từ ngoài (Bảng giá, nút Bán, phím M, B); `n` đổi mỗi lần */
@@ -80,7 +80,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
   // nhãn gắn ô nhập bằng htmlFor: dấu (?) là <button>, đặt trong <label> thì nhãn gắn vào nút thay vì ô nhập
   const fieldId = useId();
   const [price, setPrice] = useState(() => (pick ? priceInput(pick.price) : ""));   // mở từ ô giá của Bảng giá
-  const [qty, setQty] = useState("");
+  const [qty, setQty] = useState(() => (pick?.quantity ? String(pick.quantity) : ""));   // từ Cân tỷ trọng của tab Danh mục
   // Báo giá và kết quả kiểm tra gắn với đầu vào lúc lấy; đầu vào đổi thì coi như chưa có (không reset trong effect)
   const [quoted, setQuoted] = useState<{ key: string; quote: PaperQuote | null; error: string | null } | null>(null);
   const [quoteAttempt, setQuoteAttempt] = useState(0);   // tăng khi bấm Thử lại ở thông báo lỗi báo giá
@@ -139,6 +139,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
     setPrevPick(pick.n);
     setKind("LO");
     setPrice(priceInput(pick.price));
+    if (pick.quantity) setQty(String(pick.quantity));
     setConfirming(false);
   }
   // Kéo đường lệnh trên biểu đồ

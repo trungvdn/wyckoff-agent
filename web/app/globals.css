@@ -624,6 +624,14 @@
   .quick-pop[open]:not(:modal) { animation: dialog-in 150ms ease-out; }
   .quick-pop:modal { animation: sheet-up 220ms cubic-bezier(0.22, 1, 0.36, 1); }
 }
+/* Thanh kéo một màu của tab Danh mục giả lập (Cân tỷ trọng, Thử kịch bản); `--fill` là phần đã chọn */
+.weight-range { appearance: none; width: 100%; min-width: 0; height: 28px; margin: 0; background: transparent; cursor: pointer; }
+.weight-range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--color-muted) var(--fill, 0%), var(--color-line-strong) var(--fill, 0%)); }
+.weight-range::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--color-muted) var(--fill, 0%), var(--color-line-strong) var(--fill, 0%)); }
+.weight-range::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; border: 3px solid var(--color-surface); background: var(--color-fg); }
+.weight-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--color-surface); background: var(--color-fg); }
+.weight-range:focus-visible { outline: 2px solid var(--color-pos); outline-offset: 1px; border-radius: 4px; }
+@media (width < 640px) { .weight-range { height: 40px; } }
 /* Thanh kéo chọn giá trong biên độ phiên (phiếu Đặt lệnh): rãnh từ màu sàn qua tham chiếu tới trần */
 .price-range { appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
 .price-range:disabled { cursor: default; opacity: 0.45; }
