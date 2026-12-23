@@ -413,6 +413,45 @@
     40% { transform: rotate(9deg); opacity: 1; }
     100% { opacity: 0; transform: translateY(150px) rotate(50deg); }
   }
+  /* Thống Đốc Ngân Hàng (#103, components/games/governor/): tranh vẽ ba người dân và thành phố, cùng giá trị ở mọi bộ màu */
+  --color-gov-ink: #2B2320;           /* nét mắt, lông mày, tóc */
+  --color-gov-mouth: #8A2F2F;         /* miệng mở */
+  --color-gov-lip: #6B2A24;           /* nét miệng */
+  --color-gov-skin: #EDBE98;          /* da lúc yên ổn */
+  --color-gov-skin-hot: #EFAE84;      /* da lúc nóng */
+  --color-gov-skin-cold: #DDBFA6;     /* da lúc lạnh */
+  --color-gov-skin-angry: #E58B6B;    /* da lúc nổi giận */
+  --color-gov-tear: #5BB8E8;          /* mồ hôi, nước mắt */
+  --color-gov-helmet: #F4B63F;        /* mũ bảo hộ của anh thợ */
+  --color-gov-helmet-deep: #D9962A;   /* vành mũ bảo hộ */
+  --color-gov-straw: #E7CF97;         /* nón lá của chị bán rau */
+  --color-gov-straw-deep: #B99A58;    /* nan nón lá */
+  --color-gov-cap: #23466B;           /* mũ của chú tàu hàng */
+  --color-gov-cap-deep: #16304C;      /* lưỡi trai */
+  --color-gov-worker: #2F6FA8;        /* áo anh thợ */
+  --color-gov-vest: #F08A3C;          /* áo phản quang */
+  --color-gov-seller: #B5497A;        /* áo chị bán rau */
+  --color-gov-sailor: #1E3A57;        /* áo chú tàu hàng */
+  --color-gov-collar: #F4F6F8;        /* cổ áo */
+  --color-gov-stone: #E9E2CF;         /* tòa ngân hàng */
+  --color-gov-stone-deep: #A3977C;    /* khoảng giữa các cột */
+  --color-gov-tower: #2A3350;         /* nhà cao tầng */
+  --color-gov-lit: #FFD978;           /* cửa sổ sáng đèn */
+  --color-gov-unlit: #46527A;         /* cửa sổ tắt đèn */
+  --color-gov-balloon: #3F9E74;       /* bóng bay đô la */
+  --color-gov-brass: #E0AE3F;         /* con dấu, chốt cần gạt */
+  --color-gov-brass-deep: #A4761C;    /* đế cần gạt */
+  --color-gov-sky: #33507E;           /* trời lúc yên ổn, mép trên */
+  --color-gov-sky-low: #A8B8D8;       /* trời lúc yên ổn, chân trời */
+  --color-gov-sky-hot: #A33B3B;       /* trời lúc quá nóng, mép trên */
+  --color-gov-sky-hot-low: #F5B26B;   /* trời lúc quá nóng, chân trời */
+  --color-gov-sky-cold: #1D2636;      /* trời lúc ế ẩm, mép trên */
+  --color-gov-sky-cold-low: #5D6C82;  /* trời lúc ế ẩm, chân trời */
+  /* Thống Đốc Ngân Hàng: ô của thước chín mức và chữ trên nút màu chủ đề */
+  --color-gov-cell-calm: #1C4A41;     /* yên ổn */
+  --color-gov-cell-warn: #4A3B18;     /* bắt đầu khổ */
+  --color-gov-cell-edge: #552427;     /* sắp nổi giận */
+  --color-on-governor: #0B0F20;
   --animate-game-pop: game-pop 360ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
   @keyframes game-pop {
     from { opacity: 0; transform: scale(0.8); }
@@ -762,6 +801,10 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-game-cycle: #7C3AED;
     --color-game-valuation: #0369A1;
     --color-game-governor: #4338CA;
+    --color-gov-cell-calm: #BFE5D8;
+    --color-gov-cell-warn: #F3DDAE;
+    --color-gov-cell-edge: #F2C1C1;
+    --color-on-governor: #FFFFFF;
     --color-game-signal: #C2410C;
     --color-game-order: #047857;
     --color-game-pulse: #B45309;

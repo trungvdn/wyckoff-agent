@@ -1,105 +1,127 @@
-// Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất (#103): luật, mô hình tất định, thưởng và lưu ở trình duyệt.
-// Biến cố và kịch bản khủng hoảng ở governorEvents.ts. Mô hình: chỉ số mới = chỉ số cũ + cú sốc của biến cố + tác động
-// của quyết định (POLICY); không ngẫu nhiên, không gọi mạng. Kỷ lục, biến cố đã gặp chỉ lưu localStorage; Hạt Mầm cộng
-// vào ví chung ở server (lib/games/arcade.ts, trần PLAY_MAX["governor"] = 50 ở wyckoff/arcade.py).
-import { fmtDec1, fmtDec2, fmtInt } from "@/lib/format";
-import { CRISES, EVENTS, RANDOM_START, RANDOM_START_RATE, type CrisisId, type GovEvent, type Macro, type Policy } from "./governorEvents";
+// Thống Đốc Ngân Hàng (#103): nhãn, danh hiệu, thưởng và kỷ lục ở trình duyệt. Luật và tin tức ở governorEvents.ts. Hạt Mầm
+// cộng vào ví chung ở server (lib/games/arcade.ts, trần PLAY_MAX["governor"] = 50 ở wyckoff/arcade.py).
+import { fmtDec1, fmtDec2 } from "@/lib/format";
+import {
+  CRISES, EDGE, EVENTS, QUARTERS, RANDOM_RATE, RATE_STEP, allCalm, applyPlan, hit, isCalm, pickEvents, soak,
+  type Advice, type Levels, type Mode, type NewsEvent, type Plan, type State,
+} from "./governorEvents";
 
-export const QUARTERS = 6;
-export const QUARTER_SECONDS = 45;
-export const WARN_SECONDS = 10;
-export const RATE_STEP = 0.5;
-/** +5 Hạt Mầm mỗi quý kết thúc với cả 3 chỉ số an toàn, +20 khi an toàn đủ 6 quý (danh hiệu Thống Đốc Bản Lĩnh) */
-export const SEEDS_PER_SAFE = 5;
+export const SEEDS_PER_QUARTER = 5;
 export const TITLE_BONUS = 20;
-export const MAX_SEEDS = QUARTERS * SEEDS_PER_SAFE + TITLE_BONUS;
-export const TITLE = "Thống Đốc Bản Lĩnh";
+export const MAX_SEEDS = QUARTERS * SEEDS_PER_QUARTER + TITLE_BONUS;
 
-/** Tác động của quyết định lên chỉ số mô phỏng trong một quý (tăng lãi suất 0,5%: hạ nhiệt cả ba) */
-export const POLICY: Record<Policy, Macro> = {
-  up: { gdp: -0.8, cpi: -0.9, fx: -1.8 },
-  hold: { gdp: 0, cpi: 0, fx: 0 },
-  cut: { gdp: 0.8, cpi: 0.9, fx: 1.8 },
-};
+export const PEOPLE = [
+  { name: "Anh thợ", metric: "Việc làm", low: "Thiếu việc", high: "Quá nóng" },
+  { name: "Chị bán rau", metric: "Giá cả", low: "Ế hàng", high: "Đắt đỏ" },
+  { name: "Chú tàu hàng", metric: "Giá đô la", low: "Đô rẻ quá", high: "Đô đắt quá" },
+] as const;
 
-export const POLICIES: { id: Policy; key: string; label: string; short: string; delta: number }[] = [
-  { id: "up", key: "1", label: "Tăng lãi suất", short: "Tăng", delta: RATE_STEP },
-  { id: "hold", key: "2", label: "Giữ nguyên", short: "Giữ", delta: 0 },
-  { id: "cut", key: "3", label: "Hạ lãi suất", short: "Hạ", delta: -RATE_STEP },
+export const MODES: { id: Mode; label: string; note: string; name: string }[] = [
+  { id: "random", label: "Thường", note: "tin ngẫu nhiên", name: "Nhiệm kỳ thường" },
+  { id: "2008", label: "2008", note: "lạm phát rồi suy thoái", name: "Khủng hoảng 2008" },
+  { id: "2022", label: "2022", note: "đô la bão giá", name: "Khủng hoảng 2022" },
 ];
-export const POLICY_SHORT: Record<Policy, string> = { up: "Tăng", hold: "Giữ", cut: "Hạ" };
 
-export type MetricKey = keyof Macro;
-/** Vùng an toàn và khung vẽ của từng thanh (thang mô phỏng) */
-export const METRICS: { key: MetricKey; name: string; short: string; safe: [number, number]; range: [number, number]; hint: string }[] = [
-  { key: "gdp", name: "Tăng trưởng GDP", short: "GDP", safe: [5.5, 7.5], range: [3.5, 9.5], hint: "Thấp quá là suy thoái, cao quá là quá nóng" },
-  { key: "cpi", name: "Lạm phát CPI", short: "CPI", safe: [2, 4.5], range: [0, 6.5], hint: "Trần 4,5% theo mục tiêu điều hành" },
-  { key: "fx", name: "Tỷ giá USD/VND", short: "Tỷ giá", safe: [-3, 3], range: [-6, 6], hint: "Biến động tối đa ±3% so với đầu ván" },
-];
-/** Tỷ giá mốc đầu ván để quy đổi % ra đồng/USD (minh họa) */
-export const FX_BASE = 25400;
+export type Run = { mode: Mode; name: string; rate: number; events: NewsEvent[]; outcome: string | null };
+/** `start`: tình hình lúc bắt đầu quyết định; `levels`: mức sau khi chốt */
+export type QuarterLog = { start: State; levels: Levels; plan: Plan; advice: Advice };
 
-export type Mode = "random" | CrisisId;
-
-export type Run = { mode: Mode; name: string; start: Macro; startRate: number; rateName: string; events: GovEvent[]; outcome: string | null };
-
-export type QuarterResult = {
-  event: GovEvent;
-  /** null: hết giờ, tính là Giữ nguyên */
-  choice: Policy | null;
-  before: Macro;
-  after: Macro;
-  rate: number;
-  optimal: boolean;
-  safe: boolean;
-  /** Chỉ số ra khỏi vùng an toàn sau quý */
-  breaches: MetricKey[];
-  seeds: number;
-};
-
-const round1 = (x: number) => Math.round(x * 10) / 10;
-
-/** Chỉ số sau một quý: cũ + cú sốc + tác động của quyết định (hết giờ là Giữ nguyên). */
-export function step(m: Macro, e: GovEvent, choice: Policy | null): Macro {
-  const p = POLICY[choice ?? "hold"];
-  return { gdp: round1(m.gdp + e.shock.gdp + p.gdp), cpi: round1(m.cpi + e.shock.cpi + p.cpi), fx: round1(m.fx + e.shock.fx + p.fx) };
+export function makeRun(mode: Mode): Run {
+  const name = MODES.find((m) => m.id === mode)!.name;
+  if (mode === "random") return { mode, name, rate: RANDOM_RATE, events: pickEvents(readSeen()), outcome: null };
+  const c = CRISES[mode];
+  return { mode, name, rate: c.rate, events: c.events, outcome: c.outcome };
 }
 
-/** Chỉ số tạm sau cú sốc, trước quyết định: thanh hiện vệt "sức ép" của biến cố */
-export function afterShock(m: Macro, e: GovEvent): Macro {
-  return step(m, e, "hold");
+export function moodOf(i: number, x: number): { text: string; tone: string } {
+  if (isCalm(x)) return { text: "Yên ổn", tone: "text-verdict-cheap" };
+  const side = x < 0 ? PEOPLE[i].low : PEOPLE[i].high;
+  return Math.abs(x) === EDGE ? { text: "Giận lắm rồi", tone: "text-verdict-rich" } : { text: side, tone: "text-medal-gold" };
 }
 
-export function breachesOf(m: Macro): MetricKey[] {
-  return METRICS.filter((x) => m[x.key] < x.safe[0] - 1e-9 || m[x.key] > x.safe[1] + 1e-9).map((x) => x.key);
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** Dòng tiêu đề sau khi chốt quý */
+export function verdictOf(l: Levels, angry: number): string {
+  if (angry >= 0) return `${PEOPLE[angry].name} nổi giận!`;
+  const sad = PEOPLE.filter((_, i) => !isCalm(l[i])).map((p, i) => (i ? lowerFirst(p.name) : p.name));
+  if (!sad.length) return "Cả ba cùng yên!";
+  return `${sad.length > 1 ? `${sad.slice(0, -1).join(", ")} và ${sad[sad.length - 1]}` : sad[0]} đang khổ`;
 }
 
-export function resolveQuarter(before: Macro, rate: number, e: GovEvent, choice: Policy | null): QuarterResult {
-  const after = step(before, e, choice);
-  const breaches = breachesOf(after);
-  const delta = POLICIES.find((p) => p.id === (choice ?? "hold"))!.delta;
-  return {
-    event: e, choice, before, after, rate: Math.round((rate + delta) * 100) / 100,
-    optimal: (choice ?? "hold") === e.best && choice !== null, safe: breaches.length === 0, breaches,
-    seeds: breaches.length === 0 ? SEEDS_PER_SAFE : 0,
-  };
+/** Một câu bài học theo chỗ lệch nhiều nhất */
+export function lessonOf(l: Levels, plan: Plan): string {
+  if (allCalm(l)) return plan.notch ? "Phần lãi suất vừa gạt sẽ ngấm vào quý sau." : "Giữ nguyên cũng là một quyết định.";
+  if (!isCalm(l[0]) && !isCalm(l[1]) && l[0] * l[1] < 0) return "Giá cả và việc làm lệch ngược nhau thì lãi suất chỉ cứu được một người. Trấn an người còn lại.";
+  const worst = [0, 1, 2].reduce((a, b) => (Math.abs(l[b]) > Math.abs(l[a]) ? b : a));
+  if (worst === 2) return l[2] > 0 ? "Đô la nghe lời ngay: bán dự trữ hoặc tăng lãi suất là hạ trong quý." : "Đô la rẻ quá thì mua vào dự trữ, kho dày thêm cho lần sau.";
+  return l[worst] > 0 ? "Nóng rồi mới tăng lãi suất thì phải một quý sau mới nguội." : "Nguội rồi mới hạ lãi suất thì phải một quý sau mới ấm lại.";
 }
 
-export const allSafe = (rs: QuarterResult[]) => rs.length === QUARTERS && rs.every((r) => r.safe);
-export const totalSeeds = (rs: QuarterResult[]) => rs.reduce((s, r) => s + r.seeds, 0) + (allSafe(rs) ? TITLE_BONUS : 0);
+export type ReasonKind = "rate" | "dollar" | "calm";
 
-/** Danh hiệu theo số quý an toàn */
-export function rankOf(rs: QuarterResult[]): { title: string; note: string } {
-  const safe = rs.filter((r) => r.safe).length;
-  if (allSafe(rs)) return { title: TITLE, note: "Giữ cả ba chỉ số trong vùng an toàn suốt 6 quý." };
-  if (safe >= 4) return { title: "Phó Thống Đốc Vững Tay", note: "Đa số quý an toàn, còn vài quyết định chệch nhịp." };
-  return { title: "Thống Đốc Tập Sự", note: "Nền kinh tế chao đảo nhiều quý. Đọc lại lời Cố vấn và thử lại nhé." };
+/**
+ * Lý do từng việc trong lựa chọn của hệ thống: bỏ riêng việc đó đi rồi xem ai lệch hơn, trong quý này hoặc sau tin quý sau.
+ * `next` là tin quý sau, quý cuối thì không có.
+ */
+export function reasonsOf(s: State, p: Plan, next: Levels | undefined): { kind: ReasonKind; what: string; why: string }[] {
+  const now = (q: Plan) => applyPlan(s, q).levels;
+  const later = (q: Plan) => (next ? hit(soak(applyPlan(s, q)), next).levels : null);
+  const a = now(p), a2 = later(p);
+  const better = (x: Levels | null, y: Levels | null, i: number) => !!x && !!y && Math.abs(x[i]) < Math.abs(y[i]);
+  const out: { kind: ReasonKind; what: string; why: string }[] = [];
+
+  if (p.notch) {
+    const none = { ...p, notch: 0 };
+    const up = p.notch > 0;
+    const saved = [0, 1].filter((i) => better(a2, later(none), i)).map((i) => PEOPLE[i].metric.toLowerCase());
+    const parts = [
+      better(a, now(none), 2) && (up ? "giá đô la hạ ngay" : "giá đô la nhích lên ngay"),
+      saved.length > 0 && `quý sau ${saved.join(" và ")} đỡ ${up ? "nóng" : "nguội"}`,
+    ].filter(Boolean);
+    out.push({ kind: "rate", what: `${up ? "Tăng" : "Hạ"} lãi suất`, why: `${parts.join(", ") || "lo trước cho các quý sau nữa"}.` });
+  } else {
+    const why = !a2 ? "quý cuối rồi, gạt thêm không kịp ngấm vào việc làm và giá cả."
+      : isCalm(a2[0]) && isCalm(a2[1]) ? "quý sau việc làm và giá cả vẫn trong vùng yên."
+        : a2[0] * a2[1] < 0 ? "việc làm và giá cả sắp lệch ngược nhau, gạt bên nào cũng có người khổ."
+          : "gạt thêm lúc này không giữ thêm được quý yên nào.";
+    out.push({ kind: "rate", what: "Giữ lãi suất", why });
+  }
+
+  if (p.dollar) {
+    const none = { ...p, dollar: 0 };
+    const helps = better(a, now(none), 2);
+    const why = p.dollar < 0
+      ? helps ? "giá đô la hạ ngay trong quý." : better(a2, later(none), 2) ? "hạ giá đô la sẵn trước tin quý sau." : "ghìm giá đô la cho các quý sau."
+      : helps ? (p.notch > 0 ? "bù phần lãi suất kéo giá đô la xuống, kho lại dày thêm." : "giá đô la đang rẻ, kéo lên lại và kho dày thêm.") : "kho dày thêm, có cái để bán về sau.";
+    out.push({ kind: "dollar", what: p.dollar < 0 ? "Bán đô la" : "Mua đô la", why });
+  }
+
+  if (p.calm >= 0) {
+    const why = p.calm === 2 ? "kéo giá đô la thêm một nấc về giữa ngay trong quý."
+      : isCalm(s.levels[p.calm]) ? "đưa về giữa sẵn, trước khi tin sau đẩy tiếp." : "đang khổ ngay bây giờ, mà lãi suất thì quý sau mới ngấm.";
+    out.push({ kind: "calm", what: `Trấn an ${PEOPLE[p.calm].name.toLowerCase()}`, why });
+  }
+  return out;
 }
 
-// ---------- Chọn bộ biến cố ----------
+export const calmQuarters = (log: QuarterLog[]) => log.filter((q) => allCalm(q.levels)).length;
+export const isChampion = (log: QuarterLog[]) => calmQuarters(log) === QUARTERS;
+export const seedsOf = (log: QuarterLog[]) => calmQuarters(log) * SEEDS_PER_QUARTER + (isChampion(log) ? TITLE_BONUS : 0);
 
-const SEEN_KEY = "mamola.governor.seen";
-const BEST_KEY = "mamola.governor.best";
+export function rankOf(log: QuarterLog[], angry: number): string {
+  if (angry >= 0) return "Rời ghế sớm";
+  const n = calmQuarters(log);
+  return n === QUARTERS ? "Thống Đốc Bản Lĩnh" : n >= 4 ? "Phó Thống Đốc Vững Tay" : "Thống Đốc Tập Sự";
+}
+
+export const fmtRateValue = (r: number) => `${fmtDec2(r)}%`;
+export const fmtNotch = (n: number) => (n === 0 ? "Giữ" : `${n > 0 ? "+" : "-"}${fmtDec1(Math.abs(n) * RATE_STEP)}`);
+
+// ---------- Lưu ở trình duyệt (khóa mới: điểm và tin của luật cũ không dùng lại) ----------
+
+const SEEN_KEY = "mamola.governor.seen2";
+const BEST_KEY = "mamola.governor.best2";
 
 export function readSeen(): string[] {
   try {
@@ -113,7 +135,7 @@ export function readSeen(): string[] {
 export function markSeen(ids: string[]) {
   try {
     const seen = [...new Set([...readSeen(), ...ids])];
-    // Đã gặp đủ 8 biến cố thì bắt đầu vòng mới, giữ lại bộ vừa chơi để lượt sau ưu tiên phần còn lại
+    // Gặp đủ mọi tin thì bắt đầu vòng mới, giữ lại bộ vừa chơi
     localStorage.setItem(SEEN_KEY, JSON.stringify(seen.length >= EVENTS.length ? ids : seen));
   } catch {
     /* trình duyệt chặn localStorage: bỏ qua */
@@ -138,32 +160,3 @@ export function saveBest(v: number): number {
   }
   return best;
 }
-
-function shuffle<T>(xs: T[]): T[] {
-  const a = [...xs];
-  for (let i = a.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-/** Bộ 6 quý: ngẫu nhiên ưu tiên biến cố chưa gặp (mọi thứ tự đều qua được nếu chọn tối ưu), khủng hoảng theo thứ tự lịch sử */
-export function makeRun(mode: Mode, seen: string[] = []): Run {
-  if (mode === "random") {
-    const fresh = shuffle(EVENTS.filter((e) => !seen.includes(e.id)));
-    const old = shuffle(EVENTS.filter((e) => seen.includes(e.id)));
-    return { mode, name: "Biến cố ngẫu nhiên", start: RANDOM_START, startRate: RANDOM_START_RATE, rateName: "Lãi suất điều hành",
-      events: [...fresh, ...old].slice(0, QUARTERS), outcome: null };
-  }
-  const c = CRISES.find((x) => x.id === mode)!;
-  return { mode, name: c.name, start: c.start, startRate: c.startRate, rateName: c.rateName, events: c.events, outcome: c.outcome };
-}
-
-// ---------- Định dạng ----------
-
-export const fmtMetric = (k: MetricKey, v: number) => (k === "fx" ? `${v > 0 ? "+" : ""}${fmtDec1(v)}%` : `${fmtDec1(v)}%`);
-/** Tỷ giá quy đổi ra đồng/USD, làm tròn 10 đồng */
-export const fxVnd = (fx: number) => fmtInt(Math.round((FX_BASE * (1 + fx / 100)) / 10) * 10);
-export const fmtRateValue = (r: number) => `${fmtDec2(r)}%`;
-export const fmtDelta = (v: number) => (v === 0 ? "0" : `${v > 0 ? "+" : ""}${fmtDec1(v)}`);
