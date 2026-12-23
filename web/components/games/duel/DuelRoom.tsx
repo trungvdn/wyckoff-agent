@@ -4,7 +4,7 @@
 // bot (mã DUEL-XXXXX, chép link, gửi tới giải nhóm khi mở từ trang giải), thẻ ở sảnh chờ (tạo phòng trước rồi mới đấu,
 // ô nhập mã), sảnh phòng khi mở `?phong=` (lời thách đấu, luật, nút đấu), bảng kết quả phòng. Server chấm lại mọi lượt; giao diện chỉ hiển
 // thị con số API trả. Người chưa đấu không thấy lợi nhuận của ai trên bảng.
-import { ArrowRight, Check, Clock3, Coins, Copy, Crown, DoorOpen, Handshake, Hourglass, LoaderCircle, RefreshCw, Repeat, Send, ShieldX, Swords, UserRound, Users } from "lucide-react";
+import { ArrowRight, Check, Copy, Crown, DoorOpen, Handshake, History, Hourglass, LoaderCircle, RefreshCw, Send, ShieldX, Swords, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -15,7 +15,7 @@ import { pnlTone } from "@/components/paper/labels";
 import { createDuelRoom } from "@/lib/api";
 import { fmtDateTime, fmtMoney, fmtPct2 } from "@/lib/format";
 import { DUEL_GAME_HREF } from "@/lib/market";
-import { ROOM_PARAM, readSeen, round2, roomUrl, type DuelOrder, type DuelRoom, type DuelRoomEntry, type Outcome } from "@/lib/games/duel";
+import { ROOM_PARAM, isNetRules, readSeen, round2, roomUrl, type DuelRoom, type DuelRoomEntry, type Outcome } from "@/lib/games/duel";
 
 const OUTCOME: Record<Outcome, { label: string; cls: string; icon: typeof Crown }> = {
   win: { label: "Thắng chủ phòng", cls: "text-pos", icon: Crown },
@@ -54,10 +54,11 @@ function CodeBox({ code }: { code: string }) {
   );
 }
 
-/** Sau trận với bot: tạo phòng để bạn bè đấu đúng biểu đồ này với lệnh của bạn. */
-export function ChallengeCreate({ scenarioId, orders, league }: {
+/** Sau trận với bot: tạo phòng để bạn bè đấu đúng biểu đồ này với các lựa chọn của bạn. */
+export function ChallengeCreate({ scenarioId, picks, league }: {
   scenarioId: string;
-  orders: DuelOrder[];
+  /** 10 lựa chọn vừa chơi */
+  picks: string;
   /** Mở trận từ trang giải nhóm (`?giai=`): lời thách đấu gửi tới thành viên giải */
   league: { code: string; name: string } | null;
 }) {
@@ -70,7 +71,7 @@ export function ChallengeCreate({ scenarioId, orders, league }: {
     setBusy(true);
     setError(null);
     try {
-      setRoom(await createDuelRoom({ scenarioId, orders, league: league?.code ?? null }));
+      setRoom(await createDuelRoom({ scenarioId, picks, league: league?.code ?? null }));
     } catch (e) {
       setError(errMessage(e, "Không tạo được phòng thách đấu.").message);
     } finally {
@@ -90,7 +91,7 @@ export function ChallengeCreate({ scenarioId, orders, league }: {
             ? league
               ? <>Thành viên <b className="text-fg">{league.name}</b> đã nhận thông báo. Phòng mở 7 ngày, mỗi người đấu một lần.</>
               : "Gửi mã hoặc link cho bạn bè. Phòng mở 7 ngày, mỗi người đấu một lần."
-            : <>Bạn bè chơi đúng biểu đồ này, lệnh của bạn chạy như bóng ma theo từng nến{league && <> · gửi tới giải nhóm <b className="text-fg">{league.name}</b></>}.</>}
+            : <>Bạn bè chơi đúng biểu đồ này, đấu với các lựa chọn của bạn{league && <> · gửi tới giải nhóm <b className="text-fg">{league.name}</b></>}.</>}
         </p>
         {error && <p className="m-0 mt-1 text-sm text-neg" role="alert">{error}</p>}
       </div>
@@ -177,7 +178,7 @@ function CodeForm({ id, label = "Vào phòng" }: { id: string; label?: string })
       <div className="flex gap-2">
         <label htmlFor={id} className="sr-only">Mã phòng thách đấu</label>
         <input
-          id={id} value={code} onChange={(e) => { setCode(e.target.value); setError(null); }} placeholder="DUEL-XXXXX" maxLength={12}
+          id={id} value={code} onChange={(e) => { setCode(e.target.value); setError(null); }} placeholder="Mã DUEL-XXXXX" maxLength={12}
           autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-invalid={!!error} aria-describedby={error ? `${id}-err` : undefined}
           className={cx(
             "h-10 min-w-0 flex-1 rounded-lg border bg-surface px-3 font-mono text-sm tracking-wider text-fg uppercase placeholder:text-faint focus-visible:outline-2 focus-visible:outline-game-accent",
@@ -192,13 +193,15 @@ function CodeForm({ id, label = "Vào phòng" }: { id: string; label?: string })
 }
 
 /** Sảnh của phòng thách đấu (`?phong=`): ai thách đấu, luật, đấu lượt của mình hoặc xem bảng; mã sai thì nhập lại. */
-export function RoomLobby({ code, room, loading, error, onAccept, onBots, onReload }: {
+export function RoomLobby({ code, room, loading, error, onAccept, onReview, onBots, onReload }: {
   code: string;
   room: DuelRoom | null;
   loading: boolean;
   /** `missing`: không có phòng với mã này (404) */
   error: { message: string; missing: boolean } | null;
   onAccept: () => void;
+  /** Mở lại màn tổng kết lượt đã đấu */
+  onReview: () => void;
   onBots: () => void;
   onReload: () => void;
 }) {
@@ -221,10 +224,10 @@ export function RoomLobby({ code, room, loading, error, onAccept, onBots, onRelo
                 {room.owner.you
                   ? room.owner.played
                     ? "Gửi mã cho bạn bè. Mỗi lượt đấu xong bạn nhận thông báo kết quả."
-                    : "Gửi mã cho bạn bè, rồi đấu lượt của bạn lúc nào cũng được trong 7 ngày. Người đấu sau thấy lệnh của người đấu trước chạy như bóng ma."
+                    : "Gửi mã cho bạn bè, rồi đấu lượt của bạn lúc nào cũng được trong 7 ngày. Người đấu sau đấu với các lựa chọn của người đấu trước."
                   : !room.owner.played
                     ? "Chủ phòng chưa đấu: bạn đấu trước trên biểu đồ này, kết quả có khi chủ phòng đấu xong."
-                    : "Cùng biểu đồ, cùng số vốn. Lệnh của chủ phòng chạy như bóng ma theo từng nến: ai có tài sản cao hơn sau phí, thuế thì thắng."}
+                    : "Cùng biểu đồ, cùng số vốn. Ai có tài sản cao hơn sau phí, thuế thì thắng."}
               </p>
             )}
             {room?.league && (
@@ -247,9 +250,18 @@ export function RoomLobby({ code, room, loading, error, onAccept, onBots, onRelo
           {room && (
             <>
               <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0" aria-label="Thông số trận">
-                <Fact icon={Coins} label="Vốn mỗi bên" value={fmtMoney(room.rules.capitalVnd)} />
-                <Fact icon={Clock3} label="Thời lượng" value={`${room.rules.runBars} giây`} sub={`${room.rules.leadBars} nến đọc trước, ${room.rules.runBars} nến chạy`} />
-                <Fact icon={Repeat} label="Lượt lệnh" value={`${room.rules.maxBuys} Mua · ${room.rules.maxSells} Bán`} />
+                <Fact label="Vốn mỗi bên" value={fmtMoney(room.rules.capitalVnd)} />
+                {isNetRules(room.rules) ? (
+                  <>
+                    <Fact label="Số hiệp" value={`${room.rules.rounds} hiệp`} />
+                    <Fact label="Mỗi hiệp" value={`${room.rules.roundBars} nến`} />
+                  </>
+                ) : (
+                  <>
+                    <Fact label="Luật cũ" value={`${room.rules.runBars} giây`} />
+                    <Fact label="Lượt lệnh" value={`${room.rules.maxBuys} Mua · ${room.rules.maxSells} Bán`} />
+                  </>
+                )}
               </ul>
               <p className="m-0 text-[13px] text-muted">
                 {room.open ? <>Nhận thách đấu tới <b className="text-fg-2 tabular-nums">{fmtDateTime(room.expiresAt)}</b></> : "Phòng đã hết hạn nhận thách đấu, chỉ còn xem bảng."}
@@ -265,6 +277,9 @@ export function RoomLobby({ code, room, loading, error, onAccept, onBots, onRelo
               <Button autoFocus onClick={onAccept} className="inline-flex h-12 items-center gap-2 px-6 text-[15px]">
                 <Swords className="size-4" aria-hidden />{ownerTurn ? "Đấu lượt của bạn" : "Nhận thách đấu"} <ArrowRight className="size-4" aria-hidden />
               </Button>
+            )}
+            {room?.played && room.myPicks && (
+              <Button variant="ghost" onClick={onReview} className="inline-flex items-center gap-2"><History className="size-4" aria-hidden />Xem lại trận</Button>
             )}
             <Button variant={can ? "ghost" : "primary"} autoFocus={!can && !error} onClick={onBots} className="inline-flex items-center gap-2">
               <UserRound className="size-4" aria-hidden />Đấu với bot
@@ -288,7 +303,7 @@ export function RoomLobby({ code, room, loading, error, onAccept, onBots, onRelo
             </>
           ) : loading ? <div className="h-40 animate-pulse rounded-xl bg-sunken" aria-hidden /> : null}
           <p className="m-0 text-xs leading-relaxed text-muted">
-            Server chấm lại lệnh của mọi người theo cùng luật khớp, phí, thuế. Mã cổ phiếu và ngày chỉ công bố sau khi đấu xong.
+            Mã cổ phiếu và ngày chỉ công bố sau khi đấu xong.
             Dữ liệu quá khứ để luyện phản xạ, không phải khuyến nghị mua bán.
           </p>
         </div>
@@ -342,12 +357,11 @@ export function RoomResult({ room, submit, onRetry, onRoom }: {
   );
 }
 
-function Fact({ icon: Icon, label, value, sub }: { icon: typeof Clock3; label: string; value: string; sub?: string }) {
+function Fact({ label, value }: { label: string; value: string }) {
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-lg border border-line bg-raised px-2.5 py-2">
-      <span className="flex items-center gap-1.5 text-xs text-muted"><Icon className="size-3.5 shrink-0 text-game-accent" aria-hidden />{label}</span>
+      <span className="text-xs text-muted">{label}</span>
       <span className="text-[13px] font-bold text-fg tabular-nums sm:text-base">{value}</span>
-      {sub && <span className="text-[11px] leading-tight text-muted">{sub}</span>}
     </li>
   );
 }
@@ -370,22 +384,20 @@ export function JoinRoomCard({ league }: { league: { code: string; name: string 
     }
   };
   return (
-    <div className="game-card-hi relative flex flex-col gap-3 overflow-hidden rounded-xl border border-transparent p-3.5 ring-1 ring-game-duel/30">
-      <div aria-hidden className="pointer-events-none absolute -top-12 -right-10 size-32 rounded-full bg-game-duel/20 blur-2xl" />
-      <h2 className="relative m-0 flex items-center gap-2 text-sm font-black tracking-wide text-fg uppercase"><Users className="size-4.5 text-game-duel" aria-hidden />Thách đấu bạn bè (PvP)</h2>
-      <p className="relative m-0 text-xs leading-relaxed text-fg-2">
-        Tạo phòng để lấy mã gửi bạn bè. Hai bên đấu cùng một biểu đồ, ai đấu trước cũng được.
+    <section aria-labelledby="duel-friends" className="game-card grid items-center gap-3 rounded-2xl p-4 sm:px-7 md:grid-cols-[1.2fr_auto_minmax(0,1fr)] md:gap-6">
+      <div>
+      <h2 id="duel-friends" className="m-0 flex items-center gap-2 text-lg font-bold text-fg"><Users className="size-5 text-game-duel" aria-hidden />Thách đấu bạn bè</h2>
+      <p className="m-0 mt-1 text-sm leading-snug text-fg-2">
+        Hai bên đấu cùng một biểu đồ, ai đấu trước cũng được.
         {league && <> Lời thách đấu gửi tới giải nhóm <b className="text-fg">{league.name}</b>.</>}
       </p>
-      <Button onClick={create} disabled={busy} aria-busy={busy} className="relative inline-flex h-11 items-center justify-center gap-2">
+      {error && <p className="m-0 mt-1 text-xs text-neg" role="alert">{error}</p>}
+      </div>
+      <Button onClick={create} disabled={busy} aria-busy={busy} className="inline-flex h-11 items-center justify-center gap-2">
         {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : league ? <Send className="size-4" aria-hidden /> : <Swords className="size-4" aria-hidden />}
         {busy ? "Đang tạo phòng..." : league ? "Tạo phòng, gửi tới giải" : "Tạo phòng thách đấu"}
       </Button>
-      {error && <p className="relative m-0 text-xs text-neg" role="alert">{error}</p>}
-      <div className="relative flex flex-col gap-1.5 border-t border-line pt-2.5">
-        <p className="m-0 text-xs text-muted">Có mã của bạn bè?</p>
-        <CodeForm id="duel-code" />
-      </div>
-    </div>
+      <CodeForm id="duel-code" />
+    </section>
   );
 }

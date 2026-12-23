@@ -9,12 +9,13 @@ import { ArrowDownRight, ArrowUpRight, Wallet, Zap } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 import { pnlTone } from "@/components/paper/labels";
 import { fmtBoardPrice, fmtInt, fmtMoney, fmtPct2, fmtWeight } from "@/lib/format";
-import { round2, type DuelFill, type DuelRules } from "@/lib/games/duel";
+import { round2 } from "@/lib/games/duel";
+import type { ClassicRules, DuelFill } from "@/lib/games/duelClassic";
 
 export type DuelNotice = { key: number; text: string; tone: "pos" | "neg" | "muted" };
 
 export function DuelControls({ rules, entry, holdPct, cash, buys, sells, canBuy, canSell, onBuy, onSell, buyPreview, sellPreview, locked, notice }: {
-  rules: DuelRules;
+  rules: ClassicRules;
   /** Lệnh Mua của vị thế đang giữ; null khi toàn tiền mặt */
   entry: DuelFill | null;
   /** Lãi lỗ tạm tính của vị thế đang giữ, % so với tiền bỏ ra */

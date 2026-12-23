@@ -16,7 +16,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 1 | Đấu trí bảng điện | Giải tháng (#86) và giải nhóm (#102), đổi tên từ Giải đấu | Đang mở, `/giai-dau` |
 | 2 | Bắt Nhịp Sóng Wyckoff | Chart Replay Challenge, mục dưới | Đang mở, `/tro-choi/bat-nhip-song` |
 | 6 | Thám Tử Báo Cáo Tài Chính | Financial Red-Flag Hunter: soi báo cáo tài chính 4 quý của doanh nghiệp hư cấu, khoanh vùng điểm mù, [mục dưới](#thám-tử-báo-cáo-tài-chính) | Đang mở, `/tro-choi/tham-tu-bctc` |
-| 7 | Đấu Trường Nến Mù | Đấu 1v1 với bot trên biểu đồ ẩn danh, 60 nến chạy mỗi giây một nến, [mục dưới](#đấu-trường-nến-mù) | Đang mở, `/tro-choi/dau-truong-nen-mu` |
+| 7 | Đấu Trường Nến Mù | Đấu 1v1 với bot trên biểu đồ ẩn danh, 10 hiệp giăng lưới cắt lỗ, để lãi chạy, [mục dưới](#đấu-trường-nến-mù) | Đang mở, `/tro-choi/dau-truong-nen-mu` |
 | 8 | Dự Đoán Phiên Mai | Daily Market Pulse: mỗi phiên gieo 10 hạt lên 5 ô của hai luống (VN-Index, khối lượng HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
 | 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, đoán pha trên vòng quay, chia vốn vào 4 lớp tài sản, xử lý cú sốc 10 giây, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
 | 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: mở từng quả cân là chỉ số của doanh nghiệp hư cấu, gõ búa tìm quả rỗng ruột, chốt Rẻ / Hợp lý / Đắt, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
@@ -154,33 +154,46 @@ Financial Red-Flag Hunter, rèn kỹ năng đọc báo cáo tài chính của kh
 
 ## Đấu Trường Nến Mù
 
-Đấu 1v1 trên một biểu đồ ẩn danh, rèn phản xạ và kỷ luật vào ra lệnh. Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-dau-truong-nen-mu`; giai đoạn 1 (đấu với AI) và giai đoạn 2 (thách đấu bạn bè, [bên dưới](#thách-đấu-bạn-bè)) đã làm. Đường dẫn `/tro-choi/dau-truong-nen-mu`, thẻ thứ 7 ở `/tro-choi`, mục con trong menu Trò chơi. Luồng: **sảnh chờ → đếm ngược 3 giây → 60 nến chạy → tổng kết**.
+Đấu 1v1 trên một biểu đồ ẩn danh. Bản đầu duyệt ngày 05/12/2026 (60 nến chạy mỗi giây một nến, Mua tất tay, Bán hết). Từ ngày 23/12/2026 đổi sang **luật lưới đỡ** (mockup duyệt cùng ngày, nhánh `improve/103-dau-truong-luoi-do`), giữ nguyên [Thách đấu bạn bè](#thách-đấu-bạn-bè) và [Giọt Sương](#giọt-sương). Đường dẫn `/tro-choi/dau-truong-nen-mu`. Luồng: **sảnh → 10 hiệp → tổng kết**.
 
-**Luật trận** (`wyckoff/duel.py`, `web/lib/games/duel.ts`):
+### Luật lưới đỡ
 
-- 80 nến ngày: 20 nến hiện sẵn, 60 nến chạy, mỗi giây một nến. Đồng hồ `60s → 00s`. Nến đánh số 1–80 ở mọi chỗ (trục biểu đồ "Nến N", HUD `Nến N/80`, nhật ký, sự kiện ở tổng kết); số nến, thời lượng, số lượt ở mọi màn lấy từ `rules` server trả.
-- Hai bên cùng vốn, phí mỗi chiều và thuế bán theo `config/paper.yaml` (100.000.000 đ, 0,15%, 0,1%), tối đa 3 lượt Mua và 3 lượt Bán.
-- **MUA ALL-IN** (phím B): mua số lô 100 lớn nhất mà tiền mặt trả được cả phí; đang giữ thì không mua thêm. **BÁN HẾT** (phím S). Khớp ở giá đóng cửa của nến đang hiện; lệnh đặt được từ nến 21 tới nến 79. Nút ghi trước hậu quả nếu bấm ngay ("≈ 3.900 cp, trả 99.712.000 đ", "nhận ≈ ..."), "Lượt cuối" khi còn một lượt; lệnh khớp hoặc bị từ chối (hết lượt, đang giữ, tạm dừng, đếm ngược) có dòng phản hồi dưới hai nút.
-- Hết giờ: màn **HẾT GIỜ** 1,6 giây ghi khối lượng và giá tự tất toán ở nến 80, rồi sang tổng kết. Hòa khi chênh lợi nhuận dưới 0,1 điểm % (`DRAW_PCT`, cùng số ở server).
-- Hết nến thứ 60 thì tự tất toán ở giá đóng cửa nến cuối (không tính lượt Bán). Tài sản = tiền mặt + cổ phiếu theo giá đóng cửa.
-- Tiền là số nguyên đồng, phí, thuế làm tròn tới đồng nửa đồng lên như `pct_of`. Đây là ngoại lệ của `.claude/rules/money.md` (giao diện tự tính phí): trận chạy ở trình duyệt nên `lib/games/duel.ts` chép đúng công thức của `Book` ở server; đã đối chiếu từng lệnh của bot trên 6 kịch bản tổng hợp, trùng tới từng đồng. Giai đoạn 2 server chấm lại bằng `Book`.
-- Kết quả: chênh % lợi nhuận dưới 0,1 điểm là **HÒA** (+10 Hạt Mầm), cao hơn là **CHIẾN THẮNG** (+20), thấp hơn là **THẤT BẠI** (+5).
+Vì sao đổi: luật cũ thưởng phản xạ và không có khái niệm rủi ro. Luật mới bắt chọn mức cắt lỗ trước khi vào, và thưởng thói quen tốt kể cả khi thua, vì một trận 60 nến phần lớn vẫn là may rủi.
 
-**Ba bot** chạy ở server (khác kế hoạch ghi TypeScript: để kiểm bằng pytest trong CI và để giai đoạn 2 chấm lại cùng chỗ). `run_bot` đi lần lượt từng phiên, mỗi bước chỉ đưa cho bot các nến tới phiên đó và đúng một số ngẫu nhiên (seed theo kịch bản và bot), nên cắt dữ liệu tại phiên i thì lệnh tới phiên i không đổi (`tests/test_duel.py::test_bot_khong_look_ahead`). Bot cũng giới hạn 3 Mua, 3 Bán, không mở vị thế ở 3 phiên cuối, tái đấu ra đúng các lệnh cũ.
+- 80 nến ngày: 20 nến hiện sẵn, rồi 10 hiệp, mỗi hiệp 6 nến. Đầu hiệp mỗi bên chọn một thẻ, hai thẻ cùng lật, nến mới chạy. Không giới hạn giờ.
+- **Lưới** là mức cắt lỗ, đo bằng độ rung (ATR 14 nến). Lệnh khớp ở giá đóng cửa nến cuối trước hiệp.
 
-| Bot | Độ khó | Quy tắc |
+| Đang | Thẻ | Mã | Nghĩa |
+|---|---|---|---|
+| Đứng ngoài | Đứng ngoài | `O` | Chờ hiệp sau |
+| | Vào, lưới gần | `N` | Lưới cách giá 1,2 độ rung: mua nhiều, dễ ngã |
+| | Vào, lưới xa | `F` | Lưới cách giá 2,5 độ rung: mua ít, khó ngã |
+| Giữ cổ phiếu | Giữ lưới | `H` | Để yên |
+| | Kéo lưới lên | `U` | Lưới lên cách giá 2 độ rung, không bao giờ hạ; nút khóa khi không cao hơn |
+| | Bán hết | `X` | Về đứng ngoài |
+
+- Khối lượng tính theo lưới để chạm lưới mất cỡ 2% vốn, chẵn lô 100, không quá tiền mặt. Nến có giá thấp nhất chạm lưới thì bán hết ở giá lưới, mở cửa đã thấp hơn thì bán ở giá mở cửa ("ngã"). Hết trận tất toán ở giá đóng cửa nến 80. Phí, thuế theo `config/paper.yaml`, tiền là số nguyên đồng.
+- Lợi nhuận cao hơn thì thắng, chênh dưới 0,1 điểm % là hòa. Cả trận không vào sân thì không được thắng và không có đai.
+- **Ba đai kỷ luật**, mất khi phạm lỗi ít nhất một lần: *Không bắt dao rơi* (vào khi giá ở nửa dưới biên 20 nến và nền giá đang dốc xuống), *Ngã thì nghỉ một hiệp* (vào lại ngay hiệp sau khi ngã), *Không bán non* (bán khi lãi từ 2,5 độ rung trở xuống).
+- **Hạt Mầm**: thắng 8, hòa 4, mỗi đai 4, tối đa 20. Trận với bot do server chấm lại cả thắng thua, đai, Hạt Mầm từ 10 lựa chọn (`detail.picks`).
+
+**Đối thủ và hệ thống** chạy ở server, chỉ nhận số đo của các nến đã hiện (`feats`), mỗi hiệp hai số ngẫu nhiên theo seed của kịch bản và bot (`tests/test_duel_net.py::test_khong_nhin_truoc`):
+
+| Bên | Vào sân | Khi đang giữ |
 |---|---|---|
-| Tập sự (`novice`) | Dễ | Mua đuổi nến xanh có thân từ 1,5 lần trung bình 10 phiên (70%) hoặc mua cảm tính (6% mỗi phiên); cắt lỗ muộn -12%, chốt non khi lãi từ 3% (30%), bán cảm tính (4%) |
-| Trader Kỷ Luật (`disciplined`) | Vừa | Mua khi đóng cửa vượt đỉnh 10 phiên với khối lượng trên trung bình 20 phiên; cắt lỗ -5%, chốt +10% |
-| Composite Man Bot (`composite`) | Khó | Hỗ trợ, kháng cự là đáy, đỉnh của 20 nến đầu. Mua ở Spring (thủng hỗ trợ, khối lượng dưới trung bình, đóng cửa lấy lại hỗ trợ; mức sai là đáy Spring) hoặc SOS (nến tăng đóng cửa vượt kháng cự, khối lượng từ 1,8 lần; mức sai là 98% kháng cự). Bán khi có UTAD (vượt đỉnh 20 phiên rồi đóng cửa lại dưới, khối lượng thấp, đang lãi) hoặc đóng cửa thủng mức sai |
+| Tập sự (Dễ) | Lưới gần khi giá vừa tăng hơn 0,8 độ rung, vừa ngã, hoặc cảm tính (30%) | Lãi trên 2% thì bán (60%), không kéo lưới |
+| Trader Kỷ Luật (Vừa) | Lưới xa khi giá ở một phần tư trên của biên 20 nến và khối lượng tăng | Có lãi là kéo lưới |
+| Composite Man (Khó) | Lưới gần ở vùng thấp vắng người, hoặc ở đỉnh đông người | Kéo lưới khi lãi trên 1,5 độ rung, bán ở đỉnh vắng người |
+| Hệ thống | Lưới gần khi giá ở nửa trên và nền giá dốc lên hơn 0,5 độ rung; không vào ở hiệp cuối | Để yên, chỉ kéo khi lãi trên 6 độ rung |
 
-Giao diện theo cùng ngôn ngữ với Thám Tử Báo Cáo Tài Chính (người dùng yêu cầu 05/12/2026), màu nhận diện xanh điện `game-accent`.
+Kiểm trên 2.205 đoạn thật của 176 mã (23/12/2026, bản tính của mockup): lợi nhuận trung bình mỗi trận của hệ thống 0,82%, Composite Man 0,56%, Trader Kỷ Luật 0,48%, Tập sự -0,24%, chọn bừa 0,16%. Chọn bừa nhưng bỏ cả ba lỗi của đai thì hơn 0,46 ± 0,12 điểm %. Đây là phép đo để cân bằng trò chơi trên dữ liệu đã có, không phải kiểm chứng giao dịch theo `docs/h8-investigation.md`.
 
-**Sảnh chờ** (`DuelLobby`), hai cột như sảnh Thám Tử: cột chính có tên, ba thông số (vốn, 60 giây, 3 Mua · 3 Bán, lấy từ luật server trả), ô luật chấm và phí, danh sách chọn đối thủ (`role="radiogroup"`, phím mũi tên đổi đối thủ; mỗi thẻ có tên, nhãn độ khó Dễ / Vừa / Khó, sao, Cắt lỗ và Chốt lời tách nhãn để so nhanh), nút **Vào trận** và Hạt Mầm; cột phụ có cách chơi 3 bước, quy tắc của đối thủ đang chọn (bảng Vào lệnh, Cắt lỗ, Chốt lời khớp với bot ở `wyckoff/duel.py`), thành tích (thắng, hòa · thua, kỷ lục % lợi nhuận), thẻ Thách đấu bạn bè (nút Tạo phòng thách đấu, ô nhập mã `DUEL-XXXXX`), ghi chú. Trận kế tiếp được tải sẵn khi mở sảnh nên bấm **Vào trận** là chơi ngay; bấm lúc đang tải thì chờ đúng lượt tải đó.
+### Màn hình đấu trường
 
-**Sàn đấu** (`DuelGame`): thanh trạng thái (`DuelHud`, kiểu HUD của Thám Tử: ô icon, tên, Nến N/80 và trạng thái Sắp bắt đầu / Đang chạy / Tạm dừng / Hết giờ; % lãi lỗ và tài sản của Bạn và đối thủ hai bên đồng hồ vòng 60 giây, đỏ ở 10 giây cuối; nút tạm dừng; dải Thế trận là thanh kéo co lệch 5% bề rộng cho mỗi điểm % chênh lệch, tối đa 45%, kèm "Bạn dẫn 1,23 điểm %"); bàn đấu `lg:grid-cols-12`: cột trái 8 phần là biểu đồ có đầu khung "MÃ ẨN DANH" (`DuelChart`: khung cố định 80 phiên, thêm nến bằng `series.update`, mũi tên đậm `MUA @ 24.55` / `BÁN @ 28.20` của người chơi, mũi tên nhỏ màu `game-accent` của đối thủ, đường "Giá vốn" vàng khi đang giữ); thông báo ngắn icon `Zap` khi đối thủ khớp lệnh, đếm ngược trong vòng tròn; cột phải 4 phần là bàn lệnh (`DuelControls`: tiêu đề **RA LỆNH: MUA HAY BÁN?**, ô vị thế "100% tiền mặt" hoặc "Đang giữ ... lãi lỗ tạm tính", hai nút lớn có ô phím B / S, chấm số lượt còn lại và lý do khi bị khóa) và Nhật ký trận (`DuelLog`, lệnh hai bên mới nhất ở trên, chỉ màn rộng). Điện thoại: bàn lệnh dính ở đáy màn, đồng hồ nhỏ nổi phía trên. Giá hiển thị kiểu bảng điện (`fmtBoardPrice`), tiền đủ đồng. Phím P hoặc Esc tạm dừng, rời tab tự tạm dừng, biểu đồ bị che khi tạm dừng; hộp tạm dừng có **Tiếp tục** và **Bỏ trận** (không tính kết quả; lượt đấu phòng chưa ghi nên vào lại đấu từ đầu). Đang đấu phòng mà đóng tab, tải lại thì trình duyệt hỏi trước. Nhật ký ghi lý do lệnh của bot. Dòng miễn trừ: "Dữ liệu lịch sử để luyện phản xạ, không phải khuyến nghị mua bán".
-
-**Tổng kết** (`DuelSummary`, thẻ căn giữa như tổng kết Thám Tử): biểu tượng, CHIẾN THẮNG / HÒA / THẤT BẠI, câu giải thích bằng số (lợi nhuận hai bên, chênh bao nhiêu điểm % hoặc luật hòa; đã trừ phí, thuế; giá tự tất toán), ba chỉ số đếm dần (lợi nhuận của bạn, của đối thủ, Hạt Mầm kèm tổng; pháo giấy màu token khi thắng hoặc lập kỷ lục, tắt khi giảm chuyển động); bảng đối chiếu tài sản cuối, lệnh đã dùng, phí và thuế đã trả, pha xử lý đỉnh nhất (cặp Mua → Bán có tỷ suất cao nhất, tính cả phí thuế); công bố mã, khoảng ngày, nhóm kịch bản, % giá 60 nến chạy, pha cuối đoạn và các sự kiện engine ghi nhận (Spring · nến 34...), ngày hiển thị `dd/mm/yyyy`, kịch bản tổng hợp ghi "Mã mô phỏng"; biểu đồ cả trận với lệnh hai bên; nút **Trận mới** (biểu đồ chưa chơi, cùng bot), **Đấu lại biểu đồ này** (đã biết diễn biến nên không cộng Hạt Mầm, không tính thành tích), **Đổi đối thủ**, **Trò chơi khác**. Hạt Mầm cộng vào ví chung ở server ([Sảnh Gieo Hạt](#sảnh-gieo-hạt), tối đa 20 mỗi trận, 20 trận có thưởng mỗi ngày), thành tích (`mamola.duel.record`), kịch bản đã chơi (`mamola.duel.seen`, 1.000 mã gần nhất) lưu `localStorage`, không lưu server, không đổi ra XP, Ngọc hay gói.
+- **Sảnh** (`DuelLobby`): ba bước chơi bằng hình, chọn đối thủ (`radiogroup`, phím mũi tên), thẻ Thách đấu bạn bè. Trận kế tiếp được tải sẵn.
+- **Trận** (`NetMatch`, `NetChart`): % hai bên, số hiệp, thanh kéo co; biểu đồ SVG tự vẽ, cửa sổ trượt 52 nến (điện thoại 34), nhân vật đứng trên lưới ở đúng mức giá, vạch "gần", "xa", "kéo tới đây" trước khi chọn; ba thẻ (phím 1, 2, 3). Bỏ trận thì không tính. Đang đấu phòng mà đóng tab thì trình duyệt hỏi trước.
+- **Tổng kết** (`NetSummary`): kết quả của bạn, đối thủ, hệ thống; mã và khoảng ngày; ba đai (lỡ ở hiệp nào); biểu đồ cả trận với đường giữ của bạn và hệ thống; lưới 10 hiệp, bấm để đọc vì sao hệ thống chọn như vậy (mã lý do từ server, câu chữ ở `words.ts`).
+- Giảm chuyển động: thẻ hiện ngắn hơn, nến chạy nhanh, không rung.
 
 ### Kịch bản đấu trường
 
@@ -205,20 +218,24 @@ File nằm cạnh `replay_bank.json` (mặc định `data/course/`, không commi
 
 #### API
 
-`POST /api/games/duel/round` (đã đăng nhập), thân `{"seen": [mã kịch bản đã chơi]}` (tối đa 3.000). Trả `{source, scenario, total, unseen}`: `source` là `real` hoặc `synthetic`; `scenario` gồm 80 nến, thông tin công bố, `bots` (lệnh và tài sản cuối của cả ba bot, tiền bằng đồng) và `rules` (vốn, phí, thuế, lô, số lượt, 20 + 60 nến). Chọn nhóm ngẫu nhiên trong các nhóm còn kịch bản chưa chơi rồi chọn trong nhóm; chơi hết thì chơi lại. Chỉ đọc, không cần `confirm`.
+`POST /api/games/duel/round` (đã đăng nhập), thân `{"seen": [mã kịch bản đã chơi]}` (tối đa 3.000). Trả `{source, scenario, total, unseen}`: `source` là `real` hoặc `synthetic`; `scenario` gồm 80 nến, thông tin công bố, `bots` (10 lựa chọn của từng bot, dạng `"ONHU..."`), `system` (`picks`, `why`) và `rules` (`version: 2`, vốn, phí, thuế, số hiệp, khoảng cách lưới, mức thưởng). Một nửa số trận có sóng tăng từ 15% (`has_rally`), nửa còn lại không. Chọn nhóm ngẫu nhiên trong các nhóm còn kịch bản chưa chơi rồi chọn trong nhóm; chơi hết thì chơi lại. Chỉ đọc, không cần `confirm`.
 
 | File | Vai trò |
 |---|---|
-| `wyckoff/duel.py` | Luật (`DuelRules` từ `PaperConfig`), sổ lệnh `Book`, ba bot, `run_bot`, `with_bots`, kịch bản tổng hợp |
+| `wyckoff/duel_net.py` | Luật lưới đỡ: số đo, sổ tiền, đai, ba bot, hệ thống, `play`, `judge` |
+| `wyckoff/duel.py` | `DuelRules` từ `PaperConfig`, kịch bản tổng hợp; `Book`, `score_orders` của luật cũ |
 | `wyckoff/duel_bank.py`, `scripts/build_duel_bank.py` | Ngân hàng biểu đồ thật, `pick_one`, `DuelBank` (đọc lại file khi đổi, chưa có file thì kịch bản tổng hợp) |
 | `wyckoff/web/game_routes.py` | `POST /api/games/duel/round`, route phòng thách đấu |
 | `wyckoff/duel_rooms.py` | Phòng thách đấu: bảng `game_duels`, `game_duel_entries`, `DuelRoomStore`, tin cho bảng tin giải nhóm |
-| `web/lib/games/duel.ts` | Kiểu dữ liệu, `buyAll`, `sellAll`, `botBookAt`, `navOf`, chấm trận, pha xử lý đỉnh nhất, thông tin bot, `localStorage` |
-| `web/components/games/duel/DuelGame.tsx` | Điều phối: tải sẵn, đếm ngược, nến chạy, tạm dừng, bỏ trận, phím tắt, phản hồi lệnh, thông báo đối thủ, hết giờ và tất toán, gửi lượt đấu phòng (Gửi lại khi lỗi) |
-| `web/components/games/duel/DuelLobby.tsx`, `DuelHud.tsx`, `DuelChart.tsx`, `DuelControls.tsx`, `DuelSummary.tsx` | Sảnh chờ, thanh trạng thái, biểu đồ, bàn lệnh và nhật ký trận, tổng kết |
+| `web/lib/games/duelNet.ts` | Bản chép luật để chạy nến, đối chiếu từng đồng với `web/lib/fixtures/duel-net.json` |
+| `web/lib/games/duel.ts` | Kiểu dữ liệu, đối thủ, phòng, biểu đồ đã chơi (`localStorage`) |
+| `web/components/games/duel/DuelGame.tsx` | Điều phối: tải sẵn, phòng, gửi kết quả |
+| `web/components/games/duel/` `DuelLobby`, `NetMatch`, `NetChart`, `NetSummary`, `pictures`, `words` | Sảnh, trận, biểu đồ, tổng kết, hình vẽ, câu chữ |
+| `web/components/games/duel/classic/`, `web/lib/games/duelClassic.ts` | Luật cũ, chỉ cho phòng tạo trước ngày đổi luật |
 | `web/components/games/duel/DuelRoom.tsx` | Thẻ tạo phòng sau trận, sảnh phòng `?phong=`, bảng của phòng, ô nhập mã |
 | `web/app/tro-choi/dau-truong-nen-mu/page.tsx` | Route |
-| `tests/test_duel.py` | Luật khớp lệnh, bot không look-ahead và đúng luật, kịch bản, API |
+| `tests/test_duel_net.py`, `web/lib/duelNet.test.mjs` | Lưới, đai, thưởng, không nhìn trước, bộ số đối chiếu (đổi luật thì chạy `python -m tests.test_duel_net`) |
+| `tests/test_duel.py` | Sổ lệnh luật cũ, kịch bản, API |
 | `tests/test_duel_rooms.py` | Chấm lại nhật ký lệnh, phòng, bóng ma, một lượt mỗi người, tạo trước chủ phòng đấu sau, hết hạn, giải nhóm, API |
 
 ### Thách đấu bạn bè
@@ -228,12 +245,14 @@ Giai đoạn 2, cùng nhánh, làm ngày 05/12/2026. Đấu **không đồng th�
 - **Tạo trước ở sảnh chờ** (người dùng yêu cầu 05/12/2026: không cần đấu bot trước): thẻ Thách đấu bạn bè có nút **Tạo phòng thách đấu**, server chọn một biểu đồ chưa chơi (gửi kèm danh sách đã chơi như `round`), cấp mã rồi mở sảnh phòng. Chủ phòng gửi mã, đấu lượt của mình lúc nào cũng được trong 7 ngày.
 - **Sau một trận với bot**: màn tổng kết có thẻ **Tạo phòng thách đấu**, lượt của chủ phòng là trận vừa chơi.
 
-Bóng ma của người nhận là chủ phòng; chủ phòng chưa đấu thì người nhận đấu một mình (HUD ghi "… (chưa đấu)"), màn tổng kết là **ĐÃ GHI KẾT QUẢ**, chưa cộng Hạt Mầm. Chủ phòng đấu sau thì bóng ma là người đã đấu trước nhất; server điền kết quả cho mọi người đã đấu (luôn so với chủ phòng) và báo từng người.
+Bóng ma của người nhận là chủ phòng; chủ phòng chưa đấu thì người nhận đấu một mình (HUD ghi "… (chưa đấu)"), màn tổng kết ghi **Đã xong lượt của bạn**, không cộng Hạt Mầm. Chủ phòng đấu sau thì bóng ma là người đã đấu trước nhất; server điền kết quả cho mọi người đã đấu (luôn so với chủ phòng) và báo từng người.
 
-1. Tạo từ trận với bot: Trình duyệt gửi mã kịch bản và nhật ký lệnh (`[{i, side}]`, chỉ Mua, Bán); server tìm lại kịch bản (`DuelBank.find`, ngân hàng hoặc tổng hợp), **chấm lại** bằng `Book` (`wyckoff/duel.py::score_orders`: phiên trong 20..78 không giảm, mỗi lệnh phải khớp được, tất toán ở nến cuối) rồi lưu bản chụp 80 nến và luật vào phòng, cấp mã `DUEL-XXXXX` (5 ký tự, bỏ I, L, O, 0, 1). Kết quả do trình duyệt tự tính không được tin.
+**Luật nằm trong phòng** (`rules.version`): phòng tạo từ ngày 23/12/2026 theo luật lưới đỡ, `game_duel_entries.orders` lưu chuỗi 10 lựa chọn, đối thủ lật đúng lựa chọn của họ ở từng hiệp. Phòng cũ không có `version` vẫn đấu bằng Mua, Bán và chấm bằng `score_orders`, không cộng Hạt Mầm. Phòng mở 7 ngày nên 7 ngày sau khi deploy có thể xóa `classic/`, `duelClassic.ts` và nhánh luật cũ ở `duel_rooms.py` (phòng cũ khi đó chỉ còn bảng kết quả). Lời giải của hệ thống chỉ trả sau khi đã đấu; đấu xong thì mở lại được bằng nút Xem lại trận.
+
+1. Tạo từ trận với bot: Trình duyệt gửi mã kịch bản và 10 lựa chọn (`picks`); server tìm lại kịch bản (`DuelBank.find`, ngân hàng hoặc tổng hợp), **chấm lại** bằng `wyckoff/duel_net.py::play` (đủ 10 lựa chọn, mỗi lựa chọn hợp với lúc đang giữ hay đứng ngoài) rồi lưu bản chụp 80 nến và luật vào phòng, cấp mã `DUEL-XXXXX` (5 ký tự, bỏ I, L, O, 0, 1). Kết quả do trình duyệt tự tính không được tin.
 2. Bạn bè mở link `/tro-choi/dau-truong-nen-mu?phong=DUEL-XXXXX` hoặc nhập mã ở sảnh chờ. Sảnh phòng có tên chủ phòng (biệt danh giải đấu, chưa có thì "Nhà đầu tư"), luật, hạn nhận và bảng của phòng; người chưa đấu không thấy lợi nhuận của ai (`?` trên bảng) để không lộ mục tiêu.
-3. **Nhận thách đấu** (chủ phòng: **Đấu lượt của bạn**): trận chạy như với bot, đối thủ là **bóng ma** chạy lại lệnh của chủ phòng theo từng nến (thanh VS, mốc lệnh trên biểu đồ, thông báo "… vừa MUA"). Hết nến thì gửi nhật ký lệnh, server chấm lại, so với chủ phòng (hòa khi chênh dưới 0,1 điểm %) và lưu; màn tổng kết hiện bảng của phòng thay cho nút Tái đấu.
-4. Mỗi người (cả chủ phòng) đấu một phòng một lần; phòng nhận thách đấu 7 ngày (`OPEN_DAYS`), hết hạn vẫn xem được bảng. Mỗi người tạo tối đa 30 phòng một ngày (`DAILY_MAX`) và 20 lần một giờ (giới hạn tần suất của route). Hạt Mầm vẫn chỉ lưu ở trình duyệt.
+3. **Nhận thách đấu** (chủ phòng: **Đấu lượt của bạn**): trận chạy như với bot, đối thủ là **bóng ma** lật lại lựa chọn của chủ phòng ở từng hiệp. Hết 10 hiệp thì gửi 10 lựa chọn, server chấm lại, so với chủ phòng (hòa khi chênh dưới 0,1 điểm %) và lưu; màn tổng kết hiện bảng của phòng thay cho nút Tái đấu.
+4. Mỗi người (cả chủ phòng) đấu một phòng một lần; phòng nhận thách đấu 7 ngày (`OPEN_DAYS`), hết hạn vẫn xem được bảng. Mỗi người tạo tối đa 30 phòng một ngày (`DAILY_MAX`) và 20 lần một giờ (giới hạn tần suất của route). Hạt Mầm theo kết quả server chấm (`result.seeds`), không có Giọt Sương.
 
 **Giải nhóm**: nút **Thách đấu 1v1** ở `/giai-dau/nhom/<mã>` (giải chưa bắt đầu hoặc đang chạy) mở trò chơi với `?giai=<mã>`; nút tạo phòng ở sảnh và thẻ sau trận đổi thành gửi tới giải (gửi `league` kèm `confirm: true`, người ngoài giải nhận 404). Thành viên khác nhận chuông `duel_challenge`; bảng tin giải có tin `duel:` khi mở phòng và mỗi lượt đấu xong. Chủ phòng nhận chuông `duel_result` mỗi lượt đấu (chưa đấu thì "tới lượt bạn đấu"); chủ phòng đấu sau thì người đã đấu nhận `duel_result` kết quả của mình ([thông báo](notifications.md#giải-nhóm)). Câu chữ chỉ có biệt danh, mã phòng, thắng / thua / hòa.
 
@@ -244,9 +263,9 @@ Bóng ma của người nhận là chủ phòng; chủ phòng chưa đấu thì 
 
 | Route | Việc |
 |---|---|
-| `POST /api/games/duels` | Thân `{scenarioId, orders, league?, confirm?}` (từ trận với bot) hoặc `{seen, league?, confirm?}` (tạo trước, server chọn biểu đồ): tạo phòng, trả phòng như route xem; lệnh sai 422, giải không phải của mình 404, gắn giải thiếu `confirm` 400 |
+| `POST /api/games/duels` | Thân `{scenarioId, picks, league?, confirm?}` (từ trận với bot) hoặc `{seen, league?, confirm?}` (tạo trước, server chọn biểu đồ): tạo phòng, trả phòng như route xem; lệnh sai 422, giải không phải của mình 404, gắn giải thiếu `confirm` 400 |
 | `GET /api/games/duels/{mã}` | Phòng: `scenario`, `rules`, `owner.played`, `ghost` (biệt danh, vai, lệnh của đối thủ; null khi chưa ai để đấu cùng), `entries` (biệt danh, vai, % lợi nhuận và tài sản cuối khi người xem đã đấu, kết quả so với chủ phòng), `played`, `open`, `league` |
-| `POST /api/games/duels/{mã}/play` | Thân `{orders}`: một lượt đấu (cả chủ phòng chưa đấu), kèm `result` (kết quả so với bóng ma, null khi chưa có; % hai bên); đã đấu, hết hạn 409 |
+| `POST /api/games/duels/{mã}/play` | Thân `{picks}` (phòng luật cũ: `{orders}`): một lượt đấu (cả chủ phòng chưa đấu), kèm `result` (kết quả so với bóng ma, null khi chưa có; % hai bên); đã đấu, hết hạn 409 |
 
 ## Dự Đoán Phiên Mai
 
@@ -602,7 +621,7 @@ Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo
 - **5 cấp bậc** theo tổng tích lũy (`LEVELS`): 0 Hạt Giống Mới Gieo, 400 Mầm Xanh Tập Sự, 1.200 Cây Non Vững Vàng, 3.000 Nhà Đầu Tư Bản Lĩnh, 7.000 Cổ Thụ Thị Trường. Mỗi cấp một huy hiệu riêng kiểu bậc hạng (`LevelEmblem.tsx`): Đồng, Bạc, Vàng, Bạch Kim, Huyền Thoại, khung và cây khác nhau.
 - **Rương Quà**: nhận thưởng đủ mọi nhiệm vụ trong ngày thì mở rương nhận thêm `CHEST_SEEDS` (20) Hạt Mầm, một lần mỗi ngày; server chốt ở `ArcadeStore.chest` / `claim("chest")` (dòng `chest` trong `game_quest_claims`, `chest` trong `/api/games/lobby`), thẻ `QuestsCard` ở Sảnh. Đổi mức thưởng ở `CHEST_SEEDS`. Xem thử giao diện: `/tro-choi/xem-thu-nhiem-vu` (bản dev).
 - **Chuỗi ngày chơi**: số ngày liên tiếp (giờ Việt Nam) có lượt chơi (`game_plays`) hay phiếu dự đoán (`pulse_votes`), tính tới hôm nay hoặc hôm qua nếu hôm nay chưa chơi.
-- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô, Bản Lĩnh Vào Lệnh chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20, 60, 50, 45, 90) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20, 10, 10, 10, 10). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai, Vòng Quay và Bản Lĩnh Vào Lệnh do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8.
+- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô, Bản Lĩnh Vào Lệnh chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20, 60, 50, 45, 90) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20, 10, 10, 10, 10). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai, Vòng Quay, Bản Lĩnh Vào Lệnh và Đấu Trường (trận với bot) do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8.
 - Trình duyệt giữ bản sao ví trong `useSeedWallet` (`web/lib/games/arcade.ts`); trò chơi gọi `reportPlay` rồi hiện dòng xác nhận `SeedReceipt` (đã cộng, tổng ví, hoặc đã đủ ván có thưởng hôm nay).
 
 ### Giọt Sương
@@ -610,7 +629,7 @@ Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo
 Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. **Chỉ nhận từ Thử thách Thực chiến** (`DEW_GAMES`): Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, Thử Thách Bản Lĩnh Vào Lệnh. Tưới cây, nhiệm vụ hằng ngày, Rương Quà, quà khởi nghiệp và 6 trò Luyện tập nhanh (Dự Đoán Phiên Mai, Bắt Nhịp Sóng, Thám Tử Báo Cáo Tài Chính, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô) chỉ cho Hạt Mầm. Thám Tử bỏ Giọt Sương từ 09/12/2026 (người dùng chốt), `wyckoff/redflag_answers.py` (đáp án để chấm lại) bị xóa.
 
 - Sổ riêng `game_dew` (chỉ thêm dòng, `ref` duy nhất theo người dùng): dương là nhận, âm là đổi quà (`source = 'store'`). `wallet()` trả `dew` (khả dụng), `dew_total` (tổng đã nhận), `dew_today`, `dew_cap`.
-- **Bậc thưởng 1 tới 3**, server chấm lại, không tin điểm trình duyệt tự báo: Đấu Trường thắng bot Tập sự, Kỷ luật, Composite Man (`DEW_BOT_TIER`; `detail` có `scenarioId`, `bot`, `orders`, chấm lại bằng `score_orders` và `run_bot`); Vòng Quay danh hiệu Người Sống Sót, Nhà Quản Lý Quỹ, Bậc Thầy (`DEW_CYCLE_TIER`, hạng Bài Học không có). Chơi lại bộ đã biết đáp án (`practice`) không có.
+- **Bậc thưởng 1 tới 3**, server chấm lại, không tin điểm trình duyệt tự báo: Đấu Trường thắng bot Tập sự, Kỷ luật, Composite Man (`DEW_BOT_TIER`; `detail` có `scenarioId`, `bot`, `picks`, chấm lại bằng `duel_net.judge`, cả Hạt Mầm); Vòng Quay danh hiệu Người Sống Sót, Nhà Quản Lý Quỹ, Bậc Thầy (`DEW_CYCLE_TIER`, hạng Bài Học không có). Chơi lại bộ đã biết đáp án (`practice`) không có.
 - **Trần**: mỗi trò một lần có thưởng mỗi ngày, tối đa `DEW_DAILY_CAP` = 3 Giọt Sương mỗi ngày (giờ Việt Nam), `grant_dew` ghi trong giao dịch. Kết quả trả `dew_note`: `not_met`, `game_done`, `day_cap`, `duplicate`.
 - **Giới hạn đã biết**: đáp án Thám Tử nằm trong bản build của trình duyệt, nên server chỉ chặn kết quả khai khống, không chặn người đọc mã nguồn; trần mỗi ngày là lớp bảo vệ còn lại. Muốn chặt hơn thì chuyển hồ sơ về server (như Vòng Quay).
 - **Cửa hàng** trừ Giọt Sương (`STORE`: Kính lúp ×5 giá 2, Vé VIP 5, Huy hiệu Nhà Tạo Lập 10, Case Study 15, Khiên Bảo Vệ Chuỗi 3, Thẻ Nhân Đôi Hạt Mầm 6, Radar Dòng Tiền Cá Mập 8, Khung Avatar "Bò Tót Phố Wall" 12). Đổi quà không trừ Hạt Mầm nên không tụt cấp.

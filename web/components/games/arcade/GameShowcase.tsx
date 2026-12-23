@@ -59,7 +59,7 @@ const CARDS: Card[] = [
     reward: "Tối đa +90", href: ORDER_GAME_HREF, icon: Crosshair, theme: THEME.order, preview: "order",
     challenge: { stars: 3, how: "Mỗi lệnh từ 85 điểm được 1 Giọt Sương (3 vòng)" },
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} ván` : "Chưa chơi") },
-  { id: "duel", name: "Đấu Trường Nến Mù 1v1", tagline: "Blind Candle Duel", skill: "Đối kháng tốc độ", duration: "60 giây", level: "Cao thủ", cta: "Tìm đối thủ",
+  { id: "duel", name: "Đấu Trường Nến Mù 1v1", tagline: "Blind Candle Duel", skill: "Cắt lỗ và để lãi chạy", duration: "2 phút", level: "Cao thủ", cta: "Tìm đối thủ",
     reward: "Tối đa +20", href: DUEL_GAME_HREF, icon: Swords, theme: THEME.duel, preview: "duel",
     challenge: { stars: 4, how: "Thắng bot Tập sự, Kỷ luật hoặc Composite Man" },
     record: (s) => (s.plays ? `Thắng ${fmtInt(s.wins)}/${fmtInt(s.plays)} trận · tốt nhất ${fmtPct2(s.best)}` : "Chưa đấu") },

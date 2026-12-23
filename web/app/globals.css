@@ -362,6 +362,11 @@
   --color-game-replay: #2DD4BF;
   --color-game-redflag: #F5C04A;
   --color-game-duel: #60A5FA;
+  /* Trong trận Đấu Trường Nến Mù: băng đầu, lưới, đường giá của Bạn (đối thủ dùng game-duel) và của hệ thống */
+  --color-duel-me: #FBBF24;
+  --color-on-duel-me: #241A02;    /* chữ trên nền duel-me */
+  --color-duel-sys: #B79CF7;
+  --color-duel-skin: #F6CFA6;     /* mặt nhân vật, cùng giá trị ở mọi bộ màu */
   --color-game-cycle: #A78BFA;
   --color-game-valuation: #38BDF8;
   --color-game-governor: #818CF8;  /* Thống Đốc Ngân Hàng: màu chủ đề, viền thẻ biến cố, lãi suất điều hành */
@@ -625,6 +630,11 @@
     0%, 100% { opacity: 0.55; transform: scale(0.9); }
     50% { opacity: 1; transform: scale(1.15); }
   }
+  /* Đấu Trường Nến Mù: lật thẻ lựa chọn của hai bên, một lần */
+  --animate-duel-flip: duel-flip 400ms ease-out backwards;
+  @keyframes duel-flip {
+    from { transform: rotateY(90deg); }
+  }
   --animate-game-shake: game-shake 320ms ease-in-out;
   @keyframes game-shake {
     15% { transform: translateX(-6px); }
@@ -856,6 +866,10 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-game-replay: #0E7F74;
     --color-game-redflag: #A86F06;
     --color-game-duel: #1D6FB8;
+    --color-duel-me: #B45309;
+    --color-on-duel-me: #FFFFFF;
+    --color-duel-sys: #6D3FC0;
+    --color-duel-skin: #F6CFA6;
     --color-game-cycle: #7C3AED;
     --color-game-valuation: #0369A1;
     --color-game-governor: #4338CA;

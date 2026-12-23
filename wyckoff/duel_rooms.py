@@ -1,15 +1,18 @@
 """Thách đấu bạn bè của Đấu Trường Nến Mù (#103 giai đoạn 2, docs/games.md#thách-đấu-bạn-bè).
 
-Đấu không đồng thời. Tạo phòng theo hai cách: sau một trận với bot (gửi nhật ký lệnh, server chấm lại bằng `Book`,
-`wyckoff/duel.py::score_orders`, lượt của chủ phòng có ngay) hoặc tạo trước ở sảnh chờ (server chọn biểu đồ, chủ phòng
+Đấu không đồng thời. Tạo phòng theo hai cách: sau một trận với bot (gửi 10 lựa chọn, server chấm lại bằng
+`wyckoff/duel_net.py::play`, lượt của chủ phòng có ngay) hoặc tạo trước ở sảnh chờ (server chọn biểu đồ, chủ phòng
 đấu sau như bạn bè). Phòng lưu bản chụp 80 nến (không phụ thuộc ngân hàng về sau), cấp mã `DUEL-XXXXX`. Bạn bè mở mã,
-chơi đúng biểu đồ đó; lệnh của chủ phòng chạy như "bóng ma" theo từng nến (chủ phòng chưa đấu thì trận chạy một mình,
+chơi đúng biểu đồ đó; lựa chọn của chủ phòng lật ra ở từng hiệp như "bóng ma" (chủ phòng chưa đấu thì trận chạy một mình,
 kết quả chờ chủ phòng). Chủ phòng đấu sau thì bóng ma là người đã đấu trước nhất. Mọi lượt do server chấm lại, mỗi người
 (cả chủ phòng) đấu một phòng một lần; kết quả của người nhận luôn so với chủ phòng.
 
 Phòng có thể gắn một giải nhóm (#102) người tạo đang ở: bảng tin giải có tin `duel:` (`LeagueFeed`) và thành viên khác
 nhận chuông (`duel_challenge`); người tạo nhận chuông khi có người đấu xong (`duel_result`). Câu chữ chỉ có biệt danh,
 mã phòng, thắng / thua / hòa: không mã cổ phiếu, số tiền.
+
+Luật nằm trong phòng (`rules.version`): phòng tạo từ 23/12/2026 theo luật 2, cột `orders` lưu 10 lựa chọn dạng `"ONHU..."`,
+`fills` để `[]`. Phòng cũ (không có `version`) vẫn đấu bằng nhật ký lệnh và chấm bằng `score_orders`.
 
 Phòng mở 7 ngày (`OPEN_DAYS`); hết hạn vẫn xem được bảng kết quả. Mỗi người tạo tối đa `DAILY_MAX` phòng một ngày.
 """
@@ -24,6 +27,7 @@ from wyckoff import notifications as nt
 from wyckoff.db import Database, sql_step
 from wyckoff.duel import DuelRules, OrderError, outcome_of, score_orders
 from wyckoff.duel_bank import DuelBank
+from wyckoff.duel_net import RULES, entered, net_outcome, play, rules_dict, seeds_of, system_of
 
 OPEN_DAYS = 7
 DAILY_MAX = 30
@@ -90,6 +94,18 @@ def _scenario_public(s: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in s.items() if k not in ("bots", "rules")}
 
 
+def _rules_of(r: dict[str, Any]) -> DuelRules:
+    return DuelRules(capital_vnd=int(r["capitalVnd"]), fee_pct=float(r["feePct"]), sell_tax_pct=float(r["sellTaxPct"]))
+
+
+def _outcome(mine: tuple[float, str], foe: tuple[float, str]) -> str:
+    """So hai lượt, mỗi lượt là (% lợi nhuận, cột `orders`). Luật 2 thì cả trận không vào sân không được thắng."""
+    a, b = json.loads(mine[1]), json.loads(foe[1])
+    if isinstance(a, str) and isinstance(b, str):
+        return net_outcome(mine[0], foe[0], entered(a), entered(b))
+    return outcome_of(mine[0], foe[0])
+
+
 class DuelRoomStore:
     def __init__(self, db: Database, bank: DuelBank, rules: Callable[[], DuelRules], now: Callable[[], datetime], *,
                  leagues: Any = None) -> None:
@@ -101,20 +117,20 @@ class DuelRoomStore:
 
     # ------------------------------------------------------------------ tạo phòng
 
-    def create(self, user: str, scenario_id: str | None = None, orders: list[dict[str, Any]] | None = None, *,
+    def create(self, user: str, scenario_id: str | None = None, picks: str | None = None, *,
                league: str | None = None, seen: Iterable[str] = ()) -> dict[str, Any]:
-        """Tạo phòng. Hai cách: từ trận người tạo vừa chơi với bot (`scenario_id` và `orders`, server chấm lại, lượt
-        của chủ phòng có ngay) hoặc tạo trước rồi mới đấu (không có `orders`: server chọn một biểu đồ chưa chơi trong
+        """Tạo phòng. Hai cách: từ trận người tạo vừa chơi với bot (`scenario_id` và `picks`, server chấm lại, lượt
+        của chủ phòng có ngay) hoặc tạo trước rồi mới đấu (không có `picks`: server chọn một biểu đồ chưa chơi trong
         `seen`, chủ phòng đấu lượt của mình sau, như bạn bè). `league`: mã giải nhóm người tạo đang ở (không thì
         LeagueNotFound)."""
         rules = self.rules()
         scored = None
-        if orders is not None:
+        if picks is not None:
             scenario = self.bank.find(scenario_id or "")
             if scenario is None:
                 raise DuelError("Biểu đồ của trận không còn, hãy chơi trận mới rồi thách đấu.")
             try:
-                scored = score_orders(scenario["bars"], rules, orders)
+                scored = play(scenario["bars"], rules, picks)
             except OrderError as exc:
                 raise DuelError(str(exc)) from exc
         else:
@@ -140,10 +156,10 @@ class DuelRoomStore:
                            "VALUES (?, ?, ?, ?, ?, ?, ?)",
                            (code, user, lg.id if lg else None,
                             json.dumps(_scenario_public(scenario), ensure_ascii=False, separators=(",", ":")),
-                            json.dumps(rules.as_dict(), separators=(",", ":")),
+                            json.dumps(rules_dict(rules), separators=(",", ":")),
                             now.isoformat(timespec="seconds"), (now + timedelta(days=OPEN_DAYS)).isoformat(timespec="seconds")))
             if scored is not None:
-                self._insert_entry(c, did, user, "owner", orders or [], scored, None, now)
+                self._insert_entry(c, did, user, "owner", picks, scored, None, now)
             if lg is not None:
                 owner = self._names([user]).get(user, "Một thành viên")
                 for u in self.leagues._members(lg):
@@ -168,7 +184,7 @@ class DuelRoomStore:
 
     def _entries(self, did: int) -> list[Any]:
         with self.db.connect() as c:
-            return c.execute("SELECT user_key, role, fills, final_nav, roi_pct, outcome, created FROM game_duel_entries "
+            return c.execute("SELECT user_key, role, fills, final_nav, roi_pct, outcome, created, orders FROM game_duel_entries "
                              "WHERE duel_id = ? ORDER BY id", (did,)).fetchall()
 
     def _names(self, users: list[str]) -> dict[str, str]:
@@ -199,16 +215,23 @@ class DuelRoomStore:
             with self.db.connect() as c:
                 r = c.execute("SELECT code, name FROM contests WHERE id = ?", (league_id,)).fetchone()
             league = {"code": r[0], "name": r[1]} if r else None
+        snap, r = json.loads(scenario), json.loads(rules)
+        v2 = r.get("version") == RULES
+        ghost_picks = json.loads(foe[7]) if v2 and foe is not None else None
         return {
             "code": code, "createdAt": created, "expiresAt": expires,
             "open": self.now().isoformat(timespec="seconds") < expires,
             "owner": {"nickname": names.get(owner, "Nhà đầu tư"), "you": owner == user,
                       "played": any(e[1] == "owner" for e in entries)},
             "league": league,
-            "scenario": json.loads(scenario), "rules": json.loads(rules),
+            "scenario": snap, "rules": r,
+            # Lời giải của hệ thống chỉ có sau khi đã đấu
+            "system": system_of(snap["bars"], _rules_of(r)) if v2 and played else None,
+            "myPicks": json.loads(mine[7]) if v2 and mine else None,
             # Bóng ma: lệnh của đối thủ hiện dần theo nến khi chơi; tài sản cuối chỉ trả cho người đã chơi
             "ghost": None if foe is None else {
                 "nickname": names.get(foe[0], "Nhà đầu tư"), "role": foe[1], "fills": json.loads(foe[2]),
+                "picks": ghost_picks,
                 "finalNavVnd": int(foe[3]) if played else None, "roiPct": float(foe[4]) if played else None},
             "played": played,
             "mine": self._entry_view(mine, names, user) if mine else None,
@@ -221,7 +244,8 @@ class DuelRoomStore:
                 "roiPct": None if hide else float(e[4]), "finalNavVnd": None if hide else int(e[3]),
                 "outcome": e[5], "at": e[6]}
 
-    def play(self, code: str, user: str, orders: list[dict[str, Any]]) -> dict[str, Any]:
+    def play(self, code: str, user: str, orders: list[dict[str, Any]] | None = None,
+             picks: str | None = None) -> dict[str, Any]:
         """Một lượt đấu (người nhận thách đấu, hoặc chủ phòng tạo phòng trước rồi mới đấu): server chấm lại, lưu một
         lần. Kết quả của người nhận luôn so với chủ phòng: chủ phòng chưa đấu thì để trống, tới lượt chủ phòng thì điền
         cho mọi người đã đấu. Trả phòng sau khi chơi kèm `result` (outcome so với bóng ma vừa đấu, None khi chưa có)."""
@@ -230,37 +254,41 @@ class DuelRoomStore:
         if now.isoformat(timespec="seconds") >= expires:
             raise DuelConflict("Phòng đã hết hạn nhận thách đấu.")
         scenario, r = json.loads(scenario_json), json.loads(rules_json)
-        rules = DuelRules(capital_vnd=int(r["capitalVnd"]), fee_pct=float(r["feePct"]), sell_tax_pct=float(r["sellTaxPct"]))
+        rules, v2 = _rules_of(r), r.get("version") == RULES
+        if (picks if v2 else orders) is None:
+            raise DuelError("Trang đang mở là bản cũ của trò chơi. Tải lại trang rồi đấu lại.")
+        moves: Any = picks if v2 else orders
+        raw = json.dumps(moves, separators=(",", ":"))
         try:
-            scored = score_orders(scenario["bars"], rules, orders)
+            scored = play(scenario["bars"], rules, moves) if v2 else score_orders(scenario["bars"], rules, moves)
         except OrderError as exc:
             raise DuelError(str(exc)) from exc
         nt.ensure(self.db)
         is_owner = user == owner
         with self.db.connect(write=True) as c:
             c.lock(f"duel-play:{did}")
-            rows = c.execute("SELECT user_key, role, roi_pct FROM game_duel_entries WHERE duel_id = ? ORDER BY id",
+            rows = c.execute("SELECT user_key, role, roi_pct, orders FROM game_duel_entries WHERE duel_id = ? ORDER BY id",
                              (did,)).fetchall()
             if any(x[0] == user for x in rows):
                 raise DuelConflict("Bạn đã đấu phòng này rồi.")
             names = self._names([owner, user, *[x[0] for x in rows]])
             link = f"{DUEL_HREF}?phong={code}"
             if is_owner:
-                self._insert_entry(c, did, user, "owner", orders, scored, None, now)
+                self._insert_entry(c, did, user, "owner", moves, scored, None, now)
                 # Điền kết quả cho những người đã đấu trước chủ phòng, báo từng người
-                for guest, _, roi in rows:
-                    out = outcome_of(float(roi), scored["roiPct"])
+                for guest, _, roi, theirs in rows:
+                    out = _outcome((float(roi), theirs), (scored["roiPct"], raw))
                     c.execute("UPDATE game_duel_entries SET outcome = ? WHERE duel_id = ? AND user_key = ?", (out, did, guest))
                     nt.push(c, guest, CATEGORY, "duel_result", "Chủ phòng đã đấu",
                             f"{names.get(owner, 'Chủ phòng')} đã đấu phòng {code}: bạn {OUTCOME_TEXT[out]}",
                             key=f"duel:{did}:result:{guest}", at=now, link=link, data={"duel": code, "outcome": out})
-                foe_roi = float(rows[0][2]) if rows else None
-                outcome = outcome_of(scored["roiPct"], foe_roi) if foe_roi is not None else None
+                foe = rows[0] if rows else None
+                outcome = _outcome((scored["roiPct"], raw), (float(foe[2]), foe[3])) if foe else None
             else:
                 own = next((x for x in rows if x[1] == "owner"), None)
-                foe_roi = float(own[2]) if own else None
-                outcome = outcome_of(scored["roiPct"], foe_roi) if foe_roi is not None else None
-                self._insert_entry(c, did, user, "guest", orders, scored, outcome, now)
+                foe = own
+                outcome = _outcome((scored["roiPct"], raw), (float(foe[2]), foe[3])) if foe else None
+                self._insert_entry(c, did, user, "guest", moves, scored, outcome, now)
                 guest = names.get(user, "Một nhà đầu tư")
                 if outcome is None:
                     body = f"{guest} đã đấu phòng {code}, tới lượt bạn đấu"
@@ -270,16 +298,17 @@ class DuelRoomStore:
                         key=f"duel:{did}:result:{user}", at=now, link=link, data={"duel": code, "outcome": outcome})
         room = self.get(code, user)
         room["result"] = {"outcome": outcome, "roiPct": scored["roiPct"], "finalNavVnd": scored["finalNavVnd"],
-                          "fills": scored["fills"], "foeRoiPct": foe_roi}
+                          "fills": scored.get("fills", []), "foeRoiPct": float(foe[2]) if foe else None,
+                          "seeds": seeds_of(outcome, scored["belts"]) if v2 and outcome and scored["entered"] else 0}
         return room
 
     @staticmethod
-    def _insert_entry(c: Any, did: int, user: str, role: str, orders: list[dict[str, Any]], scored: dict[str, Any],
+    def _insert_entry(c: Any, did: int, user: str, role: str, orders: Any, scored: dict[str, Any],
                       outcome: str | None, now: datetime) -> None:
         c.execute("INSERT INTO game_duel_entries (duel_id, user_key, role, orders, fills, final_nav, roi_pct, outcome, "
                   "created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                   (did, user, role, json.dumps(orders, separators=(",", ":")),
-                   json.dumps(scored["fills"], ensure_ascii=False, separators=(",", ":")), int(scored["finalNavVnd"]),
+                   json.dumps(scored.get("fills", []), ensure_ascii=False, separators=(",", ":")), int(scored["finalNavVnd"]),
                    float(scored["roiPct"]), outcome, now.isoformat(timespec="seconds")))
 
 

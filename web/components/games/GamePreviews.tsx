@@ -1,4 +1,5 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
+import { Fighter, Net } from "./duel/pictures";
 import type { ReactNode } from "react";
 
 export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "governor" | "signal" | "order" | "detective" | "volume" | "discipline";
@@ -174,21 +175,19 @@ function RedFlag() {
 }
 
 // Góc trên phải minh họa để trống cho pill thưởng của thẻ trò chơi (GameShowcase: PerkPills)
-/** Đấu Trường Nến Mù: nến chạy dần, hai đường tài sản (Bạn, đối thủ), huy hiệu VS và đồng hồ. */
+/** Đấu Trường Nến Mù: nến chạy tới, bạn đứng trên lưới gần, đối thủ đứng ngoài ở dưới. */
 function Duel() {
   return (
-    <Frame label="Hai đường tài sản của bạn và đối thủ chạy theo biểu đồ nến">
-      <Candles data={ACCUM.slice(0, 11)} x0={18} step={17} />
-      <path d="M18 98 L60 92 L96 100 L132 76 L170 70 L206 50" className="fill-none stroke-pos" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M18 98 L60 102 L96 96 L132 92 L170 84 L206 80" className="fill-none stroke-game-accent" strokeWidth={2} strokeDasharray="5 4" strokeLinecap="round" />
-      <circle cx={206} cy={50} r={4.5} className="fill-pos" />
-      <circle cx={206} cy={80} r={4} className="fill-game-accent" />
-      <rect x={232} y={40} width={64} height={38} rx={10} className="fill-raised stroke-line-strong" />
-      <text x={264} y={66} textAnchor="middle" className="fill-fg text-[18px] font-black">VS</text>
-      <rect x={232} y={86} width={64} height={24} rx={8} className="fill-neg/20 stroke-neg" strokeWidth={1} />
-      <text x={264} y={102} textAnchor="middle" className="fill-neg text-[12px] font-bold">42s</text>
-      <text x={18} y={136} className="fill-pos text-[10px] font-semibold">Bạn</text>
-      <text x={52} y={136} className="fill-game-accent text-[10px] font-semibold">Đối thủ</text>
+    <Frame label="Nhân vật của bạn đứng trên lưới cạnh biểu đồ nến, đối thủ đứng ngoài">
+      <Candles data={ACCUM.slice(0, 9)} x0={18} step={17} />
+      <g className="text-duel-me">
+        <path d="M112 96H170" className="stroke-current" strokeWidth={1.5} strokeDasharray="3 4" />
+        <Net x={168} y={96} w={46} />
+        <g transform="translate(169 49) scale(1.3)"><Fighter /></g>
+      </g>
+      <g className="text-game-duel" transform="translate(218 98)"><Fighter up={false} /></g>
+      <text x={18} y={136} className="fill-duel-me text-[10px] font-semibold">Bạn</text>
+      <text x={52} y={136} className="fill-game-duel text-[10px] font-semibold">Đối thủ</text>
     </Frame>
   );
 }
