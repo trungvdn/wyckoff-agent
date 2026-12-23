@@ -27,7 +27,8 @@ export const PAGE_NOTICES: PageNotice[] = [
   },
   {
     id: "journey-rewards-1",
-    applies: (c) => under(c.pathname, JOURNEY_HREF),
+    // Trang Hành trình ghi câu này ở cuối trang (JourneyView), không nhắc hai lần
+    applies: (c) => under(c.pathname, JOURNEY_HREF) && c.pathname !== JOURNEY_HREF,
     text: "XP và Ngọc chỉ để theo dõi tiến độ học, không đổi ra gói dịch vụ hay tiền, và không tính theo lãi lỗ.",
   },
   {

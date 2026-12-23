@@ -69,14 +69,16 @@ def test_moi_bat_dau(db):
     assert v["xp_total"] == sum(s.xp for s in STAGES) and len(v["stages"]) == 5
     assert v["gems_total"] == sum(s.gems for s in STAGES) + sum(ch.gems for ch in CHESTS)
     assert v["streak"] == 0
-    assert v["chests"] == [{"id": "ruong-giua", "title": "Rương kho báu", "after": "thuc-hanh-gia-lap", "xp": 0,
+    assert v["chests"] == [{"id": "ruong-giua", "title": "Thưởng giữa đường", "after": "thuc-hanh-gia-lap", "xp": 0,
                             "gems": 50, "status": "locked", "claimed": False, "claimable": False, "claimed_at": None}]
     assert [s["status"] for s in v["stages"]] == ["current", "locked", "locked", "locked", "locked"]
     first = v["stages"][0]
     assert [m["id"] for m in first["missions"]] == ["intro-lessons", "quiz-pass", "paper-account"]
     assert first["missions"][0] == {"id": "intro-lessons", "title": "Học xong 3 bài khóa Nhập môn chứng khoán",
                                      "target": 3, "count": 0, "done": False, "href": "/khoa-hoc/nhap-mon",
-                                     "action": "Vào khóa Nhập môn"}
+                                     "action": "Vào khóa Nhập môn", "why": STAGES[0].missions[0].why}
+    assert all(m["why"] for s in v["stages"] for m in s["missions"])
+    assert v["rhythm"]["active_days"] == 0 and v["rhythm"]["best_streak"] == 0
 
 
 def test_quiz_duoi_70_khong_tinh(db):
@@ -183,3 +185,52 @@ def test_chuoi_ngay_hoc(db):
                   "VALUES ('a', 'nhap-mon', 'bai-1', '[]', 0, 5, '2026-11-30T08:00:00')")
     assert store(db).view()["streak"] == 4              # làm quiz hôm nay, kể cả chưa đạt
     assert store(db, "b").view()["streak"] == 0
+
+
+def finish_stage_2(db, user: str = "a") -> None:
+    for i, day in enumerate(("2026-11-02", "2026-11-03", "2026-11-04")):
+        order(db, user, reason="breakout" if i == 0 else None, fills=1, day=day)
+
+
+def test_nhan_chang_2_kem_thuong_giua_duong(db):
+    finish_stage_1(db)
+    finish_stage_2(db)
+    s = store(db)
+    s.claim("hoc-nen-tang")
+    st = s.view()["stages"][1]
+    assert (st["xp"], st["gems"], st["bonus_gems"], st["claimable"]) == (100, 100, 50, True)
+    assert s.notify() == 1                              # chặng 2 và thưởng giữa đường chung một tin
+    v = s.claim("thuc-hanh-gia-lap")
+    assert (v["xp"], v["gems"]) == (200, 150) and v["chests"][0]["claimed"]
+    assert v["stages"][1]["gems"] == 100 and s.notify() == 0
+    assert s.claim("ruong-giua")["gems"] == s.claim("thuc-hanh-gia-lap")["gems"] == 150
+
+
+def test_du_lieu_cu_nhan_rieng_tung_phan(db):
+    finish_stage_1(db)
+    finish_stage_2(db)
+    s = store(db)
+    # Mở rương trước (luật cũ): chặng 2 chỉ còn phần của chính nó
+    s.claim("ruong-giua")
+    assert (s.view()["stages"][1]["gems"], s.view()["stages"][1]["bonus_gems"]) == (50, 0)
+    assert s.claim("thuc-hanh-gia-lap")["gems"] == 100
+    # Nhận chặng 2 mà chưa mở rương (luật cũ): rương vẫn chờ nhận, có tin riêng
+    with db.connect(write=True) as c:
+        c.execute("DELETE FROM journey_claims WHERE stage = 'ruong-giua'")
+    v = s.view()
+    assert v["stages"][1]["claimed"] and v["stages"][1]["gems"] == 50 and v["chests"][0]["claimable"]
+    assert s.claim("ruong-giua")["gems"] == 100
+
+
+def test_nhip_hoc(db):
+    store(db)
+    with db.connect(write=True) as c:
+        for i, at in enumerate(("2026-11-30T08:00:00", "2026-11-30T09:00:00", "2026-11-20T08:00:00", "2026-01-05T08:00:00",
+                                "2026-01-06T08:00:00", "2026-01-07T08:00:00")):
+            c.execute("INSERT INTO course_progress (user_key, course, lesson, finished_at) VALUES ('a', 'nhap-mon', ?, ?)",
+                      (f"bai-{i}", at))
+    r = store(db).view()["rhythm"]
+    assert r["start"] == "2026-08-17"                   # thứ Hai, 15 tuần trước tuần của thứ Hai 30/11/2026
+    assert len(r["counts"]) == 15 * 7 + 1 and r["counts"][-1] == 2 and r["active_days"] == 2
+    assert r["best_streak"] == 3                        # tính cả ngày ngoài 16 tuần
+    assert store(db, "b").view()["rhythm"]["best_streak"] == 0
