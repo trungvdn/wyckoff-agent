@@ -136,6 +136,11 @@ export function fmtChangeCell(x: Num): string {
   return `${x > 0 ? "+" : ""}${fmtDec1(x)}`;
 }
 
+/** Số nguyên có dấu cho nhãn trục: 10 -> "+10", 0 -> "0", -5 -> "-5". */
+export function fmtSignedInt(x: Num): string {
+  return x == null ? "—" : `${x > 0 ? "+" : ""}${P0.format(x)}`;
+}
+
 /** Số cổ phiếu rút gọn cho cột hẹp (Room ở Bảng giá): 1209500000 -> "1.209,5 tr" (từ 1 triệu, 1 chữ số thập phân,
  *  bỏ số 0 thừa: 5000000 -> "5 tr"); dưới 1 triệu đủ số: 850000 -> "850.000". */
 export function fmtCompactShares(x: Num): string {
@@ -163,6 +168,13 @@ export function fmtChangePct(x: Num): string {
   if (x == null) return "—";
   const r = Math.round(x * 100) / 100;
   return r === 0 ? `${P2.format(0)}%` : `${r > 0 ? "+" : ""}${P2.format(r)}%`;
+}
+
+/** % thay đổi thành chữ, dùng trong câu: -9.24 -> "giảm 9,24%", 1.79 -> "tăng 1,79%", 0 -> "đứng yên", null -> "—". */
+export function fmtMoveWords(x: Num): string {
+  if (x == null) return "—";
+  const r = Math.round(x * 100) / 100;
+  return r === 0 ? "đứng yên" : `${r > 0 ? "tăng" : "giảm"} ${P2.format(Math.abs(r))}%`;
 }
 
 /** Thay đổi có dấu 2 chữ số, không "-0,00": -0.004 -> "0,00", 8.97 -> "+8,97". */

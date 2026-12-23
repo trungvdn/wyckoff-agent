@@ -30,6 +30,11 @@
   --color-live: #E6EDF3;         /* nến realtime đang hình thành (#70), viền thân rỗng */
   --color-market-ema-fast: #A3E635;  /* EMA ngắn trên biểu đồ thị trường */
   --color-market-ema-slow: #F472B6;  /* EMA dài trên biểu đồ thị trường */
+  --color-market-median: #D28E05;    /* trang VN-Index: đường, mốc cổ phiếu trung vị (VN-Index vẽ bằng --color-fg) */
+  --color-market-median-fg: #F5B841; /* chữ nhãn cổ phiếu trung vị */
+  --color-market-rest: #338CED;      /* đường rổ HOSE bỏ mã lớn nhất; chấm ngành trên bản đồ sức mạnh ngành */
+  --color-market-osc: #A78BFA;       /* đường RSI trên biểu đồ VN-Index */
+  --color-market-rest-fg: #5AB4F0;   /* chữ nhãn rổ bỏ mã lớn nhất, đường đi của ngành */
   --color-ema-fast: #5AB4F0;     /* EMA ngắn */
   --color-ema-slow: #C792EA;     /* EMA dài */
   --color-evt-climax: #FB923C;   /* sự kiện cao trào, dừng xu hướng (PS, SC, PSY, BC) ở danh sách Sự kiện đã nhận diện */
@@ -264,6 +269,12 @@
   /* Dòng giá trực tiếp (#89): nền ô giá nháy khi giá đổi */
   --animate-flash-up: flash-up 1s ease-out;
   --animate-flash-down: flash-down 1s ease-out;
+  /* Phân bố cổ phiếu trang VN-Index: vòng loang quanh hình tròn khi mã vừa đổi giá (components/market/StockSwarm.tsx) */
+  --animate-tick-ring: tick-ring 1.8s ease-out forwards;
+  @keyframes tick-ring {
+    from { opacity: 0.9; stroke-width: 3px; }
+    to { opacity: 0; stroke-width: 14px; }
+  }
   @keyframes flash-up {
     from { background-color: var(--color-pos-soft); }
   }
@@ -754,7 +765,12 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-event: #9A6208;
     --color-live: #22303B;
     --color-market-ema-fast: #4D7C0F;
-    --color-market-ema-slow: #DB2777;
+    --color-market-ema-slow: #BE185D;
+    --color-market-median: #9A6208;
+    --color-market-median-fg: #8A5606;
+    --color-market-rest: #1D74B8;
+    --color-market-osc: #6D4BD1;
+    --color-market-rest-fg: #1B68A5;
     --color-ema-fast: #1D74B8;
     --color-ema-slow: #8A4FC4;
     --color-evt-climax: #B03A0A;

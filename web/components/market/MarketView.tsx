@@ -1,60 +1,55 @@
 "use client";
 
-// Trang VN-Index (tab đầu của /thi-truong): tổng quan thị trường dùng hằng ngày.
-// 1. Đầu trang gọn: tên trang, trạng thái phiên và giờ cập nhật (giờ Việt Nam), Làm mới, Dự đoán phiên tới, tùy chọn hiển thị.
-// 2. Tổng quan 5 nhóm: điểm, trong ngày (mở, cao, thấp, tham chiếu), thanh khoản, độ rộng (bấm để xem mã), xu hướng trung hạn.
-// 3. Biểu đồ (68%) và panel Nhận định thị trường 3 tab (32%, cao bằng biểu đồ ở màn rộng, không để khoảng trống).
-// 4. Dải hiệu suất (bấm một mốc thì biểu đồ chuyển khung) và So với danh mục của tôi, cả chiều rộng.
-// 5. Bản đồ nhiệt (58%) + Tác động chỉ số (42%), Hiệu suất ngành (62%) + Thanh khoản (38%), Sức khỏe / Wyckoff: tải khi cuộn tới.
+// Trang VN-Index (tab đầu của /thi-truong), đọc từ trên xuống như một câu chuyện; mỗi phần có tiêu đề là câu kết luận:
+// 1. Thanh chỉ số: điểm, thay đổi, trạng thái phiên, xu hướng, liên kết tới từng phần; ghim dưới menu từ 1280px.
+// 2. Chỉ số (IndexStory): VN-Index so với cổ phiếu trung vị, hoặc biểu đồ kỹ thuật (MarketChart) kèm Nhận định (SessionNotes).
+// 3. Dải số của phiên (trong ngày, thanh khoản, độ rộng, mã trên SMA50), chỉ ở chế độ So với số đông.
+// 4. Cổ phiếu (StockSwarm, đổi sang bản đồ nhiệt + tác động), Ngành (SectorRotation), Đợt giảm
+//    (DrawdownCompare), Xu hướng (TrendOutlook: mốc giá, điều kiện, thanh khoản, lịch công bố).
 // Mỗi thẻ ghi phiên của số liệu ("Trong phiên · 10:24", "Cuối ngày · 18/12", "Phiên trước · 17/12"): số trong phiên lấy từ
 // thanh chỉ số (`/api/market/indices-intraday`), số toàn thị trường từ `/api/market/breadth` (phiên đã đóng), phân tích kỹ
 // thuật từ `/api/market`. Chỉ hiện "Trong phiên" khi số liệu đang tươi; mỗi nguồn lỗi thì chỉ phần dùng nguồn đó báo lỗi.
-import { ArrowRight, Briefcase, CircleAlert, Eye, History, RefreshCw, Sprout, X } from "lucide-react";
+import { ArrowRight, CircleAlert, Eye, History, RefreshCw, Sprout, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TabStatus } from "@/components/layout/TabStatus";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { getPaper, getPulseSummary, getWatchedSymbols } from "@/lib/api";
+import { getPulseSummary } from "@/lib/api";
 import { fmtChange, fmtChangePct, fmtClockVN, fmtDate, fmtDateShort, fmtDec1, fmtHourMinute, fmtInt, fmtPrice, fmtRatio, fmtShares, fmtVndWords, fmtVsBase, fmtVsDiff } from "@/lib/format";
 import type { PulseSummary } from "@/lib/games/pulse";
 import { PULSE_GAME_HREF } from "@/lib/market";
 import { MARKET_FONT_CLASS } from "@/lib/marketFont";
 import { FEED_DOT, FEED_LABEL, feedState, type FeedState } from "@/lib/marketSession";
-import type { BreadthState, MarketBreadth, MarketIndexCard, MarketOverview, MarketSessionLiquidity, PaperOverview } from "@/lib/types";
-import { MarketAdvanced } from "./MarketAdvanced";
-import { hasSavedChart, MarketChart, type ChartMode, type LineId, type LiveBar, type RangeId } from "./MarketChart";
-import { LiquidityPanel, SectorFlow } from "./MarketFlow";
+import type { BreadthState, MarketBreadth, MarketIndexCard, MarketOverview, MarketSessionLiquidity, MarketStructure } from "@/lib/types";
+import { DrawdownCompare } from "./DrawdownCompare";
+import { IndexStory, type StoryMode } from "./IndexStory";
+import { hasSavedChart, MarketChart, type LiveBar, type RangeId } from "./MarketChart";
+import { LiquidityPanel } from "./MarketFlow";
 import { IndexContribution, MarketHeatmap } from "./MarketMovers";
-import { BreadthBar, DataTag, ma50Change5, MOMENTUM_LABEL, MOMENTUM_PP, momentumOf, Spark, STATE_META, STATE_ORDER, tone, type DataScope } from "./parts";
+import { BreadthBar, DataTag, PanelError, Segmented, STATE_META, STATE_ORDER, tone, type DataScope } from "./parts";
 import { QuickViewProvider, SymbolButton } from "./QuickView";
-import { MarketInsights } from "./TrendPanel";
+import { SectorRotation } from "./SectorRotation";
+import { SessionNotes } from "./SessionNotes";
+import { StockSwarm } from "./StockSwarm";
+import { TrendOutlook } from "./TrendOutlook";
 import { INDEX_NAME, TREND } from "./trend";
-import { useMarketData } from "./useMarketData";
+import { useMarketData, type Load } from "./useMarketData";
 
-type SectionId = "portfolio" | "movers" | "flow" | "advanced";
+type SectionId = "movers" | "flow" | "drawdown" | "trend";
 const SECTION_LABEL: Record<SectionId, string> = {
-  portfolio: "Thị trường và danh mục của tôi", movers: "Bản đồ nhiệt và tác động chỉ số", flow: "Ngành và thanh khoản", advanced: "Sức khỏe thị trường",
+  movers: "Cổ phiếu phía sau chỉ số", flow: "Ngành so với VN-Index",
+  drawdown: "Các đợt giảm", trend: "Xu hướng, thanh khoản, lịch công bố",
 };
+const ANCHORS: { id: string; label: string; section?: SectionId }[] = [
+  { id: "chi-so", label: "Chỉ số" }, { id: "co-phieu", label: "Cổ phiếu", section: "movers" }, { id: "nganh", label: "Ngành", section: "flow" },
+  { id: "dot-giam", label: "Đợt giảm", section: "drawdown" }, { id: "xu-huong", label: "Xu hướng", section: "trend" },
+];
+const STORY_KEY = "p2p.market.story.v1";
 const SECTIONS_KEY = "p2p.market.sections.v1";
 const PULSE_KEY = "p2p.market.lastVisit.v1";
 const IN_SESSION: FeedState[] = ["live", "lunch", "delayed"];
-
-/** Hiện con khi khung tới gần màn hình (tải lười phần dưới trang); trước đó giữ chỗ đúng chiều cao để không giật. */
-function Lazy({ minH, children }: { minH: number; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || show) return;
-    if (typeof IntersectionObserver === "undefined") { setShow(true); return; } // eslint-disable-line react-hooks/set-state-in-effect
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setShow(true); }, { rootMargin: "400px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [show]);
-  return <div ref={ref} style={show ? undefined : { minHeight: minH }}>{show ? children : <Skeleton className="h-full min-h-[inherit] rounded-xl" />}</div>;
-}
 
 /** Nút Dự đoán phiên tới: một dòng trạng thái nhỏ. */
 function PulseButton() {
@@ -193,47 +188,63 @@ function Cell({ label, children, className, help }: { label: ReactNode; children
   );
 }
 
-function SnapshotCard({ s, d, scope, name, pick, picked, liq, momentum }: {
-  s: Snapshot; d: MarketOverview; scope: DataScope | null; name: string;
+/** Liên kết tới từng phần của trang; phần đang đọc được đánh dấu theo vị trí cuộn. */
+function SectionNav({ hidden }: { hidden: ReadonlySet<SectionId> }) {
+  const [at, setAt] = useState("chi-so");
+  const items = ANCHORS.filter((a) => !a.section || !hidden.has(a.section));
+  const key = items.map((a) => a.id).join();
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) setAt(e.target.id); }, { rootMargin: "-30% 0px -65% 0px" });
+    for (const id of key.split(",")) { const el = document.getElementById(id); if (el) io.observe(el); }
+    return () => io.disconnect();
+  }, [key]);
+  return (
+    <nav aria-label="Các phần của trang" className="flex gap-0.5 max-wide:hidden">
+      {items.map((a) => (
+        <a key={a.id} href={`#${a.id}`} aria-current={at === a.id ? "location" : undefined}
+          onClick={(e) => {
+            // Cuộn tại chỗ, không đổi URL: ba tab Thị trường giữ trạng thái theo đường dẫn (MarketTabShell)
+            e.preventDefault();
+            document.getElementById(a.id)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          }}
+          className={cx("inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium whitespace-nowrap no-underline transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-pos", at === a.id ? "bg-raised text-fg" : "text-muted hover:text-fg")}>
+          {a.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** Dải số của phiên, bốn ô: trong ngày, thanh khoản, độ rộng (bấm để xem mã), tỷ lệ mã trên SMA50. */
+function SessionStrip({ s, d, scope, pick, picked, liq, structure, health, onRetry }: {
+  s: Snapshot; d: MarketOverview; scope: DataScope | null;
   pick?: (st: BreadthState) => void; picked: BreadthState | null;
   /** So sánh khối lượng cùng mốc (chỉ khi cùng phiên với số trên thẻ) */
   liq: MarketSessionLiquidity["compare"];
-  /** Thay đổi 5 phiên của tỷ lệ mã trên MA50 (độ rộng, phiên đã đóng) */
-  momentum: { d5: number | null; day: string | null };
+  structure: Load<MarketStructure>; health: MarketBreadth["health"]; onRetry: () => void;
 }) {
-  const kind = d.trend.kind;
   const range = s.h != null && s.l != null && s.h > s.l && s.value != null ? (s.value - s.l) / (s.h - s.l) : null;
   const refPos = s.h != null && s.l != null && s.h > s.l && s.ref != null ? (s.ref - s.l) / (s.h - s.l) : null;
   const ohlc = (k: string, v: number | null, cls = "text-fg") => (
     <><dt className="text-muted">{k}</dt><dd className={cx("m-0 text-right font-medium", cls)}>{v == null ? <Skeleton className="ml-auto h-4 w-14" /> : fmtPrice(v)}</dd></>
   );
+  const rank = structure.data?.breadth_rank ?? null;
   return (
-    <section aria-label={`Tổng quan ${name}`}
-      className="grid grid-cols-1 gap-5 rounded-xl border border-line bg-surface p-4 sm:max-wide:grid-cols-2 sm:max-wide:p-5 wide:grid-cols-[minmax(0,25fr)_minmax(0,19fr)_minmax(0,19fr)_minmax(0,24fr)_minmax(0,19fr)] wide:gap-0 wide:divide-x wide:divide-line">
-      <Cell label={<>{name}<DataTag scope={scope} shared /></>} className="sm:max-wide:col-span-2">
-        <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
-          <Flash value={s.value}>
-            <span className="text-[36px] leading-none font-bold tracking-tight text-fg tabular-nums sm:text-[40px]">{fmtPrice(s.value)}</span>
-          </Flash>
-          <span className={cx("mb-0.5 flex flex-col text-[15px] leading-tight font-semibold tabular-nums", tone(s.change))}>
-            <span>{fmtChange(s.change)}</span>
-            <span>{fmtChangePct(s.change_pct)}</span>
-          </span>
-          {s.points.length > 1 && <Spark values={s.points} base={s.ref} className="mb-1 ml-auto h-9 w-28 sm:max-wide:ml-3 sm:max-wide:w-40" tone={tone(s.change)} />}
-        </div>
-      </Cell>
-      <Cell label="Trong ngày">
+    <section aria-label="Số liệu của phiên"
+      className="grid grid-cols-1 gap-6 border-y border-line py-5 sm:max-wide:grid-cols-2 wide:grid-cols-4 wide:gap-0 wide:divide-x wide:divide-line">
+      <Cell label={<>Trong ngày<DataTag scope={scope} shared /></>}>
         <dl className="m-0 grid grid-cols-[auto_1fr_auto_1fr] gap-x-3 gap-y-1 text-sm tabular-nums">
-          {ohlc("Mở", s.o)}{ohlc("TC", s.ref, "text-ref")}{ohlc("Cao", s.h)}{ohlc("Thấp", s.l)}
+          {ohlc("Mở", s.o)}{ohlc("Tham chiếu", s.ref, "text-ref")}{ohlc("Cao", s.h)}{ohlc("Thấp", s.l)}
         </dl>
-        <div className="relative mt-1 h-2 rounded-full bg-raised" role="img"
+        <div className="relative mt-1.5 h-2 rounded-full bg-raised" role="img"
           aria-label={range != null ? `Điểm hiện tại ở ${Math.round(range * 100)}% biên độ ngày, từ thấp nhất tới cao nhất` : "Chưa có biên độ ngày"}>
-          {range != null && <span className={cx("absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface", tone(s.change).replace("text-", "bg-"))} style={{ left: `${range * 100}%` }} />}
+          {range != null && <span className={cx("absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-bg", tone(s.change).replace("text-", "bg-"))} style={{ left: `${range * 100}%` }} />}
           {refPos != null && refPos >= 0 && refPos <= 1 && <span className="absolute top-[-3px] h-3.5 w-0.5 rounded bg-ref" style={{ left: `${refPos * 100}%` }} />}
         </div>
       </Cell>
       <Cell label="Thanh khoản" help={<HelpTip term="Thanh khoản">Giá trị giao dịch của cả chỉ số. Trong phiên là số cộng dồn tới thời điểm hiện tại{s.value_kind === "estimated" ? "; số ước tính từ giá và khối lượng khớp, chưa gồm thỏa thuận" : ""}. “So TB20 cùng giờ”: khối lượng khớp của VN-Index cộng dồn từ 09:15 tới khung 5 phút đã đủ gần nhất, chia cho trung bình của 20 phiên trước tại cùng mốc giờ (không so với tổng cả ngày). Hệ số ×TB{d.volume_ma_period} (phiên đã đóng) so khối lượng cả phiên với trung bình {d.volume_ma_period} phiên trước.</HelpTip>}>
-        <div className="text-[22px] leading-tight font-semibold text-fg tabular-nums">{s.value_vnd == null ? <span className="text-base font-normal text-muted">Chưa có số</span> : fmtVndWords(s.value_vnd)}</div>
+        <div className="text-2xl leading-tight font-semibold tracking-tight text-fg tabular-nums">{s.value_vnd == null ? <span className="text-base font-normal tracking-normal text-muted">Chưa có số</span> : fmtVndWords(s.value_vnd)}</div>
         <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[13px] text-muted">
           <span>KL <span className="text-fg-2 tabular-nums">{fmtShares(s.volume)}</span></span>
           {s.vol_ratio != null && <span className={cx("tabular-nums", s.vol_ratio >= 1 ? "text-fg" : "text-fg-2")}>×{fmtRatio(s.vol_ratio)} TB{d.volume_ma_period}</span>}
@@ -243,7 +254,6 @@ function SnapshotCard({ s, d, scope, name, pick, picked, liq, momentum }: {
           <div className="text-[13px] text-muted tabular-nums" title={`Khối lượng tới ${liq.until} so với trung bình ${liq.avg_sessions} phiên tại cùng mốc: ${fmtVsBase(liq.ratio_pct, liq.avg_change_pct, `TB${liq.avg_sessions}`)}`}>
             KL đạt <span className="font-semibold text-fg">{fmtDec1(liq.ratio_pct)}%</span> TB{liq.avg_sessions} cùng giờ,{" "}
             <span className={cx("font-medium", liq.ratio_pct >= 110 ? "text-pos" : liq.ratio_pct <= 90 ? "text-notice-warn" : "text-fg-2")}>{fmtVsDiff(liq.avg_change_pct ?? Math.round((liq.ratio_pct - 100) * 10) / 10)}</span>
-            <span className="text-xs"> · tới {liq.until}</span>
           </div>
         )}
       </Cell>
@@ -251,22 +261,29 @@ function SnapshotCard({ s, d, scope, name, pick, picked, liq, momentum }: {
         {s.breadth ? <BreadthBar counts={s.breadth} onPick={s.breadth_listable ? pick : undefined} active={picked} />
           : <div className="flex flex-col gap-2"><Skeleton className="h-3" /><span className="text-[13px] text-muted">Chưa có số độ rộng của phiên này.</span></div>}
       </Cell>
-      <Cell label="Xu hướng trung hạn" help={<HelpTip term="Xu hướng trung hạn">Theo quy tắc SMA{d.sma_periods[0]}/SMA{d.sma_periods[1]} tại phiên đã đóng {fmtDate(d.as_of)}. Biến động trong phiên ghi riêng bên dưới, không làm đổi xu hướng.</HelpTip>}>
-        {kind ? (
+      <Cell label="Mã HOSE trên SMA50" help={<HelpTip term="Mã HOSE trên SMA50">Tỷ lệ mã có giá đóng cửa cao hơn trung bình 50 phiên của chính nó, tại phiên đã đóng {fmtDate(structure.data?.session_day)}. Đỉnh, đáy tính trên 250 phiên.</HelpTip>}>
+        {rank ? (
           <>
-            <span className={cx("text-[22px] leading-tight font-bold", kind === "uptrend" ? "text-pos" : kind === "downtrend" ? "text-neg" : "text-fg-2")}>{TREND[kind].label}</span>
-            <span className="text-[13px] text-muted tabular-nums">{fmtInt(d.trend.sessions)} phiên · từ {fmtDateShort(d.trend.since)}</span>
+            <div className="text-2xl leading-tight font-semibold tracking-tight text-fg tabular-nums">{fmtDec1(rank.above50)}%</div>
+            <div className="text-[13px] text-muted tabular-nums">Thấp hơn {fmtDec1(rank.lower_than_pct)}% số phiên trong {fmtInt(rank.sessions)} phiên trước</div>
+            {health && <div className="text-[13px] text-muted tabular-nums"><span className="font-medium text-fg">{fmtInt(health.new_lows.length)}</span> mã ở đáy {health.high_low_sessions} phiên, <span className="font-medium text-fg">{fmtInt(health.new_highs.length)}</span> mã ở đỉnh</div>}
           </>
-        ) : <span className="text-sm text-muted">Chưa đủ dữ liệu</span>}
-        {/* Thay "Hôm nay +x%" (trùng ô điểm số) bằng thay đổi gần đây của độ rộng MA50 khi có dữ liệu */}
-        {kind && momentumOf(momentum.d5) && (
-          <span className="text-[13px] text-fg-2" title={`Tỷ lệ mã HOSE trên MA50 so với 5 phiên trước (phiên ${fmtDateShort(momentum.day)}): ±${MOMENTUM_PP} điểm % trở lên là cải thiện / suy yếu`}>
-            <span className={momentumOf(momentum.d5) === "up" ? "text-pos" : momentumOf(momentum.d5) === "down" ? "text-neg" : "text-fg-2"}>{MOMENTUM_LABEL[momentumOf(momentum.d5)!]}</span> trong 5 phiên
-          </span>
-        )}
+        ) : structure.loading ? <><Skeleton className="h-[30px] w-24" /><Skeleton className="h-4 w-48" /><Skeleton className="h-4 w-44" /></>
+          : structure.error && !structure.data ? <PanelError compact message={structure.error} onRetry={onRetry} />
+          : <span className="text-sm text-muted">Chưa đủ lịch sử giá để tính.</span>}
       </Cell>
     </section>
   );
+}
+
+/** Câu kết luận trên biểu đồ kỹ thuật: xu hướng theo quy tắc SMA và vị trí của giá đóng cửa so với hai đường. */
+function trendTitle(d: MarketOverview): string {
+  const { kind, sessions, sma_fast, sma_slow } = d.trend;
+  if (!kind || sma_fast == null || sma_slow == null) return "Chưa đủ lịch sử giá để xác định xu hướng";
+  const [f, s] = d.sma_periods.map((p) => `SMA${p}`);
+  const [above, over] = [d.close > sma_fast, d.close > sma_slow];
+  const where = above === over ? `nằm ${above ? "trên" : "dưới"} cả ${f} và ${s}` : above ? `trên ${f} nhưng dưới ${s}` : `trên ${s} nhưng dưới ${f}`;
+  return `${TREND[kind].label} đã ${fmtInt(sessions)} phiên, chỉ số ${where}`;
 }
 
 /** Danh sách mã theo nhóm độ rộng (bấm một nhóm ở thẻ Tổng quan). */
@@ -294,75 +311,6 @@ function BreadthList({ b, st, onClose }: { b: MarketBreadth; st: BreadthState; o
           ))}
         </ul>
       ) : <p className="m-0 text-sm text-muted">Không có mã nào trong nhóm này.</p>}
-    </section>
-  );
-}
-
-const PERF_RANGE: Record<string, RangeId> = { "20": "1M", "60": "3M", "120": "6M", ytd: "YTD", peak: "1Y" };
-
-function Performance({ d, range, onRange }: { d: MarketOverview; range: RangeId; onRange: (r: RangeId) => void }) {
-  const dd = d.drawdown;
-  const items: { key: string; label: string; pct: number | null | undefined; note: string }[] = [
-    ...d.returns.map((r) => ({ key: String(r.window), label: `${r.window} phiên`, pct: r.pct,
-      note: r.pct == null ? "Chưa đủ dữ liệu" : `từ ${fmtPrice(r.from_close)} · ${fmtDateShort(r.from_date)}` })),
-    ...(d.ytd ? [{ key: "ytd", label: "Từ đầu năm", pct: d.ytd.pct, note: d.ytd.pct == null ? "Chưa có năm trước" : `từ ${fmtPrice(d.ytd.from_close)} · ${fmtDateShort(d.ytd.from_date)}` }] : []),
-    { key: "peak", label: `So với đỉnh ${dd.lookback} phiên`, pct: dd.pct, note: `đỉnh ${fmtPrice(dd.peak)} · ${fmtDateShort(dd.peak_date)}` },
-  ];
-  return (
-    <section aria-label="Hiệu suất VN-Index" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line wide:grid-cols-5">
-      {items.map((x) => {
-        const r = PERF_RANGE[x.key];
-        const on = r === range && x.key !== "peak";
-        return (
-          <button key={x.key} type="button" onClick={() => onRange(r)} aria-pressed={on} title={`Xem biểu đồ khung ${r}`}
-            className={cx("group relative flex min-w-0 cursor-pointer flex-col items-start gap-1 bg-surface px-4 py-3 text-left transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos",
-              on && "bg-raised shadow-[inset_0_-2px_0_var(--color-pos)]", items.length % 2 === 1 && x.key === "peak" && "max-wide:col-span-2")}>
-            <span className={cx("text-[13px]", on ? "font-medium text-fg" : "text-muted")}>{x.label}</span>
-            <span className={cx("text-[22px] leading-tight font-bold tabular-nums", tone(x.pct))}>{fmtChangePct(x.pct)}</span>
-            <span className="max-w-full truncate text-xs text-muted tabular-nums">{x.note}</span>
-          </button>
-        );
-      })}
-    </section>
-  );
-}
-
-/** Thị trường và danh mục của tôi: hiệu suất trong phiên của tài khoản Đầu tư giả lập so với VN-Index, số mã theo dõi tăng / giảm. */
-function MarketVsMine({ indexPct, day, b, scope, onHide }: { indexPct: number | null; day: string; b: MarketBreadth | null; scope: DataScope | null; onHide: () => void }) {
-  const [paper, setPaper] = useState<PaperOverview | null | "error">(null);
-  const [watched, setWatched] = useState<string[] | null | "error">(null);
-  useEffect(() => {
-    const ac = new AbortController();
-    getPaper(ac.signal).then(setPaper).catch(() => { if (!ac.signal.aborted) setPaper("error"); });
-    getWatchedSymbols(ac.signal).then((r) => setWatched(r.symbols)).catch(() => { if (!ac.signal.aborted) setWatched("error"); });
-    return () => ac.abort();
-  }, []);
-  const p = paper && paper !== "error" ? paper : null;
-  const mine = p && p.day_session === day ? p.day_pnl_pct : null;
-  const spread = mine != null && indexPct != null ? mine - indexPct : null;
-  const w = Array.isArray(watched) && b ? b.stocks.filter((x) => watched.includes(x.s)) : null;
-  const wUp = w?.filter((x) => x.p > 0).length ?? 0;
-  const wDown = w?.filter((x) => x.p < 0).length ?? 0;
-  return (
-    <section aria-labelledby="mine-h" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3">
-      <h2 id="mine-h" className="m-0 flex items-center gap-2 text-[15px] font-semibold text-fg"><Briefcase aria-hidden="true" className="size-4 text-muted" />Thị trường và danh mục của tôi</h2>
-      {paper === null ? <Skeleton className="h-5 w-64" /> : !p ? (
-        <span className="text-[13px] text-muted">Chưa có tài khoản Đầu tư giả lập. <Link href="/dau-tu-gia-lap" className="text-pos no-underline hover:underline">Mở Đầu tư giả lập</Link></span>
-      ) : (
-        <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px] tabular-nums">
-          <span className="text-muted">Danh mục giả lập hôm nay <span className={cx("font-semibold", tone(mine))}>{mine == null ? "—" : fmtChangePct(mine)}</span></span>
-          <span className="text-muted">VN-Index <span className={cx("font-semibold", tone(indexPct))}>{fmtChangePct(indexPct)}</span></span>
-          <span className="text-muted">Chênh lệch <span className={cx("font-semibold", tone(spread))}>{spread == null ? "—" : `${fmtChange(spread)} điểm %`}</span></span>
-          {mine == null && <span className="text-xs text-muted">Lãi lỗ trong phiên có khi danh mục có giá trực tiếp.</span>}
-        </span>
-      )}
-      {w && w.length > 0 && (
-        <span className="flex items-baseline gap-2 text-[13px] text-muted tabular-nums">
-          Mã theo dõi <span className="font-semibold text-pos">{fmtInt(wUp)} tăng</span> / <span className="font-semibold text-neg">{fmtInt(wDown)} giảm</span>
-          <DataTag scope={scope} />
-        </span>
-      )}
-      <button type="button" onClick={onHide} className="ml-auto inline-flex h-8 cursor-pointer items-center rounded-lg px-2 text-xs text-muted hover:bg-raised hover:text-fg max-sm:h-11">Ẩn</button>
     </section>
   );
 }
@@ -415,8 +363,8 @@ export function MarketView({ data }: { data: MarketOverview }) {
   const techScope = scopeOf(d.as_of);
 
   const [range, setRange] = useState<RangeId>("1Y");
-  const [mode, setMode] = useState<ChartMode>("technical");
-  const [highlight, setHighlight] = useState<LineId | null>(null);
+  const [story, setStory] = useState<StoryMode>("compare");
+  const [stockView, setStockView] = useState<"swarm" | "map">("swarm");
   const [hidden, setHidden] = useState<ReadonlySet<SectionId>>(() => new Set());
   const [picked, setPicked] = useState<BreadthState | null>(null);
   const [prevVisit, setPrevVisit] = useState<Visit | null>(null);
@@ -425,6 +373,7 @@ export function MarketView({ data }: { data: MarketOverview }) {
       const raw = window.localStorage.getItem(SECTIONS_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- đọc lựa chọn đã lưu một lần sau khi gắn
       if (raw) setHidden(new Set(JSON.parse(raw) as SectionId[]));
+      if (window.localStorage.getItem(STORY_KEY) === "technical") setStory("technical");
       const v = window.localStorage.getItem(PULSE_KEY);
       const pv = v ? (JSON.parse(v) as Visit) : null;
       // Chỉ nhắc khi lần xem trước cách đây từ 30 phút (mở lại trang ngay thì không lặp)
@@ -454,43 +403,53 @@ export function MarketView({ data }: { data: MarketOverview }) {
     setHidden(next);
     try { window.localStorage.setItem(SECTIONS_KEY, JSON.stringify([...next])); } catch { /* bỏ qua */ }
   };
-  const chooseHighlight = (l: LineId | null) => {
-    setHighlight(l);
-    if (l && mode !== "technical") setMode("technical");
-    if (l && range === "1D") setRange("1Y");
+  const openMap = () => {
+    if (hidden.has("movers")) toggleSection("movers");
+    setStockView("map");
+    window.requestAnimationFrame(() => document.getElementById("co-phieu")?.scrollIntoView());
+  };
+  const chooseStory = (m: StoryMode) => {
+    setStory(m);
+    try { window.localStorage.setItem(STORY_KEY, m); } catch { /* bỏ qua */ }
   };
 
   const liveBar: LiveBar | null = useMemo(() => {
     if (!card || card.current_index == null || card.points_day <= d.as_of || !card.day_ohlc) return null;
     const o = card.day_ohlc;
-    return { t: card.points_day, o: o.open, h: Math.max(o.high, card.current_index), l: Math.min(o.low, card.current_index), c: card.current_index };
+    return { t: card.points_day, o: o.open, h: Math.max(o.high, card.current_index), l: Math.min(o.low, card.current_index), c: card.current_index, v: card.total_volume };
   }, [card, d.as_of]);
   const ses = m.session.data;
   const liqNow = ses && ses.session_day === snap.day ? ses.liquidity.compare : null;
-  const momentum = useMemo(() => ma50Change5(b?.history), [b]);
 
   const behind = card && card.points_day > d.as_of && state === "closed";
   const retryBreadth = () => void m.refresh();
 
+  const structureScope = scopeOf(m.structure.data?.session_day);
+
   return (
     <QuickViewProvider breadth={b} scope={breadthScope}>
       <TabStatus kind="ok" text={`Dữ liệu đến ${fmtDate(snap.day)}`} />
-      <main className={cx(MARKET_FONT_CLASS, "flex flex-col gap-3 pb-16 sm:gap-4")}>
-        <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="mr-auto flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="m-0 text-2xl leading-tight font-bold text-fg sm:text-[26px]">{name}</h1>
-            <span className="text-[15px] text-muted max-sm:hidden">Tổng quan thị trường</span>
-            <span className="inline-flex items-center gap-2 text-[13px] text-fg-2" role="status">
-              <span className="inline-flex items-center gap-1.5 font-medium"><span aria-hidden="true" className={cx("size-2 rounded-full", FEED_DOT[state])} />{FEED_LABEL[state]}</span>
-              {updated && <span className="text-muted tabular-nums">· cập nhật {fmtClockVN(updated)}</span>}
+      <main className={cx(MARKET_FONT_CLASS, "flex flex-col gap-4 pb-16")}>
+        {/* Thanh chỉ số: số trong phiên tự cập nhật, ghim dưới menu (104px) khi cuộn ở màn rộng */}
+        <header className="z-20 -mx-4 -mt-5 flex min-h-[60px] flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-bg px-4 py-2.5 sm:-mx-6 sm:-mt-6 sm:px-6 xl:sticky xl:top-26">
+          <div className="mr-auto flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-1">
+            <h1 className="m-0 text-base font-semibold text-fg">{name}</h1>
+            <Flash value={snap.value}><span className="text-[26px] leading-none font-bold tracking-tight text-fg tabular-nums">{fmtPrice(snap.value)}</span></Flash>
+            <span className={cx("text-[15px] font-semibold whitespace-nowrap tabular-nums", tone(snap.change))}>{fmtChange(snap.change)} ({fmtChangePct(snap.change_pct)})</span>
+            <span className="inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap text-fg-2" role="status">
+              <span aria-hidden="true" className={cx("size-2 rounded-full", FEED_DOT[state])} />{FEED_LABEL[state]}
+              {updated && <span className="text-muted tabular-nums">{fmtClockVN(updated)}</span>}
             </span>
           </div>
-          <button type="button" onClick={() => void m.refresh()} disabled={m.refreshing} aria-label="Làm mới số liệu"
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-2.5 text-[13px] text-fg-2 transition-colors duration-150 hover:border-muted hover:text-fg disabled:cursor-wait disabled:opacity-60 max-sm:h-11">
-            <RefreshCw aria-hidden="true" className={cx("size-4", m.refreshing && "motion-safe:animate-spin")} /><span className="max-sm:hidden">Làm mới</span>
-          </button>
-          <PulseButton />
-          <SectionMenu hidden={hidden} toggle={toggleSection} />
+          <SectionNav hidden={hidden} />
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => void m.refresh()} disabled={m.refreshing} aria-label="Làm mới số liệu" title="Làm mới số liệu"
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-line-strong text-fg-2 transition-colors duration-150 hover:border-muted hover:text-fg disabled:cursor-wait disabled:opacity-60 max-sm:size-11">
+              <RefreshCw aria-hidden="true" className={cx("size-4", m.refreshing && "motion-safe:animate-spin")} />
+            </button>
+            <PulseButton />
+            <SectionMenu hidden={hidden} toggle={toggleSection} />
+          </div>
         </header>
 
         {(behind || m.overview.error) && (
@@ -504,56 +463,38 @@ export function MarketView({ data }: { data: MarketOverview }) {
         )}
         {prevVisit && <SinceLastVisit prev={prevVisit} value={snap.value} trend={trendLabel} up={upCount} down={downCount} />}
 
-        <SnapshotCard s={snap} d={d} scope={snapScope} name={name} pick={(st) => setPicked(picked === st ? null : st)} picked={picked}
-          liq={liqNow} momentum={momentum} />
-        {picked && b && snap.breadth_listable && <BreadthList b={b} st={picked} onClose={() => setPicked(null)} />}
-
-        {/* Hàng biểu đồ: chiều cao do biểu đồ quyết; panel nhận định phủ đúng chiều cao đó ở màn rộng (cuộn trong panel khi dài) */}
-        <div className="grid grid-cols-1 gap-3 sm:gap-4 wide:grid-cols-[minmax(0,68fr)_minmax(0,32fr)]">
-          <MarketChart data={d} intraday={card ?? null} live={liveBar} tag={<DataTag scope={range === "1D" ? snapScope : liveBar ? snapScope : techScope} />}
-            range={range} onRange={setRange} highlight={highlight} mode={mode} onMode={setMode} />
-          <div className="relative min-w-0">
-            <MarketInsights className="wide:absolute wide:inset-0" d={d} session={m.session} breadth={m.breadth}
-              liveScope={liveScope} closedScope={breadthScope} techScope={techScope} highlight={highlight} onHighlight={chooseHighlight} onRetry={retryBreadth} momentum={momentum} />
-          </div>
-        </div>
-
-        <Performance d={d} range={range} onRange={setRange} />
-        {!hidden.has("portfolio") && <MarketVsMine indexPct={snap.change_pct} day={snap.day} b={b} scope={breadthScope} onHide={() => toggleSection("portfolio")} />}
-
-        {/* Phân nhóm nhẹ: từ đây là số từng cổ phiếu của phiên đã đóng; nói rõ khi đó là phiên trước phiên đang giao dịch */}
-        {breadthScope?.kind === "prev" && (
-          <div className="flex items-center gap-3 pt-1 text-xs text-muted" role="note">
-            <span className="h-px flex-1 bg-line" aria-hidden="true" />
-            <span>Bản đồ nhiệt, tác động, ngành, sức khỏe: số cuối phiên {fmtDateShort(breadthScope.day)}, cập nhật sau giờ đóng cửa</span>
-            <span className="h-px flex-1 bg-line" aria-hidden="true" />
-          </div>
-        )}
-        {!hidden.has("movers") && (
-          <div id="market-movers" className="scroll-mt-4"><Lazy minH={560}>
-            {/* Cùng tỷ lệ cột với hàng Hiệu suất theo ngành, Thanh khoản bên dưới để khe giữa hai cột thẳng hàng; hai thẻ cao
-                bằng nhau, bản đồ nhiệt giãn theo thẻ Tác động */}
-            <div className="grid grid-cols-1 gap-3 sm:gap-4 wide:grid-cols-[minmax(0,60fr)_minmax(0,40fr)]">
-              <MarketHeatmap breadth={m.breadth} scope={breadthScope} onRetry={retryBreadth} />
-              <IndexContribution breadth={m.breadth} scope={breadthScope} onRetry={retryBreadth} />
+        <IndexStory structure={m.structure} mode={story} onMode={chooseStory} tag={<DataTag scope={structureScope} />} onRetry={retryBreadth}
+          technical={(switcher) => (
+            <div className="flex flex-col">
+              <MarketChart data={d} intraday={card ?? null} live={liveBar} loading={m.live.data == null && m.live.error == null} onRetry={retryBreadth}
+                range={range} onRange={setRange} title={trendTitle(d)} tag={<DataTag scope={techScope} />} aside={switcher} />
+              <SessionNotes session={m.session} breadth={m.breadth} closedScope={breadthScope} onRetry={retryBreadth} onOpenMap={openMap} />
             </div>
-          </Lazy></div>
+          )} />
+
+        {story === "compare" && <SessionStrip s={snap} d={d} scope={snapScope} pick={(st) => setPicked(picked === st ? null : st)} picked={picked}
+          liq={liqNow} structure={m.structure} health={b?.health ?? null} onRetry={retryBreadth} />}
+        {story === "compare" && picked && b && snap.breadth_listable && <BreadthList b={b} st={picked} onClose={() => setPicked(null)} />}
+
+        {!hidden.has("movers") && (
+          <StockSwarm breadth={m.breadth} structure={m.structure.data} tag={<DataTag scope={breadthScope} />} onRetry={retryBreadth} view={stockView}
+            viewSwitch={<Segmented label="Kiểu xem cổ phiếu" value={stockView} onChange={setStockView} options={[{ id: "swarm", label: "Phân bố" }, { id: "map", label: "Bản đồ nhiệt" }]} />}
+            alt={
+              <div className="grid grid-cols-1 gap-3 sm:gap-4 wide:grid-cols-[minmax(0,60fr)_minmax(0,40fr)]">
+                <MarketHeatmap breadth={m.breadth} scope={breadthScope} onRetry={retryBreadth} />
+                <IndexContribution breadth={m.breadth} scope={breadthScope} onRetry={retryBreadth} />
+              </div>
+            } />
         )}
         {!hidden.has("flow") && (
-          <Lazy minH={480}>
-            {/* Hai thẻ cao bằng nhau, giữ nguyên khi mở mã của một ngành hay xem tất cả ngành: bảng ngành cuộn bên trong thẻ */}
-            <div className="grid grid-cols-1 gap-3 sm:gap-4 wide:grid-cols-[minmax(0,60fr)_minmax(0,40fr)]">
-              <SectorFlow breadth={m.breadth} scope={breadthScope} onRetry={retryBreadth} />
-              <LiquidityPanel breadth={m.breadth} scope={breadthScope} session={m.session} liveScope={liveScope} onRetry={retryBreadth} />
-            </div>
-          </Lazy>
+          <SectorRotation structure={m.structure} breadth={b} tag={<DataTag scope={structureScope} />} onRetry={retryBreadth} />
         )}
-        {!hidden.has("advanced") && (
-          <Lazy minH={360}>
-            <MarketAdvanced breadth={m.breadth} d={d} scope={breadthScope} scopeOf={scopeOf} onRetry={retryBreadth} />
-          </Lazy>
+        {!hidden.has("drawdown") && <DrawdownCompare structure={m.structure} onRetry={retryBreadth} />}
+        {!hidden.has("trend") && (
+          <TrendOutlook d={d} now={snap.value ?? d.close} tag={<DataTag scope={techScope} />}
+            liquidity={<LiquidityPanel breadth={m.breadth} scope={breadthScope} session={m.session} liveScope={liveScope} onRetry={retryBreadth} />} />
         )}
-        <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+        <p className="m-0 flex flex-wrap items-center gap-x-1.5 pt-6 text-xs text-muted">
           Paper2Pro mô tả trạng thái thị trường theo quy tắc cố định, không khuyến nghị mua bán.
           <Link href="/khoa-hoc" className="inline-flex items-center gap-0.5 text-fg-2 no-underline hover:text-fg">Học cách đọc các số này <ArrowRight aria-hidden="true" className="size-3" /></Link>
         </p>

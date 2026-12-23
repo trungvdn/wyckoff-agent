@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -69,14 +69,35 @@ def is_live(now: datetime, day: date) -> bool:
     return local.date() == day and OPEN <= local.time() < CLOSE
 
 
+ATC_MINUTES = range(14 * 60 + 30, 14 * 60 + 45)
+
+
+def _minute(b: MinuteBar) -> int:
+    local = b.at.astimezone(TZ)
+    return local.hour * 60 + local.minute
+
+
+def settled(bars: Iterable[MinuteBar]) -> list[MinuteBar]:
+    """Nến phút của chỉ số, xếp theo giờ, bỏ số tạm tính. Từ 14:30 tới trước 14:45 (chờ khớp ATC) nguồn ghi chỉ số theo giá
+    dự kiến khớp, có thể nằm ngoài biên độ thật của phiên: chỉ giữ giá mở của phút 14:30 (lần khớp liên tục cuối), các
+    phút sau đứng ở mức đó; khối lượng giữ nguyên."""
+    out: list[MinuteBar] = []
+    for b in sorted(bars, key=lambda x: x.at):
+        if _minute(b) in ATC_MINUTES:
+            p = b.open if _minute(b) == ATC_MINUTES.start or not out else out[-1].close
+            b = replace(b, open=p, high=p, low=p, close=p)
+        out.append(b)
+    return out
+
+
 def buckets(bars: list[MinuteBar], size: int = BUCKET_MIN) -> list[dict[str, Any]]:
     """Nến phút -> khung mỗi `size` phút: `t` (HH:MM đầu khung), `open` (mở cửa nến đầu), `high`, `low` (cao, thấp
     nhất của các nến phút trong khung), `close` (đóng cửa nến cuối), `volume` (tổng). Đường điểm vẽ `close`; biên độ
-    thật của phiên đọc từ `high`, `low` (`extremes`), không lấy cực trị của chuỗi đóng cửa."""
+    thật của phiên đọc từ `high`, `low` (`extremes`), không lấy cực trị của chuỗi đóng cửa.
+    Bỏ số tạm tính lúc ATC (`settled`)."""
     out: dict[str, dict[str, Any]] = {}
-    for b in sorted(bars, key=lambda x: x.at):
-        local = b.at.astimezone(TZ)
-        minute = local.hour * 60 + local.minute
+    for b in settled(bars):
+        minute = _minute(b)
         start = minute - minute % size
         key = f"{start // 60:02d}:{start % 60:02d}"
         hit = out.setdefault(key, {"t": key, "open": b.open, "high": b.high, "low": b.low, "close": b.close, "volume": 0})
@@ -145,7 +166,7 @@ def candle(bars: list[MinuteBar]) -> dict[str, Any] | None:
     """Nến ngày từ nến phút của một phiên: mở cửa nến đầu, đóng cửa nến cuối, cao/thấp nhất, tổng khối lượng."""
     if not bars:
         return None
-    ordered = sorted(bars, key=lambda x: x.at)
+    ordered = settled(bars)
     return {"open": ordered[0].open, "high": max(b.high for b in ordered), "low": min(b.low for b in ordered),
             "close": ordered[-1].close, "volume": sum(int(b.volume) for b in ordered)}
 
@@ -248,7 +269,7 @@ def _day_ohlc(entry: _Entry | None, day: date, tick: Any = None, minutes: list[M
     (`tick.high`, `tick.low`) và nến phút của luồng thì lấy mức rộng hơn. Thiếu một trong ba thì trả None (giao diện
     hiện "—", không lấy số của phiên khác)."""
     base = entry.ohlc if entry is not None and entry.day == day and entry.ohlc else None
-    bars = sorted(minutes or [], key=lambda b: b.at)
+    bars = settled(minutes or [])
     opens = [base["open"]] if base else ([bars[0].open] if bars else [])
     highs = ([base["high"]] if base else []) + [b.high for b in bars] + ([tick.high] if tick and tick.high else [])
     lows = ([base["low"]] if base else []) + [b.low for b in bars] + ([tick.low] if tick and tick.low else [])

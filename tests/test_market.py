@@ -15,7 +15,7 @@ from wyckoff.agent.validate import style_issues, validate_explanation
 from wyckoff.config import MarketConfig
 from wyckoff.market import (
     align_index, benchmark_for, build_market_context, bullish_divergence, event_alignment, market_confidence_factors,
-    market_overview, market_regime, relative_strength, trend_conditions,
+    market_overview, market_regime, relative_strength, trend_conditions, volume_profile,
 )
 from wyckoff.pipeline import analyze
 from wyckoff.synthetic import make_market_index
@@ -351,3 +351,20 @@ def test_overview_short_history_has_no_trend():
     assert o["trend"]["kind"] is None and o["conditions"] is None and o["trend_segments"] == []
     assert o["trend"]["since"] is None and o["bars"][-1]["sma_slow"] is None
     assert next(x for x in o["returns"] if x["window"] == 120)["pct"] is None
+
+
+def test_volume_profile_spreads_volume_over_range() -> None:
+    bars = [{"t": "2026-01-05", "h": 110.0, "l": 100.0, "v": 1000}, {"t": "2026-01-06", "h": 105.0, "l": 100.0, "v": 1000},
+            {"t": "2026-01-07", "h": 200.0, "l": 190.0, "v": 9999}]
+    p = volume_profile(bars, "2026-01-01", "2026-01-06", bins=2)
+    assert p is not None and (p["sessions"], p["from"], p["to"]) == (2, "2026-01-05", "2026-01-06")   # phiên 07 ngoài khoảng
+    assert p["volumes"] == [1500, 500] and p["top"] == {"low": 100.0, "high": 105.0}
+    flat = volume_profile([{"t": "2026-01-05", "h": 100.0, "l": 100.0, "v": 7}], "2026-01-05", "2026-01-05", bins=3)
+    assert flat is not None and flat["volumes"] == [7, 0, 0]
+    assert volume_profile(bars, "2027-01-01", "2027-02-01") is None
+
+
+def test_volume_profile_keeps_total() -> None:
+    ov = market_overview(_series(np.linspace(100, 150, 300)))
+    p = volume_profile(ov["bars"], ov["bars"][-60]["t"], ov["as_of"])
+    assert p is not None and p["sessions"] == 60 and abs(sum(p["volumes"]) - sum(b["v"] for b in ov["bars"][-60:])) <= 36

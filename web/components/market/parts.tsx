@@ -1,12 +1,12 @@
 // Thành phần nhỏ dùng chung của trang VN-Index: khung thẻ, nhãn phiên dữ liệu, thanh độ rộng, đường giá nhỏ, trạng thái
 // thiếu dữ liệu. Chữ nhỏ nhất 12px; số dùng font chữ của trang với `tabular-nums` (không font mono).
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, Inbox, RotateCw } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { fmtClockVN, fmtDateShort, fmtDec1, fmtInt } from "@/lib/format";
-import type { BreadthHistoryRow, BreadthState } from "@/lib/types";
+import { fmtClockVN, fmtDateShort, fmtInt } from "@/lib/format";
+import type { BreadthState } from "@/lib/types";
 
 /** Phạm vi thời gian của số liệu một thẻ:
  *  - `live`: trong phiên, số đang tươi (kèm giờ); `lunch`: nghỉ trưa; `delayed`: trong phiên nhưng nguồn trễ (kèm giờ
@@ -88,7 +88,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
     <div role="radiogroup" aria-label={label} className="inline-flex shrink-0 rounded-lg border border-line-strong bg-sunken/60 p-0.5">
       {options.map((o) => (
         <button key={o.id} type="button" role="radio" aria-checked={value === o.id} title={o.title} onClick={() => onChange(o.id)}
-          className={cx("h-8 cursor-pointer rounded-md px-2.5 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-pos max-sm:h-10",
+          className={cx("h-8 cursor-pointer rounded-md px-2.5 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-pos max-sm:h-11",
             value === o.id ? "bg-raised font-semibold text-fg shadow-sm" : "text-muted hover:text-fg")}>
           {o.label}
         </button>
@@ -218,42 +218,16 @@ export function PanelSkeleton({ rows = 6, className }: { rows?: number; classNam
   );
 }
 
-/** Thay đổi so với mốc trước: "+3,2 điểm %" màu theo dấu, "—" khi thiếu. */
-export function Delta({ value, unit = "", label }: { value: number | null | undefined; unit?: string; label: string }) {
-  return (
-    <span className="inline-flex items-baseline gap-1 text-xs text-muted">
-      {label}
-      <span className={cx("font-medium tabular-nums", tone(value))}>
-        {value == null ? "—" : `${Math.round(value * 10) > 0 ? "+" : ""}${fmtDec1(Math.round(value * 10) / 10 || 0)}${unit}`}
-      </span>
-    </span>
-  );
-}
-
-/** Ngưỡng trạng thái gần đây: thay đổi 5 phiên của số đo chính (điểm %) từ ±MOMENTUM_PP là cải thiện / suy yếu. */
-export const MOMENTUM_PP = 3;
-export type Momentum = "up" | "down" | "flat" | null;
-export const momentumOf = (d5: number | null, step = MOMENTUM_PP): Momentum => (d5 == null ? null : d5 >= step ? "up" : d5 <= -step ? "down" : "flat");
-export const MOMENTUM_LABEL: Record<Exclude<Momentum, null>, string> = { up: "Đang cải thiện", down: "Đang suy yếu", flat: "Ổn định" };
-
-/** Thay đổi 5 phiên của tỷ lệ mã HOSE trên MA50 (điểm %), từ lịch sử độ rộng server tính; thiếu dữ liệu thì null. */
-export function ma50Change5(rows: BreadthHistoryRow[] | undefined): { d5: number | null; day: string | null } {
-  const v = (rows ?? []).filter((r) => r.above50 != null);
-  if (v.length < 6) return { d5: null, day: v.at(-1)?.t ?? null };
-  return { d5: v.at(-1)!.above50! - v[v.length - 6].above50!, day: v.at(-1)!.t };
-}
-
 /** Kích thước thật của khung (ResizeObserver) để biểu đồ SVG vẽ theo pixel, không kéo dãn; dọn observer khi gỡ. */
 export function useSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
+  const [el, ref] = useState<T | null>(null);   // ref dạng hàm: khung bị gỡ rồi dựng lại thì đo lại
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
-    const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(([e]) => setSize({ w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) }));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [el]);
   return { ref, ...size };
 }
 
