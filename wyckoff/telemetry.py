@@ -65,9 +65,9 @@ GROUPS: tuple[tuple[str, str], ...] = (
     ("/api/rule-sets", "portfolio"),
 )
 
-# Route giao diện gọi lặp (Bước giá 2 giây, nến realtime 3 giây, Bảng giá, thẻ chỉ số, chuông, người có mặt ở lễ)
+# Route giao diện gọi lặp (Bước giá 2 giây, nến realtime 3 giây, Bảng giá, thẻ chỉ số, chuông, trang Hôm nay, người có mặt ở lễ)
 POLLING = re.compile(
-    r"^/api/(realtime(/|$)|paper/board$|market/indices-intraday$|notifications/summary$"
+    r"^/api/(realtime(/|$)|paper/board$|market/indices-intraday$|notifications/summary$|today$"
     r"|contests/[^/]+/ceremony/presence$|courses/[^/]+/[^/]+/video\.(mp4|vtt)$)")
 
 # Docker gọi /api/health vài giây một lần: không ghi span

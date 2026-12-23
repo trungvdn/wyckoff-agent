@@ -8,11 +8,14 @@ import { Card } from "@/components/ui/Card";
 import { DEFAULT_SYMBOL, symbolHref } from "@/lib/market";
 
 /** Trạng thái lỗi chiếm chỗ dashboard: thông báo + Thử lại (+ về mã mặc định). */
-export function ErrorPanel({ title, message, onRetry, status = "Không tải được dữ liệu" }: {
+export function ErrorPanel({ title, message, onRetry, status = "Không tải được dữ liệu",
+  link = { href: symbolHref(DEFAULT_SYMBOL), label: `Xem ${DEFAULT_SYMBOL}` } }: {
   title: string;
   message: string;
   onRetry?: () => void;
   status?: string;
+  /** Lối đi khác cạnh nút Thử lại; mặc định về mã mặc định. */
+  link?: { href: string; label: string };
 }) {
   const router = useRouter();
   return (
@@ -24,8 +27,8 @@ export function ErrorPanel({ title, message, onRetry, status = "Không tải đ�
           <p className="m-0 leading-relaxed text-fg-2">{message}</p>
           <div className="mt-2 flex flex-wrap justify-center gap-2.5">
             <Button variant="ghost" onClick={onRetry ?? (() => router.refresh())}>Thử lại</Button>
-            <Link href={symbolHref(DEFAULT_SYMBOL)} className="flex h-11 items-center rounded-lg px-[18px] font-semibold text-pos hover:text-pos-hover">
-              Xem {DEFAULT_SYMBOL}
+            <Link href={link.href} className="flex h-11 items-center rounded-lg px-[18px] font-semibold text-pos hover:text-pos-hover">
+              {link.label}
             </Link>
           </div>
         </div>

@@ -17,6 +17,7 @@ import type { OrderHome, OrderPlaced, OrderRun } from "./games/order";
 import type { PulsePlots, PulsePractice, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
 import type { AgendaData, HeatMapData, ImpactData, LabSeries } from "./macroLab";
+import type { TodayData } from "./today";
 import type { FeedbackStatus } from "./types";
 import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, FacebookPending, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MarketBreadth, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperPortfolio, PaperRebalance, PaperScenario, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, ImpliedGrowth, Thesis, ThesisView, FinancialMode, SymbolItem, PaperAccountOption, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueRace, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRace, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo, MarketProfile, MarketLiveStocks, MarketStructure } from "./types";
@@ -273,6 +274,11 @@ export function getMarketIntraday5D(signal?: AbortSignal) {
 /** Khối lượng theo vùng điểm của VN-Index từ `from` tới `to` (ngày ISO, gồm hai đầu). */
 export function getMarketProfile(from: string, to: string, signal?: AbortSignal) {
   return request<MarketProfile>(`${base()}/api/market/profile?from=${from}&to=${to}`, { cache: "no-store", signal });
+}
+
+/** Trang Hôm nay: mọi phần trong một lần gọi, phần lỗi báo riêng. Dữ liệu riêng của người dùng. */
+export function getToday(signal?: AbortSignal) {
+  return request<TodayData>(`${base()}/api/today`, { cache: "no-store", signal });
 }
 
 export function getMarketSession(signal?: AbortSignal) {

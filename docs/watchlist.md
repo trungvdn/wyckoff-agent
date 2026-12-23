@@ -28,7 +28,7 @@ Roadmap #43. Trang `/danh-muc/theo-doi`: các mã quan tâm, tách khỏi danh m
 
 **Nút Theo dõi.** Trang cổ phiếu có nút ☆ Theo dõi / ★ Đang theo dõi cạnh khung thời gian; mỗi hàng của Lọc cổ phiếu có nút ngôi sao. Nút đọc `/api/watchlist/symbols` (chỉ danh sách mã, không phân tích).
 
-**Trang Hôm nay.** Khối "Thay đổi trong danh sách theo dõi" dưới khối "Thay đổi trong danh mục", cùng cách so phiên.
+**Trang Hôm nay.** Mã theo dõi nằm trong bảng Mã của bạn, lọc riêng bằng nút Theo dõi ([chi tiết](handoff-dashboard.md#trang-hôm-nay)).
 
 ## Giới hạn theo gói
 

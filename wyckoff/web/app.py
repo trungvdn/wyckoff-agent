@@ -34,7 +34,7 @@ from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS
 from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
-from wyckoff.cycle_map import index_view, overview
+from wyckoff.cycle_map import index_view, overview, state_text
 from wyckoff.course import (FUNDAMENTAL_COURSE, CourseNotFound, CourseStore, chapter_quiz_key, chapter_quiz_path, grade_quiz, practice_target,
                             quiz_public)
 from wyckoff.course_progress import CourseProgressStore
@@ -137,7 +137,8 @@ from wyckoff.pulse import load_config as load_pulse_config
 from wyckoff.web.journey_routes import journey_router
 from wyckoff.web.certificate_routes import certificate_router
 from wyckoff.web.notification_routes import notification_router
-from wyckoff.web.paper_routes import paper_router
+from wyckoff.web.paper_routes import paper_router, price_state
+from wyckoff.web.today_routes import today_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   day_value_vnd, exchange_of, is_sandbox, limit_checks, parse_order,
                                   parse_orders, to_vnd)
@@ -3713,7 +3714,7 @@ def create_app(settings: Settings | None = None,
     app.include_router(contest_admin_router(awards=contest_awards, ceremonies=ceremonies, clock=paper_clock,
                                             require_admin=require_admin,
                                             add_log=admin_store.add_log, send_mail=mailer.send))
-    app.include_router(paper_router(
+    paper_api = paper_router(
         my_store=my_paper, accounts=my_paper_accounts, cfg=paper_cfg,
         clock=paper_clock,
         holidays=paper_holidays, bars=paper_bars, closes=lambda s: view_closes(paper_bars(s)), secdef=paper_secdef,
@@ -3724,7 +3725,8 @@ def create_app(settings: Settings | None = None,
         live=lambda: app.state.paper_live, index_closes=paper_index_closes, board_source=paper_board_source,
         board_depth=paper_board_depth, sparks=paper_sparks, candles=paper_candles, lists=lambda: paper_lists.for_user(current_user()),
         exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None),
-        name_of=lambda s: (symbol_names[s].name or None) if s in symbol_names else None))
+        name_of=lambda s: (symbol_names[s].name or None) if s in symbol_names else None)
+    app.include_router(paper_api)
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:
@@ -3855,6 +3857,43 @@ def create_app(settings: Settings | None = None,
         return {**overview(latest, prev, index, None if viewed is None else set(viewed),
                            lambda s: symbol_names[s].name or None if s in symbol_names else None),
                 "plans": {"locked": locked, "count": len(mine), "rows": [] if locked else [p.view() for p in mine]}}
+
+    # Trang Hôm nay (wyckoff/today.py, wyckoff/web/today_routes.py): gom số các route trên thành một phản hồi. Quyền theo gói
+    # của từng phần kiểm ở đây vì middleware chỉ thấy đường dẫn /api/today
+    paper_views = {route.path: route.endpoint for route in paper_api.routes if "GET" in route.methods}
+
+    def today_portfolio() -> dict[str, Any]:
+        if not access.allows(current_user(), "portfolio"):
+            raise CodedError(403, access.message("portfolio", None, plans), "plan_required")
+        return store.portfolio(my_portfolio())
+
+    def today_trend() -> dict[str, Any]:
+        view = store.market(tail=closed_index_tail)
+        return {**view["trend"], "sma_periods": view["sma_periods"]}
+
+    def today_stages() -> Callable[[str], tuple[str | None, bool]]:
+        """Giai đoạn từ lượt quét mới nhất. Hạng có `analysis_max` chỉ thấy mã đã xem phân tích hôm nay, như bảng Theo dõi."""
+        user = current_user()
+        latest = scans.latest_two()[0]
+        found = {r["symbol"]: state_text(r) for r in latest["rows"]} if latest else {}
+        viewed, only_demo = analysis_today(user), demo_only(user)
+
+        def stage(sym: str) -> tuple[str | None, bool]:
+            if sym != DEMO_SYMBOL and (only_demo or (viewed is not None and sym not in viewed)):
+                return None, True
+            return found.get(sym), False
+        return stage
+
+    app.include_router(today_router(
+        clock=paper_clock, holidays=paper_holidays, indices=market_indices_intraday, session=market_session,
+        trend=today_trend,
+        paper=lambda: paper_views["/api/paper"](account=None),
+        paper_portfolio=lambda: paper_views["/api/paper/portfolio"](account=None),
+        paper_assets=lambda period: paper_views["/api/paper/assets"](period=period, account=None),
+        portfolio=today_portfolio, watch=lambda: [w.symbol for w in my_watchlist().list()], board=paper_board_source,
+        sparks=paper_sparks, stages=today_stages, cycle=wyckoff_overview, macro=macro_agenda_events,
+        contests=lambda: contests.overview(current_user(), paper_clock()), journey=lambda: journeys.for_user(current_user()).view(),
+        pulse=lambda: app.state.pulse.summary(current_user()), index_closes=paper_index_closes, price_state=price_state))
 
     @app.post("/api/scan", status_code=202)
     def start_scan(body: StartScan) -> dict[str, Any]:
