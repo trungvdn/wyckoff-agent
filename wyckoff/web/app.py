@@ -3626,7 +3626,7 @@ def create_app(settings: Settings | None = None,
     app.state.ceremonies = ceremonies
     app.include_router(contest_router(store=contests, shares=shares, ceremonies=ceremonies, rules=lambda: contest_rules,
                                       clock=paper_clock, current_user=current_user, throttle=throttle,
-                                      is_admin=is_admin))
+                                      is_admin=is_admin, index_closes=lambda: paper_index_closes()[1]))
     app.include_router(share_router(shares=shares, client_ip=client_ip, throttle=throttle))
     # Giải nhóm do người dùng tạo (#102, docs/private-league.md): mã mời, sảnh chờ, bảng của thành viên
     leagues = LeagueStore(contests)

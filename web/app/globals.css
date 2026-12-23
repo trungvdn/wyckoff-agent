@@ -87,6 +87,12 @@
   --color-medal-gold: #F5C04A;   /* giải đấu (#86): Hạng 1, cúp, vương miện ở bục vinh danh */
   --color-medal-silver: #C5D0D8; /* giải đấu: Hạng 2 */
   --color-medal-bronze: #D08A55; /* giải đấu: Hạng 3 */
+  --color-jersey-lead: #F2B93B;   /* Đường đua: hình Áo vàng, đường người dẫn đầu (chữ dùng medal-gold-fg) */
+  --color-jersey-steady: #60A5FA; /* Đường đua: Áo lam (có lãi, sụt giảm ít nhất) */
+  --color-jersey-climb: #A78BFA;  /* Đường đua: Áo tím (vượt nhiều hạng nhất); đường của người đang so găng */
+  --color-jersey-trim: #FFFFFF;   /* hoạ tiết, cổ áo trên hình áo, vẽ với độ mờ */
+  --color-jersey-fold: #000000;   /* nếp gấp, mảng tối trên hình áo, vẽ với độ mờ */
+  --color-race-pack: #5B6672;     /* Đường đua: đường của cả đoàn, vẽ mờ */
   --color-confetti-gold: #FBBF24;   /* pháo hoa giải đã trao thưởng (ContestConfetti): vàng */
   --color-confetti-amber: #F59E0B;  /* pháo hoa: vàng đậm */
   --color-confetti-teal: #10B981;   /* pháo hoa: xanh ngọc */
@@ -1003,6 +1009,12 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-cert-teal-fg: #0F766E;
     --color-medal-silver: #6B7A86;
     --color-medal-bronze: #9A5A2C;
+    --color-jersey-lead: #CF9100;
+    --color-jersey-steady: #2563EB;
+    --color-jersey-climb: #7C3AED;
+    --color-jersey-trim: #FFFFFF;
+    --color-jersey-fold: #000000;
+    --color-race-pack: #8794A0;
     --color-confetti-silver: #94A3B8;
     --color-glass-edge: rgb(15 26 34 / 0.1);
     --color-ticker: #E8EDF1;

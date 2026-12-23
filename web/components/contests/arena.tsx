@@ -1,7 +1,7 @@
 "use client";
 
 // Bộ khối "Đấu trường bảng điện" dùng chung cho trang Giải tháng và trang chi tiết giải (#86): bục vinh quang Top 3 có
-// chiều cao thật, khối hiệu suất của mình, huy hiệu điều kiện nhận giải, tiến độ mùa giải, bảng cơ cấu giải thưởng.
+// chiều cao thật, khối hiệu suất của mình, huy hiệu điều kiện nhận giải, bảng cơ cấu giải thưởng.
 // Màu lấy từ token (`medal-*`, `pos`, `neg`, `game-*`); màu nhân vật là nội dung (lib/avatar.ts). Mọi con số do server tính.
 import { motion } from "framer-motion";
 import { Crown, ShieldCheck } from "lucide-react";
@@ -123,18 +123,6 @@ export function ConditionBadges({ done, required }: { done: number; required: nu
         <span className={cx("font-mono text-sm font-semibold tabular-nums", ok ? "text-pos" : "text-fg")} aria-hidden="true">{label}</span>
       </div>
     </div>
-  );
-}
-
-/** Thanh tiến độ mùa giải: số phiên đã qua trên tổng số phiên */
-export function SeasonProgress({ done, total }: { done: number; total: number }) {
-  const pct = Math.min(100, (done / Math.max(1, total)) * 100);
-  return (
-    <span role="progressbar" aria-label="Tiến độ mùa giải" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}
-      className="mt-1.5 block h-1.5 w-full overflow-hidden rounded-full bg-fg/10">
-      <motion.span className="block h-full rounded-full bg-linear-to-r from-pos to-medal-gold"
-        initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }} />
-    </span>
   );
 }
 

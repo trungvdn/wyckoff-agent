@@ -10,7 +10,7 @@ tố `/api/share/` (`PUBLIC_PREFIXES` trong app.py); lượt mở có giới h�
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
@@ -97,7 +97,8 @@ class NicknameBody(BaseModel):
 def contest_router(*, store: ContestStore, shares: ShareStore, ceremonies: CeremonyStore, rules: Callable[[], RulesDoc],
                    clock: Callable[[], datetime], current_user: Callable[[], str],
                    throttle: Callable[[str, int, int, str], None],
-                   is_admin: Callable[[str], bool] = lambda _u: False) -> APIRouter:
+                   is_admin: Callable[[str], bool] = lambda _u: False,
+                   index_closes: Callable[[], list[tuple[date, float]]] = lambda: []) -> APIRouter:
     r = APIRouter()
 
     def require(code: str) -> Contest:
@@ -192,6 +193,12 @@ def contest_router(*, store: ContestStore, shares: ShareStore, ceremonies: Cerem
                 "prizes": store.prize_table(), "min_active_sessions": store.cfg.min_active_sessions,
                 "profile": store.profile(user), "rules_version": rules().version,
                 "shares": [s.own() for s in shares.mine(ct.code, user)] if joined else []}
+
+    # Đường đua: ROI, hạng qua từng phiên; người khác chỉ tới phiên đang công khai (docs/contests.md#đường-đua)
+    @r.get("/api/contests/{code}/race")
+    def contest_race(code: str) -> dict[str, Any]:
+        user, now = current_user(), clock()
+        return store.race(settle(require(code), now).code, user, index_closes())
 
     # Lễ trao giải (#86 bước 7c): lịch, đếm ngược, Nhắc tôi
     @r.get("/api/contests/{code}/ceremony")
