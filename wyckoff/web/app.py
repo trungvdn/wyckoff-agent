@@ -64,7 +64,7 @@ from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
                              load_ohlcv, run_analysis)
 from wyckoff.symbols import load_symbols, symbol_rows
-from wyckoff.theses import CONDITION_MAX, NOTE_MAX_CHARS, THESIS_MAX, ThesisLimit, ThesisStore, metrics_view
+from wyckoff.theses import CONDITION_MAX, NOTE_MAX_CHARS as THESIS_NOTE_MAX, THESIS_MAX, ThesisLimit, ThesisStore, metrics_view
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
@@ -284,7 +284,7 @@ class ThesisCondition(BaseModel):
 class ThesisBody(BaseModel):
     """Luận điểm của bạn ở trang Phân tích cơ bản (wyckoff/theses.py)."""
     model_config = ConfigDict(extra="forbid")
-    note: str = Field(default="", max_length=NOTE_MAX_CHARS)
+    note: str = Field(default="", max_length=THESIS_NOTE_MAX)
     conditions: list[ThesisCondition] = Field(default_factory=list, max_length=CONDITION_MAX)
 
 
@@ -4586,7 +4586,7 @@ def create_app(settings: Settings | None = None,
         """Luận điểm của mình về mã và số hiện tại của các chỉ số đặt được điều kiện."""
         sym = _thesis_symbol(symbol)
         mine = theses.for_user(current_user()).get(sym)
-        return {**metrics_view(financial_view(financial_store.report(sym))), "max_conditions": CONDITION_MAX, "max_note": NOTE_MAX_CHARS,
+        return {**metrics_view(financial_view(financial_store.report(sym))), "max_conditions": CONDITION_MAX, "max_note": THESIS_NOTE_MAX,
                 "thesis": mine.view() if mine else None}
 
     @app.put("/api/stocks/{symbol}/thesis")
