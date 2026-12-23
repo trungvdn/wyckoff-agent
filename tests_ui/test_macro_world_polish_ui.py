@@ -1,5 +1,5 @@
-"""Vĩ mô Thế giới (#83) vòng tinh chỉnh 3: ô tìm sidebar không bị dòng chỉ số đè khi cuộn, thẻ KPI ghi rõ kỳ so sánh và
-phân vị 5 năm, tóm tắt Tác động tách hai chiều, cột Thực tế của lịch chỉ có số, không tràn ngang trên điện thoại.
+"""Vĩ mô Thế giới (#83): bảng chỉ số ghi rõ kỳ so sánh và vị trí trong 5 năm, tab Tác động đi từ yếu tố tới ngành và ngược
+lại, sự kiện không có số thì nói rõ, không tràn ngang trên điện thoại.
 Dữ liệu ghi thẳng vào database của phiên test, không gọi mạng."""
 from __future__ import annotations
 
@@ -22,51 +22,38 @@ def world_data(server_env: dict[str, str]) -> None:
     MacroStore(open_database(server_env["WYCKOFF_DATABASE_URL"])).save(obs, fetched="2026-11-03")
 
 
-def test_o_tim_sidebar_khong_bi_de_khi_cuon(page: Page, world_data) -> None:
-    page.set_viewport_size({"width": 1366, "height": 560})              # thấp để danh sách phải cuộn
-    page.goto("/thi-truong/the-gioi?muc=chi-so")
-    search = page.get_by_placeholder(re.compile("^Tìm: lợi suất"))
-    expect(search).to_be_visible()
-    lst = page.locator("[data-world-list]")
-    for pos in ("0", "el.scrollHeight / 2", "el.scrollHeight"):
-        lst.evaluate(f"el => {{ el.scrollTop = {pos}; }}")
-        # ô tìm là phần tử trên cùng tại chính giữa nó, và danh sách bắt đầu dưới đáy ô tìm
-        top = search.evaluate("""el => { const r = el.getBoundingClientRect();
-            const hit = document.elementFromPoint(r.left + 24, r.top + r.height / 2);
-            const list = document.querySelector('[data-world-list]').getBoundingClientRect();
-            return (hit === el || el.contains(hit)) && list.top >= r.bottom; }""")
-        assert top, f"dòng chỉ số đè lên ô tìm khi scrollTop={pos}"
-
-
-def test_the_kpi_ghi_ky_so_sanh_va_phan_vi(page: Page, world_data) -> None:
+def test_bang_chi_so_ghi_ky_so_sanh_va_vi_tri(page: Page, world_data) -> None:
     page.goto("/thi-truong/the-gioi")
-    card = page.get_by_role("button", name=re.compile(r"^Lãi suất Fed: .*Mở biểu đồ"))
-    expect(card).to_be_visible()
-    expect(card).to_contain_text("so phiên liền trước")                  # kỳ so sánh do API gửi, không suy ra
-    expect(card).to_contain_text("Phân vị 5 năm")                        # có số thì P.., thiếu thì "—"
-    assert re.search(r"Phân vị 5 năm\s*(P\d+|—)", card.inner_text())
+    table = page.get_by_role("region", name="Các chỉ số chính").get_by_role("table")
+    for head in ("Mới nhất", "So kỳ trước", "So cùng kỳ", "Vị trí trong 5 năm"):
+        expect(table.get_by_role("columnheader", name=head)).to_be_visible()
+    row = table.get_by_role("row").filter(has=page.get_by_role("button", name=re.compile("^Lãi suất Fed")))
+    expect(row).to_be_visible()
+    last = row.get_by_role("cell").last.inner_text().strip()             # có số thì 0 tới 100, thiếu thì nói là chưa đủ
+    assert re.fullmatch(r"\d{1,3}|Chưa đủ.*|Đứng yên", last), last
 
 
-def test_tom_tat_tac_dong_tach_hai_chieu(page: Page, world_data) -> None:
+def test_tac_dong_tu_yeu_to_toi_nganh_va_nguoc_lai(page: Page, world_data) -> None:
     page.goto("/thi-truong/the-gioi?muc=tac-dong")
-    level, effect = page.get_by_role("group", name="Số yếu tố theo mức theo dõi"), page.get_by_role("group", name="Số yếu tố theo tác động dự kiến")
-    expect(level).to_be_visible()
-    expect(effect).to_be_visible()
-    expect(level).not_to_contain_text("Gây áp lực")
-    expect(effect).not_to_contain_text("Cao")
+    chain, table = page.get_by_role("region", name="Chuỗi tác động"), page.get_by_role("table")
+    table.get_by_role("button", name=re.compile("^Lãi suất Fed")).click()
+    for step in ("Điều đã xảy ra", "Truyền qua", "Dẫn tới", "Chạm tới ngành"):
+        expect(chain.get_by_role("heading", name=step)).to_be_visible()
+    expect(chain).to_contain_text("Đánh giá đổi khi")
+    table.get_by_role("button", name="Ngân hàng", exact=True).click()
+    expect(chain.get_by_role("heading", name="Ngân hàng: các yếu tố đang liên quan")).to_be_visible()
+    table.get_by_role("button", name=re.compile("^Chứng khoán, Lãi suất Fed: ")).click()      # ô: yếu tố của cột
+    expect(chain).to_contain_text("Chứng khoán")
+    expect(page.locator("#macro-world-panel-tac-dong")).to_contain_text("không phải kết quả thống kê hay khuyến nghị mua bán")
 
 
-def test_cot_thuc_te_chi_co_so(page: Page, world_data) -> None:
+def test_su_kien_khong_co_so_noi_ro_khong_hien_so_0(page: Page, world_data) -> None:
     page.goto("/thi-truong/the-gioi?muc=lich")
-    page.get_by_role("button", name="Đã công bố", exact=True).first.click()
-    table = page.locator("table").filter(has=page.get_by_role("columnheader", name="Thực tế"))
-    if not table.count():                                                # không có sự kiện đã công bố trong khoảng
-        return
-    heads = [h.strip() for h in table.locator("thead th").all_inner_texts()]
-    col = heads.index("Thực tế")
-    for row in table.locator("tbody tr:has(td:nth-child(8))").all():
-        text = row.locator("td").nth(col).inner_text().strip()
-        assert not re.search(r"[A-Za-zÀ-ỹ]{2,}", text.replace("bps", "").replace("điểm", "")), f"cột Thực tế có chữ: {text!r}"
+    recent = page.get_by_role("region", name="Vừa công bố")
+    expect(recent).to_be_visible()
+    for row in recent.get_by_role("listitem").filter(has_text="FOMC").all():
+        expect(row).to_contain_text("Đã họp")                             # không lấy lãi suất hiệu dụng thay cho quyết định
+        assert "%" not in row.inner_text()
 
 
 @pytest.mark.parametrize("muc", ["tong-quan", "chi-so", "ban-do-nhiet", "tac-dong", "lich"])

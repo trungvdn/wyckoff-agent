@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from wyckoff import macro_heat
 from wyckoff import macro_view as mv
 from wyckoff.macro import MacroStore, Observation, period_end
 from wyckoff.web.app import Settings, create_app
@@ -254,12 +255,8 @@ def test_so_ky_truoc_dung_ky_lien_truoc_khi_thieu_ky(store):
     s = mv.series(store, "vn_central_rate", "2026-11-21")
     assert [(p["period"][:7], p["change"]) for p in s["points"]] == [
         ("2026-07", None), ("2026-08", mv.change(25500.0, 25610.0, "pct")), ("2026-11", None)]
-    h = mv.heatmap(store, "2026-11-21", months=5)
-    row = next(r for r in h["rows"] if r["key"] == "vn_central_rate")
-    cells = {c["period"]: c for c in row["cells"]}
-    assert cells["2026-11"]["change"] is None and cells["2026-11"]["ref"] is None
-    assert cells["2026-08"]["change"] is not None and cells["2026-08"]["ref"] == "2026-07"
-    assert cells["2026-09"]["value"] is None and cells["2026-10"]["value"] is None
+    row = next(r for r in macro_heat.heat(store, "vn", "2026-11-21")["rows"] if r["key"] == "vn_central_rate")
+    assert {c[0]: c[5] for c in row["cells"]} == {"2026-07": None, "2026-08": mv.change(25500.0, 25610.0, "pct"), "2026-11": None}
     c = mv.card(store, "vn_central_rate", "2026-11-21")     # chuỗi ngày: phiên trước cách 81 ngày thì không so
     assert c["prev"] is None and c["change"] is None
 
@@ -287,17 +284,15 @@ def test_so_quy_truoc_va_nam_truoc_khi_thieu(store):
     assert mv.card(store, "vn_gdp_yoy", "2026-10-10")["prev_missing"] == "2026-06-30"
 
 
-def test_bach_phan_vi_so_bang_nhau_va_cua_so_36_ky(store):
-    """Mức không đổi cho P50 (không phải P100); cửa sổ 36 kỳ chỉ có khi đủ 36 kỳ; không dùng số sau ô."""
-    assert mv._percentile([4.5] * 20) == 50.0
-    store.save(monthly("vn_exports", [float(v) for v in range(1, 41)], year=2023, month=1, published="2026-06-01"),
+def test_bac_mau_so_bang_nhau_va_cua_so_60_thang(store):
+    """Mức không đổi là bậc giữa (không phải cao nhất); cửa sổ là 60 tháng tới ô; không dùng số sau ô."""
+    store.save(monthly("vn_pmi", [50.0] * 20, year=2023, month=1, published="2026-06-01")
+               + monthly("vn_exports", [100.0] + [float(v) for v in range(1, 62)], year=2021, month=1, published="2026-06-01"),
                fetched="2026-06-01")
-    h = mv.heatmap(store, "2026-06-10", months=12)
-    row = next(r for r in h["rows"] if r["key"] == "vn_exports")
-    first = row["cells"][0]                 # 2025-05: kỳ thứ 29, chưa đủ 36
-    assert first["pct36"] is None and first["pct"] is not None and first["n"] == 29
-    last = row["cells"][-1]                 # kỳ thứ 40: cao nhất từ trước tới nay
-    assert last["pct36"] == round(35.5 / 36 * 100, 1) and last["pct"] == round(39.5 / 40 * 100, 1)
+    rows = {r["key"]: r["cells"] for r in macro_heat.heat(store, "vn", "2026-06-10")["rows"]}
+    assert {c[2] for c in rows["vn_pmi"] if c[2] is not None} == {0}
+    # kỳ cuối cao nhất trong 60 tháng: mức 100 của tháng 01/2021 đã ra khỏi cửa sổ
+    assert rows["vn_exports"][-1][2] == 3 and rows["vn_exports"][-1][4] == 100
 
 
 def test_theo_thang_cong_bo_dat_ky_o_lan_cong_bo_dau_khong_dung_so_sua(store):

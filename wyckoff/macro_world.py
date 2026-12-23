@@ -13,7 +13,7 @@ hiển thị. Mô hình thống nhất của một chỉ số (`metric`) tách r
 - **Kỳ chưa hoàn tất** (`partial_month`): tháng của ngày xem chưa hết thì bình quân tháng đó là tạm tính.
 - **Phân vị 5 năm** (`pct5y`): vị trí của số mới nhất trong các quan sát 5 năm gần nhất.
 
-Bức tranh vĩ mô toàn cầu (`pulse`), Tác động tới Việt Nam (`impact`) và Heatmap (`heatmap`) dùng các số trên; quy tắc
+Bức tranh vĩ mô toàn cầu (`pulse`), Tác động tới Việt Nam (`impact`) dùng các số trên; quy tắc
 ghi ở `basis` của từng mục để giao diện hiện "Cơ sở đánh giá". Chỉ mô tả diễn biến và kênh tác động thường gặp, không
 dự báo, không khuyến nghị mua bán (CLAUDE.md, bất biến 6). Không dùng điểm số tổng hợp 0–100.
 """
@@ -783,101 +783,6 @@ IMPACT_ORDER = [s["key"] for s in IMPACT]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Heatmap Thế giới: mỗi hàng một chỉ số, cột là các khoảng so sánh. Màu theo cường độ của chính chỉ số đó: thay đổi
-# chia cho độ lệch chuẩn các thay đổi cùng khoảng trong 5 năm (không so đơn vị khác nhau trên cùng một thang).
-
-HEAT_GROUP = {"us_fed_rate": "monetary", "ecb_rate": "monetary", "us_3m": "yields", "us_2y": "yields",
-              "us_10y": "yields", "us_10y2y": "yields", "us_10y3m": "yields", "usd_broad": "fx", "eur_usd": "fx",
-              "usd_cny": "fx", "usd_jpy": "fx", "us_unrate": "growth", "us_nfp": "growth", "us_gdp_qoq": "growth",
-              "us_cpi_yoy": "inflation", "us_core_cpi_yoy": "inflation", "us_core_pce_yoy": "inflation",
-              "brent": "commodities", "wti": "commodities", "copper": "commodities", "iron_ore": "commodities",
-              "vix": "commodities"}
-GROUP_LABEL = {"monetary": "Chính sách tiền tệ", "yields": "Lợi suất và thanh khoản", "fx": "Tiền tệ và tỷ giá",
-               "growth": "Tăng trưởng và việc làm", "inflation": "Lạm phát", "commodities": "Hàng hóa và rủi ro"}
-HEAT_SAMPLE = 3         # chuỗi ngày: lấy mẫu mỗi 3 phiên để ước độ lệch chuẩn (đủ chính xác, nhẹ hơn)
-HEAT_MIN = 20
-
-
-def _ref_index(rows: list[dict], dates: list[str], i: int, key: str, h: str) -> int | None:
-    """Chỉ số dòng tham chiếu của khoảng `h` cho quan sát thứ `i` (cùng quy tắc với `horizons`), chỉ dùng dòng tới `i`."""
-    ind = INDICATORS[key]
-    d = _d(rows[i]["period"])
-    if ind.freq == "D":
-        if h == "1d":
-            if i == 0:
-                return None
-            return i - 1 if (d - _d(rows[i - 1]["period"])).days <= 10 else None
-        target = {"1w": d - timedelta(days=7), "1m": _minus_months(d, 1), "3m": _minus_months(d, 3),
-                  "1y": _minus_months(d, 12)}.get(h)
-        if target is None:
-            return None
-        j = bisect.bisect_right(dates, target.isoformat(), 0, i) - 1
-        return j if j >= 0 and (target - _d(rows[j]["period"])).days <= TOLERANCE_DAYS else None
-    back = {"1m": 1, "3m": 3, "1y": 12}.get(h)
-    if back is None or (ind.freq == "Q" and h == "1m"):
-        return None
-    want = _shift(rows[i]["period"][:7], -back)
-    j = bisect.bisect_left(dates, want, 0, i)
-    return j if j < i and dates[j][:7] == want else None
-
-
-def _hist_changes(rows: list[dict], key: str, h: str) -> list[float]:
-    """Các thay đổi lịch sử cùng khoảng `h` trong 5 năm tới quan sát cuối (lấy mẫu với chuỗi ngày)."""
-    if len(rows) < 2:
-        return []
-    ind = INDICATORS[key]
-    dates = [r["period"] for r in rows]
-    start = _minus_months(_d(dates[-1]), 12 * PCT_YEARS).isoformat()
-    first = max(bisect.bisect_right(dates, start), 1)
-    step = HEAT_SAMPLE if ind.freq == "D" else 1
-    out = []
-    for i in range(len(rows) - 1, first - 1, -step):
-        j = _ref_index(rows, dates, i, key, h)
-        if j is not None:
-            x = change(rows[j]["value"], rows[i]["value"], ind.change)
-            if x is not None:
-                out.append(x)
-    return out
-
-
-def _tone(x: float | None, sd: float | None) -> tuple[int | None, float | None]:
-    if x is None or not sd:
-        return None, None
-    z = x / sd
-    level = 2 if abs(z) >= 1.5 else 1 if abs(z) >= 0.5 else 0
-    return (level if z > 0 else -level), round(z, 2)
-
-
-def heatmap(store: MacroStore, cards: dict[str, dict], day: str) -> dict[str, Any]:
-    rows_out = []
-    for key in HEAT_GROUP:
-        c = cards.get(key)
-        if not _ok(c) or not c.get("world"):
-            continue
-        ind = INDICATORS[key]
-        rows = _rows(store, ind, day)
-        w = c["world"]
-        cells = {}
-        for h in HORIZONS:
-            x = w["horizons"].get(h)
-            if x is None:
-                cells[h] = None
-                continue
-            hist = _hist_changes(rows, key, h) if h != "ytd" else []
-            sd = pstdev(hist) if len(hist) >= HEAT_MIN else None
-            tone, z = _tone(x["change"], sd)
-            cells[h] = {**x, "tone": tone, "z": z}
-        rows_out.append({"key": key, "name": c["name"], "unit": c["unit"], "freq": c["freq"],
-                         "change_kind": c["change_kind"], "rate": w["rate"], "group": HEAT_GROUP[key],
-                         "value": c["latest"]["value"], "date": c["latest"]["period"], "cells": cells,
-                         "pct5y": w["pct5y"], "source": c.get("source"), "stale": _stale(c)})
-    return {"horizons": list(HORIZONS), "labels": HORIZON_LABEL, "groups": GROUP_LABEL, "rows": rows_out,
-            "basis": "Màu theo cường độ của chính chỉ số: thay đổi chia cho độ lệch chuẩn các thay đổi cùng khoảng trong 5 "
-                     "năm (đậm khi từ 1,5 lần, nhạt khi từ 0,5 lần). Xanh là tăng, đỏ là giảm về mặt số học, không phải "
-                     "tốt hay xấu. Từ đầu năm không tô màu. Chuỗi tháng, quý không có cột 1 phiên, 1 tuần."}
-
-
-# ---------------------------------------------------------------------------------------------------------------------
 # Chuỗi cho tab Chỉ số: độ phân giải ngày, tuần, tháng, quý, năm; nhiều chuỗi để so sánh.
 
 RES = ("day", "week", "month", "quarter", "year")
@@ -1087,8 +992,7 @@ def page(store: MacroStore, page_data: dict[str, Any], day: str, vn_cards: dict[
     fed_rows = _rows(store, INDICATORS["us_fed_rate"], day)
     next_fomc = next((e for e in (cal or {}).get("upcoming", []) if e["item"] == "fomc"), None)
     return {"pulse": pulse(by, fed_rows, day, next_fomc),
-            "impact": impact(by, vn_cards, lambda k: _rows(store, INDICATORS[k], day)),
-            "heatmap": heatmap(store, by, day)}
+            "impact": impact(by, vn_cards, lambda k: _rows(store, INDICATORS[k], day))}
 
 
 def sources() -> list[dict[str, str]]:
@@ -1108,5 +1012,5 @@ def sources() -> list[dict[str, str]]:
     return out
 
 
-__all__ = ["page", "series", "metric", "horizons", "pct5y", "trend", "pulse", "impact", "heatmap", "resample",
+__all__ = ["page", "series", "metric", "horizons", "pct5y", "trend", "pulse", "impact", "resample",
            "window_stats", "events", "percentile", "sources", "SERIES"]
