@@ -842,6 +842,7 @@ riêng, không gửi LLM. Trong phiên có giá trực tiếp thì tự tải l�
 - **Dải tỷ trọng** (`by_symbol`): cùng số và cùng màu với biểu đồ tròn của tab Tài sản (`assets/colors.ts`).
 - **Cần xem lại** (`review`): quy tắc chốt lỗ, chốt lãi đang đạt, rồi gần đạt, mã chưa chấm được vì thiếu dữ liệu giá, cuối
   cùng là các mã chưa có quy tắc chốt lỗ. Chỉ theo quy tắc người dùng tự đặt; hệ thống không tự bán, không khuyên bán.
+  Không có việc nào thì ẩn cả thẻ.
 - **Thước của từng mã:** % so với giá vốn, mọi mã chung một thang: vạch đỏ mức chốt lỗ, chấm là giá hiện tại, vạch xanh mức
   chốt lãi. Nhiều quy tắc cùng bên thì lấy quy tắc đang đạt, không có thì mức gần giá nhất (`level_of`). Quy tắc không có mức
   giá (theo số phiên) thì không có vạch.

@@ -56,6 +56,19 @@ def test_mo_ma_dat_quy_tac_roi_sang_dat_lenh(holding: Page) -> None:
     expect(page.get_by_role("button", name="Đặt lệnh Bán")).to_be_visible()
 
 
+def test_the_can_xem_lai_an_khi_khong_con_viec(holding: Page) -> None:
+    page = holding
+    page.goto(f"{PATH}/danh-muc")
+    card = page.get_by_role("region", name="Cần xem lại")
+    expect(card.get_by_role("button", name="Đặt cho DEMO")).to_be_visible()
+    status = page.evaluate("""body => fetch('/api/paper/rules', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)}).then(r => r.status)""", {"symbol": "DEMO", "kind": "loss_pct", "value": 90, "side": "loss"})
+    assert status == 201
+    page.reload()
+    expect(page.get_by_role("button", name="DEMO", exact=True)).to_be_visible()
+    expect(card).to_have_count(0)
+
+
 def test_tai_loi_giu_so_cu_va_thu_lai(holding: Page) -> None:
     page = holding
     page.goto(f"{PATH}/danh-muc")
