@@ -59,10 +59,10 @@ API `GET /api/stocks/{mã}/financials?period=quarter|year` (8 quý hoặc 5 năm
 | Tab (`?muc=`) | Hình chính | Bên dưới |
 |---|---|---|
 | Tổng quan (mặc định) | [Câu chuyện 12 tháng](#tổng-quan) cạnh ba hình chung trục quý (doanh thu, biên gộp, lợi nhuận) | Tách ROE; lợi nhuận so với tiền thật; dấu hiệu cần đọc kỹ; định giá và giao dịch (P/E, P/B, KLTB 20 phiên, ATR, hiệu suất 1T/3T, Room ngoại). Mã chưa có báo cáo vẫn hiện khối cuối |
-| Kết quả kinh doanh (`ket-qua-kinh-doanh`) | Thác "100 đồng doanh thu còn lại bao nhiêu": doanh thu, giá vốn, lợi nhuận gộp, chi phí bán hàng, quản lý, hoạt động tài chính, thu nhập khác (phần còn lại để các bước cộng đúng), thuế, lợi nhuận sau thuế | Doanh thu, lợi nhuận, biên gộp từng kỳ; tăng trưởng so cùng kỳ |
-| Cân đối kế toán (`can-doi-ke-toan`) | Hai cột chồng 100% Tài sản và Nguồn vốn, thanh kéo xem cơ cấu qua các kỳ | Nợ phải trả, vốn chủ từng kỳ; nợ trên vốn chủ, thanh toán hiện hành |
-| Lưu chuyển tiền tệ (`luu-chuyen-tien-te`) | Cầu tiền đầu kỳ → kinh doanh → đầu tư → tài chính (→ tỷ giá, khác) → tiền cuối kỳ | Lợi nhuận so với tiền từ kinh doanh từng kỳ; tỷ lệ 12 tháng |
-| Sức khỏe tài chính (`suc-khoe`) | Dấu hiệu cần đọc kỹ (bài 6.2) | ROE, ROA 12 tháng theo vốn, tài sản bình quân |
+| Kết quả kinh doanh (`ket-qua-kinh-doanh`) | Doanh thu đi đâu, lợi nhuận đổi vì khoản nào ([3D](#hình-3d) hoặc thác từ lợi nhuận cùng kỳ tới kỳ này) | Mỗi 100 đồng doanh thu chia cho ai, so cùng kỳ; ba biên lợi nhuận; bảng số |
+| Cân đối kế toán (`can-doi-ke-toan`) | Công ty có gì, lấy tiền từ đâu ([3D](#hình-3d) hoặc hai cột) | Trả nợ ngắn hạn bằng tiền, phải thu, tồn kho được bao nhiêu lần; tiền tăng thêm lấy từ đâu, dùng vào đâu; bảng số |
+| Lưu chuyển tiền tệ (`luu-chuyen-tien-te`) | Tiền từ đâu, chảy đi đâu, 12 tháng hoặc riêng quý ([3D](#hình-3d) hoặc sơ đồ dòng chảy) | Tiền kinh doanh so với lợi nhuận từng kỳ; ba dòng tiền từng kỳ; bảng số |
+| Sức khỏe tài chính (`suc-khoe`) | Bảng dấu hiệu cần đọc kỹ theo từng kỳ (bài 6.2), bấm ô để đọc số và chỗ tra thuyết minh | Chín chỉ số sinh lời, trả nợ, vận hành so với chính công ty trong các kỳ đã có |
 | Định giá ngược (`dinh-gia-nguoc`) | Lợi nhuận phải tăng bao nhiêu mỗi năm theo giả định của người dùng ([dưới đây](#định-giá-ngược)) | Bảng theo mức lãi mong muốn và P/E khi bán |
 | Luận điểm của bạn (`luan-diem`) | Ghi chú và điều kiện riêng của từng tài khoản ([dưới đây](#luận-điểm-của-bạn)) | |
 
@@ -71,14 +71,8 @@ số. P/B ở `/api/stocks/{mã}/summary`: giá đóng cửa chia giá trị s�
 mẹ ở kỳ cân đối gần nhất, quý hoặc năm, chia cổ phiếu lưu hành); vốn chủ âm hay chưa có báo cáo thì không tính. Khối `overview` của
 `financial_view` (12 tháng so với 12 tháng trước, `spark` 8 kỳ) còn dùng cho popup Phân tích nhanh, Thực hành và luận điểm.
 
-Mỗi tab báo cáo có bảng số đầy đủ (tỷ đồng) đóng sẵn. Chuyển Theo quý, Theo năm giữ số cũ làm mờ tới khi số mới về.
-
-Bố cục (07/12/2026): hàng 4 thẻ chỉ số, rồi thẻ biểu đồ xếp lưới 12 cột từ màn rộng 1280px, thẻ chính rộng hơn thẻ phụ
-(Kết quả kinh doanh 8/4, Cân đối kế toán 7/5, Lưu chuyển tiền tệ 8/4 rồi 5/7, Sức khỏe tài chính 5/7); màn hẹp hơn hai cột
-đều hoặc một cột. Hàng tab và nút Theo quý, Theo năm ghim ở đầu khung khi cuộn (dưới thanh điều hướng của site), kèm mã, giá
-thu gọn khi thẻ đầu trang đã khuất. Chú giải của biểu đồ cột theo kỳ và biểu đồ đường là nút: bấm để ẩn, hiện từng chỉ số, trục
-tính lại theo chỉ số đang hiện, luôn giữ ít nhất một chỉ số. Mã chưa có báo cáo hoặc lập theo mẫu riêng hiện bố cục tab mờ
-kèm hộp giải thích, nút xem dữ liệu mẫu mã DEMO đúng tab đang xem và nút về tab Tổng quan.
+Chuyển Theo quý, Theo năm giữ số cũ làm mờ tới khi số mới về. Hàng tab, bộ chọn kỳ và nút Theo quý, Theo năm ghim ở đầu khung khi cuộn,
+kèm mã, giá thu gọn khi thẻ đầu trang đã khuất.
 
 ### Tổng quan
 
@@ -117,17 +111,34 @@ sáu chỉ số (`METRICS`): biên gộp quý, doanh thu và lợi nhuận 12 th
   đúng so với lần kiểm trước; lúc lưu là mốc đầu. Thiếu số thì giữ kết quả cũ.
 - Báo cáo chỉ đổi sau khi chạy `scripts/sync_financials.py`, nên tin về theo lịch đồng bộ đó.
 
-### Nhận xét nhanh
+### Bốn tab báo cáo
 
-Dòng đầu tiên của ba tab Kết quả kinh doanh, Cân đối kế toán, Lưu chuyển tiền tệ, trên hàng thẻ chỉ số: một câu theo mẫu
-do server soạn từ `kpis` của tab (trường `insight`), kèm nhãn bài học mở ngăn bên. Chỉ mô tả số đã có, không đánh giá tốt
-xấu, không khuyến nghị; thiếu số thì không có dòng này.
+Làm lại ngày 23/12/2026 theo mockup đã duyệt. `wyckoff/fin_periods.py::build_detail` soạn khối `detail` của `/financials`: mỗi kỳ có
+sẵn câu tiêu đề, bốn số, lời từng bước của hình 3D và số cho mọi hình, nên chọn kỳ không phải gọi lại API. Câu chữ theo mẫu, không dùng
+LLM; giao diện không tự tính số hiển thị. Mã ở `web/components/fundamental/reports/`.
 
-| Tab | Hàm | Nội dung | Bài |
-|---|---|---|---|
-| Kết quả kinh doanh | `income_insight` | Doanh thu, lợi nhuận so cùng kỳ, biên gộp mở rộng hay thu hẹp | 2.2, 2.3, 2.4 |
-| Cân đối kế toán | `balance_insight` | Tổng tài sản so cùng kỳ, khoản tài sản tăng (giảm) nhiều nhất, phần tăng giảm đến từ nợ phải trả và vốn chủ bao nhiêu; nợ trên vốn chủ, tài sản ngắn hạn đủ phủ nợ ngắn hạn hay không | 3.4 khi thanh toán hiện hành dưới 1; 3.3 khi nợ trên vốn chủ trên 2 lần; 3.2 khi phải thu hoặc tồn kho đổi nhiều nhất; còn lại 3.1 |
-| Lưu chuyển tiền tệ | `cash_insight` | Tiền từ kinh doanh 12 tháng so với lợi nhuận, còn dư hay thiếu sau đầu tư | 4.1, 4.2, 4.3 |
+- **Một kỳ cho cả trang:** bộ chọn ‹ Q3/2026 › trên thanh tab, bấm cột ở biểu đồ hoặc tên kỳ ở đầu bảng đều đổi cùng một kỳ, sang tab
+  khác vẫn giữ. Chưa chọn thì là kỳ gần nhất.
+- **Bố cục:** câu trả lời của kỳ và bốn số bên trái, hình chính bên phải; rồi hai hình phụ; cuối tab là bảng số luôn mở, mặc định các
+  dòng chính, nút "Hiện đủ" mở cả báo cáo. Bảng đổi được sang % doanh thu (% tổng tài sản), % so cùng kỳ, riêng Lưu chuyển tiền tệ là
+  từng quý hoặc cộng 12 tháng. Tiền từ kinh doanh ở câu tiêu đề tính 12 tháng khi đủ bốn quý.
+- **Màu:** tài sản một dải xanh dương, càng nhạt càng dễ thành tiền (`--color-fin-tone-1..7`); nợ tông cam, vốn chủ xanh lá.
+- **Trạng thái:** đang tải là khung giữ chỗ cùng bố cục; kỳ thiếu số thì khối đó nói rõ thiếu gì; vốn chủ âm, lỗ, giá vốn cao hơn doanh
+  thu có câu và hình riêng. Mã chưa có báo cáo hoặc lập theo mẫu riêng hiện bố cục mờ kèm hộp giải thích và nút xem mã DEMO.
+
+### Hình 3D
+
+Ba hình chính có hai kiểu xem, 3D (mặc định) và Phẳng (`Figure.tsx`). Bản 3D kể từng bước, có nút Dừng, Chạy tiếp, Xem lại, thanh bước bấm
+được, kéo ngang để xoay.
+
+| Tab | Các bước (`reports/three/`) |
+|---|---|
+| Kết quả kinh doanh (`profit.ts`) | Khối doanh thu; giá vốn bay sang phải; các chi phí còn lại; phần giữ lại trên 100 đồng (lỗ thì khung đỏ là phần chi vượt); phóng to phần thay đổi so với cùng kỳ. Không có cùng kỳ thì bỏ bước cuối |
+| Cân đối kế toán (`balance.ts`) | Tài sản; nguồn vốn cao bằng tài sản; nhấc phần ngắn hạn; thả tiền, phải thu, tồn kho vào khung nợ ngắn hạn; vốn lưu động. Báo cáo không tách ngắn hạn thì chỉ có hai bước |
+| Lưu chuyển tiền tệ (`cash.ts`) | Bể tiền đầu kỳ; ba dòng tiền chảy vào, ra; mức cuối kỳ so với đầu kỳ |
+
+`stage.ts` vẽ mọi thứ theo một biến thời gian nên tua, đổi kỳ, đổi cỡ khung đều ra đúng hình. three.js chỉ tải khi mở một trong ba tab
+này. Hình chỉ chạy khi nằm trong màn hình; máy bật giảm chuyển động thì hiện ngay hình cuối; không có WebGL thì tự chuyển sang hình phẳng.
 
 ### Dấu hiệu cần đọc kỹ
 
@@ -157,7 +168,7 @@ dùng chung một bảng ánh xạ `FUNDAMENTAL_CHARTS` trong `wyckoff/course.py
 | Sức khỏe tài chính | Dấu hiệu cần đọc kỹ 6.2 (mỗi dấu hiệu giữ bài riêng ở bảng trên), ROE và ROA 5.1, Khả năng thanh toán 3.4 |
 
 **Hình → bài.** Góc mỗi thẻ có nhãn "Bài 2.3" (thêm tên bài khi màn rộng). Bảng lấy từ nhóm `charts` của
-`GET /api/courses/co-ban/links`; bài chưa có trên máy chủ thì nhãn ẩn. Nhận xét nhanh, mẫu hình dòng tiền và từng dấu hiệu
+`GET /api/courses/co-ban/links`; bài chưa có trên máy chủ thì nhãn ẩn. Từng dấu hiệu
 vẫn dùng bài do `financial_view` chọn theo số liệu, cùng kiểu nhãn. Bấm nhãn mở ngăn bên (`LessonDrawer`,
 `web/components/fundamental/LessonDrawer.tsx`): bên phải trên máy tính, kéo lên từ dưới trên điện thoại. Ngăn hiện bài
 đọc và nút "Mở trang bài học" (trang đó có video, quiz). Bài đang mở ghi ở `?bai=2-3`: Back hoặc nút đóng thì ngăn đóng, Esc
@@ -213,6 +224,9 @@ dùng LLM (`wyckoff/fin_practice.py`, mỗi bài một hàm trong `LESSONS`).
 | POST | `/api/courses/co-ban/{bài}/practice/attempts` | Nộp `{symbol, key, answers}`: `score`, `total`, `passed`, `results` (`answer`, `correct`, `note`, `explain`, `chart`, `tab`), `result`. 409 khi `key` cũ, 422 khi thiếu câu |
 
 ## Test
+
+`tests/test_fin_periods.py`: số từng kỳ cộng khớp báo cáo, câu chữ khi lỗ, vốn chủ âm, thiếu cùng kỳ, chỉ một kỳ, chế độ năm.
+`tests_ui/test_fundamental_reports_ui.py`: một kỳ cho cả bốn tab, hình 3D từng bước và hình phẳng, đọc dấu hiệu, không tràn ngang.
 
 `tests/test_fin_brief.py`: mẫu tiêu đề, số DEMO, tích ba phần bằng ROE, thiếu chỉ tiêu, định giá ngược giải đúng phương trình, EPS âm.
 `tests/test_theses.py`: chỉ báo khi đổi trạng thái, thiếu số, mỗi người một kho, API, job ghi chuông. `tests_ui/test_fundamental_overview_ui.py`:

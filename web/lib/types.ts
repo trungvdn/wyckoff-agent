@@ -3876,7 +3876,60 @@ export interface FinancialSignal {
   lesson_label?: string; meaning?: string; check?: string;
   metrics: { label: string; value: number | null; unit: "change" | "pct" | "times" | "vnd" }[];
 }
-export interface StatementRow { id: string; name: string; level: number; values: (number | null)[] }
+export interface StatementRow {
+  id: string; name: string; level: number; values: (number | null)[];
+  /** Thứ tự trong nhóm dòng chính hiện sẵn (null: dòng chi tiết); `short` tên ngắn; `total` dòng tổng in đậm */
+  core: number | null; short: string; total: boolean;
+  /** % doanh thu hoặc % tổng tài sản; % so cùng kỳ (theo độ lớn); cộng 12 tháng (chỉ lưu chuyển tiền tệ, chế độ quý) */
+  pct?: (number | null)[]; yoy?: (number | null)[]; ttm?: (number | null)[];
+}
+
+/** Bốn tab báo cáo theo từng kỳ (wyckoff/fin_periods.py): câu chữ và số do server soạn, tiền bằng đồng. */
+export interface ReportFact { value: string; text: string; change: number | null; after: string }
+export interface ReportCaption { title: string; text: string }
+export interface ReportFlow { key: string; label: string; value: number }
+export interface ReportPart { key: string; label: string; short: string; value: number; pct: number | null; change: number | null; near: boolean }
+export interface IncomeDetail {
+  title: string; lead: string; facts: ReportFact[]; revenue: number; net_profit: number; mix_title: string;
+  /** Nơi 100 đồng doanh thu đi tới, dòng cuối `net` là phần giữ lại; `value` âm là khoản thu thêm */
+  costs: { key: string; label: string; short: string; value: number; per100: number; per100_ago: number | null; change: number | null }[];
+  /** Thu ngoài bán hàng (tài chính, khác) khi lớn hơn chi */
+  extra_income: number;
+  bridge: { base: number; base_label: string; now: number; delta: number; steps: ReportFlow[]; up: number; down: number } | null;
+  captions: ReportCaption[];
+}
+export interface BalanceDetail {
+  title: string; lead: string; facts: ReportFact[]; total: number; liabilities: number; equity: number;
+  short_assets: number | null; short_liabilities: number | null; working_capital: number | null;
+  assets: ReportPart[]; sources: ReportPart[];
+  coverage: {
+    title: string; enough: string | null; debt: number; current_ratio_ago: number | null;
+    steps: { key: string; label: string; value: number; ratio: number; covered: boolean; left: number }[];
+  } | null;
+  funds: { title: string; total: number; sources: ReportFlow[]; uses: ReportFlow[] } | null;
+  captions: ReportCaption[];
+}
+export interface CashWindow {
+  begin: number; end: number; net_profit: number | null; other: number;
+  flows: ReportFlow[]; inflows: ReportFlow[]; outflows: ReportFlow[]; captions: ReportCaption[];
+}
+export interface CashDetail { title: string; lead: string; facts: ReportFact[]; year: CashWindow | null; single: CashWindow | null }
+export interface FinancialDetail {
+  periods: { period: string; label: string; base_label: string; income: IncomeDetail | null; balance: BalanceDetail | null; cash: CashDetail | null }[];
+  margins: { period: string; label: string; title: string; gross: number | null; operating: number | null; net: number | null }[];
+  cash_series: {
+    rows: { period: string; label: string; net_profit: number | null; operating: number | null; investing: number | null; financing: number | null }[];
+    profit_title: string; flows_title: string;
+  };
+  signals: {
+    key: string; label: string; rule: string; lesson: string; lesson_label: string; meaning: string; check: string;
+    cells: { period: string; status: "flag" | "ok" | "na"; metrics: FinancialSignal["metrics"]; streak: number }[];
+  }[];
+  ratios: {
+    key: string; group: string; label: string; unit: "pct" | "times" | "days"; note: string; lesson: string; reference: number | null;
+    values: (number | null)[]; changes: (number | null)[]; positions: (number | null)[];
+  }[];
+}
 export interface FinancialOverview {
   period: string; label: string;
   revenue_ttm: number | null; revenue_ttm_yoy: number | null;
@@ -3987,6 +4040,7 @@ export interface Financials {
   overview?: FinancialOverview | null;
   /** Chỉ có ở chế độ quý */
   brief?: FinancialBrief | null;
+  detail?: FinancialDetail | null;
   tables?: { income_statement: StatementRow[]; balance_sheet: StatementRow[]; cash_flow: StatementRow[] };
 }
 

@@ -1,11 +1,10 @@
 "use client";
 
-// Biểu đồ của trang Phân tích cơ bản, vẽ bằng khối div và SVG (không thêm thư viện): thác cộng trừ, cột theo kỳ, cột kết hợp
-// đường hai trục, cột chồng tỷ trọng. Chỉ vẽ con số API trả về; phép chia ở đây là tỷ lệ để vẽ, không phải số hiển thị.
+// Cột kết hợp đường và đường theo kỳ, vẽ bằng khối div và SVG (không thêm thư viện), dùng ở trò chơi Thám Tử BCTC và Vòng Quay
+// Khủng Hoảng; bốn tab báo cáo của trang Phân tích cơ bản vẽ ở reports/. Chỉ vẽ con số API trả về; phép chia ở đây là tỷ lệ để vẽ, không phải số hiển thị.
 import { useState } from "react";
 import { cx } from "@/components/ui/Card";
-import { fmtDec1, fmtRate, fmtTy } from "@/lib/format";
-import type { FinancialPart, FinancialStep } from "@/lib/types";
+import { fmtRate, fmtTy } from "@/lib/format";
 
 /** Hộp chú thích khi rê chuột, chạm hoặc focus vào một cột: neo trên cột, cột đầu và cuối canh theo mép để không tràn khung. */
 function Tip({ index, count, children }: { index: number; count: number; children: React.ReactNode }) {
@@ -33,97 +32,8 @@ function useActive() {
   return { active, bind };
 }
 
-/** Cột cao từ chừng này (px) thì ghi số trong lòng cột, thấp hơn thì ghi ngay trên đỉnh cột. */
-const INSIDE_MIN_PX = 28;
 /** Khoảng trống trên vùng vẽ để số trên đỉnh cột cao nhất không chạm mép khung. */
 const TOP_PAD_PX = 24;
-
-/** Cột của thác: mốc từ 0 tới giá trị, bước nối tiếp từ đỉnh tích lũy của cột trước. */
-function waterfallBars(steps: FinancialStep[]) {
-  const ends = steps.reduce<number[]>((acc, s) => [...acc, s.kind === "total" ? s.value : (acc[acc.length - 1] ?? 0) + s.value], []);
-  return steps.map((s, i) => {
-    const from = s.kind === "total" ? 0 : (ends[i - 1] ?? 0);
-    const to = ends[i];
-    return { s, lo: Math.min(from, to), hi: Math.max(from, to) };
-  });
-}
-
-/** Đáy trục khi thu phóng: 85% điểm thấp nhất của mọi cột (cột mốc tính theo đỉnh), làm tròn xuống 2 chữ số có nghĩa.
- *  Điểm thấp nhất không dương (có cột âm) thì không thu phóng được -> null. */
-export function waterfallZoomFloor(steps: FinancialStep[]): number | null {
-  const lows = waterfallBars(steps).map((b) => (b.s.kind === "total" ? b.hi : b.lo));
-  const min = Math.min(...lows);
-  if (!steps.length || !(min > 0)) return null;
-  const raw = min * 0.85;
-  const unit = 10 ** (Math.floor(Math.log10(raw)) - 1);
-  return Math.floor(raw / unit) * unit;
-}
-
-/** Thác cộng trừ: mốc (`total`) là cột từ 0, bước (`step`) nối tiếp từ đỉnh cột trước; xanh tăng, đỏ giảm. */
-export function Waterfall({ steps, value, label, height = 200, totalColor, tooltip, valueTone = false, floor = null }: {
-  steps: FinancialStep[];
-  /** Chữ trên đầu cột */
-  value: (s: FinancialStep) => string;
-  label: string;
-  height?: number;
-  /** Màu cột mốc theo khóa (mặc định màu doanh thu) */
-  totalColor?: (s: FinancialStep) => string;
-  /** Nội dung hộp chú thích của từng cột (ví dụ số tuyệt đối tỷ đồng) */
-  tooltip?: (s: FinancialStep) => React.ReactNode;
-  /** Số trên đỉnh cột bước (ngoài lòng cột) tô xanh khi dương, đỏ khi âm thay vì màu chữ thường */
-  valueTone?: boolean;
-  /** Đáy trục (thay cho 0) để phóng to các bước nhỏ, lấy từ `waterfallZoomFloor`; cột bị cắt chân có dấu răng cưa */
-  floor?: number | null;
-}) {
-  const { active, bind } = useActive();
-  const bars = waterfallBars(steps);
-  const top = Math.max(0, ...bars.map((b) => b.hi));
-  const bottom = floor ?? Math.min(0, ...bars.map((b) => b.lo));
-  const span = top - bottom || 1;
-  const y = (v: number) => TOP_PAD_PX + ((top - v) / span) * height;
-  return (
-    <div role="img" aria-label={label} className="flex flex-col gap-2">
-      <div className="relative flex items-stretch gap-1.5 sm:gap-2.5" style={{ height: height + TOP_PAD_PX }}>
-        {bottom < 0 && <div aria-hidden="true" className="absolute inset-x-0 border-t border-dashed border-line-strong" style={{ top: y(0) }} />}
-        {bars.map(({ s, lo: rawLo, hi }, i) => {
-          const neg = s.value < 0;
-          const cut = floor != null && rawLo < floor;   // chân cột nằm dưới đáy trục khi thu phóng
-          const lo = cut ? bottom : rawLo;
-          const color = s.kind === "total"
-            ? (neg ? "var(--color-neg)" : totalColor?.(s) ?? "var(--color-fin-revenue)")
-            : neg ? "var(--color-neg)" : "var(--color-pos)";
-          const barTop = y(hi);
-          const h = Math.max(2, y(lo) - barTop);
-          const inside = h >= INSIDE_MIN_PX;
-          return (
-            <div key={s.key} {...(tooltip ? bind(i) : {})}
-              className={cx("relative min-w-0 flex-1 rounded-sm outline-none", tooltip && "cursor-default focus-visible:ring-2 focus-visible:ring-line-strong")}>
-              <div className={cx("absolute inset-x-0 rounded-sm transition-opacity", active != null && active !== i && "opacity-50")}
-                style={{ top: barTop, height: h, background: color }} />
-              {cut && (
-                <svg aria-hidden="true" viewBox="0 0 40 6" preserveAspectRatio="none" className="absolute inset-x-0 h-1.5 w-full"
-                  style={{ top: barTop + h - 6 }}>
-                  <polyline points="0,3 5,0 10,3 15,0 20,3 25,0 30,3 35,0 40,3" fill="none" className="stroke-surface" strokeWidth="2.5" />
-                </svg>
-              )}
-              <span className={cx("absolute inset-x-0 text-center font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums sm:text-xs",
-                inside ? (neg ? "text-on-neg" : "text-on-pos") : valueTone && s.kind === "step" ? (neg ? "text-neg" : "text-pos") : "text-fg")}
-                style={{ top: inside ? barTop + h / 2 - 8 : barTop - 18 }}>{value(s)}</span>
-              {tooltip && active === i && <Tip index={i} count={bars.length}>{tooltip(s)}</Tip>}
-            </div>
-          );
-        })}
-      </div>
-      <div className="flex gap-1.5 sm:gap-2.5">
-        {steps.map((s) => (
-          <span key={s.key} className={cx("min-w-0 flex-1 text-center text-[11px] leading-tight sm:text-xs", s.kind === "total" ? "font-semibold text-fg" : "text-muted")}>
-            {s.label}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /** Nhãn kỳ hai dòng ("Q4/2024" -> "Q4" trên "2024") cho biểu đồ đặt nửa chiều ngang; kỳ năm giữ một dòng. */
 function PeriodLabel({ label }: { label: string }) {
@@ -352,58 +262,6 @@ export function ComboChart<P extends { period: string; label: string }>({
   );
 }
 
-/** Khúc từ chừng này % tổng trở lên thì ghi số % ngay giữa khúc (khúc nhỏ chỉ ghi ở chú giải). */
-const STACK_LABEL_MIN_PCT = 15;
-
-/** Cột chồng 100%: mỗi phần cao theo tỷ trọng, khúc lớn ghi % giữa khúc; chú giải bên cạnh ghi tên, tỷ trọng và số tiền.
- *  `mirror`: từ màn `sm`, cột nằm bên phải và chú giải căn phải ở bên trái (nửa trái của cán cân đối xứng gương).
- *  Rê chuột vào khúc hoặc dòng chú giải thì làm nổi cặp tương ứng. */
-export function StackColumn({ title, parts, colors, money, height = 260, mirror = false }: {
-  title: string; parts: FinancialPart[]; colors: Record<string, string>; money: (vnd: number) => string; height?: number;
-  mirror?: boolean;
-}) {
-  const [active, setActive] = useState<string | null>(null);
-  const total = parts.reduce((a, p) => a + p.value, 0) || 1;
-  const color = (k: string) => colors[k] ?? "var(--color-fin-asset-3)";
-  const dim = (k: string) => active != null && active !== k && "opacity-45";
-  return (
-    <div className="flex min-w-0 flex-col gap-2" onMouseLeave={() => setActive(null)}>
-      <span className={cx("text-xs font-semibold text-fg-2", mirror && "sm:text-right")}>{title}</span>
-      <div className={cx("flex gap-3", mirror && "sm:flex-row-reverse")}>
-        <div role="img" aria-label={`${title}: ${parts.map((p) => `${p.label} ${fmtRate(p.pct)}`).join(", ")}`}
-          className="flex w-16 flex-none flex-col overflow-hidden rounded-md sm:w-[72px]" style={{ height }}>
-          {parts.map((p) => {
-            const h = (p.value / total) * height;
-            return (
-              <div key={p.key} onMouseEnter={() => setActive(p.key)}
-                className={cx("relative grid min-h-px place-items-center border-b border-surface transition-opacity last:border-b-0", dim(p.key))}
-                style={{ height: h, background: color(p.key) }} title={p.label}>
-                {(p.pct ?? 0) >= STACK_LABEL_MIN_PCT && (
-                  <span aria-hidden="true" className="font-mono text-xs font-semibold text-white tabular-nums [text-shadow:0_1px_2px_rgb(0_0_0/0.55)]">
-                    {fmtDec1(p.pct)}%
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <ul className="m-0 flex min-w-0 flex-1 list-none flex-col justify-center gap-2 p-0">
-          {parts.map((p) => (
-            <li key={p.key} onMouseEnter={() => setActive(p.key)}
-              className={cx("flex min-w-0 items-start gap-2 text-xs transition-opacity", mirror && "sm:flex-row-reverse sm:text-right", dim(p.key))}>
-              <span aria-hidden="true" className="mt-0.5 size-2.5 flex-none rounded-sm" style={{ background: color(p.key) }} />
-              <span className="min-w-0 flex-1">
-                <span className="block leading-tight text-fg-2">{p.label}</span>
-                <span className="font-mono text-[11px] text-muted tabular-nums">{fmtRate(p.pct)} · {money(p.value)}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
 /** Đường cong qua các điểm, tiếp tuyến nằm ngang tại mỗi điểm nên không vọt quá giá trị hai kỳ kề nhau. */
 function smoothPath(pts: { x: number; y: number }[]): string {
   return pts.map((q, i) => {
@@ -515,102 +373,5 @@ export function LineSeries<P extends { period: string; label: string }>({ points
         </div>
       </div>
     </figure>
-  );
-}
-
-export type DonutSlice = { key: string; label: string; value: number; color: string };
-
-/** Vòng tròn khuyết tâm: mỗi phần dài theo giá trị; giữa vòng là `center`; chú giải bên cạnh (`legend` cho từng phần).
- *  Rê chuột vào phần vòng hoặc dòng chú giải thì làm nổi phần đó. */
-export function Donut({ slices, label, center, legend, size = 168 }: {
-  slices: DonutSlice[]; label: string; center: React.ReactNode; legend: (s: DonutSlice) => React.ReactNode; size?: number;
-}) {
-  const [active, setActive] = useState<string | null>(null);
-  const R = 62;
-  const C = 2 * Math.PI * R;
-  const total = slices.reduce((a, s) => a + s.value, 0);
-  const gap = slices.length > 1 ? 2 : 0;
-  const starts = slices.reduce<number[]>((acc, s, i) => [...acc, i === 0 ? 0 : acc[i - 1] + (slices[i - 1].value / (total || 1)) * C], []);
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 sm:flex-row sm:gap-6">
-      <div className="relative flex-none" style={{ width: size, height: size }} onMouseLeave={() => setActive(null)}>
-        <svg viewBox="0 0 160 160" className="size-full -rotate-90 overflow-visible" role="img" aria-label={label}>
-          <circle cx="80" cy="80" r={R} fill="none" strokeWidth="20" className="stroke-raised" />
-          {total > 0 && slices.map((s, i) => {
-            const len = Math.max(0, (s.value / total) * C - gap);
-            return (
-              <circle key={s.key} cx="80" cy="80" r={R} fill="none" stroke={s.color} strokeWidth={active === s.key ? 26 : 20}
-                className={cx("transition-[stroke-width,opacity] duration-150", active && active !== s.key && "opacity-40")}
-                strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-starts[i]}
-                onMouseEnter={() => setActive(s.key)} />
-            );
-          })}
-        </svg>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">{center}</div>
-      </div>
-      <ul className="m-0 flex w-full min-w-0 flex-1 list-none flex-col gap-1.5 p-0">
-        {slices.map((s) => (
-          <li key={s.key} onMouseEnter={() => setActive(s.key)} onMouseLeave={() => setActive(null)}
-            className={cx("flex min-w-0 items-start gap-2 rounded-md px-1.5 py-1 text-xs transition-opacity", active && active !== s.key && "opacity-50")}>
-            <span aria-hidden="true" className="mt-0.5 size-2.5 flex-none rounded-sm" style={{ background: s.color }} />
-            <span className="min-w-0 flex-1">{legend(s)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-export type ChangeRow = { key: string; label: string; change: number; value: number; base: number };
-
-/** Thanh ngang thay đổi theo khoản (đồng), chung một thang: số dương sang phải, số âm sang trái của đường 0 (đường 0 ở
- *  giữa khi có số âm). Nhóm có tiêu đề (Tài sản, Nguồn vốn); rê chuột, chạm hoặc focus một dòng để xem số hai kỳ. */
-export function ChangeBars({ groups, colors, label, money, tip }: {
-  groups: { title: string; rows: ChangeRow[] }[];
-  colors: Record<string, string>;
-  label: string;
-  /** Chữ số thay đổi cuối dòng (có dấu) */
-  money: (vnd: number) => string;
-  /** Nội dung hộp chú thích của một dòng */
-  tip: (r: ChangeRow) => React.ReactNode;
-}) {
-  const { active, bind } = useActive();
-  const all = groups.flatMap((g) => g.rows);
-  const max = Math.max(1, ...all.map((r) => Math.abs(r.change)));
-  const hasNeg = all.some((r) => r.change < 0);
-  const zero = hasNeg ? 50 : 0;               // vị trí đường 0 theo % bề rộng vùng thanh
-  const span = hasNeg ? 50 : 100;
-  // Chỉ số dòng toàn biểu đồ (cho trạng thái đang chỉ): dòng đầu của mỗi nhóm
-  const starts = groups.reduce<number[]>((acc, g, gi) => [...acc, gi === 0 ? 0 : acc[gi - 1] + groups[gi - 1].rows.length], []);
-  return (
-    <div role="img" aria-label={label} className="flex flex-col gap-3">
-      {groups.map((g, gi) => (
-        <div key={g.title} className="flex flex-col gap-1">
-          <span className="text-xs font-semibold text-fg-2">{g.title}</span>
-          {g.rows.map((r, ri) => {
-            const idx = starts[gi] + ri;
-            const w = (Math.abs(r.change) / max) * span;
-            return (
-              <div key={r.key} {...bind(idx)}
-                className={cx("relative grid cursor-default grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-2 rounded-sm px-1 py-0.5 outline-none",
-                  "focus-visible:ring-2 focus-visible:ring-line-strong sm:grid-cols-[minmax(0,11rem)_1fr_auto]", active === idx && "bg-sunken")}>
-                <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-2">
-                  <span aria-hidden="true" className="size-2 flex-none rounded-sm" style={{ background: colors[r.key] ?? "var(--color-fin-asset-3)" }} />
-                  <span title={r.label} className="line-clamp-2 leading-tight">{r.label}</span>
-                </span>
-                <span aria-hidden="true" className="relative h-3.5">
-                  {hasNeg && <span className="absolute inset-y-[-3px] border-l border-line-strong" style={{ left: `${zero}%` }} />}
-                  <span className={cx("absolute inset-y-0 rounded-sm transition-opacity", active != null && active !== idx && "opacity-50")}
-                    style={{ left: `${r.change < 0 ? zero - w : zero}%`, width: `${Math.max(w, r.change ? 0.8 : 0)}%`,
-                      background: colors[r.key] ?? "var(--color-fin-asset-3)" }} />
-                </span>
-                <span className="w-20 text-right font-mono text-xs text-fg tabular-nums">{money(r.change)}</span>
-                {active === idx && <Tip index={1} count={3}>{tip(r)}</Tip>}
-              </div>
-            );
-          })}
-        </div>
-      ))}
-    </div>
   );
 }

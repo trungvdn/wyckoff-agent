@@ -802,13 +802,58 @@ def _liquidity(b: _Book, p: str) -> dict[str, float | None]:
             "quick_ratio": _ratio(short - (inv or 0), liab) if short is not None else None}
 
 
-def _table(book: _Book, statement: str, periods: list[str]) -> list[dict[str, Any]]:
-    rows = sorted(book.rows.get(statement, {}).items(), key=lambda kv: kv[1][2])
+# Dòng chính của từng bảng (mã dòng, tên ngắn, dòng tổng in đậm): hiện sẵn trên trang, các dòng còn lại mở khi cần
+CORE_ROWS: dict[str, tuple[tuple[str, str, bool], ...]] = {
+    IS: (("IS_NET_REVENUE", "Doanh thu thuần", True), ("IS_COST_OF_GOODS_SOLD", "Giá vốn hàng bán", False), ("IS_GROSS_PROFIT", "Lợi nhuận gộp", True),
+         ("IS_FINANCIAL_INCOME", "Doanh thu tài chính", False), ("IS_FINANCIAL_EXPENSES", "Chi phí tài chính", False),
+         ("IS_SHARE_OF_ASSOCIATES_AND_JOINT_VENTURES_RESULT", "Lãi, lỗ công ty liên kết", False),
+         ("IS_SELLING_EXPENSES", "Chi phí bán hàng", False), ("IS_GENERAL_AND_ADMINISTRATIVE_EXPENSES", "Chi phí quản lý", False),
+         ("IS_OPERATING_PROFIT", "Lợi nhuận hoạt động", True), ("IS_OTHER_PROFIT", "Lợi nhuận khác", False),
+         ("IS_PROFIT_BEFORE_TAX", "Lợi nhuận trước thuế", True), ("IS_CORPORATE_INCOME_TAX_EXPENSES", "Thuế TNDN", False),
+         ("IS_NET_PROFIT_AFTER_TAX", "Lợi nhuận sau thuế", True)),
+    BS: (("BS_CASH_AND_PRECIOUS_METALS", "Tiền và tương đương tiền", False), ("BS_SHORT_TERM_INVESTMENTS", "Đầu tư ngắn hạn", False),
+         ("BS_SHORT_TERM_RECEIVABLES", "Phải thu ngắn hạn", False), ("BS_INVENTORIES", "Hàng tồn kho", False),
+         ("BS_SHORT_TERM_ASSETS", "Tài sản ngắn hạn", True), ("BS_FIXED_ASSETS", "Tài sản cố định", False),
+         ("BS_LONG_TERM_ASSETS", "Tài sản dài hạn", True), ("BS_TOTAL_ASSETS", "Tổng tài sản", True),
+         ("BS_SHORT_TERM_LIABILITIES", "Nợ ngắn hạn", False), ("BS_LONG_TERM_LIABILITIES", "Nợ dài hạn", False),
+         ("BS_TOTAL_LIABILITIES", "Nợ phải trả", True), ("BS_EQUITY", "Vốn chủ sở hữu", True)),
+    CF: ((CFO, "Tiền từ kinh doanh", True), (CFI, "Tiền từ đầu tư", True), (CFF, "Tiền từ tài chính", True),
+         ("CF_NET_CASH_FLOWS_DURING_THE_PERIOD", "Tăng, giảm trong kỳ", False),
+         ("CF_CASH_AND_CASH_EQUIVALENTS_AT_BEGINNING_OF_PERIOD", "Tiền đầu kỳ", False),
+         ("CF_CASH_AND_CASH_EQUIVALENTS_AT_END_OF_PERIOD", "Tiền cuối kỳ", True)),
+}
+
+
+def _line_growth(now: int | None, before: int | None) -> float | None:
+    """% thay đổi độ lớn của một dòng so với cùng kỳ (chi phí ghi số âm: tăng nghĩa là chi nhiều hơn). Hai kỳ khác dấu -> None."""
+    if now is None or before is None or before == 0 or (now < 0) != (before < 0):
+        return None
+    return round((abs(now) / abs(before) - 1) * 100, 2)
+
+
+def _table(ctx: _Ctx, statement: str, periods: list[str]) -> list[dict[str, Any]]:
+    """Mọi dòng của một báo cáo: số tỷ lệ theo doanh thu hoặc tổng tài sản (`pct`), % so cùng kỳ (`yoy`), cộng 12 tháng (`ttm`,
+    chỉ lưu chuyển tiền tệ ở chế độ quý). `core`: thứ tự trong nhóm dòng chính, None với dòng chi tiết."""
+    b = ctx.b
+    core = {item: (i, name, total) for i, (item, name, total) in enumerate(CORE_ROWS[statement])}
+    base = {p: b.get(IS, p, *REVENUE) if statement == IS else b.get(BS, p, "BS_TOTAL_ASSETS") if statement == BS else None for p in periods}
+    begin, end = CORE_ROWS[CF][4][0], CORE_ROWS[CF][5][0]
+    rows = sorted(b.rows.get(statement, {}).items(), key=lambda kv: kv[1][2])
     out = []
     for item_id, (name, level, _order) in rows:
-        values = [book.get(statement, p, item_id) for p in periods]
-        if any(v is not None for v in values):
-            out.append({"id": item_id, "name": name, "level": level, "values": values})
+        values = [b.get(statement, p, item_id) for p in periods]
+        if not any(v is not None for v in values):
+            continue
+        order, short, total = core.get(item_id, (None, name, level <= 1))
+        row: dict[str, Any] = {"id": item_id, "name": name, "level": level, "values": values, "core": order, "short": short, "total": total}
+        if statement == CF:
+            if not ctx.annual:
+                row["ttm"] = [b.get(CF, _shift(p, -3), item_id) if item_id == begin else b.get(CF, p, item_id) if item_id == end
+                              else ctx.flow(CF, p, item_id) for p in periods]
+        else:
+            row["pct"] = [_pct(v, base[p] if (base[p] or 0) > 0 else None) for v, p in zip(values, periods)]
+            row["yoy"] = [_line_growth(v, b.get(statement, ctx.year_ago(p), item_id)) for v, p in zip(values, periods)]
+        out.append(row)
     return out
 
 
@@ -877,7 +922,7 @@ def financial_view(report: Report | None, annual: bool = False) -> dict[str, Any
     return {**base, "periods": [{"period": p, "label": period_label(p)} for p in periods],
             "income": income, "balance": _balance(ctx, periods), "cashflow": cash,
             "ratios": ratios, "signals": signals, "overview": _overview(ctx, periods, signals, ratios),
-            "tables": {s: _table(book, s, periods) for s in STATEMENTS}}
+            "tables": {s: _table(ctx, s, periods) for s in STATEMENTS}}
 
 
 # ------------------------------------------------------------------ dữ liệu tổng hợp cho DEMO

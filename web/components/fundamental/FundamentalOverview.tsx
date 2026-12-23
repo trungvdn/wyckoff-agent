@@ -15,7 +15,7 @@ import {
 } from "@/lib/format";
 import { DEMO_SYMBOL, fundamentalHref } from "@/lib/market";
 import type { FinancialBrief, FinancialSignal, Financials, StockSummary } from "@/lib/types";
-import { metricText } from "./FinancialPanels";
+import { metricText } from "./reports/HealthTab";
 import { ImpliedTeaser, type useImpliedGrowth } from "./ImpliedGrowthPanel";
 import { ChartLesson, LessonChip } from "./LessonDrawer";
 import { TrendPanels } from "./TrendPanels";

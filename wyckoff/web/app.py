@@ -46,6 +46,7 @@ from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_p
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff import macro_calendar, macro_insights, macro_view, macro_world
 from wyckoff.fin_brief import build_brief
+from wyckoff.fin_periods import build_detail
 from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
 from wyckoff.fin_practice import valuation as practice_valuation
 from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, demo_fundamental, financial_view
@@ -4564,7 +4565,7 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, "period phải là quarter hoặc year.")
         report = financial_store.report(sym)
         view = financial_view(report, annual=period == "year")
-        return {**view, "brief": build_brief(report, view)} if view["available"] else view
+        return {**view, "brief": build_brief(report, view), "detail": build_detail(report, view)} if view["available"] else view
 
     @app.get("/api/stocks/{symbol}/implied-growth")
     def stock_implied_growth(symbol: str) -> dict[str, Any]:

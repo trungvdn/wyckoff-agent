@@ -1,17 +1,21 @@
 "use client";
 
 // Mục con Phân tích cơ bản của Phân tích cổ phiếu (/co-phieu/HPG/co-ban, docs/financials.md): tab Tổng quan (FundamentalOverview),
-// bốn tab báo cáo tài chính vẽ thành hình (FinancialPanels), Định giá ngược (ImpliedGrowthPanel) và Luận điểm của bạn
+// bốn tab báo cáo tài chính theo kỳ đang xem (components/fundamental/reports/), Định giá ngược (ImpliedGrowthPanel) và Luận điểm của bạn
 // (ThesisPanel). Tab đang mở ghi ở `?muc=` để mở thẳng một tab. Nối với khóa Cơ bản (#100 giai đoạn 2): nhãn bài học mở bài ở
 // ngăn bên (`?bai=`, LessonDrawer); nút "Xem trên mã thật" trong bài mở trang với `?hinh=` (cuộn tới thẻ, viền sáng vài giây)
 // và `?tu-bai=` (thanh quay lại bài). Mọi con số do API tính, giao diện chỉ định dạng.
-import { FileBarChart2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileBarChart2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BalancePanel, CashflowPanel, HealthPanel, IncomePanel } from "@/components/fundamental/FinancialPanels";
 import { DataSources, FundamentalOverview, StockHeader, periodText, useSummary } from "@/components/fundamental/FundamentalOverview";
 import { ImpliedGrowthPanel, useImpliedGrowth } from "@/components/fundamental/ImpliedGrowthPanel";
+import { BalanceTab } from "@/components/fundamental/reports/BalanceTab";
+import { CashflowTab } from "@/components/fundamental/reports/CashflowTab";
+import { HealthTab } from "@/components/fundamental/reports/HealthTab";
+import { IncomeTab } from "@/components/fundamental/reports/IncomeTab";
+import type { ReportData } from "@/components/fundamental/reports/shared";
 import { ThesisPanel, useThesis } from "@/components/fundamental/ThesisPanel";
 import { SupportEntry } from "@/components/common/SupportEntry";
 import { TickerForm } from "@/components/layout/Header";
@@ -27,7 +31,7 @@ import { FUNDAMENTAL_COURSE, rememberFundamentalSymbol } from "@/lib/course";
 import { fmtPct2, fmtPrice } from "@/lib/format";
 import { DEMO_SYMBOL, STOCKS_HREF, fundamentalHref, lessonHref } from "@/lib/market";
 import { WORKSPACE_FONT_CLASS } from "@/lib/workspaceFont";
-import type { FinancialMode, Financials, StockSummary } from "@/lib/types";
+import type { FinancialMode, FinancialPeriod, Financials, StockSummary } from "@/lib/types";
 
 const TABS = [
   { key: "tong-quan", label: "Tổng quan" },
@@ -39,18 +43,10 @@ const TABS = [
   { key: "luan-diem", label: "Luận điểm của bạn" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
-/** Bốn tab báo cáo tài chính: có câu giới thiệu và bộ chọn kỳ. Ba tab còn lại luôn dùng báo cáo quý. */
-type ReportTab = "ket-qua-kinh-doanh" | "can-doi-ke-toan" | "luu-chuyen-tien-te" | "suc-khoe";
-
-/** Một câu nói tab trả lời câu hỏi gì (người mới đọc báo cáo tài chính biết nên nhìn gì). */
-const TAB_HINT: Record<ReportTab, string> = {
-  "ket-qua-kinh-doanh": "Doanh nghiệp bán được bao nhiêu, giữ lại được bao nhiêu lợi nhuận sau các khoản chi phí.",
-  "can-doi-ke-toan": "Doanh nghiệp đang có gì, nợ ai và lấy tiền từ đâu để tài trợ tài sản.",
-  "luu-chuyen-tien-te": "Tiền thật vào, ra từ kinh doanh, đầu tư và tài chính, so với lợi nhuận trên sổ sách.",
-  "suc-khoe": "Các dấu hiệu cần đọc kỹ, hiệu quả sử dụng vốn và khả năng thanh toán nợ ngắn hạn.",
-};
-
-const isReport = (t: TabKey): t is ReportTab => t in TAB_HINT;
+/** Bốn tab báo cáo tài chính: có bộ chọn kỳ. Ba tab còn lại luôn dùng báo cáo quý. */
+const REPORTS = { "ket-qua-kinh-doanh": IncomeTab, "can-doi-ke-toan": BalanceTab, "luu-chuyen-tien-te": CashflowTab, "suc-khoe": HealthTab } as const;
+type ReportTab = keyof typeof REPORTS;
+const isReport = (t: TabKey): t is ReportTab => t in REPORTS;
 
 /** Kết quả đã tải theo mã và chế độ: đổi qua lại không hỏi lại API trong phiên trang. */
 const cache = new Map<string, Financials>();
@@ -172,14 +168,33 @@ function PeriodToggle({ mode, onChange, className, stretch = false }: {
     <div role="radiogroup" aria-label="Kỳ báo cáo" onKeyDown={onKey}
       className={cx("h-9 flex-none rounded-lg border border-line-strong bg-sunken p-0.5", className ?? "flex")}>
       {modes.map((m) => (
-        <button key={m} type="button" role="radio" aria-checked={mode === m} data-mode={m} tabIndex={mode === m ? 0 : -1}
+        <button key={m} type="button" role="radio" aria-checked={mode === m} data-mode={m} tabIndex={mode === m ? 0 : -1} aria-label={m === "quarter" ? "Theo quý" : "Theo năm"}
           onClick={() => onChange(m)}
-          className={cx("cursor-pointer rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-pos",
+          className={cx("cursor-pointer rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-pos",
             stretch && "flex-1",
             mode === m ? "bg-pos text-on-pos shadow-sm" : "text-fg-2 hover:text-fg")}>
-          {m === "quarter" ? "Theo quý" : "Theo năm"}
+          {/* Màn hẹp có thêm bộ chọn kỳ cùng hàng nên rút còn một chữ */}
+          {stretch && <span className="sm:hidden">{m === "quarter" ? "Quý" : "Năm"}</span>}
+          <span className={cx(stretch && "hidden sm:inline")}>{m === "quarter" ? "Theo quý" : "Theo năm"}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Lùi, tiến một kỳ: cả bốn tab báo cáo cùng chuyển sang kỳ đó. */
+function PeriodStepper({ periods, at, pick, disabled }: { periods: FinancialPeriod[]; at: number; pick: (i: number) => void; disabled: boolean }) {
+  const step = (to: number, label: string, Icon: typeof ChevronLeft) => (
+    <button type="button" aria-label={label} disabled={disabled || to < 0 || to >= periods.length} onClick={() => pick(to)}
+      className="grid w-10 cursor-pointer xl:w-9 place-items-center rounded-md text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-pos disabled:cursor-default disabled:opacity-40">
+      <Icon aria-hidden="true" className="size-4" />
+    </button>
+  );
+  return (
+    <div role="group" aria-label="Kỳ đang xem" className="flex h-11 flex-none rounded-lg border border-line-strong bg-sunken p-0.5 xl:h-9">
+      {step(at - 1, "Kỳ trước", ChevronLeft)}
+      <output className="grid min-w-19 place-items-center text-sm font-semibold text-fg tabular-nums">{periods[at]?.label ?? "—"}</output>
+      {step(at + 1, "Kỳ sau", ChevronRight)}
     </div>
   );
 }
@@ -193,6 +208,12 @@ export function FundamentalView({ symbol }: { symbol: string }) {
   const [mode, setMode] = useState<FinancialMode>("quarter");
   const reportTab = isReport(tab);
   const { data, error, stale } = useFinancials(symbol, reportTab ? mode : "quarter", true);
+  // Kỳ đang xem ở bốn tab báo cáo; chưa chọn hoặc kỳ đó không có trong số liệu mới thì lấy kỳ gần nhất
+  const [period, setPeriod] = useState<string | null>(null);
+  const periods = data?.supported ? data.periods ?? [] : [];
+  const found = periods.findIndex((p) => p.period === period);
+  const at = found < 0 ? periods.length - 1 : found;
+  const pick = (i: number) => setPeriod(periods[i]?.period ?? null);
   const implied = useImpliedGrowth(symbol);
   const thesis = useThesis(symbol);
   const { data: summary, error: summaryError } = useSummary(symbol);
@@ -211,14 +232,14 @@ export function FundamentalView({ symbol }: { symbol: string }) {
   }, [router]);
   useFocusChart(chart, data != null || error != null, clearChart);
 
-  // Đổi tab khi đang cuộn sâu: đưa đầu nội dung tab mới (câu giới thiệu) về ngay dưới thanh tab ghim, thay vì giữ vị trí
+  // Đổi tab khi đang cuộn sâu: đưa đầu nội dung tab mới về ngay dưới thanh tab ghim, thay vì giữ vị trí
   // cuộn cũ (rơi vào giữa hoặc cuối báo cáo mới). Còn ở đầu trang thì không cuộn.
-  const hint = useRef<HTMLParagraphElement>(null);
+  const start = useRef<HTMLDivElement>(null);
   const jump = useRef(false);
   useEffect(() => {
     if (!jump.current) return;
     jump.current = false;
-    const anchor = hint.current, b = bar.current;
+    const anchor = start.current, b = bar.current;
     if (!anchor || !b) return;
     const edge = b.getBoundingClientRect().bottom;
     const top = anchor.getBoundingClientRect().top;
@@ -273,18 +294,28 @@ export function FundamentalView({ symbol }: { symbol: string }) {
             fadeEdges
             scrollHint
             tabs={TABS.map((t) => ({ key: t.key, label: t.key === "luan-diem" && thesis.count ? <>{t.label}<span className="ml-1.5 rounded-full bg-raised px-1.5 text-xs text-fg-2 tabular-nums">{thesis.count.ok}/{thesis.count.all}</span></> : t.label, active: tab === t.key, id: `fin-tab-${t.key}`, controls: "fin-panel", onClick: () => choose(t.key) }))}
-            trailing={reportTab ? <PeriodToggle mode={mode} onChange={setMode} className="my-1 hidden sm:flex" /> : undefined}
+            trailing={reportTab ? (
+              <div className="my-1 hidden flex-none gap-2 xl:flex">
+                <PeriodStepper periods={periods} at={at} pick={pick} disabled={stale} />
+                <PeriodToggle mode={mode} onChange={setMode} className="flex" />
+              </div>
+            ) : undefined}
           />
         </div>
-        {reportTab && <PeriodToggle stretch mode={mode} onChange={setMode} className="mt-1.5 flex h-10 w-full sm:hidden" />}
+        {reportTab && (
+          <div className="mt-1.5 flex gap-2 xl:hidden">
+            <PeriodStepper periods={periods} at={at} pick={pick} disabled={stale} />
+            <PeriodToggle stretch mode={mode} onChange={setMode} className="flex h-11 grow sm:grow-0" />
+          </div>
+        )}
       </div>
-      {/* Câu giới thiệu của tab báo cáo; cũng là mốc cuộn khi đổi tab */}
-      <p ref={hint} className={cx("m-0 scroll-mt-28 text-[13px] text-muted", reportTab && "min-h-5")}>{reportTab ? TAB_HINT[tab] : null}</p>
+      {/* Mốc cuộn khi đổi tab */}
+      <div ref={start} aria-hidden="true" className="h-0" />
       <div id="fin-panel" role="tabpanel" aria-labelledby={`fin-tab-${tab}`} className="flex flex-col gap-4">
         {tab === "tong-quan" ? (
           <FundamentalOverview symbol={symbol} summary={summary} financials={stale ? null : data} error={error} implied={implied} onOpen={choose} />
         ) : tab === "dinh-gia-nguoc" ? <ImpliedGrowthPanel state={implied} /> : tab === "luan-diem" ? <ThesisPanel key={symbol} t={thesis} /> : (
-          <FinancialBody symbol={symbol} tab={tab} data={data} error={error} stale={stale} summary={summary} />
+          <FinancialBody symbol={symbol} tab={tab} data={data} error={error} stale={stale} summary={summary} at={at} pick={pick} />
         )}
       </div>
       <LessonDrawer />
@@ -292,9 +323,9 @@ export function FundamentalView({ symbol }: { symbol: string }) {
   );
 }
 
-function FinancialBody({ symbol, tab, data, error, stale, summary }: {
+function FinancialBody({ symbol, tab, data, error, stale, summary, at, pick }: {
   symbol: string; tab: ReportTab; data: Financials | null; error: string | null; stale: boolean;
-  summary: StockSummary | null;
+  summary: StockSummary | null; at: number; pick: (i: number) => void;
 }) {
   if (error) {
     return (
@@ -336,32 +367,33 @@ function FinancialBody({ symbol, tab, data, error, stale, summary }: {
         text={`${symbol} lập báo cáo theo mẫu riêng của ${kind}. Trang này hiện dựng hình cho doanh nghiệp thường; mẫu này sẽ được hỗ trợ sau.`} />
     );
   }
+  if (!data.detail || at < 0) {
+    return <FinancialEmpty symbol={symbol} tab={tab} title={`Báo cáo của ${symbol} chưa có kỳ nào ở chế độ này`} text="Chuyển giữa Theo quý và Theo năm ở thanh trên, hoặc xem tab Tổng quan." />;
+  }
   const d = data as Required<Financials>;
+  const Tab = REPORTS[tab];
   return (
-    <div aria-busy={stale} className={cx("flex flex-col gap-4 transition-opacity duration-150", stale && "opacity-60")}>
-      {tab === "ket-qua-kinh-doanh" && <IncomePanel d={d} />}
-      {tab === "can-doi-ke-toan" && <BalancePanel key={`${symbol}-${d.mode}`} d={d} />}
-      {tab === "luu-chuyen-tien-te" && <CashflowPanel d={d} />}
-      {tab === "suc-khoe" && <HealthPanel d={d} />}
-      <DataSources symbol={symbol} summary={summary} financials={d}
-        note={<>Số quý là số riêng của quý đó; &quot;12 tháng&quot; là tổng 4 quý gần nhất. Rê chuột hoặc chạm vào biểu đồ để xem số từng kỳ.</>} />
+    <div aria-busy={stale} className={cx("flex flex-col transition-opacity duration-150", stale && "opacity-60")}>
+      <Tab d={d as ReportData} at={at} pick={pick} />
+      <div className="mt-6"><DataSources symbol={symbol} summary={summary} financials={d}
+        note={<>Số quý là số riêng của quý đó; &quot;12 tháng&quot; là tổng 4 quý gần nhất. Bấm một cột ở biểu đồ hoặc đầu cột ở bảng để xem kỳ đó.</>} /></div>
     </div>
   );
 }
 
-/** Khung giữ chỗ đúng bố cục một tab báo cáo: hàng 4 thẻ chỉ số và hai hàng thẻ biểu đồ kiểu bento (8/4, 7/5 từ xl).
+/** Khung giữ chỗ đúng bố cục một tab báo cáo: tiêu đề, bốn số bên trái và hình chính bên phải.
  *  `still`: không chạy hiệu ứng (nền mờ của trạng thái chưa có dữ liệu). */
 function FinancialGhost({ still = false }: { still?: boolean }) {
   const block = (cls: string) => (still ? <span aria-hidden="true" className={cx("block rounded-xl bg-raised", cls)} /> : <Skeleton className={cx("rounded-xl", cls)} />);
   return (
     <>
-      {block("h-[60px]")}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i}>{block("h-[104px]")}</div>)}</div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-12">
-        <div className="xl:col-span-8">{block("h-80")}</div>
-        <div className="xl:col-span-4">{block("h-80")}</div>
-        <div className="hidden lg:block xl:col-span-7">{block("h-72")}</div>
-        <div className="hidden lg:block xl:col-span-5">{block("h-72")}</div>
+      <div className="grid grid-cols-1 gap-8 pt-5 sm:pt-7 wide:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] wide:gap-13">
+        <div>
+          {block("h-24")}
+          <div className="mt-3.5">{block("h-12")}</div>
+          <div className="mt-8 grid gap-3 wide:mt-14">{[0, 1, 2, 3].map((i) => <div key={i}>{block("h-11")}</div>)}</div>
+        </div>
+        {block("h-[690px] sm:h-[670px]")}
       </div>
     </>
   );
