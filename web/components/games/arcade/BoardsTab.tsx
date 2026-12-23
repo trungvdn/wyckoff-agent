@@ -76,8 +76,8 @@ export function BoardsTab({ rows, from, games }: { rows: BoardRow[]; from: strin
       return {
         id: g.game, name: g.name, ...GAME_UI[g.game], players: b && b !== "error" ? b.players : g.players, error: b === "error",
         rows: b && b !== "error" ? b.rows.map((r) => ({ rank: r.rank, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: r.plays, value: r.best, frame: r.frame })) : null,
-        valueHead: percent ? "Lợi nhuận cao nhất" : g.unit === "điểm" ? "Điểm cao nhất" : "Phiếu đúng",
-        fmt: percent ? fmtPct2 : fmtInt, unitWord: percent ? "điểm lợi nhuận" : g.unit === "điểm" ? "điểm" : "phiếu",
+        valueHead: percent ? "Lợi nhuận cao nhất" : g.unit === "điểm" ? "Điểm cao nhất" : g.unit === "m" ? "Quãng đường xa nhất" : "Phiếu đúng",
+        fmt: percent ? fmtPct2 : fmtInt, unitWord: percent ? "điểm lợi nhuận" : g.unit === "điểm" || g.unit === "m" ? g.unit : "phiếu",
         note: "Kết quả của các trò chạy ở trình duyệt do người chơi tự báo.",
       };
     });

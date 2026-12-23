@@ -57,11 +57,13 @@ DEW_GAMES = ("duel", "cycle", "order")     # Thám Tử chỉ cho Hạt Mầm (n
 DEW_BOT_TIER = {"novice": 1, "disciplined": 2, "composite": 3}      # thắng bot nào thì được bấy nhiêu Giọt Sương
 DEW_CYCLE_TIER = {"master": 3, "manager": 2, "survivor": 1}         # danh hiệu Vòng Quay (title_of), "lesson" không có
 CYCLE_RULES = 2             # bản luật của Vòng Quay (cycle_game.RULES), ghi ở `detail` của lượt chơi
+REPLAY_RULES = 2            # bản luật của Bắt Nhịp Sóng (replay_bank.RULES); luật 1 chấm tối đa 50 điểm, luật 2 tính bằng mét
 DUEL_RULES = 2              # bản luật của Đấu Trường Nến Mù (duel_net.RULES); luật 1 là tất tay nên % không so được
 SIGNAL_RULES = 2            # bản luật của Tín Hiệu Vĩ Mô (RULES ở web/lib/games/macroSignal.ts)
 # Lượt theo luật cũ (Vòng Quay gần như ván nào cũng lãi trên 100%; Tín Hiệu Vĩ Mô tính điểm tới hơn 1.000, luật mới tối đa 45)
 # không tính vào kỷ lục, bảng xếp hạng; dòng cũ giữ nguyên
 COMPARABLE = (f"((game <> 'cycle' OR strpos(detail, '\"rules\": {CYCLE_RULES}') > 0) "
+              f"AND (game <> 'replay' OR strpos(detail, '\"rules\": {REPLAY_RULES}') > 0) "
               f"AND (game <> 'duel' OR strpos(detail, '\"rules\": {DUEL_RULES}') > 0) "
               f"AND (game <> 'signal' OR strpos(detail, '\"rules\": {SIGNAL_RULES}') > 0))")
 WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
@@ -118,7 +120,7 @@ EXCLUDED_FROM_BOARD = ("welcome", "store", "water", "double")
 BOARD_SIZE = 20
 BOARD_GAMES = (
     # (trò, tên, đơn vị của số xếp hạng)
-    ("replay", "Bắt Nhịp Sóng Wyckoff", "điểm"),
+    ("replay", "Bắt Nhịp Sóng Wyckoff", "m"),
     ("redflag", "Thám Tử Báo Cáo Tài Chính", "điểm"),
     ("duel", "Đấu Trường Nến Mù", "%"),
     ("cycle", "Vòng Quay Khủng Hoảng", "%"),
@@ -290,12 +292,14 @@ def grant_dew(c: Any, user: str, game: str, ref: str, tier: int, *, now: datetim
 class ArcadeStore:
     def __init__(self, db: Database, now: Callable[[], datetime], *,
                  names: Callable[[list[str]], dict[str, str]] | None = None,
-                 duel_bank: Any = None, duel_rules: Callable[[], Any] | None = None) -> None:
+                 duel_bank: Any = None, duel_rules: Callable[[], Any] | None = None,
+                 replay_bank: Any = None) -> None:
         self.db = db
         self.now = now
         self.names = names or (lambda users: {})
         self.duel_bank = duel_bank          # DuelBank, để chấm lại trận Đấu Trường khi cấp Giọt Sương
         self.duel_rules = duel_rules        # () -> DuelRules
+        self.replay_bank = replay_bank      # ReplayBank, để chấm lại lượt Bắt Nhịp Sóng
 
     def _conn(self) -> Any:
         ensure(self.db)
@@ -393,6 +397,8 @@ class ArcadeStore:
             raise ArcadeError("Trò chơi không hợp lệ.")
         if not ref or len(ref) > 64:
             raise ArcadeError("Mã ván không hợp lệ.")
+        if game == "replay":
+            score, won, seeds, detail = self._replay_judge(score, won, seeds, detail)
         today = self.now().date()
         lo, hi = _day_range(today)
         now = self._stamp()
@@ -428,6 +434,18 @@ class ArcadeStore:
                 dew_note = dew_note or ("not_met" if tier == 0 else None)
         return {"seeds": granted, "bonus": bonus, "capped": capped, "duplicate": not fresh, "daily_plays": DAILY_PLAYS[game],
                 "dew": dew, "dew_note": dew_note, "wallet": self.wallet(user)}
+
+    def _replay_judge(self, score: float | None, won: bool, seeds: int,
+                      detail: dict[str, Any]) -> tuple[float | None, bool, int, dict[str, Any]]:
+        """Bắt Nhịp Sóng: điểm, số sóng đúng, Hạt Mầm chấm lại từ 5 lời gọi `detail.calls`. Lượt không có lời gọi (trang
+        còn mở bản cũ) giữ số tự báo nhưng không mang bản luật 2 nên không vào kỷ lục."""
+        from wyckoff.replay_bank import WINS_TO_WIN, judge
+        if "calls" not in detail:
+            return score, won, seeds, {k: v for k, v in detail.items() if k != "rules"}
+        r = judge(self.replay_bank.find, detail["calls"]) if self.replay_bank is not None else None
+        if r is None:
+            raise ArcadeError("Không chấm lại được lượt này: biểu đồ đã đổi, hãy chơi lượt mới.")
+        return r["score"], r["wins"] >= WINS_TO_WIN, r["seeds"], {"rules": REPLAY_RULES, "wins": r["wins"], "calls": detail["calls"]}
 
     def _dew_tier(self, game: str, detail: dict[str, Any]) -> int:
         """Bậc Giọt Sương (0 tới 3) do server chấm lại từ chi tiết ván, không tin điểm trình duyệt tự báo."""

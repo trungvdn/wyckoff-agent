@@ -279,14 +279,14 @@ def test_bang_theo_tung_tro_choi(db):
     """Bảng một trò: điểm cao nhất mỗi người, hòa thì nhiều ván hơn; người ngoài top vẫn thấy dòng của mình kèm hạng thật."""
     now = [datetime(2026, 12, 9, 10, 0, tzinfo=TZ)]
     s = _store(db, now)
-    s.report("an", "replay", "a1", score=30, won=True, seeds=30, detail={})
-    s.report("an", "replay", "a2", score=10, won=False, seeds=10, detail={})
-    s.report("binh", "replay", "b1", score=45, won=True, seeds=45, detail={})
+    s.report("an", "valuation", "a1", score=30, won=True, seeds=30, detail={})
+    s.report("an", "valuation", "a2", score=10, won=False, seeds=10, detail={})
+    s.report("binh", "valuation", "b1", score=45, won=True, seeds=45, detail={})
     s.report("an", "duel", "d1", score=-2.5, won=False, seeds=0, detail={"rules": 2})
     s.report("an", "duel", "cu", score=40, won=True, seeds=0, detail={})          # luật 1 không so với luật 2
     names = {b["game"]: b for b in s.lobby("an")["game_boards"]}
-    assert names["replay"]["players"] == 2 and names["duel"]["players"] == 1 and names["cycle"]["players"] == 0
-    b = s.game_board("an", "replay")
+    assert names["valuation"]["players"] == 2 and names["duel"]["players"] == 1 and names["cycle"]["players"] == 0
+    b = s.game_board("an", "valuation")
     assert [(r["rank"], r["best"], r["plays"]) for r in b["rows"]] == [(1, 45.0, 1), (2, 30.0, 2)]
     assert b["rows"][1]["me"] and b["players"] == 2 and b["unit"] == "điểm"
     assert s.game_board("an", "duel")["rows"][0]["best"] == -2.5
@@ -295,8 +295,8 @@ def test_bang_theo_tung_tro_choi(db):
         s.game_board("an", "khong-co")
     # ngoài top: thêm dòng của mình với hạng thật
     for i in range(ar.BOARD_SIZE):
-        s.report(f"u{i:02d}", "replay", f"x{i}", score=100 + i, won=True, seeds=0, detail={})
-    rows = s.game_board("an", "replay")["rows"]
+        s.report(f"u{i:02d}", "valuation", f"x{i}", score=100 + i, won=True, seeds=0, detail={})
+    rows = s.game_board("an", "valuation")["rows"]
     assert len(rows) == ar.BOARD_SIZE + 1 and rows[-1]["me"] and rows[-1]["rank"] == ar.BOARD_SIZE + 2
 
 
@@ -353,7 +353,8 @@ def test_api(tmp_path, db_url):
     assert c.post("/api/games/items/magnifier/use").status_code == 409
     assert c.get("/api/games/wallet").json()["dew"] == 0
     assert c.post("/api/games/plays", json={"game": "x", "ref": "a", "seeds": 1}).status_code == 422
-    board = c.get("/api/games/boards/replay").json()
+    c.post("/api/games/plays", json={"game": "governor", "ref": "g", "score": 20, "seeds": 0})
+    board = c.get("/api/games/boards/governor").json()
     assert board["players"] == 1 and board["rows"][0]["me"] and board["rows"][0]["best"] == 20
     assert c.get("/api/games/boards/khong-co").status_code == 422
     assert c.get("/api/games/wallet").json()["balance"] == 50 + 20 + 15

@@ -1,6 +1,7 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
 import { Fighter, Net } from "./duel/pictures";
 import type { ReactNode } from "react";
+import { Surfer } from "./replay/art";
 
 export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "governor" | "signal" | "order" | "detective" | "volume" | "discipline";
 
@@ -76,23 +77,20 @@ function Contest() {
 }
 
 function Replay() {
+  const inside: Candle[] = [
+    [92, 84, 104, 98], [98, 90, 116, 110], [110, 88, 114, 92], [92, 72, 96, 76], [76, 68, 92, 86], [86, 80, 108, 102],
+    [102, 78, 106, 82], [92, 74, 96, 78], [78, 52, 82, 58],
+  ];
   return (
-    <Frame label="Biểu đồ nến bị che phần sau, ba nút Mua, Đứng ngoài, Bán">
-      <Candles data={ACCUM.slice(0, 9)} x0={20} step={17} />
-      <Candles data={ACCUM.slice(9)} x0={173} step={17} hidden />
-      <line x1={165} x2={165} y1={10} y2={104} className="stroke-event" strokeWidth={1.5} strokeDasharray="4 4" />
-      <rect x={212} y={36} width={34} height={34} rx={8} className="fill-raised stroke-line-strong" />
-      <text x={229} y={59} textAnchor="middle" className="fill-event text-[20px] font-bold">?</text>
-      {[
-        { x: 20, t: "Mua", c: "fill-pos/25 stroke-pos text-pos" },
-        { x: 112, t: "Đứng ngoài", c: "fill-raised stroke-line-strong text-fg-2" },
-        { x: 236, t: "Bán", c: "fill-neg/25 stroke-neg text-neg" },
-      ].map((b) => (
-        <g key={b.t} className={b.c}>
-          <rect x={b.x} y={114} width={b.t === "Đứng ngoài" ? 92 : 64} height={26} rx={8} strokeWidth={1} />
-          <text x={b.x + (b.t === "Đứng ngoài" ? 46 : 32)} y={131} textAnchor="middle" className="fill-current stroke-none text-[11px] font-semibold">{b.t}</text>
-        </g>
-      ))}
+    <Frame label="Giá vừa vượt mép vùng đi ngang, hai hướng: đi tiếp hoặc quay lại">
+      <rect x={-PAD} y={72} width={W} height={56} className="fill-sea-water/25" />
+      {[72, 128].map((y) => <path key={y} d={`M${-PAD} ${y}${"q6.5-5 13 0t13 0".repeat(28)}`} className="fill-none stroke-sea-water" strokeWidth={3} />)}
+      <Candles data={inside} x0={20} step={17} />
+      <g className="fill-none" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round">
+        <g className="stroke-ride-go"><path d="M176 54Q206 50 232 40" strokeDasharray="1 9" /><path d="M224 34L238 37L231 50" /></g>
+        <g className="stroke-ride-back"><path d="M176 66Q214 66 232 98" strokeDasharray="1 9" /><path d="M223 98L237 107L241 91" /></g>
+      </g>
+      <g transform="translate(157 48) scale(.8)" className="text-ride-me"><Surfer /></g>
     </Frame>
   );
 }
