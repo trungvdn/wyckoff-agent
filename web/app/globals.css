@@ -170,6 +170,7 @@
   --color-fin-cost-2: #F59E0B;       /* chi phí quản lý doanh nghiệp */
   --color-fin-cost-3: #D9622B;       /* chi phí tài chính */
   --color-fin-cost-4: #64748B;       /* thuế TNDN */
+  --color-fin-yoy: #A78BFA;          /* đường % so với cùng quý năm trước, vẽ đè lên cột doanh thu, lợi nhuận (tab Tổng quan) */
   --color-fin-flow-investing: #A9D3F2; /* tab Lưu chuyển tiền tệ: dòng tiền đầu tư, cùng tông xanh với dòng kinh doanh (nhạt hơn) */
 
   /* Dải nền theo pha trên biểu đồ (A-E, vô hiệu); vẽ với độ mờ thấp */
@@ -854,6 +855,7 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-fin-cost-2: #C26A12;
     --color-fin-cost-3: #8A3A0E;
     --color-fin-cost-4: #64748B;
+    --color-fin-yoy: #6D4AD6;
     --color-fin-flow-investing: #3F8FCB;
 
     --color-phase-a: #D97706;

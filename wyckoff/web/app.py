@@ -45,9 +45,11 @@ from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, w
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff import macro_calendar, macro_insights, macro_view, macro_world
+from wyckoff.fin_brief import build_brief
 from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
 from wyckoff.fin_practice import valuation as practice_valuation
 from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, demo_fundamental, financial_view
+from wyckoff.implied_growth import growth_view
 from wyckoff.macro import MacroStore
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
@@ -62,6 +64,7 @@ from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
                              load_ohlcv, run_analysis)
 from wyckoff.symbols import load_symbols, symbol_rows
+from wyckoff.theses import CONDITION_MAX, NOTE_MAX_CHARS, THESIS_MAX, ThesisLimit, ThesisStore, metrics_view
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
@@ -269,6 +272,20 @@ class ReadingPlanBody(BaseModel):
     notify_confirm: bool = True
     notify_stop: bool = True
     notify_change: bool = True
+
+
+class ThesisCondition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    metric: Literal["gross_margin", "revenue_yoy", "profit_yoy", "roe", "cfo_to_profit", "liabilities_to_equity"]   # METRICS
+    op: Literal["gte", "lte"]
+    value: Finite = Field(ge=-10_000, le=10_000)
+
+
+class ThesisBody(BaseModel):
+    """Luận điểm của bạn ở trang Phân tích cơ bản (wyckoff/theses.py)."""
+    model_config = ConfigDict(extra="forbid")
+    note: str = Field(default="", max_length=NOTE_MAX_CHARS)
+    conditions: list[ThesisCondition] = Field(default_factory=list, max_length=CONDITION_MAX)
 
 
 class SettingsBody(BaseModel):
@@ -760,6 +777,7 @@ def create_app(settings: Settings | None = None,
         return portfolios.for_user(current_user())
 
     reading_plans = ReadingPlanStore(db, owner)   # kế hoạch ở Hồ sơ Wyckoff (#106, docs/wyckoff-reading.md)
+    theses = ThesisStore(db, owner)          # luận điểm ở trang Phân tích cơ bản (#100, docs/financials.md)
     watchlists = WatchlistStore(db, owner)   # danh sách theo dõi (#43, docs/watchlist.md)
     paper_lists = ListStore(db, owner)       # danh mục tự tạo ở Bảng giá (#85)
 
@@ -4544,7 +4562,50 @@ def create_app(settings: Settings | None = None,
         require_demo([sym])
         if period not in ("quarter", "year"):
             raise HTTPException(422, "period phải là quarter hoặc year.")
-        return financial_view(financial_store.report(sym), annual=period == "year")
+        report = financial_store.report(sym)
+        view = financial_view(report, annual=period == "year")
+        return {**view, "brief": build_brief(report, view)} if view["available"] else view
+
+    @app.get("/api/stocks/{symbol}/implied-growth")
+    def stock_implied_growth(symbol: str) -> dict[str, Any]:
+        """Định giá ngược: lợi nhuận phải tăng bao nhiêu mỗi năm theo từng giả định của người dùng, từ giá và EPS của `/summary`."""
+        sym = _symbol(symbol)
+        require_demo([sym])
+        s = stock_summary(sym)
+        return growth_view(s.get("price"), s.get("eps_ttm"), s.get("eps_period"), s.get("as_of"), financial_view(financial_store.report(sym)))
+
+    def _thesis_symbol(symbol: str) -> str:
+        sym = _symbol(symbol)
+        require_demo([sym])
+        if is_index(sym, store.cfg) or sym not in known_symbols():
+            raise HTTPException(404, f"Mã {sym} chưa có trong dữ liệu.")
+        return sym
+
+    @app.get("/api/stocks/{symbol}/thesis")
+    def stock_thesis(symbol: str) -> dict[str, Any]:
+        """Luận điểm của mình về mã và số hiện tại của các chỉ số đặt được điều kiện."""
+        sym = _thesis_symbol(symbol)
+        mine = theses.for_user(current_user()).get(sym)
+        return {**metrics_view(financial_view(financial_store.report(sym))), "max_conditions": CONDITION_MAX, "max_note": NOTE_MAX_CHARS,
+                "thesis": mine.view() if mine else None}
+
+    @app.put("/api/stocks/{symbol}/thesis")
+    def save_thesis(symbol: str, body: ThesisBody) -> dict[str, Any]:
+        sym = _thesis_symbol(symbol)
+        note = body.note.replace("\x00", "").strip()
+        if not note and not body.conditions:
+            raise HTTPException(422, "Viết luận điểm hoặc thêm ít nhất một điều kiện.")
+        try:
+            return theses.for_user(current_user()).save(sym, note, [c.model_dump() for c in body.conditions],
+                                                        financial_view(financial_store.report(sym)), datetime.now(ZoneInfo(cfg.data.timezone))).view()
+        except ThesisLimit:
+            raise HTTPException(409, f"Mỗi tài khoản lưu tối đa {THESIS_MAX} luận điểm. Xóa bớt luận điểm cũ rồi lưu lại.") from None
+
+    @app.delete("/api/stocks/{symbol}/thesis", status_code=204)
+    def delete_thesis(symbol: str) -> None:
+        """Xóa luận điểm của mình; mã không còn trong dữ liệu vẫn xóa được."""
+        if not theses.for_user(current_user()).delete(_symbol(symbol)):
+            raise HTTPException(404, "Mã này chưa có luận điểm.")
 
     @app.get("/api/stocks/{symbol}/financials/quick")
     def stock_financials_quick(symbol: str) -> dict[str, Any]:

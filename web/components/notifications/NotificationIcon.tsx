@@ -42,6 +42,9 @@ const LOOKS: Record<string, Look> = {
   wyplan_confirm: { icon: ShieldCheck, tone: "pos" },
   wyplan_stop: { icon: ShieldAlert, tone: "warn" },
   wyplan_change: { icon: Activity, tone: "info" },
+  // Luận điểm ở Phân tích cơ bản (#100)
+  thesis_broken: { icon: ShieldAlert, tone: "warn" },
+  thesis_met: { icon: ShieldCheck, tone: "pos" },
   margin_call: { icon: ShieldAlert, tone: "neg" },
   ranked: { icon: Trophy, tone: "gold" },
   sessions_warning: { icon: CalendarClock, tone: "warn" },

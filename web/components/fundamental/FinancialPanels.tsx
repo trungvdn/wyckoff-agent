@@ -606,7 +606,7 @@ export function CashflowPanel({ d }: { d: Data }) {
 
 // ------------------------------------------------------------------ Sức khỏe tài chính
 
-function metricText(m: FinancialSignal["metrics"][number]): string {
+export function metricText(m: FinancialSignal["metrics"][number]): string {
   if (m.unit === "change") return fmtPct2(m.value);
   if (m.unit === "pct") return fmtWeight(m.value);
   if (m.unit === "times") return fmtTimes(m.value);

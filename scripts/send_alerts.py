@@ -38,6 +38,8 @@ from wyckoff.paper.settings import load_paper_config  # noqa: E402
 from wyckoff.paper.store import PaperStore  # noqa: E402
 from wyckoff.portfolio import LOCAL_USER, PortfolioStore  # noqa: E402
 from wyckoff.reading_plans import ReadingPlanStore, check_plans  # noqa: E402
+from wyckoff.financials import DEMO_SYMBOL, FinancialStore, financial_view  # noqa: E402
+from wyckoff.theses import ThesisStore, check_theses  # noqa: E402
 from wyckoff.scanner import engine_id  # noqa: E402
 
 logger = logging.getLogger("send_alerts")
@@ -139,6 +141,27 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
         plan_notices(NotificationStore(db, now=lambda: now), BillingStore(db, now=lambda: now),
                      [login for login, _ in users if not access.is_admin(login)], now, dry_run=dry_run)
 
+    # Luận điểm ở Phân tích cơ bản (#100): chỉ ghi chuông, chỉ đọc database nên không cần kênh nhận hay giá mới
+    thesis_store, reports = ThesisStore(db, owner), FinancialStore(db)
+    thesis_users = [u for u in thesis_store.users() if u in active]
+    thesis_news = thesis_errors = 0
+    views: dict[str, dict] = {}   # mỗi mã đọc báo cáo một lần cho mọi tài khoản
+
+    def quarter_view(symbol: str) -> dict:
+        if symbol not in views:
+            hidden = settings.analysis_demo_only and symbol != DEMO_SYMBOL   # trang cũng đang trả 403 cho mã này
+            views[symbol] = {"available": False} if hidden else financial_view(reports.report(symbol))
+        return views[symbol]
+
+    for login in thesis_users:
+        try:
+            thesis_news += check_theses(thesis_store.for_user(login), quarter_view, now, dry_run=dry_run)
+        except Exception as exc:  # noqa: BLE001 - một tài khoản lỗi không dừng job
+            thesis_errors += 1
+            logger.error("Không kiểm được luận điểm của một tài khoản: %s", type(exc).__name__)
+    if thesis_users:
+        print(f"Luận điểm ở Phân tích cơ bản: {thesis_news} tin mới ở {len(thesis_users)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
+
     if not jobs and not bell and not planners:
         print("Chưa có tài khoản nào có kênh nhận: liên kết Telegram hoặc bật email trong Cài đặt thông báo, "
               "hoặc đặt TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong .env (docs/alerts.md).", file=sys.stderr)
@@ -154,7 +177,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     # Giá vừa được cập nhật ở trên: phần phân tích chỉ đọc cache, tránh gọi nguồn thêm lần nữa
     cfg = replace(cfg, data=replace(cfg.data, offline=True))
     store = AnalysisStore(settings, cfg, lambda: (None, "job cảnh báo không dùng LLM"))
-    errors = 0
+    errors = thesis_errors
     # Kiểm kế hoạch trước: ghi chuông cho mọi tài khoản, kể cả chưa có kênh nhận; dòng chưa gửi được thì lần sau gửi lại
     fresh: dict[str, list[str]] = {}
     for login, mine in planners.items():

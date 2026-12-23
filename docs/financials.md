@@ -8,7 +8,8 @@ doanh nghiệp (#93) để vừa học vừa thực hành.
 |---|---|---|
 | 1 | Số liệu, bốn tab báo cáo, mẫu doanh nghiệp thường | Xong |
 | 2 | Nhãn bài học trên mỗi hình (mở bài trong ngăn bên), nút "Xem trên mã thật" trong bài ([mục dưới](#nối-với-khóa-học)) | Xong 02/12/2026 |
-| 3 | Câu hỏi thực hành sinh từ số liệu thật, chấm bằng code, tính vào tiến độ khóa học và Hành trình | Chưa làm |
+| 3 | Câu hỏi thực hành sinh từ số liệu thật, chấm bằng code, tính vào tiến độ khóa học và Hành trình | Xong 02/12/2026 |
+| 4 | Làm lại tab Tổng quan và thanh mã, tab Định giá ngược, tab Luận điểm của bạn (mockup duyệt 23/12/2026) | Xong 23/12/2026 |
 
 ## Nguồn số liệu
 
@@ -57,17 +58,18 @@ API `GET /api/stocks/{mã}/financials?period=quarter|year` (8 quý hoặc 5 năm
 
 | Tab (`?muc=`) | Hình chính | Bên dưới |
 |---|---|---|
-| Tổng quan (mặc định) | Đầu trang: tên, mã, sàn, ngành, giá đóng cửa và thay đổi so với phiên trước. Bức tranh nhanh 12 tháng: bốn thẻ bấm được mở tab chi tiết, mỗi thẻ một đường 8 kỳ (Tăng trưởng: doanh thu 12 tháng, so cùng kỳ của doanh thu và lợi nhuận; Biên lợi nhuận: biên gộp, biên gộp cùng kỳ, biên ròng; Hiệu quả vốn: ROE, ROA; Sức khỏe: số dấu hiệu cần đọc kỹ kèm tên, nợ trên vốn chủ, thanh toán hiện hành) | Định giá (P/E, P/B, EPS 12 tháng, vốn hóa; bài 5.2, 5.3), Giao dịch (KLTB 20 phiên, ATR, hiệu suất 1T/3T, Room ngoại). Mã chưa có báo cáo: bốn thẻ ghi "Chưa có số liệu", hai khối dưới vẫn hiện |
+| Tổng quan (mặc định) | [Câu chuyện 12 tháng](#tổng-quan) cạnh ba hình chung trục quý (doanh thu, biên gộp, lợi nhuận) | Tách ROE; lợi nhuận so với tiền thật; dấu hiệu cần đọc kỹ; định giá và giao dịch (P/E, P/B, KLTB 20 phiên, ATR, hiệu suất 1T/3T, Room ngoại). Mã chưa có báo cáo vẫn hiện khối cuối |
 | Kết quả kinh doanh (`ket-qua-kinh-doanh`) | Thác "100 đồng doanh thu còn lại bao nhiêu": doanh thu, giá vốn, lợi nhuận gộp, chi phí bán hàng, quản lý, hoạt động tài chính, thu nhập khác (phần còn lại để các bước cộng đúng), thuế, lợi nhuận sau thuế | Doanh thu, lợi nhuận, biên gộp từng kỳ; tăng trưởng so cùng kỳ |
 | Cân đối kế toán (`can-doi-ke-toan`) | Hai cột chồng 100% Tài sản và Nguồn vốn, thanh kéo xem cơ cấu qua các kỳ | Nợ phải trả, vốn chủ từng kỳ; nợ trên vốn chủ, thanh toán hiện hành |
 | Lưu chuyển tiền tệ (`luu-chuyen-tien-te`) | Cầu tiền đầu kỳ → kinh doanh → đầu tư → tài chính (→ tỷ giá, khác) → tiền cuối kỳ | Lợi nhuận so với tiền từ kinh doanh từng kỳ; tỷ lệ 12 tháng |
 | Sức khỏe tài chính (`suc-khoe`) | Dấu hiệu cần đọc kỹ (bài 6.2) | ROE, ROA 12 tháng theo vốn, tài sản bình quân |
+| Định giá ngược (`dinh-gia-nguoc`) | Lợi nhuận phải tăng bao nhiêu mỗi năm theo giả định của người dùng ([dưới đây](#định-giá-ngược)) | Bảng theo mức lãi mong muốn và P/E khi bán |
+| Luận điểm của bạn (`luan-diem`) | Ghi chú và điều kiện riêng của từng tài khoản ([dưới đây](#luận-điểm-của-bạn)) | |
 
-Số của Bức tranh nhanh nằm trong khối `overview` của `financial_view` (`_overview`: 12 tháng tới kỳ gần nhất so với 12
-tháng trước, ở chế độ năm là năm gần nhất so với năm trước; `spark` là doanh thu, biên gộp riêng của từng kỳ, ROE như tab
-Sức khỏe, nợ trên vốn chủ). P/B ở `/api/stocks/{mã}/summary`: giá đóng cửa chia giá trị sổ sách mỗi cổ phiếu
-(`book_value`: vốn chủ của cổ đông công ty mẹ ở kỳ cân đối gần nhất, quý hoặc năm, chia cổ phiếu lưu hành); vốn chủ âm hay
-chưa có báo cáo thì không tính.
+Thanh mã: mã, giá đóng cửa, thời điểm số liệu, vốn hóa, P/E, P/B, EPS và các nút. Thiếu chỗ thì cả nhóm xuống hàng, không cắt
+số. P/B ở `/api/stocks/{mã}/summary`: giá đóng cửa chia giá trị sổ sách mỗi cổ phiếu (`book_value`: vốn chủ của cổ đông công ty
+mẹ ở kỳ cân đối gần nhất, quý hoặc năm, chia cổ phiếu lưu hành); vốn chủ âm hay chưa có báo cáo thì không tính. Khối `overview` của
+`financial_view` (12 tháng so với 12 tháng trước, `spark` 8 kỳ) còn dùng cho popup Phân tích nhanh, Thực hành và luận điểm.
 
 Mỗi tab báo cáo có bảng số đầy đủ (tỷ đồng) đóng sẵn. Chuyển Theo quý, Theo năm giữ số cũ làm mờ tới khi số mới về.
 
@@ -77,6 +79,43 @@ Bố cục (07/12/2026): hàng 4 thẻ chỉ số, rồi thẻ biểu đồ xế
 thu gọn khi thẻ đầu trang đã khuất. Chú giải của biểu đồ cột theo kỳ và biểu đồ đường là nút: bấm để ẩn, hiện từng chỉ số, trục
 tính lại theo chỉ số đang hiện, luôn giữ ít nhất một chỉ số. Mã chưa có báo cáo hoặc lập theo mẫu riêng hiện bố cục tab mờ
 kèm hộp giải thích, nút xem dữ liệu mẫu mã DEMO đúng tab đang xem và nút về tab Tổng quan.
+
+### Tổng quan
+
+Khối `brief` của `/financials` (`wyckoff/fin_brief.py`), chỉ có ở chế độ quý. Tab này luôn dùng báo cáo quý. Câu chữ soạn theo mẫu, không
+dùng LLM.
+
+- **Câu chuyện:** tiêu đề so doanh thu với lợi nhuận 12 tháng (`headline`: tăng, giảm, đi ngang dưới 1%, lỗ, từ lỗ sang lãi), một
+  câu về biên gộp và quý gần nhất, tối đa ba số kèm bài học (biên gộp quý, tiền kinh doanh, số ngày thu tiền).
+- **Ba hình chung trục quý** (`TrendPanels.tsx`): chọn một quý thì cả ba cùng đổi. Đường tím (`--color-fin-yoy`) là % so với cùng quý
+  năm trước, vẽ đè lên cột, số ghi tại điểm. Hai hình cột dùng chung một thang %, tự giãn theo số trong khoảng -100% tới 200%; điểm
+  vượt khoảng vẽ ở mép kèm mũi tên, số vẫn là số thật. Cùng kỳ lỗ hoặc bằng 0 thì để trống.
+- **Tách ROE:** biên ròng (lợi nhuận cổ đông công ty mẹ) × vòng quay tài sản × đòn bẩy, vốn và tài sản bình quân đầu, cuối 12 tháng,
+  bằng đúng ROE ở tab Sức khỏe. Phần kéo ROE nhiều nhất chọn theo logarit tỷ số hai kỳ. Kỳ trước thiếu số đầu kỳ thì không so.
+- **Lợi nhuận và tiền thật:** lợi nhuận, tiền kinh doanh, tiền còn lại sau đầu tư (12 tháng). Số ngày thu tiền = phải thu ngắn hạn
+  cuối kỳ ÷ doanh thu 12 tháng × 365; số ngày tồn kho = tồn kho cuối kỳ ÷ giá vốn 12 tháng × 365.
+
+### Định giá ngược
+
+`GET /api/stocks/{mã}/implied-growth` (`wyckoff/implied_growth.py`). Giải tốc độ tăng lợi nhuận `g` mỗi năm:
+
+```
+giá × (1 + mức lãi mong muốn)^n = EPS 12 tháng × (1 + g)^n × P/E khi bán
+```
+
+Server trả cả lưới giả định (mức lãi 6–24%, P/E từ khoảng một phần ba tới gấp đôi hiện tại, 3, 5, 10 năm), trang chỉ tra ô khi kéo thanh trượt.
+Mặc định 12%, 5 năm, P/E gần mức hiện tại. EPS âm hoặc chưa có thì trang nói rõ lý do. Không có giá mục tiêu, vùng mua, nhãn đắt hay rẻ;
+chưa tính cổ tức, phát hành thêm, thuế, phí.
+
+### Luận điểm của bạn
+
+`wyckoff/theses.py`, bảng `user_theses`: mỗi tài khoản, mỗi mã một dòng (tối đa 50 mã), ghi chú tới 2.000 ký tự và tới 6 điều kiện trên
+sáu chỉ số (`METRICS`): biên gộp quý, doanh thu và lợi nhuận 12 tháng so cùng kỳ, ROE, tiền kinh doanh trên lợi nhuận, nợ trên vốn chủ.
+
+- Dữ liệu riêng: đọc qua `for_user`, không gửi LLM, Telegram, email. Tin chuông có chỉ số, số hiện tại và mốc, không có ghi chú.
+- `scripts/send_alerts.py` (16:25) kiểm mọi luận điểm, không cần kênh nhận. Chỉ báo khi một điều kiện **đổi** giữa đúng và không còn
+  đúng so với lần kiểm trước; lúc lưu là mốc đầu. Thiếu số thì giữ kết quả cũ.
+- Báo cáo chỉ đổi sau khi chạy `scripts/sync_financials.py`, nên tin về theo lịch đồng bộ đó.
 
 ### Nhận xét nhanh
 
@@ -107,11 +146,11 @@ Mỗi dấu hiệu ghi "Có dấu hiệu", "Không thấy" hoặc "Chưa đủ s
 
 Giai đoạn 2, duyệt và làm ngày 02/12/2026. Trang và khóa Phân tích cơ bản doanh nghiệp (`co-ban`, #93) dẫn qua lại hai chiều,
 dùng chung một bảng ánh xạ `FUNDAMENTAL_CHARTS` trong `wyckoff/course.py`. Mỗi dòng của bảng gồm id thẻ trên trang (khớp
-`labelledBy` của `Card` hoặc `id` của thẻ Bức tranh nhanh, ô P/E, P/B), tab `?muc=` và bài.
+`id` của tiêu đề, khối hoặc ô P/E, P/B), tab `?muc=` và bài.
 
 | Tab | Thẻ → bài |
 |---|---|
-| Tổng quan | Tăng trưởng 2.4, Biên lợi nhuận 2.2, Hiệu quả vốn 5.1, Sức khỏe 6.2, P/E 5.3, P/B 5.2 |
+| Tổng quan | Ba hình chung trục quý 2.4, Biên gộp 2.2, Tách ROE 5.1, Dấu hiệu 6.2, Tiền thật 4.2, Giá đang chờ đợi điều gì 5.3, P/E 5.3, P/B 5.2 |
 | Kết quả kinh doanh | Thác lợi nhuận 2.3, Cơ cấu chi phí 2.3, Doanh thu và lợi nhuận qua các kỳ 2.4, Biên lợi nhuận 2.2 |
 | Cân đối kế toán | Cán cân 3.1, Tăng giảm so với cùng kỳ 3.2, Nợ và vốn chủ 3.3, Khả năng trả nợ ngắn hạn 3.4 |
 | Lưu chuyển tiền tệ | Tiền đi đâu 4.1, Ba dòng tiền đi chiều nào 4.1, Lợi nhuận so với tiền thật 4.2, Ba dòng tiền qua các kỳ 4.3 |
@@ -174,6 +213,10 @@ dùng LLM (`wyckoff/fin_practice.py`, mỗi bài một hàm trong `LESSONS`).
 | POST | `/api/courses/co-ban/{bài}/practice/attempts` | Nộp `{symbol, key, answers}`: `score`, `total`, `passed`, `results` (`answer`, `correct`, `note`, `explain`, `chart`, `tab`), `result`. 409 khi `key` cũ, 422 khi thiếu câu |
 
 ## Test
+
+`tests/test_fin_brief.py`: mẫu tiêu đề, số DEMO, tích ba phần bằng ROE, thiếu chỉ tiêu, định giá ngược giải đúng phương trình, EPS âm.
+`tests/test_theses.py`: chỉ báo khi đổi trạng thái, thiếu số, mỗi người một kho, API, job ghi chuông. `tests_ui/test_fundamental_overview_ui.py`:
+chọn quý bằng bàn phím, đổi giả định, lưu và xóa luận điểm, không tràn ngang từ 360 tới 1.440px.
 
 `tests/test_financials.py`: đọc bảng vnstock (hồ sơ v5, v6), đẳng thức kế toán của DEMO, thác và cầu cộng đúng, cán cân
 bằng nhau, TTM, mẫu chưa hỗ trợ, lưu và tải lại, đồng bộ bỏ qua mã còn mới, lỗi một mã, dừng khi lỗi khóa, route, mã ví dụ

@@ -3890,6 +3890,37 @@ export interface FinancialOverview {
   spark: { period: string; revenue: number | null; gross_margin: number | null; roe: number | null; liabilities_to_equity: number | null }[];
 }
 
+/** Bản đọc nhanh của tab Tổng quan (wyckoff/fin_brief.py): câu chữ và số do server soạn theo mẫu từ báo cáo quý. */
+export interface RoeFactors { roe: number; net_margin: number; turnover: number; leverage: number }
+export interface FinancialBrief {
+  period: string; label: string;
+  story: { title: string; lead: string; facts: { key: string; value: string; text: string; lesson: string }[] };
+  /** ROE = biên ròng × vòng quay tài sản × đòn bẩy; null khi thiếu vốn chủ, tài sản */
+  dupont: { title: string; now: RoeFactors; year_ago: RoeFactors | null } | null;
+  quality: {
+    title: string; net_profit: number | null; cfo: number | null; after_investing: number | null;
+    receivable_days: number | null; receivable_days_year_ago: number | null;
+    inventory_days: number | null; inventory_days_year_ago: number | null;
+  };
+}
+
+/** Định giá ngược (wyckoff/implied_growth.py): `grid[số năm][mức lãi][P/E bán]` là % lợi nhuận phải tăng mỗi năm. */
+export type ImpliedGrowth = { available: false; reason: "missing" | "loss" } | {
+  available: true; price: number; as_of: string; eps_ttm: number; eps_period: string | null; pe: number;
+  /** Lợi nhuận 12 tháng qua so với năm trước, %; null khi năm trước lỗ hoặc thiếu số */
+  past_growth: number | null;
+  returns: number[]; pes: number[]; years: number[]; grid: Record<string, number[][]>;
+  defaults: { ret: number; pe: number; years: number }; table_returns: number[]; table_pes: number[];
+};
+
+/** Luận điểm của bạn (wyckoff/theses.py), dữ liệu riêng theo tài khoản. */
+export interface ThesisCondition { metric: string; op: "gte" | "lte"; value: number }
+export interface Thesis { note: string; conditions: ThesisCondition[]; saved: string }
+export interface ThesisMetric { key: string; label: string; unit: "%" | "lần"; value: number | null }
+export interface ThesisView {
+  period: string | null; label: string | null; metrics: ThesisMetric[]; max_conditions: number; max_note: number; thesis: Thesis | null;
+}
+
 export interface Financials {
   available: boolean;
   symbol?: string; template?: string; taxonomy?: string; fetched_at?: string; mode?: FinancialMode;
@@ -3954,6 +3985,8 @@ export interface Financials {
   signals?: FinancialSignal[];
   /** Thẻ Bức tranh nhanh ở tab Tổng quan: 12 tháng tới kỳ gần nhất so với 12 tháng trước; null khi không có kỳ nào */
   overview?: FinancialOverview | null;
+  /** Chỉ có ở chế độ quý */
+  brief?: FinancialBrief | null;
   tables?: { income_statement: StatementRow[]; balance_sheet: StatementRow[]; cash_flow: StatementRow[] };
 }
 
@@ -3965,7 +3998,7 @@ export interface NotificationItem {
   id: number;
   category: NotificationCategory;
   /** trade: placed, modified, canceled, partial, partial_closed, filled, expired, force_sell; risk: rule_profit,
-   *  rule_loss, rule_near, margin_call, wyplan_confirm, wyplan_stop, wyplan_change; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch, duel_challenge, duel_result; journey: stage_done, chest; account: activated,
+   *  rule_loss, rule_near, margin_call, wyplan_confirm, wyplan_stop, wyplan_change, thesis_broken, thesis_met; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch, duel_challenge, duel_result; journey: stage_done, chest; account: activated,
    *  plan_granted, plan_expiring, plan_expired */
   kind: string;
   title: string;

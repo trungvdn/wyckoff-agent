@@ -1,16 +1,18 @@
 "use client";
 
-// Mục con Phân tích cơ bản của Phân tích cổ phiếu (/co-phieu/HPG/co-ban, docs/financials.md): tab Tổng quan (đầu trang, Bức
-// tranh nhanh 12 tháng, Định giá, Giao dịch: FundamentalOverview) và bốn tab báo cáo tài chính vẽ thành hình (FinancialPanels). Tab đang mở ghi ở
-// `?muc=` để mở thẳng một tab. Nối với khóa Cơ bản (#100 giai đoạn 2): nhãn bài học trên mỗi thẻ mở bài ở ngăn bên
-// (`?bai=`, LessonDrawer); nút "Xem trên mã thật" trong bài mở trang với `?hinh=` (cuộn tới thẻ, viền sáng vài giây) và
-// `?tu-bai=` (thanh quay lại bài). Mọi con số do API tính, giao diện chỉ định dạng.
+// Mục con Phân tích cơ bản của Phân tích cổ phiếu (/co-phieu/HPG/co-ban, docs/financials.md): tab Tổng quan (FundamentalOverview),
+// bốn tab báo cáo tài chính vẽ thành hình (FinancialPanels), Định giá ngược (ImpliedGrowthPanel) và Luận điểm của bạn
+// (ThesisPanel). Tab đang mở ghi ở `?muc=` để mở thẳng một tab. Nối với khóa Cơ bản (#100 giai đoạn 2): nhãn bài học mở bài ở
+// ngăn bên (`?bai=`, LessonDrawer); nút "Xem trên mã thật" trong bài mở trang với `?hinh=` (cuộn tới thẻ, viền sáng vài giây)
+// và `?tu-bai=` (thanh quay lại bài). Mọi con số do API tính, giao diện chỉ định dạng.
 import { FileBarChart2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BalancePanel, CashflowPanel, HealthPanel, IncomePanel } from "@/components/fundamental/FinancialPanels";
 import { DataSources, FundamentalOverview, StockHeader, periodText, useSummary } from "@/components/fundamental/FundamentalOverview";
+import { ImpliedGrowthPanel, useImpliedGrowth } from "@/components/fundamental/ImpliedGrowthPanel";
+import { ThesisPanel, useThesis } from "@/components/fundamental/ThesisPanel";
 import { SupportEntry } from "@/components/common/SupportEntry";
 import { TickerForm } from "@/components/layout/Header";
 import { TradeButtons } from "@/components/portfolio/TradeButtons";
@@ -19,6 +21,7 @@ import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
+import { WatchToggle } from "@/components/watchlist/WatchButton";
 import { getFinancials } from "@/lib/api";
 import { FUNDAMENTAL_COURSE, rememberFundamentalSymbol } from "@/lib/course";
 import { fmtPct2, fmtPrice } from "@/lib/format";
@@ -32,17 +35,22 @@ const TABS = [
   { key: "can-doi-ke-toan", label: "Cân đối kế toán" },
   { key: "luu-chuyen-tien-te", label: "Lưu chuyển tiền tệ" },
   { key: "suc-khoe", label: "Sức khỏe tài chính" },
+  { key: "dinh-gia-nguoc", label: "Định giá ngược" },
+  { key: "luan-diem", label: "Luận điểm của bạn" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
+/** Bốn tab báo cáo tài chính: có câu giới thiệu và bộ chọn kỳ. Ba tab còn lại luôn dùng báo cáo quý. */
+type ReportTab = "ket-qua-kinh-doanh" | "can-doi-ke-toan" | "luu-chuyen-tien-te" | "suc-khoe";
 
 /** Một câu nói tab trả lời câu hỏi gì (người mới đọc báo cáo tài chính biết nên nhìn gì). */
-const TAB_HINT: Record<TabKey, string> = {
-  "tong-quan": "Bức tranh nhanh về tăng trưởng, biên lợi nhuận, hiệu quả vốn và sức khỏe tài chính của doanh nghiệp.",
+const TAB_HINT: Record<ReportTab, string> = {
   "ket-qua-kinh-doanh": "Doanh nghiệp bán được bao nhiêu, giữ lại được bao nhiêu lợi nhuận sau các khoản chi phí.",
   "can-doi-ke-toan": "Doanh nghiệp đang có gì, nợ ai và lấy tiền từ đâu để tài trợ tài sản.",
   "luu-chuyen-tien-te": "Tiền thật vào, ra từ kinh doanh, đầu tư và tài chính, so với lợi nhuận trên sổ sách.",
   "suc-khoe": "Các dấu hiệu cần đọc kỹ, hiệu quả sử dụng vốn và khả năng thanh toán nợ ngắn hạn.",
 };
+
+const isReport = (t: TabKey): t is ReportTab => t in TAB_HINT;
 
 /** Kết quả đã tải theo mã và chế độ: đổi qua lại không hỏi lại API trong phiên trang. */
 const cache = new Map<string, Financials>();
@@ -140,7 +148,7 @@ function PinnedQuote({ summary: s, shown }: { summary: StockSummary | null; show
 function SectionSwitch({ symbol }: { symbol: string }) {
   const item = "inline-flex h-full items-center rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors";
   return (
-    <nav aria-label="Mục phân tích" className="flex h-10 flex-none items-center max-[399px]:w-full max-[399px]:[&>*]:flex-1 max-[399px]:[&>*]:justify-center rounded-lg border border-line-strong bg-sunken p-0.5 min-[1360px]:h-8">
+    <nav aria-label="Mục phân tích" className="flex h-10 flex-none items-center max-[399px]:w-full max-[399px]:[&>*]:flex-1 max-[399px]:[&>*]:justify-center rounded-lg border border-line-strong bg-sunken p-0.5">
       <span aria-current="page" className={cx(item, "bg-raised text-fg shadow-sm")}>Cơ bản</span>
       <Link href={`${STOCKS_HREF}/${symbol}`} className={cx(item, "text-fg-2 hover:text-fg")}>Wyckoff</Link>
     </nav>
@@ -183,7 +191,10 @@ export function FundamentalView({ symbol }: { symbol: string }) {
   const raw = params.get("muc");
   const tab: TabKey = TABS.some((t) => t.key === raw) ? (raw as TabKey) : "tong-quan";
   const [mode, setMode] = useState<FinancialMode>("quarter");
-  const { data, error, stale } = useFinancials(symbol, mode, true);
+  const reportTab = isReport(tab);
+  const { data, error, stale } = useFinancials(symbol, reportTab ? mode : "quarter", true);
+  const implied = useImpliedGrowth(symbol);
+  const thesis = useThesis(symbol);
   const { data: summary, error: summaryError } = useSummary(symbol);
   const chart = params.get("hinh");
   const fromLesson = params.get("tu-bai");
@@ -236,13 +247,18 @@ export function FundamentalView({ symbol }: { symbol: string }) {
           </Link>
         </div>
       )}
-      <StockHeader symbol={symbol} summary={summary} error={summaryError} report={report} aside={(
+      <StockHeader symbol={symbol} summary={summary} error={summaryError} report={report} watch={<WatchToggle symbol={symbol} compact className="-my-1 size-10" />} aside={(
         <>
           <SectionSwitch symbol={symbol} />
-          <div className="min-w-0 flex-1 sm:w-44 sm:flex-none"><TickerForm current={symbol} tf="1D" fundamental terminal inputId="ticker-fa" /></div>
+          <div className="min-w-0 flex-1 basis-32 sm:w-auto sm:flex-none"><TickerForm current={symbol} tf="1D" fundamental terminal inputId="ticker-fa" /></div>
           <TradeButtons symbol={symbol} />
+          {/* Ở tab Luận điểm nút ẩn nhưng giữ chỗ để thanh mã không đổi chiều cao; điện thoại dùng tab, không có nút này */}
+          <button type="button" onClick={() => choose("luan-diem")}
+            className="h-10 min-w-32 cursor-pointer rounded-lg border border-pos/50 max-sm:hidden px-3.5 text-sm font-semibold whitespace-nowrap text-pos hover:bg-pos-soft aria-hidden:invisible" aria-hidden={tab === "luan-diem" || undefined}>
+            {thesis.view?.thesis ? "Luận điểm" : "Viết luận điểm"}
+          </button>
           {/* Góp ý gắn vào thanh mã như trang Phương pháp Wyckoff: nút nổi (linh vật) ẩn, không che thẻ KPI, biểu đồ, nhãn bài học */}
-          <SupportEntry className="h-10 w-10 flex-none justify-center rounded-lg px-0 min-[1360px]:h-8 min-[1360px]:w-8 [&>span]:hidden" />
+          <SupportEntry className="h-10 w-10 flex-none justify-center rounded-lg px-0 [&>span]:hidden" />
         </>
       )} />
       <div ref={headerEnd} aria-hidden="true" className="-mt-3 h-0" />
@@ -260,18 +276,18 @@ export function FundamentalView({ symbol }: { symbol: string }) {
             tabsClassName="gap-5 overflow-x-auto [scrollbar-width:none] sm:gap-7"
             fadeEdges
             scrollHint
-            tabs={TABS.map((t) => ({ key: t.key, label: t.label, active: tab === t.key, id: `fin-tab-${t.key}`, controls: "fin-panel", onClick: () => choose(t.key) }))}
-            trailing={tab !== "tong-quan" ? <PeriodToggle mode={mode} onChange={setMode} className="my-1 hidden sm:flex" /> : undefined}
+            tabs={TABS.map((t) => ({ key: t.key, label: t.key === "luan-diem" && thesis.count ? <>{t.label}<span className="ml-1.5 rounded-full bg-raised px-1.5 text-xs text-fg-2 tabular-nums">{thesis.count.ok}/{thesis.count.all}</span></> : t.label, active: tab === t.key, id: `fin-tab-${t.key}`, controls: "fin-panel", onClick: () => choose(t.key) }))}
+            trailing={reportTab ? <PeriodToggle mode={mode} onChange={setMode} className="my-1 hidden sm:flex" /> : undefined}
           />
         </div>
-        {tab !== "tong-quan" && <PeriodToggle stretch mode={mode} onChange={setMode} className="mt-1.5 flex h-10 w-full sm:hidden" />}
+        {reportTab && <PeriodToggle stretch mode={mode} onChange={setMode} className="mt-1.5 flex h-10 w-full sm:hidden" />}
       </div>
-      {/* Câu giới thiệu tab: một dòng, giữ chỗ cố định để đổi tab không giật layout */}
-      <p ref={hint} className="m-0 min-h-5 scroll-mt-28 text-[13px] text-muted">{TAB_HINT[tab]}</p>
+      {/* Câu giới thiệu của tab báo cáo; cũng là mốc cuộn khi đổi tab */}
+      <p ref={hint} className={cx("m-0 scroll-mt-28 text-[13px] text-muted", reportTab && "min-h-5")}>{reportTab ? TAB_HINT[tab] : null}</p>
       <div id="fin-panel" role="tabpanel" aria-labelledby={`fin-tab-${tab}`} className="flex flex-col gap-4">
         {tab === "tong-quan" ? (
-          <FundamentalOverview symbol={symbol} summary={summary} financials={stale ? null : data} error={error} onOpen={choose} />
-        ) : (
+          <FundamentalOverview symbol={symbol} summary={summary} financials={stale ? null : data} error={error} implied={implied} onOpen={choose} />
+        ) : tab === "dinh-gia-nguoc" ? <ImpliedGrowthPanel state={implied} /> : tab === "luan-diem" ? <ThesisPanel key={symbol} t={thesis} /> : (
           <FinancialBody symbol={symbol} tab={tab} data={data} error={error} stale={stale} summary={summary} />
         )}
       </div>
@@ -281,7 +297,7 @@ export function FundamentalView({ symbol }: { symbol: string }) {
 }
 
 function FinancialBody({ symbol, tab, data, error, stale, summary }: {
-  symbol: string; tab: Exclude<TabKey, "tong-quan">; data: Financials | null; error: string | null; stale: boolean;
+  symbol: string; tab: ReportTab; data: Financials | null; error: string | null; stale: boolean;
   summary: StockSummary | null;
 }) {
   if (error) {

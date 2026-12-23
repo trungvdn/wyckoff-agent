@@ -106,6 +106,8 @@ FUNDAMENTAL_CHARTS: tuple[tuple[str, str, str], ...] = (
     ("ov-health", "tong-quan", "6-2"),
     ("ov-pe", "tong-quan", "5-3"),
     ("ov-pb", "tong-quan", "5-2"),
+    ("ov-cash", "tong-quan", "4-2"),
+    ("ov-implied", "tong-quan", "5-3"),
 )
 # Bài không có nhãn riêng trên hình nào nhưng vẫn thực hành được ở một hình: bài -> (thẻ, tab)
 FUNDAMENTAL_PRACTICE_ONLY: dict[str, tuple[str, str]] = {
