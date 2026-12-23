@@ -2,6 +2,7 @@
 import { Fighter, Net } from "./duel/pictures";
 import type { ReactNode } from "react";
 import { Surfer } from "./replay/art";
+import { Crate, Trader } from "./order/art";
 
 export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "governor" | "signal" | "order" | "detective" | "volume" | "discipline";
 
@@ -331,34 +332,21 @@ function Signal() {
 }
 
 function Order() {
-  // Thẻ Đặt lệnh thu nhỏ: nút Mua / Bán, 4 loại lệnh, đồng hồ đếm ngược; bên trái sổ lệnh 3 bước giá có thanh khối lượng
-  const kinds = ["LO", "ATO", "ATC", "MP"];
-  const bids = [52, 38, 70];
-  const asks = [20, 86, 74];
+  // Cầu thang giá: ba bậc đứng chờ, bốn bậc có thùng hàng, người chơi ở ranh giới
   return (
-    <Frame label="Thẻ đặt lệnh thu nhỏ với nút Mua Bán, bốn loại lệnh LO ATO ATC MP, đồng hồ đếm ngược và sổ lệnh ba bước giá">
-      {[0, 1, 2].map((i) => (
-        <g key={i}>
-          <rect x={14 + (90 - bids[i])} y={22 + i * 22} width={bids[i]} height={16} rx={3} className="fill-pos/20" />
-          <rect x={108} y={22 + i * 22} width={asks[i]} height={16} rx={3} className="fill-neg/20" />
-          <rect x={86} y={27 + i * 22} width={18} height={6} rx={2} className="fill-pos" />
-          <rect x={112} y={27 + i * 22} width={18} height={6} rx={2} className="fill-neg" />
-        </g>
-      ))}
-      <rect x={14} y={96} width={180} height={14} rx={4} className="fill-raised" />
-      <rect x={14} y={96} width={118} height={14} rx={4} className="fill-game-order/70" />
-      <text x={200} y={107} className="fill-game-order font-mono text-[11px] font-black">42s</text>
-      <rect x={196} y={14} width={80} height={76} rx={8} className="fill-raised stroke-game-order/60" />
-      <rect x={202} y={20} width={33} height={14} rx={3} className="fill-pos" />
-      <rect x={237} y={20} width={33} height={14} rx={3} className="fill-neg/30 stroke-neg" />
-      {kinds.map((k, i) => (
-        <g key={k}>
-          <rect x={202 + i * 17} y={40} width={15} height={12} rx={2} className={i === 0 ? "fill-game-order/25 stroke-game-order" : "fill-sunken stroke-line"} />
-          <text x={209.5 + i * 17} y={49} textAnchor="middle" className={i === 0 ? "fill-game-order text-[6px] font-black" : "fill-muted text-[6px] font-bold"}>{k}</text>
-        </g>
-      ))}
-      <rect x={202} y={58} width={68} height={10} rx={2} className="fill-sunken stroke-line" />
-      <rect x={202} y={73} width={68} height={11} rx={3} className="fill-pos" />
+    <Frame label="Cầu thang giá: người chơi đứng ở bậc sát hàng, các bậc cao hơn có thùng hàng">
+      <rect x={-PAD} width={W} height={H} className="fill-stair-sky" />
+      {Array.from({ length: 18 }, (_, i) => {
+        const c = i - 5, x = c * 42, y = 99 - c * 8, n = c < 3 ? 0 : [2, 3, 4, 3][(c - 3) % 4];
+        return (
+          <g key={i}>
+            <rect x={x} y={y} width={43} height={200} className="fill-stair-step" />
+            <rect x={x} y={y} width={43} height={4} className={c < 3 ? "fill-ride-go" : "fill-ride-back"} />
+            {Array.from({ length: n }, (_, j) => <Crate key={j} s={12} x={x + 15 + ((j % 2) - (Math.min(n - (j - (j % 2)), 2) - 1) / 2) * 14} y={y - (Math.floor(j / 2) + 1) * 13} />)}
+          </g>
+        );
+      })}
+      <g transform="translate(105 83)" className="text-ride-me"><Trader scale={0.9} /></g>
     </Frame>
   );
 }
