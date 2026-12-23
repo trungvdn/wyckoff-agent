@@ -7,14 +7,14 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Không dùng tiền thật, không khuyến nghị mua bán (bất biến 6): trò chơi chỉ rèn mắt đọc cung cầu theo Wyckoff và kỷ luật. Màn hình chơi ghi rõ "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán".
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
-- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Vòng Quay từ luật bản 2 (23/12/2026) hiện kết quả ngay trên vòng quay; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân; Thống Đốc, Tín Hiệu Vĩ Mô và Thám Tử từ 23/12/2026 hiện kết quả ngay trên bàn chơi.
+- **Popup kết quả sau mỗi lượt** (09/12/2026): Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Vòng Quay từ luật bản 2 (23/12/2026) hiện kết quả ngay trên vòng quay; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân; Thống Đốc, Tín Hiệu Vĩ Mô, Bắt Nhịp Sóng và Thám Tử từ 23/12/2026 hiện kết quả ngay trên bàn chơi.
 
 ## Mười ba trò chơi
 
 | # | Trò chơi | Nội dung | Trạng thái |
 |---|---|---|---|
 | 1 | Đấu trí bảng điện | Giải tháng (#86) và giải nhóm (#102), đổi tên từ Giải đấu | Đang mở, `/giai-dau` |
-| 2 | Bắt Nhịp Sóng Wyckoff | Chart Replay Challenge, mục dưới | Đang mở, `/tro-choi/bat-nhip-song` |
+| 2 | Bắt Nhịp Sóng Wyckoff | Giá vừa vượt mép vùng đi ngang: gọi Đi tiếp, Quay lại hoặc chờ thêm nến, 5 con sóng biểu đồ thật, [mục dưới](#bắt-nhịp-sóng-wyckoff) | Đang mở, `/tro-choi/bat-nhip-song` |
 | 6 | Thám Tử Báo Cáo Tài Chính | Financial Red-Flag Hunter: ghim hai dòng không khớp nhau trong báo cáo 4 quý của doanh nghiệp hư cấu rồi kết luận, [mục dưới](#thám-tử-báo-cáo-tài-chính) | Đang mở, `/tro-choi/tham-tu-bctc` |
 | 7 | Đấu Trường Nến Mù | Đấu 1v1 với bot trên biểu đồ ẩn danh, 10 hiệp giăng lưới cắt lỗ, để lãi chạy, [mục dưới](#đấu-trường-nến-mù) | Đang mở, `/tro-choi/dau-truong-nen-mu` |
 | 8 | Dự Đoán Phiên Mai | Daily Market Pulse: mỗi phiên gieo 10 hạt lên 5 ô của hai luống (VN-Index, khối lượng HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
@@ -31,90 +31,66 @@ Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện
 
 ## Bắt Nhịp Sóng Wyckoff
 
-Luồng: **sảnh chờ → chơi → kết quả từng ván → hoàn thành**. Phong cách tối, xanh ngọc (`pos`) cho hành động chính, xanh điện (`game-accent`) cho điểm quyết định, vàng (`medal-gold`) cho Hạt Mầm, đỏ san hô (`neg`) cho sai; icon `lucide-react`, không emoji.
+Bản đầu duyệt ngày 05/12/2026 (35 nến, chọn Mua / Đứng ngoài / Bán trong 20 giây). Từ ngày 23/12/2026 đổi sang **luật gọi sóng** (mockup duyệt cùng ngày, nhánh `improve/103-bat-nhip-goi-song`). Đường dẫn `/tro-choi/bat-nhip-song`. Luồng: **sảnh → 5 con sóng → tổng kết**.
 
-**Sảnh chờ: Mission Briefing** (`ReplayLobby`, ưu tiên điện thoại, nâng cấp 07/12/2026): tên, câu giới thiệu, ô Mục tiêu, ba con số (5 ván, 20 giây, +10 Hạt Mầm), nút **Bắt đầu thử thách** (Enter) và kỷ lục nằm ngay màn đầu, rồi bảng luật chấm. Cột phải: 3 bước chơi có icon (Đọc biểu đồ, Ra quyết định, Xem thị trường trả lời), thanh **Chu kỳ Wyckoff** 4 đoạn (Tích lũy → Đẩy giá → Phân phối → Đè giá; rê chuột, focus hoặc chạm một đoạn để đọc giải thích ngắn, ô giải thích giữ chiều cao cố định), các mẫu hình và ghi chú.
+### Vì sao đổi luật
 
-**Battle Bar** (`ReplayHud`, trải hết chiều ngang trên biểu đồ và buồng lái): tên, Ván N/5; 5 đoạn năng lượng xiên (xanh khi đúng, đỏ khi chưa đúng, đoạn đang chơi vơi dần theo đồng hồ, đỏ ở 5 giây cuối); ô **Chuỗi Nx** (từ 2 ván liền phát sáng vàng, ngọn lửa nảy khi tăng); ô Hạt Mầm của lượt ("+10" bay lên khi cộng) kèm số dư ví chung (`useSeedWallet`, cộng khi kết thúc lượt); đồng hồ vòng tròn 20 giây; nút Hướng dẫn, Tạm dừng. Nút quay lại Sảnh Gieo Hạt nằm ngay trên (`BackToLobby` của `app/tro-choi/layout.tsx`). Desktop: biểu đồ khoảng 68% chiều ngang, buồng lái (ba phím, thẻ kết quả) bên phải; điện thoại, tablet: xếp dọc, chỉ số xuống hàng riêng.
+Đo trên 2.000 kịch bản cũ: "Đứng ngoài" là đáp án hay đúng nhất ở cả 5 mẫu hình (44–55%), còn thấy Spring rồi chọn Mua chỉ đúng 22%. Người chơi đọc đúng mẫu hình vẫn hay bị chấm sai. Luật mới hỏi đúng một câu đọc được trên biểu đồ, và thưởng cho việc chọn thời điểm.
 
-**Luật chấm lúc chơi**: dòng "Đáp án theo giá 15 phiên sau so với phiên 35" ngay trên ba nút, mỗi nút ghi điều kiện đúng của nút đó (Tăng từ 5%, Trong ±5%, Giảm từ 5%; `ACTION_RULE`). Điện thoại: nút Bán / Tránh rủi ro ghi gọn "Bán", biểu đồ thấp hơn để HUD, biểu đồ và ba nút vừa một màn 375×812, chú thích dưới biểu đồ chỉ hiện sau khi chọn. Chữ phụ tối thiểu 12px, màu `muted` trở lên.
+### Luật gọi sóng
 
-Một ván:
+- Mỗi con sóng là một lần giá vượt biên của trading range đã xác nhận. Người chơi thấy 30 nến trước, nến vượt biên, khối lượng, hai mép bờ; không có mã, ngày.
+- **Đi tiếp**: 10 nến sau giá đóng cửa vẫn ngoài biên vừa vượt. **Quay lại**: đã về trong vùng. **Chờ 1 nến**: xem thêm, tối đa 3 lần. Không giới hạn giờ. Phím 1, 2, 3.
+- Gọi đúng sau 0, 1, 2, 3 nến chờ: 100, 90, 80, 70 m. Gọi sai: −50 m. Mỗi sóng đúng 10 Hạt Mầm (tối đa 50 mỗi lượt, 10 lượt có thưởng mỗi ngày).
+- **Hệ thống** chơi cùng, theo một quy tắc cố định chỉ đọc nến đã hiện (`system_call`): giá đóng cửa cách biên từ nửa độ rung (ATR 14 nến trước) thì gọi theo phía của nó, còn sát mép thì chờ, hết 3 nến thì buộc gọi.
+- Sau mỗi sóng hiện lời giải thích cách gọi của hệ thống, chỗ lời gọi của bạn khác, và tên dáng sóng. Dấu B, H trên biểu đồ là lúc bạn và hệ thống gọi, khung nét đứt là phần sát mép bờ.
 
-1. Hiện 35 nến ngày và khối lượng của một mã ẩn tên (trục thời gian ghi "Phiên N", không ngày thật), hỗ trợ và kháng cự nét đứt màu sự kiện. Vạch dọc "Phiên hiện tại" ở nến 35; vùng gạch chéo "15 phiên tiếp theo" bên phải. Biểu đồ không kéo, không thu phóng, khung chừa sẵn 50 phiên nên không trượt khi tua.
-2. Người chơi chọn **Mua vào (Long)**, **Đứng ngoài (Quan sát)** hoặc **Bán / Tránh rủi ro** trong 20 giây (`ReplayActions`, phím 1, 2, 3). Hết giờ tính là chưa chọn.
-3. Ba nút khóa lại (nút đã chọn có viền, dấu chọn, "Đang tua nến..."), vạch đổi thành "Điểm ra quyết định của bạn", đường chấm "Giá lúc quyết định", biểu đồ tua 15 nến, mỗi nến 150 ms.
-4. Tua xong mới cộng điểm, chuỗi thắng và tô thanh tiến độ, để HUD không lộ đáp án lúc tua. Thẻ kết quả (`ReplayResult`): **Chính xác!** / **Chưa chính xác** / **Hết giờ**, Hạt Mầm và chuỗi thắng (hoặc "mất chuỗi thắng"), % thay đổi 15 phiên sau kèm giá đầu, cuối, mẫu hình, lời giải thích, tín hiệu then chốt, lựa chọn của bạn và hành động phù hợp, hỗ trợ, kháng cự, vì sao lựa chọn chưa phù hợp, link bài học của khóa Wyckoff (`LessonHint`), nút **Ván tiếp theo →** (tự focus).
-
-**Tạm dừng** (nút hoặc phím P): đồng hồ dừng, biểu đồ bị che mờ để không nhìn trước được. Chuyển tab, ẩn cửa sổ cũng tự tạm dừng. Mở Hướng dẫn (nút hoặc phím H, ?) trong lúc chọn thì tự dừng, đóng (Esc, nút X, bấm nền) thì chạy tiếp.
-
-**Hoàn thành** (`ReplayVictory`): danh hiệu, vòng tỷ lệ đúng và Hạt Mầm đếm dần, chuỗi thắng dài nhất, kỷ lục (nhãn "Kỷ lục mới"), pháo giấy một đợt khi đúng từ 3 ván hoặc lập kỷ lục, thành tích của lượt, "Xem phân tích từng ván" (thu gọn), nút **Lượt mới** (bốc lại, xáo thứ tự), **Chơi lại 5 ván này**, **Trò chơi khác**.
-
-| Số ván đúng | Danh hiệu |
+| Diễn biến | Tên dáng sóng |
 |---|---|
-| 0–2 | Tập sự Wyckoff |
-| 3–4 | Thợ săn Spring |
-| 5 | Composite Man |
+| Vượt đỉnh, đi tiếp | SOS |
+| Vượt đỉnh, rơi lại | UTAD |
+| Thủng đáy, đi tiếp | SOW |
+| Thủng đáy, bật lại | Spring |
 
-Thành tích của lượt (`achievementsOf`, tính lại từ kết quả, không lưu): Chuỗi 3 ván, Bắt nhịp tích lũy (đúng Spring và SOS), Né bẫy phân phối (đúng UTAD và LPSY), Đọc vị pha B (đúng ván pha B), Không để hết giờ.
+Tên đặt theo diễn biến giá trong trò chơi, không phải sự kiện engine xác nhận. **Sổ sóng** ghi các dáng đã gặp (ở trình duyệt).
 
-- Hạt Mầm của lượt cộng vào ví chung ở server ([Sảnh Gieo Hạt](#sảnh-gieo-hạt), tối đa 50 mỗi lượt, 10 lượt có thưởng mỗi ngày; Chơi lại bộ này không cộng); kỷ lục lưu ở trình duyệt (`localStorage`, khóa `mamola.replay.best`). Hạt Mầm không đổi ra XP, Ngọc của Hành trình hay gói; không có nút âm thanh vì trò chơi chưa có âm thanh.
-- Mỗi lượt gọi `POST /api/games/replay/round` lấy 5 biểu đồ thật (mục dưới); điểm, kỷ lục, danh sách đã chơi chỉ lưu ở trình duyệt. Màu theo token, không mã hex riêng. Chuyển động tắt khi bật giảm chuyển động (`prefers-reduced-motion`), pháo giấy cũng không bắn.
-- Màn 1280×800 thấy đủ HUD, biểu đồ và ba nút không cần cuộn; màn hẹp ba nút vẫn một hàng, thẻ kết quả nằm dưới biểu đồ.
+**Số đo để cân bằng** (6.877 lần vượt biên của 407 mã, ngày 23/12/2026): 51% đi tiếp; gọi theo phía nến đóng cửa đúng 61% khi gọi ngay, 75% khi chờ đủ 3 nến. Trên ngân hàng 1.600 sóng hệ thống đúng 69%, trung bình 48 m mỗi sóng. Đây là số để cân bằng trò chơi, không phải tín hiệu giao dịch.
 
-### Kịch bản từ biểu đồ thật
+### Ngân hàng sóng
 
-Từ ngày 05/12/2026 (người dùng duyệt), kịch bản chính là biểu đồ thật của các mã trong `cache/`, để lượt mới không lặp lại. `wyckoff/replay_bank.py` chạy engine (cấu hình `config/v3.yaml`) trên từng mã:
+`wyckoff/replay_bank.py` (`waves_of`) chạy engine cấu hình `config/v3.yaml` trên từng mã trong `cache/`:
 
-- Phiên quyết định là phiên engine **xác nhận** sự kiện trong nhật ký causal (`confirmed_idx`): Spring, SOS (không nội bộ), UTAD ở `result.events`, LPSY ở `result.distribution`. Pha B: phiên giữa một đoạn pha B dài từ 10 phiên, 10 phiên trước đó không có sự kiện nào được xác nhận.
-- Mỗi kịch bản 35 phiên tới phiên quyết định, 15 phiên sau để tua. Hỗ trợ, kháng cự là biên của trading range đã xác nhận trước phiên quyết định. `tests/test_replay_bank.py` chạy lại engine trên dữ liệu cắt tại phiên quyết định để chứng minh không look-ahead.
-- Hai kịch bản của cùng mã cách nhau ít nhất 20 phiên; mỗi mẫu hình tối đa 400 kịch bản, lấy rải đều theo mã và thời gian.
-- **Đáp án theo diễn biến thật** 15 phiên sau (người dùng chọn): tăng từ 5% là Mua vào, giảm từ 5% là Bán / Tránh rủi ro, ở giữa là Đứng ngoài (`MOVE_PCT`). Ngân hàng giữ cả mẫu hình thất bại; thẻ kết quả có nhãn Mẫu hình thành công / thất bại / Chưa đi tiếp (pha B: Vẫn đi ngang / Giá rời vùng), và lời "vì sao chọn khác chưa phù hợp" chỉ hiện khi mẫu hình thành công.
-- Lời giải thích dựng theo mẫu từ số của engine (khối lượng so với trung bình 20 phiên, giá thủng hoặc vượt biên, % 15 phiên sau), không gọi LLM.
-- Mã và phiên quyết định ẩn khi chọn; công bố kết quả thì hiện (`HPG · 20/11/2026`) ở đầu biểu đồ, thẻ kết quả và phân tích từng ván.
+- Range đã xác nhận trước nến vượt biên và còn hiệu lực; nến chỉ vượt một phía; 3 nến trước đóng cửa trong vùng. Độ rung lấy từ 14 nến trước. `tests/test_replay_bank.py` chạy lại engine trên dữ liệu cắt tại nến vượt biên để chứng minh không look-ahead.
+- Giá từ 5 nghìn đồng, giá trị khớp trung bình 20 phiên từ 5 tỷ đồng. Hai sóng cùng mã cách nhau hơn 10 phiên. Bỏ sóng mà nến chấm còn cách biên dưới nửa độ rung vì kết quả không rõ.
+- Mỗi dáng tối đa 400 sóng, lấy rải đều theo mã và thời gian. Mỗi lượt bốc 5 sóng, dáng của từng sóng bốc độc lập nên không đếm được còn mấy sóng Đi tiếp; tránh sóng đã chơi và trùng mã.
+- Chưa có file, hoặc file của luật cũ (`version` khác 2), thì dùng 20 sóng tổng hợp dựng sẵn trong module; dưới biểu đồ ghi "Biểu đồ mô phỏng".
 
 ```bash
-python scripts/build_replay_bank.py --dry-run            # số kịch bản theo mẫu hình, đáp án, thành công / thất bại
+python scripts/build_replay_bank.py --dry-run            # số sóng theo dáng, tỷ lệ hệ thống gọi đúng
 python scripts/build_replay_bank.py                      # ghi <WYCKOFF_COURSE_SLIDES_DIR>/replay_bank.json
 ```
 
-File nằm cạnh slide khóa học (mặc định `data/course/replay_bank.json`, không commit) nên `python scripts/sync_course.py --host ... --no-video` đẩy lên server cùng slide; server đọc lại khi file đổi. Chạy lại sau khi đồng bộ giá (`sync_cache.py`) khi muốn thêm biểu đồ mới, vài tuần một lần là đủ.
+File nằm cạnh slide khóa học (mặc định `data/course/replay_bank.json`, không commit) nên `python scripts/sync_course.py --host ... --no-video` đẩy lên server cùng slide; server đọc lại khi file đổi. **Khi đưa luật mới lên server phải dựng lại và đẩy file này**, nếu không người chơi chỉ gặp sóng tổng hợp. Sau đó dựng lại vài tuần một lần để thêm biểu đồ mới.
 
-#### API
+### API
 
-`POST /api/games/replay/round` (đã đăng nhập), thân `{"seen": [mã kịch bản đã chơi]}` (tối đa 3.000, trình duyệt giữ 2.500 mã gần nhất ở `localStorage`, khóa `mamola.replay.seen`). Trả `{source, scenarios, total, unseen}`: 5 kịch bản chưa chơi, mỗi mẫu hình một (hết kịch bản chưa chơi của mẫu hình nào thì chơi lại từ đầu mẫu hình đó; thiếu mẫu hình thì bù bằng mẫu hình khác). Chưa có file thì `source: "none"`, giao diện dùng 10 kịch bản tổng hợp bên dưới (ghi "Mã mô phỏng"). Kịch bản gồm cả 15 phiên sau và mã thật: điểm chỉ ở trình duyệt, không có phần thưởng server nên không cần giấu đáp án. Chỉ đọc, không cần `confirm`.
+- `POST /api/games/replay/round` (đã đăng nhập), thân `{"seen": [mã sóng đã chơi]}` (tối đa 3.000, trình duyệt giữ 2.500 mã gần nhất). Trả `{source, rules, waves, total, unseen}`; mỗi sóng có 41 nến, đáp án `real`, `beyond` (khoảng cách tới biên sau 0–3 nến chờ), `system`.
+- Hết lượt gửi `POST /api/games/plays` với `detail.calls` (5 lời gọi `{id, w, out}`). Server **chấm lại** mét, số sóng đúng, Hạt Mầm (`judge`), không dùng số trình duyệt tự báo; không chấm được thì trả 422. Lượt không có `calls` (trang còn mở bản cũ) vẫn được cộng Hạt Mầm như trước nhưng không vào kỷ lục.
+- Trình duyệt nhận cả 10 nến sau nên người rành kỹ thuật vẫn xem trước được đáp án; giới hạn là 10 lượt có thưởng mỗi ngày.
 
-### Kịch bản tổng hợp (dự phòng)
-
-Script `scripts/build_replay_scenarios.py` dựng nến tổng hợp tất định từ seed rồi ghi `web/lib/games/replayScenarios.json` (giá nghìn đồng, khối lượng cổ phiếu). Mỗi mẫu hình 2 biến thể (10 kịch bản); mỗi lượt bốc một biến thể của từng mẫu hình nên lượt nào cũng đủ 5 mẫu hình.
-
-| Mẫu hình | Hành động phù hợp | Điều kiện ở nến 35 (kiểm ở `tests/test_replay_scenarios.py`) | 15 phiên sau |
-|---|---|---|---|
-| Spring | Mua vào | Thủng hỗ trợ, khối lượng dưới trung bình, đóng cửa lại trên hỗ trợ | +16,6%, +18,0% |
-| UTAD | Bán / Tránh rủi ro | Vượt kháng cự trong 3 phiên cuối với khối lượng dưới trung bình, đóng cửa lại dưới kháng cự | -19,0%, -18,8% |
-| SOS | Mua vào | Nến tăng đóng cửa trên kháng cự, khối lượng từ 2 lần trung bình 20 phiên, biên độ từ 1,5 lần | +9,8%, +9,9% |
-| LPSY | Bán / Tránh rủi ro | Đã thủng hỗ trợ trước đó; 7 phiên hồi cuối nằm dưới hỗ trợ cũ, khối lượng thấp | -11,8%, -11,8% |
-| Giữa pha B | Đứng ngoài | Giá trong vùng suốt đoạn cuối | -0,9%, -1,1% |
-
-Số % lấy từ lần chạy `python scripts/build_replay_scenarios.py` ngày 05/12/2026. Sửa script thì chạy lại script và `pytest -q tests/test_replay_scenarios.py` (test so file JSON với kết quả script).
-
-```bash
-python scripts/build_replay_scenarios.py --dry-run   # in tóm tắt, không ghi
-python scripts/build_replay_scenarios.py             # ghi web/lib/games/replayScenarios.json
-```
+**Lượt của luật cũ** giữ nguyên trong database nhưng không vào kỷ lục và Bảng Vàng (`arcade.COMPARABLE`), vì điểm cũ tối đa 50 còn luật mới tính bằng mét. Tiêu chí chứng nhận hạ từ 80% xuống 60% ([certificates.md](certificates.md)); ván luật cũ vẫn tính trong 5 lượt gần nhất. Trình duyệt dùng khóa mới `mamola.replay.best2`, `mamola.replay.seen2`, `mamola.replay.book`.
 
 ### File
 
 | File | Vai trò |
 |---|---|
-| `wyckoff/replay_bank.py`, `scripts/build_replay_bank.py` | Ngân hàng kịch bản biểu đồ thật, chọn lượt không lặp (`pick_round`), `ReplayBank` đọc lại file khi đổi |
-| `wyckoff/web/game_routes.py` | `POST /api/games/replay/round` |
-| `web/lib/games/replay.ts` | Kiểu dữ liệu, hằng số (5 ván, 20 giây, 150 ms, +10), `pickRound`, `PATTERN_GUIDE` (tín hiệu, bài học, vì sao chọn khác chưa phù hợp), `achievementsOf`, `titleFor`, kỷ lục |
-| `web/lib/games/useCountUp.ts` | Số đếm dần ở màn hoàn thành |
-| `web/components/games/replay/ReplayGame.tsx` | Điều phối: sảnh, ván, đồng hồ, tạm dừng, phím tắt, tua, hoàn thành |
-| `web/components/games/replay/ReplayLobby.tsx`, `ReplayHud.tsx`, `ReplayActions.tsx`, `ReplayResult.tsx`, `ReplayGuide.tsx`, `ReplayVictory.tsx` | Sảnh chờ, HUD, ba nút, thẻ kết quả, hộp Hướng dẫn, màn hoàn thành |
-| `web/components/games/replay/ReplayChart.tsx` | Nến và khối lượng `lightweight-charts`, tua bằng `series.update`, vạch quyết định `FocusMarker`, vùng chưa biết `FutureZone` |
-| `web/components/games/GamesHub.tsx` | Trang `/tro-choi` |
+| `wyckoff/replay_bank.py`, `scripts/build_replay_bank.py` | Luật, cách gọi của hệ thống, chấm lại, dựng và đọc ngân hàng, sóng tổng hợp, chọn lượt |
+| `wyckoff/web/game_routes.py`, `wyckoff/arcade.py` | `POST /api/games/replay/round`; `_replay_judge` khi ghi lượt |
+| `web/lib/games/replay.ts` | Kiểu, điểm, lời giải thích (`explain`), lời khuyên (`habitOf`), kỷ lục, sổ sóng |
+| `web/components/games/replay/ReplayGame.tsx` | Điều phối: tải lượt, nến chạy, ba thẻ, phím tắt, gửi kết quả |
+| `web/components/games/replay/WaveChart.tsx` | Biểu đồ SVG: mặt nước, mép bờ, cột đích, người lướt sóng; trục giá chỉ tính từ nến đã hiện |
+| `web/components/games/replay/ReplayLobby.tsx`, `ReplaySummary.tsx`, `parts.tsx`, `art.tsx` | Sảnh, tổng kết (đường vào bờ, xem lại từng sóng), sổ sóng, hình vẽ |
+| `tests/test_replay_bank.py`, `web/lib/replay.test.mjs` | Luật, không look-ahead, chọn lượt, chấm lại, API; lời giải thích |
 
 ## Thám Tử Báo Cáo Tài Chính
 
@@ -696,13 +672,11 @@ Cả hai tắt khi người dùng bật giảm chuyển động (`MotionConfig r
 | `game-shimmer` | 2,4 giây, lặp | Thanh kinh nghiệm (hiệu ứng lặp duy nhất của Sảnh, ngoài viền nhiệm vụ chờ nhận) |
 | `game-fly` | 750ms | Hạt bay về ví khi nhận thưởng |
 | `game-tab-in` | 220ms | Nội dung tab vừa hiện |
-| `game-flash-pos`, `game-flash-neg` | 600ms | Viền chớp xanh / đỏ trên biểu đồ Bắt Nhịp Sóng khi công bố kết quả |
+| `game-flash-pos`, `game-flash-neg` | 600ms | Viền chớp xanh / đỏ khi công bố kết quả |
 | `game-shake` | 320ms | Khung biểu đồ rung khi chọn sai |
 | `game-boing` | 520ms | Chuông Nhắc tôi khi bật |
 
-- **Bắt Nhịp Sóng Wyckoff:** ba nút là phím bấm vật lý (thân phím dày 5px theo màu hành động, nắp phím tắt 1, 2, 3, nhấn thì lún xuống, đã chọn giữ lún).
-  Biểu đồ: vệt sáng `--color-game-spotlight` quanh phiên ra quyết định, chấm nhấp nháy ở nến cuối đang hiện, trục giá và trục phiên dùng font mono (chữ số đều cột). Khi đúng: viền biểu đồ sáng xanh, 12 hạt mầm bung ra, số % diễn biến 15 phiên bay lên, đúng từ 2 ván liền có nhãn "Chuỗi Nx"; số % ở thẻ kết quả đếm từ 0. Chuỗi không nhân thưởng: mỗi
-  ván đúng vẫn +10 Hạt Mầm (người dùng chọn 07/12/2026). Khi sai: viền đỏ, khung biểu đồ rung, thuật ngữ then chốt trong lời giải thích được tô sáng (LPS, LPSY, Spring, UTAD, SOS, SOW, "thanh khoản cạn kiệt", "khối lượng thấp"...; `KEY_TERMS` ở `ReplayResult.tsx`). Enter hoặc Space sang ván tiếp. Màn tổng kết: vòng tỷ lệ đúng đếm từ 0%, huy hiệu thành tích có thanh tiến độ (`have`/`need` của `achievementsOf`), phân tích từng ván dạng accordion với nhãn Đúng / Chưa đúng / Hết giờ.
+- **Bắt Nhịp Sóng Wyckoff:** giao diện thay ngày 23/12/2026, xem [mục riêng](#bắt-nhịp-sóng-wyckoff).
 - **Thám Tử Báo Cáo Tài Chính:** hồ sơ nền giấy `--color-game-paper`, hai dòng ghim màu `--color-redflag-a`, `--color-redflag-b`, chỉ đỏ
   `--color-redflag-thread`; con dấu đập xuống khi kết luận. Khung hẹp thì đồng hồ và bảng đối chất dính trên đầu.
 
