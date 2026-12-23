@@ -115,9 +115,9 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
   const [symbol, setSymbol] = useState(boardReq?.symbol ?? initialSymbol ?? initial.positions[0]?.symbol ?? initial.orders[0]?.symbol ?? DEFAULT_SYMBOL);
   const [sideReq, setSideReq] = useState(boardReq?.side ? { side: boardReq.side, n: boardReq.n } : null);
   // Giá bấm ở khung Bước giá (#89) hoặc ô giá bên mua / bán của Bảng giá: điền vào ô Giá của form
-  const [pick, setPick] = useState<{ price: number; n: number } | null>(() => {
+  const [pick, setPick] = useState<{ price: number; quantity?: number | null; n: number } | null>(() => {
     const price = boardReq ? boardReq.price : initialPrice;
-    return price != null ? { price, n: 1 } : null;
+    return price != null ? { price, quantity: boardReq?.quantity, n: 1 } : null;
   });
   const [prevBoardReq, setPrevBoardReq] = useState(boardReq?.n ?? 0);
   if (boardReq && boardReq.n !== prevBoardReq) {
@@ -125,7 +125,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
     setSymbol(boardReq.symbol);
     if (boardReq.side) { const side = boardReq.side; setSideReq((q) => ({ side, n: (q?.n ?? 0) + 1 })); setSheet(true); }
     const price = boardReq.price;
-    if (price != null) setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }));
+    if (price != null) setPick((p) => ({ price, quantity: boardReq.quantity, n: (p?.n ?? 0) + 1 }));
   }
   // Bố cục: cột mã, khay dưới; điện thoại có tab và phiếu trượt (`sheet` chỉ có tác dụng dưới 1081px)
   const phone = useSyncExternalStore(subscribePhone, phoneSnapshot, () => false);

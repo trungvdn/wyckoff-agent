@@ -2966,6 +2966,56 @@ export interface PaperPortfolio extends Pick<PaperOverview, "total" | "stock_val
   max_rules: number;
 }
 
+/** Lệnh cần đặt cho một mã ở phần Cân tỷ trọng (`wyckoff/paper/rebalance.py`); % trên tổng tài sản trước nợ */
+export interface PaperRebalanceRow {
+  symbol: string;
+  current_pct: number | null;
+  /** null khi chưa đặt tỷ trọng cho mã này */
+  target_pct: number | null;
+  /** Số cổ phiếu ròng đang nằm trong lệnh chờ khớp (mua dương, bán âm) */
+  waiting: number;
+  side: PaperSide | null;
+  quantity: number;
+  /** Giá điền sẵn vào phiếu lệnh, nghìn đồng */
+  price: number | null;
+  value: number;
+  cost: number;
+  status: "none" | "small" | "not_arrived" | "no_price" | "order";
+  /** Chỉ bán được một phần vì cổ phiếu chưa về hoặc đang nằm trong lệnh bán */
+  limited: boolean;
+  after_pct: number | null;
+}
+
+export interface PaperRebalance {
+  rows: PaperRebalanceRow[];
+  buy_vnd: number;
+  sell_vnd: number;
+  cost_vnd: number;
+  /** Phần tiền bán trả dư nợ Margin trước khi dùng để mua */
+  repay_vnd: number;
+  cash_after: number;
+  cash_after_pct: number | null;
+  orders: number;
+  target_sum: number;
+  /** false khi phương án vượt quá tiền đang có */
+  ok: boolean;
+  /** Lệnh mua cần tiền từ lệnh bán */
+  wait_sell: boolean;
+  saved: Record<string, number>;
+  as_of: string;
+}
+
+/** Thử kịch bản (`wyckoff/paper/scenario.py`): mỗi nấc VN-Index một dòng, `values` theo thứ tự `symbols` */
+export interface PaperScenario {
+  symbols: { symbol: string; value: number; beta: number }[];
+  missing: string[];
+  steps: { shock: number; values: number[]; total: number; total_pct: number | null; index_level: number | null }[];
+  correlation: { symbols: string[]; matrix: (number | null)[][]; top: { a: string; b: string; value: number } | null };
+  held: number;
+  effective: number | null;
+  as_of: string;
+}
+
 export interface PaperAssets {
   period: PaperAssetPeriod;
   from: string;

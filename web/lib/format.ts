@@ -132,6 +132,9 @@ export function fmtSignedMillions(vnd: Num): string {
   return `${vnd > 0 && s !== "0" ? "+" : ""}${s}${NBSP}Tr`;
 }
 
+/** Tỷ trọng trong ô nhập, không ký hiệu %: 12,5 */
+export const fmtInputPct = (x: number) => P1.format(x).replace(/,0$/, "");
+
 /** Tỷ lệ 1 chữ số thập phân, không dấu cộng: 9.43 -> "9,4%"; thiếu -> "—". */
 export function fmtShare1(x: Num): string {
   return x == null ? "—" : `${fmtDec1(x)}%`;

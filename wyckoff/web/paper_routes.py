@@ -23,6 +23,7 @@ from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSI
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
 from wyckoff.paper.holdings import portfolio
+from wyckoff.paper import rebalance, scenario as sc
 from wyckoff.paper.impact import EMA_PERIODS, ema_values, order_impact
 from wyckoff.paper.lists import HELD_ID, MAX_LISTS, MAX_SYMBOLS, NAME_MAX, ListError, ListStore, PaperList
 from wyckoff.paper.live import LiveMark, PaperLive
@@ -78,6 +79,11 @@ class PaperListBody(BaseModel):
 
 class PaperListSymbolBody(BaseModel):
     symbol: str = Field(min_length=1, max_length=10)
+
+
+class PaperTargetsBody(BaseModel):
+    """Tỷ trọng muốn giữ, % tổng tài sản theo mã; mã không có thì giữ nguyên."""
+    targets: dict[str, float] = Field(max_length=200)     # khoảng 0 tới 100 kiểm ở `rebalance_of` (NaN không trả được qua 422 của FastAPI)
 
 
 class PaperConfirm(BaseModel):
@@ -686,6 +692,47 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                      account: str | None = None) -> dict[str, Any]:
         """Tab Tài sản: NAV theo phiên (kèm VN-Index quy đổi), cơ cấu, nguồn gốc lãi lỗ, rủi ro, biến động theo phiên."""
         return assets_of(period, account)
+
+    def rebalance_of(account: str | None, targets: dict[str, float] | None, save: bool = False) -> dict[str, Any]:
+        """`targets` None thì dùng tỷ trọng đã lưu. Chỉ giữ mã đang nắm giữ; mã đã bán hết thì bỏ qua."""
+        mine, now, st, _, s = book_of(account)
+        if st.account.closed_at is not None:
+            raise HTTPException(409, "Tài khoản giải đã đóng, chỉ còn để xem.")
+        if targets and not all(0 <= v <= 100 for v in targets.values()):
+            raise HTTPException(422, "Tỷ trọng phải từ 0 tới 100%.")
+        held = {p["symbol"] for p in s["positions"] if p["quantity"]}
+        saved = mine.targets(now, {k: st.balance.positions[k].opened or "" for k in held})
+        use = saved if targets is None else {k: v for k, v in ((clean_symbol(k), v) for k, v in targets.items()) if k in held}
+        if save:
+            try:
+                mine.set_targets(use, now)
+            except AccountClosed as exc:
+                raise closed(exc) from None
+            saved = use
+        return {**rebalance.plan(s, use, mine.open_orders(now), cfg, exchange_of), "saved": saved,
+                "as_of": now.isoformat(timespec="seconds")}
+
+    @r.get("/api/paper/rebalance")
+    def paper_rebalance(account: str | None = None) -> dict[str, Any]:
+        """Phương án theo tỷ trọng đã lưu. Không đặt lệnh. Dữ liệu riêng."""
+        return rebalance_of(account, None)
+
+    @r.post("/api/paper/rebalance")
+    def paper_rebalance_preview(body: PaperTargetsBody, account: str | None = None) -> dict[str, Any]:
+        """Phương án theo tỷ trọng đang kéo, không lưu, không đặt lệnh."""
+        return rebalance_of(account, body.targets)
+
+    @r.put("/api/paper/rebalance")
+    def paper_rebalance_save(body: PaperTargetsBody, account: str | None = None) -> dict[str, Any]:
+        """Lưu tỷ trọng muốn giữ của tài khoản đang chọn (thay toàn bộ, trống là xóa). Không đặt lệnh."""
+        return rebalance_of(account, body.targets, save=True)
+
+    @r.get("/api/paper/scenario")
+    def paper_scenario(account: str | None = None) -> dict[str, Any]:
+        """Danh mục thay đổi ra sao nếu VN-Index đổi từ -20% tới +20%, và mức đi cùng nhau của các mã. Dữ liệu riêng."""
+        _, now, st, _, s = book_of(account)
+        until = datetime.fromisoformat(st.account.closed_at).astimezone(TZ).date() if st.account.closed_at else None
+        return {**sc.scenario(s, closes, index_series()[1], until), "as_of": now.isoformat(timespec="seconds")}
 
     @r.get("/api/paper/portfolio")
     def paper_portfolio(account: str | None = None) -> dict[str, Any]:
