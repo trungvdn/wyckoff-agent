@@ -3426,6 +3426,10 @@ export interface LeagueOptions {
   description_max: number;
   /** Ngày bắt đầu chọn được (ISO), ngày đầu là mặc định */
   start_days: string[];
+  /** Theo ngày bắt đầu và thời lượng: ngày kết thúc, ngày cuối còn vào muộn được */
+  schedule: Record<string, Record<LeagueDuration, { end: string; late: string }>>;
+  /** Lý do đã hết lượt tạo giải; null khi còn tạo được */
+  blocked: string | null;
   max_owned: number;
   max_joined: number;
 }

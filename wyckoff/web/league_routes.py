@@ -91,22 +91,25 @@ def league_router(*, store: LeagueStore, clock: Callable[[], datetime], current_
         except ContestError as exc:
             raise HTTPException(status, str(exc)) from None
 
-    def options(now: datetime) -> dict[str, Any]:
-        """Lựa chọn của form tạo giải: ngày bắt đầu là ngày giao dịch từ phiên kế tiếp, trong `START_WITHIN_DAYS` ngày."""
+    def options(user: str, now: datetime) -> dict[str, Any]:
+        """Lựa chọn của form tạo giải: ngày bắt đầu là ngày giao dịch từ phiên kế tiếp, trong `START_WITHIN_DAYS` ngày,
+        kèm ngày kết thúc và hạn vào muộn của từng thời lượng; `blocked`: lý do đã hết lượt tạo."""
         today = now.astimezone(TZ).date()
         first = first_open_session(now, store.holidays)
         days = [first + timedelta(days=i) for i in range((today + timedelta(days=START_WITHIN_DAYS) - first).days + 1)]
+        days = [d for d in days if is_trading_day(d, store.holidays)]
         return {"durations": [{"value": k, "sessions": v} for k, v in DURATIONS.items()],
                 "capitals": list(CAPITALS), "weights": list(WEIGHTS), "members": list(MEMBERS),
                 "name_len": list(NAME_LEN), "description_max": DESC_MAX,
-                "start_days": [d.isoformat() for d in days if is_trading_day(d, store.holidays)],
+                "start_days": [d.isoformat() for d in days],
+                "schedule": {d.isoformat(): store.schedule(d) for d in days}, "blocked": store.create_issue(user, now),
                 "max_owned": store.cfg.league_max_owned, "max_joined": store.cfg.league_max_joined}
 
     @r.get("/api/leagues")
     def leagues() -> dict[str, Any]:
         user, now = current_user(), clock()
         prof = store.contests.profile(user)
-        return {"leagues": store.mine(user, now), "nickname": prof["display"] if prof else None, "options": options(now)}
+        return {"leagues": store.mine(user, now), "nickname": prof["display"] if prof else None, "options": options(user, now)}
 
     @r.post("/api/leagues", status_code=201)
     def league_create(body: CreateBody) -> dict[str, Any]:

@@ -113,7 +113,7 @@ Không có gì của giải nhóm gửi LLM. Trang giải nhóm cần đăng nh�
 
 ## Luồng
 
-1. **Tạo giải** (`/giai-dau/nhom/tao`): một form, 4 khối như đề xuất (Tên, Thời gian, Vốn và luật, Thể thức). Chưa có biệt danh thì hỏi ngay trong form. Tạo xong chuyển tới Sảnh chờ.
+1. **Tạo giải** (`/giai-dau/nhom/tao`): một form một cột ([chi tiết](#trang-tạo-giải)). Chưa có biệt danh thì hỏi ngay trong form. Tạo xong chuyển tới Sảnh chờ.
 2. **Mời** : thẻ mời (bản tối, logo Mamola, tên giải, mã `MML-7KQ2XD`, ngày bắt đầu) tải PNG như popup chia sẻ của #86 (`html-to-image`), kèm nút Sao chép link `/giai-dau/vao/MML-7KQ2XD`. Người chưa có tài khoản bấm link thì qua đăng ký rồi quay lại trang mời (vẫn theo luật mã mời tài khoản của #98).
 3. **Sảnh chờ**: danh sách thành viên (thẻ "Sẵn sàng" như giải tháng), đếm ngược tới 09:00 phiên đầu, luật của giải, nút Rời.
 4. **Đang diễn ra**: đặt lệnh ở Đầu tư giả lập, ô chọn tài khoản đã có tên giải nhóm. Trang giải có bảng xếp hạng và bảng tin.
@@ -177,6 +177,18 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 - Dòng VN-Index cùng kỳ luôn hiện để người chơi thấy mốc so sánh.
 - Số, phần trăm theo `lib/format.ts`; lãi lỗ dùng token `pos`/`neg`; bảng có chiều cao cố định khi tải để không giật layout.
 - Ghi "Tiền ảo, không phải lợi nhuận thực" ở chân trang giải và thẻ mời.
+
+### Trang tạo giải
+
+`/giai-dau/nhom/tao` (`web/components/leagues/LeagueForm.tsx`), duyệt mockup ngày 23/12/2026, thay form 4 khối có thẻ xem trước.
+
+- Chỉ hỏi ba câu: tên giải, chơi trong bao lâu, khai mạc ngày nào (chọn sẵn phiên kế tiếp). Người chưa có biệt danh thì thêm một ô.
+- Dưới ngày khai mạc ghi ngày kết thúc; giải 1 tuần nhắc T+2.
+- Luật chơi điền sẵn mặc định và tóm tắt thành một dòng. Bấm Đổi luật để mở: cách xếp hạng, vốn, tỷ trọng, số người (5, 10, 20, 30, 50; API nhận 2 – 50), vào muộn, lời nhắn.
+- Lỗi tên và biệt danh hiện ngay dưới ô, con trỏ về ô đó. Hết lượt tạo thì báo từ đầu trang kèm ngày giải sớm nhất kết thúc và khóa nút.
+- Sửa luật trước phiên đầu dùng cùng form, phần luật mở sẵn.
+- `options` của `GET /api/leagues` có `schedule` (ngày kết thúc `end`, hạn vào muộn `late` theo ngày khai mạc và thời lượng) và `blocked` (lý do hết lượt, null khi còn tạo được). `POST /api/leagues` vẫn tự kiểm tra lại.
+- Test: `tests_ui/test_league_create_ui.py`.
 
 ### Đường đua
 
@@ -266,7 +278,7 @@ Ngày 05/12/2026, cùng nhánh `feat/102-giai-nhom`.
 - **Rời giải, bị mời ra:** lệnh chờ của tài khoản giải hết hạn (lý do `contest_left`, "bạn đã rời giải"), tài khoản chỉ còn xem (`PaperStore.leave_contest`); đặt, sửa lệnh trả 409. Rời rồi vào lại thì mở lại tài khoản cũ (`rejoin_contest`), không cấp vốn mới. Người ngoài gọi `/api/paper?account=<mã giải nhóm>` nhận 404 như mã sai.
 - **Tỷ trọng một mã:** mã khác trong tài khoản giải nhóm tính theo giá đóng cửa gần nhất đọc từ `cache/` (`ContestStore.last_close`, hai dòng cuối file như Bảng giá); không có file thì giá vốn. Tài khoản Tập luyện, giải tháng không đổi.
 - **Ô chọn tài khoản** ở Đầu tư giả lập (`/api/paper/accounts`) có thêm tài khoản giải nhóm (`kind: "league"`, nhãn "Nhóm · <tên>"); giải đã hủy thì không có. Mục menu Giải đấu hiện khi người dùng ở một giải nhóm.
-- **Giao diện:** hàng tab con Giải tháng / Giải nhóm (`web/components/contests/ContestTabs.tsx`); `/giai-dau/nhom` (tạo giải, nhập mã mời, giải của bạn, đã kết thúc), `/giai-dau/nhom/tao` (form 4 khối, hỏi biệt danh nếu chưa có), `/giai-dau/nhom/<mã>` (sảnh chờ đếm ngược tới 09:00 phiên đầu, bảng xếp hạng, thành viên Sẵn sàng / Chờ đồng ý luật, hộp Mời bạn với Chép mã, Chép link, Tạo mã mới, luật giải; chủ giải Sửa luật trước phiên đầu, mời ra, Hủy giải, Kết thúc sớm; thành viên Rời giải; các thao tác này hỏi xác nhận), `/giai-dau/vao/<mã mời>` (trang mời: luật, đặt biệt danh, đồng ý luật, vào giải). Component ở `web/components/leagues/`. Thông báo đầu trang riêng cho giải nhóm.
+- **Giao diện:** hàng tab con Giải tháng / Giải nhóm (`web/components/contests/ContestTabs.tsx`); `/giai-dau/nhom` (tạo giải, nhập mã mời, giải của bạn, đã kết thúc), `/giai-dau/nhom/tao` (form, hỏi biệt danh nếu chưa có; làm lại ngày 23/12/2026, [chi tiết](#trang-tạo-giải)), `/giai-dau/nhom/<mã>` (sảnh chờ đếm ngược tới 09:00 phiên đầu, bảng xếp hạng, thành viên Sẵn sàng / Chờ đồng ý luật, hộp Mời bạn với Chép mã, Chép link, Tạo mã mới, luật giải; chủ giải Sửa luật trước phiên đầu, mời ra, Hủy giải, Kết thúc sớm; thành viên Rời giải; các thao tác này hỏi xác nhận), `/giai-dau/vao/<mã mời>` (trang mời: luật, đặt biệt danh, đồng ý luật, vào giải). Component ở `web/components/leagues/`. Thông báo đầu trang riêng cho giải nhóm.
 - Chưa có: thẻ mời PNG (bước 5 cùng thẻ chia sẻ), bảng tin, cảm xúc, thông báo xếp hạng (bước 4).
 - Test: `tests/test_league_api.py` (5 test).
 

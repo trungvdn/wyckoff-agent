@@ -25,7 +25,10 @@ export default async function NewLeaguePage({ searchParams }: Props) {
   return (
     <main className={cx("flex flex-col gap-4 sm:gap-5", NARROW_FRAME)}>
       <ContestTabs />
-      <h1 className="m-0 font-brand text-2xl font-extrabold tracking-tight text-fg sm:text-3xl">{from ? "Tạo giải mới với nhóm này" : "Tạo giải nhóm"}</h1>
+      <header className="mx-auto w-full max-w-[680px]">
+        <h1 className="m-0 font-brand text-2xl font-extrabold tracking-tight text-fg sm:text-3xl">{from ? "Tạo giải mới với nhóm này" : "Tạo giải nhóm"}</h1>
+        <p className="m-0 mt-1 text-[15px] text-muted">Đặt tên, chọn lịch rồi gửi mã mời cho bạn bè.</p>
+      </header>
       <LeagueForm options={data.options} nickname={data.nickname} from={from} />
     </main>
   );

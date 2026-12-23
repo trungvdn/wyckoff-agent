@@ -373,14 +373,27 @@ class LeagueStore:
 
     # ------------------------------------------------------------------ giới hạn
 
-    def _active_count(self, user: str, today: date, *, owned: bool) -> int:
+    def _active(self, user: str, today: date, *, owned: bool) -> tuple[int, date | None]:
+        """Số giải chưa kết thúc (tự tạo hoặc đang tham gia) và ngày giải sớm nhất kết thúc."""
         with self.contests._connect() as c:
             if owned:
-                return int(c.execute("SELECT COUNT(*) FROM contests WHERE kind = ? AND owner_key = ? AND closed_at IS NULL "
-                                     "AND end_day >= ?", (LEAGUE, user, today.isoformat())).fetchone()[0])
-            return int(c.execute("SELECT COUNT(*) FROM contest_entries e JOIN contests c ON c.id = e.contest_id "
-                                 "WHERE e.user_key = ? AND e.left_at IS NULL AND c.closed_at IS NULL AND c.end_day >= ?",
-                                 (user, today.isoformat())).fetchone()[0])
+                row = c.execute("SELECT COUNT(*), MIN(end_day) FROM contests WHERE kind = ? AND owner_key = ? AND closed_at IS NULL "
+                                "AND end_day >= ?", (LEAGUE, user, today.isoformat())).fetchone()
+            else:
+                row = c.execute("SELECT COUNT(*), MIN(c.end_day) FROM contest_entries e JOIN contests c ON c.id = e.contest_id "
+                                "WHERE e.user_key = ? AND e.left_at IS NULL AND c.closed_at IS NULL AND c.end_day >= ?",
+                                (user, today.isoformat())).fetchone()
+        return int(row[0]), date.fromisoformat(str(row[1])) if row[1] else None
+
+    def create_issue(self, user: str, now: datetime) -> str | None:
+        """Lý do đã hết lượt tạo giải (đủ số giải tự tạo hoặc đang tham gia), kèm ngày giải sớm nhất kết thúc."""
+        today = now.astimezone(TZ).date()
+        for owned, limit, text in ((True, self.cfg.league_max_owned, "Bạn đang có {} giải tự tạo chưa kết thúc, là mức tối đa."),
+                                   (False, self.cfg.league_max_joined, "Bạn đang tham gia {} giải, là mức tối đa.")):
+            n, first_end = self._active(user, today, owned=owned)
+            if n >= limit:
+                return text.format(limit) + (f" Giải sớm nhất kết thúc ngày {first_end:%d/%m/%Y}." if first_end else "")
+        return None
 
     def _join_issue(self, lg: Contest, user: str, now: datetime) -> str | None:
         """Lý do chưa vào được giải, vào được thì None (đã là thành viên cũng None)."""
@@ -397,7 +410,7 @@ class LeagueStore:
             return "Giải đã qua thời gian cho vào muộn."
         if len(self._members(lg)) >= st.max_members:
             return f"Giải đã đủ {st.max_members} thành viên."
-        if e is None and self._active_count(user, today, owned=False) >= self.cfg.league_max_joined:
+        if e is None and self._active(user, today, owned=False)[0] >= self.cfg.league_max_joined:
             return f"Bạn đang tham gia {self.cfg.league_max_joined} giải, hãy chờ một giải kết thúc."
         return None
 
@@ -432,6 +445,12 @@ class LeagueStore:
                                f"trong {START_WITHIN_DAYS} ngày tới.")
         return start, add_trading_days(start, DURATIONS[duration] - 1, self.holidays)
 
+    def schedule(self, start: date) -> dict[str, dict[str, str]]:
+        """Ngày kết thúc (`end`) và ngày cuối còn vào muộn được (`late`) theo từng thời lượng, nếu khai mạc ngày `start`."""
+        def day(n: int) -> str:
+            return add_trading_days(start, n - 1, self.holidays).isoformat()
+        return {k: {"end": day(n), "late": day(late_join_sessions(LeagueSettings(sessions=n)))} for k, n in DURATIONS.items()}
+
     def create(self, owner: str, now: datetime, *, name: str, description: str | None = None, duration: str = "month",
                start: date | None = None, capital: int = CAPITALS[0], fmt: str = "score",
                max_weight_pct: int | None = 30, late_join: bool = True, max_members: int = MEMBERS[1],
@@ -450,10 +469,8 @@ class LeagueStore:
         old = self._member(rematch, owner) if rematch else None
         if old is not None and self.status(old, now) != "ended":
             raise ContestError("Chỉ mời lại nhóm của giải đã kết thúc.")
-        if self._active_count(owner, today, owned=True) >= self.cfg.league_max_owned:
-            raise ContestError(f"Bạn đang có {self.cfg.league_max_owned} giải tự tạo chưa kết thúc.")
-        if self._active_count(owner, today, owned=False) >= self.cfg.league_max_joined:
-            raise ContestError(f"Bạn đang tham gia {self.cfg.league_max_joined} giải, hãy chờ một giải kết thúc.")
+        if (issue := self.create_issue(owner, now)) is not None:
+            raise ContestError(issue)
         st = LeagueSettings(duration=duration, sessions=DURATIONS[duration], format=fmt, max_weight_pct=max_weight_pct,
                             late_join=late_join, max_members=max_members,
                             return_span_pct=self.cfg.league_return_span_pct, mdd_span_pct=self.cfg.league_mdd_span_pct)
