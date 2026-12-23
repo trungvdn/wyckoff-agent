@@ -7,7 +7,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Không dùng tiền thật, không khuyến nghị mua bán (bất biến 6): trò chơi chỉ rèn mắt đọc cung cầu theo Wyckoff và kỷ luật. Màn hình chơi ghi rõ "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán".
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
-- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng, Thám Tử, Thống Đốc và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Vòng Quay từ luật bản 2 (23/12/2026) hiện kết quả ngay trên vòng quay; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân.
+- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng, Thám Tử và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Vòng Quay từ luật bản 2 (23/12/2026) hiện kết quả ngay trên vòng quay; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân; Thống Đốc và Tín Hiệu Vĩ Mô từ 23/12/2026 hiện kết quả ngay trên bàn chơi.
 
 ## Mười ba trò chơi
 
@@ -20,7 +20,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 8 | Dự Đoán Phiên Mai | Daily Market Pulse: phiếu 3 câu mỗi phiên (VN-Index, nhóm ngành hút tiền, thanh khoản HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
 | 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, đoán pha trên vòng quay, chia vốn vào 4 lớp tài sản, xử lý cú sốc 10 giây, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
 | 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: mở từng quả cân là chỉ số của doanh nghiệp hư cấu, gõ búa tìm quả rỗng ruột, chốt Rẻ / Hợp lý / Đắt, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
-| 11 | Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất | Điều hành lãi suất qua 6 quý giữ GDP, CPI, tỷ giá trong vùng an toàn; biến cố ngẫu nhiên hoặc khủng hoảng 2008, 2022, [mục dưới](#thống-đốc-ngân-hàng) | Đang mở, `/tro-choi/thong-doc` |
+| 11 | Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất | Gạt cần lãi suất qua 6 quý giữ ba người dân cùng yên (việc làm, giá cả, giá đô la); lãi suất có độ trễ một quý; tin ngẫu nhiên hoặc khủng hoảng 2008, 2022, [mục dưới](#thống-đốc-ngân-hàng) | Đang mở, `/tro-choi/thong-doc` |
 | 12 | Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? | Đọc tin, cắm cờ đoán thuyền ngành nào nổi, thuyền nào chìm theo thứ nó thu và trả, tránh tin nhiễu, rồi thả sóng qua 5 chặng, [mục dưới](#tín-hiệu-vĩ-mô) | Đang mở, `/tro-choi/tin-hieu-vi-mo` |
 | 13 | Thử Thách Bản Lĩnh Vào Lệnh | Tactical Order Simulator: 3 lệnh mỗi ván (phiên ATO, liên tục, ATC), chọn Mua/Bán, LO/ATO/ATC/MP, giá, khối lượng, Tiền mặt hay Margin và luận điểm trong 60 giây, chấm 4 trụ cột, [mục dưới](#thử-thách-bản-lĩnh-vào-lệnh) | Đang mở, `/tro-choi/ban-linh-vao-lenh` |
 | 3 | Thám tử Composite Man | Đánh dấu SC, AR, ST, Spring theo thứ tự trên biểu đồ trước khi hết giờ, đối chiếu engine (dùng lại bài tập đánh dấu `wyckoff/exercises.py`) | Sắp ra mắt |
@@ -465,29 +465,58 @@ Hạt Mầm cộng vào ví chung qua `POST /api/games/plays` (`game = "valuatio
 
 ## Thống Đốc Ngân Hàng
 
-Cân Bằng Lãi Suất. Kế hoạch duyệt ngày 08/12/2026 (thêm hai kịch bản khủng hoảng 2008, 2022 theo yêu cầu người dùng). Trang `/tro-choi/thong-doc`, chạy hết ở trình duyệt, không gọi mạng khi chơi.
+Cân Bằng Lãi Suất. Bản đầu duyệt ngày 08/12/2026; **luật độ trễ** duyệt theo mockup ngày 23/12/2026, nhánh `improve/103-thong-doc-do-tre`. Trang `/tro-choi/thong-doc`, chạy hết ở trình duyệt, chỉ gửi kết quả ván lên ví chung. Luồng: **sảnh chọn kịch bản → 6 quý → tổng kết**.
 
-**Luật** (`web/lib/games/governor.ts`): 6 quý, 45 giây mỗi quyết định, hết giờ tính là Giữ nguyên. Ba quyết định: `[1]` Tăng lãi suất +0,5 điểm %, `[2]` Giữ nguyên, `[3]` Hạ lãi suất -0,5 điểm %; `P` tạm dừng, `Enter` sang quý sau. Mô hình tất định: chỉ số mới = chỉ số cũ + cú sốc của biến cố + tác động của quyết định (`POLICY`: tăng lãi suất làm GDP -0,8, CPI -0,9, tỷ giá -1,8%; hạ thì ngược lại). Vùng an toàn: GDP 5,5–7,5%, CPI 2–4,5%, tỷ giá lệch tối đa ±3% so với đầu ván. Quý kết thúc với cả 3 chỉ số an toàn +5 Hạt Mầm; an toàn đủ 6 quý +20 và danh hiệu "Thống Đốc Bản Lĩnh" (tối đa 50). Danh hiệu khác: 4–5 quý an toàn "Phó Thống Đốc Vững Tay", ít hơn "Thống Đốc Tập Sự". Chơi lại ngay kịch bản khủng hoảng vừa chơi (đã biết đáp án) không cộng Hạt Mầm. Kỷ lục ở `mamola.governor.best`, biến cố đã gặp ở `mamola.governor.seen`.
+Vì sao đổi: ở bản đầu mỗi biến cố có đúng một đáp án, ba chỉ số luôn lệch cùng phía và vạch "sức ép biến cố" gần như chỉ sẵn nút cần bấm. Cái khó thật của chính sách tiền tệ (độ trễ, được bên này mất bên kia) không có trong trò.
 
-**Kịch bản** (`web/lib/games/governorEvents.ts`):
+### Luật
 
-- Biến cố ngẫu nhiên: 6 trong 8 biến cố (Fed tăng lãi suất, tín dụng bất động sản nóng, xuất khẩu giảm, thiên tai, Fed hạ lãi suất, giá dầu tăng vọt, mùa vụ bội thu, kiều hối và FDI kỷ lục), ưu tiên biến cố chưa gặp.
-- Khủng hoảng 2008 (Q4/2007 → Q1/2009) và Khủng hoảng 2022 (Q1/2022 → Q2/2023): 6 quý theo thứ tự lịch sử, sau mỗi quyết định có thẻ Thực tế lịch sử (NHNN đã làm gì), Debriefing có bài học và diễn biến VN-Index (làm tròn). Mốc lãi suất 2022–2023 khớp `SBV_POLICY_DECISIONS`, GDP quý I/2023 khớp `GDP_HISTORY` ở `wyckoff/macro_sources.py`; số 2008 là số thường được dẫn, ghi "khoảng". NHNN 2022 tăng mỗi lần 1 điểm %, trò chơi dùng bước 0,5% và ghi rõ ở thẻ lịch sử.
-- Thanh chỉ số là mô phỏng thu nhỏ, không phải số thật. Cú sốc mỗi biến cố dựng bằng "phần dư sau khi chọn đúng" trừ tác động của quyết định tối ưu. Mô phỏng ngày 08/12/2026 trên mọi hoán vị 6 trong 8 biến cố: chọn tối ưu luôn giữ cả 3 chỉ số an toàn; chọn Giữ nguyên suốt 6 quý chỉ khoảng 16% số ván đạt danh hiệu; sai đúng một quý thì khoảng 16% còn giữ được danh hiệu. Kịch bản 2008: 10/729 tổ hợp quyết định đạt danh hiệu; 2022: 84/729.
-- Không nêu mã cổ phiếu, chỉ nhóm ngành; không khuyến nghị mua bán.
+- **Ba người dân**, mỗi người một mức nguyên từ -4 tới 4: anh thợ (việc làm), chị bán rau (giá cả), chú tàu hàng (giá đô la). Yên ổn khi mức trong -1 tới 1. Không hiện số, chỉ có gương mặt và thước chín ô.
+- **Mỗi quý:** người lệch từ 2 trở lên tự hồi 1 mức → lãi suất quý trước ngấm vào việc làm và giá cả → tin mới đẩy các mức (`shock`) → người chơi quyết định → chốt. Không có đồng hồ.
+- **Cần lãi suất** 5 nấc, mỗi nấc 0,5 điểm %: tăng 1 nấc hạ giá đô la 1 mức **ngay**, hạ việc làm và giá cả 1 mức ở **quý sau**; hạ lãi suất thì ngược lại.
+- **Đô la dự trữ:** bắt đầu 2, tối đa 5; mỗi quý bán 1 (giá đô la -1) hoặc mua 1 (+1).
+- **Trấn an:** 2 lần mỗi nhiệm kỳ, mỗi quý một người, kéo người đó 1 mức về giữa.
+- **Tin đồn quý sau** cho biết tin gì, đẩy ai theo hướng nào, không cho biết độ mạnh.
+- **Mất ghế:** có người ở ±4 khi chốt quý thì nhiệm kỳ dừng.
+- **Hạt Mầm:** quý cả ba cùng yên +5, đủ 6 quý +20 (tối đa 50). Danh hiệu: đủ 6 quý "Thống Đốc Bản Lĩnh", 4–5 "Phó Thống Đốc Vững Tay", ít hơn "Thống Đốc Tập Sự", mất ghế "Rời ghế sớm". Chơi lại ngay kịch bản lịch sử vừa chơi, kể cả qua sảnh, không cộng Hạt Mầm vì đã thấy tin và lời giải.
 
-**Giao diện** (`web/components/games/governor/`), màu chủ đề `--color-game-governor`: Briefing chọn kịch bản; Arena gồm thanh trạng thái (lãi suất điều hành, ví, Hạt Mầm nhiệm kỳ, đồng hồ, 6 ô quý), thẻ biến cố, bàn điều hành 3 thanh (vùng an toàn tô nền, kim chạy theo lò xo framer-motion, vạch đứt "sức ép biến cố" là chỉ số nếu giữ nguyên, không xem trước kết quả khi rê nút để không lộ đáp án), cột 3 nút (điện thoại: thanh 3 nút dính đáy); sau khi chốt là bảng tác động (tối ưu hay chưa, quý an toàn, lời Cố vấn Mamola, phản ứng thường gặp trên thị trường chứng khoán, Thực tế lịch sử). Debriefing: danh hiệu, Hạt Mầm, 3 biểu đồ đường qua 6 quý, nhật ký quý, nút chơi lại, đổi kịch bản, về Sảnh.
+### Lựa chọn tối ưu của hệ thống
 
-Hạt Mầm cộng vào ví chung ở server qua `POST /api/games/plays` (`game = "governor"`, `PLAY_MAX` 50, `DAILY_PLAYS` 10), điểm của bảng xếp hạng là số Hạt Mầm của ván.
+Thêm ngày 23/12/2026. Chốt quý xong, bàn thống đốc hiện lựa chọn của người chơi cạnh lựa chọn của hệ thống kèm lý do từng việc; tổng kết xem lại được từng quý, mở sẵn quý đầu tiên còn cách tốt hơn.
+
+- `advise` (`governorEvents.ts`) duyệt hết mọi quyết định của các quý còn lại, **bắt đầu từ đúng tình hình người chơi đang có**. Xếp theo số quý yên giữ được, bằng nhau thì chọn cách ít lệch, ít việc, giữ lại lượt trấn an. Khoảng 10 ms mỗi quý.
+- `best`, `yours`: số quý yên còn giữ được nếu theo hệ thống, và nếu đi nước của người chơi rồi chơi tối ưu. Bằng nhau thì ghi "tốt ngang nhau", không chê nước khác hệ thống.
+- `reasonsOf` (`governor.ts`) tạo lý do theo luật cố định: bỏ riêng một việc rồi xem ai lệch hơn trong quý này hoặc sau tin quý sau. Không dùng LLM.
+- Hệ thống biết trước các tin sau, người chơi chỉ có tin đồn; giao diện nói rõ điều này.
+
+### Kịch bản
+
+- **Thường:** 6 trong 12 tin hư cấu, ưu tiên tin chưa gặp (`mamola.governor.seen2`). `pickEvents` chỉ phát ván còn từ 3 đường giữ yên đủ 6 quý (`countWins` duyệt hết mọi quyết định).
+- **2008** (Q4/2007 → Q1/2009) và **2022** (Q1/2022 → Q2/2023): 6 quý theo thứ tự lịch sử, chốt xong có dòng Chuyện thật (`fact`), tổng kết có diễn biến VN-Index (`outcome`). Mốc lãi suất 2022–2023 khớp `SBV_POLICY_DECISIONS`, GDP quý I/2023 khớp `GDP_HISTORY` ở `wyckoff/macro_sources.py`; số 2008 là số thường được dẫn. 2008 khó hơn hẳn: chỉ còn 3 trạng thái cuối giữ yên đủ 6 quý.
+- Mức của ba người là mô phỏng thu nhỏ, không phải số thật. Không nêu mã, không khuyến nghị mua bán.
+
+Độ cân bằng, số quý yên trung bình trên 6 ở chế độ Thường (`web/lib/governor.test.mjs` giữ các ngưỡng này):
+
+| Cách chơi | Quý yên |
+|---|---|
+| Để nguyên lãi suất | khoảng 1,8 |
+| Thấy nóng mới tăng, thấy nguội mới hạ | khoảng 1,3 |
+| Tính quý này và hướng của tin đồn quý sau | khoảng 5,7 |
+
+Hạt Mầm cộng vào ví chung qua `POST /api/games/plays` (`game = "governor"`, `PLAY_MAX` 50, `DAILY_PLAYS` 10; `detail.safe` là số quý yên). Kỷ lục trên máy ở `mamola.governor.best2`, tách khỏi điểm luật cũ; Bảng Vàng ở server vẫn tính chung vì mức tối đa không đổi.
 
 ### File
 
 | File | Vai trò |
 |---|---|
-| `web/lib/games/governorEvents.ts` | 8 biến cố, 2 kịch bản khủng hoảng, kiểu `GovEvent`, `Crisis`, `Macro`, `Policy` |
-| `web/lib/games/governor.ts` | Luật, `POLICY`, vùng an toàn `METRICS`, `step`, `resolveQuarter`, thưởng, danh hiệu, chọn bộ, kỷ lục, định dạng |
-| `web/components/games/governor/GovernorGame.tsx` | Điều phối: briefing, quý, đồng hồ, tạm dừng, phím tắt, gửi kết quả lên ví |
-| `web/components/games/governor/GovernorBriefing.tsx`, `GovernorHud.tsx`, `EventCard.tsx`, `MacroGauges.tsx`, `PolicyButtons.tsx`, `ImpactPanel.tsx`, `GovernorDebrief.tsx` | Briefing, thanh trạng thái, thẻ biến cố, bàn điều hành, 3 nút, bảng tác động, tổng kết |
+| `web/lib/games/governorEvents.ts` | Luật, 12 tin, 2 kịch bản, chọn ván giải được; không import để `node --test` chạy được |
+| `web/lib/games/governor.ts` | Nhãn, câu kết quả, bài học, danh hiệu, thưởng, kỷ lục |
+| `web/lib/governor.test.mjs` | Test luật, kịch bản, độ cân bằng (`npm run test:unit`) |
+| `web/components/games/governor/GovernorGame.tsx` | Điều phối các quý, đô la dự trữ, trấn an, gửi kết quả lên ví |
+| `web/components/games/governor/RateLever.tsx`, `PeopleRow.tsx`, `NewsCard.tsx` | Cần gạt lãi suất, ba người dân và thước, thẻ tin và kết quả quý |
+| `web/components/games/governor/AdviceCard.tsx` | So lựa chọn của người chơi với hệ thống, lý do |
+| `web/components/games/governor/Citizen.tsx`, `CityView.tsx` | Tranh người dân, thành phố (màu `--color-gov-*`) |
+| `web/components/games/governor/GovernorLobby.tsx`, `GovernorSummary.tsx` | Sảnh, tổng kết |
 | `web/app/tro-choi/thong-doc/page.tsx` | Trang |
 
 ## Tín Hiệu Vĩ Mô

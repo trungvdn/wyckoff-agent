@@ -1,226 +1,206 @@
-// Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất (#103): biến cố vĩ mô và hai kịch bản khủng hoảng lịch sử (2008, 2022).
+// Thống Đốc Ngân Hàng (#103): luật, tin tức và hai kịch bản lịch sử (2008, 2022). Không import gì để `node --test` chạy được.
 //
-// Mỗi biến cố có cú sốc `shock` lên 3 chỉ số mô phỏng (GDP %, CPI %, tỷ giá % so với đầu ván; tỷ giá dương là VND mất giá)
-// và quyết định tối ưu `best`. Cú sốc dựng bằng: phần dư sau khi chọn đúng trừ đi tác động của quyết định tối ưu
-// (POLICY ở governor.ts), nên chọn đúng thì chỉ số quay về gần chỗ cũ ở mọi thứ tự biến cố. Đã mô phỏng trên mọi hoán vị
-// 6 trong 8 biến cố: chọn tối ưu luôn giữ cả 3 chỉ số trong vùng an toàn; chọn Giữ nguyên suốt 6 quý chỉ khoảng 16% số ván
-// đạt danh hiệu (tests: không có, mô phỏng ghi trong docs/games.md#thống-đốc-ngân-hàng).
+// Ba người dân, mỗi người một mức từ -4 tới 4: anh thợ (việc làm), chị bán rau (giá cả), chú tàu hàng (giá đô la). Yên ổn khi
+// mức nằm trong -1..1, chạm ±4 lúc chốt quý thì mất ghế. Độ trễ là cốt lõi: tăng lãi suất hạ giá đô la NGAY, còn việc làm và
+// giá cả tới QUÝ SAU mới nguội. Đầu mỗi quý, người đang lệch từ 2 trở lên tự hồi 1 mức. docs/games.md#thống-đốc-ngân-hàng.
 //
-// Thanh chỉ số là mô phỏng thu nhỏ, không phải số thật. Số lịch sử thật chỉ nằm trong `history` của kịch bản khủng hoảng;
-// mốc lãi suất 2022–2023 khớp SBV_POLICY_DECISIONS ở wyckoff/macro_sources.py, GDP quý I/2023 khớp GDP_HISTORY. Không nêu
-// mã cổ phiếu, chỉ nhóm ngành; không khuyến nghị mua bán.
+// Tin ở chế độ thường là hư cấu. Số lịch sử thật chỉ nằm trong `fact`, `outcome`; mốc lãi suất 2022–2023 khớp
+// SBV_POLICY_DECISIONS, GDP quý I/2023 khớp GDP_HISTORY ở wyckoff/macro_sources.py. Không nêu mã, không khuyến nghị mua bán.
 
-export type Policy = "up" | "hold" | "cut";
-/** Ba chỉ số mô phỏng: GDP (%/năm), CPI (%/năm), tỷ giá (% thay đổi so với đầu ván, dương là VND mất giá) */
-export type Macro = { gdp: number; cpi: number; fx: number };
-
-export type GovEvent = {
+/** [việc làm, giá cả, giá đô la] */
+export type Levels = [number, number, number];
+export type NewsIcon = "dollar" | "house" | "box" | "storm" | "oil" | "harvest" | "crane" | "travel" | "shop" | "gold" | "bank";
+export type NewsEvent = {
   id: string;
-  /** Nhãn thời gian: "Toàn cầu" / "Việt Nam" ở chế độ ngẫu nhiên, quý lịch sử ở kịch bản khủng hoảng */
-  when: string;
-  scope: "Việt Nam" | "Toàn cầu";
   title: string;
-  /** Một câu bối cảnh trên thẻ biến cố */
-  brief: string;
-  shock: Macro;
-  best: Policy;
-  /** Lời Cố vấn Paper2Pro: vì sao quyết định tối ưu đúng */
-  lesson: string;
-  /** Phản ứng thường gặp của thị trường chứng khoán (nhóm ngành, không mã) */
-  market: string;
-  /** Chỉ có ở kịch bản khủng hoảng: NHNN đã làm gì thật */
-  history?: string;
+  note: string;
+  icon: NewsIcon;
+  shock: Levels;
+  /** Kịch bản lịch sử: quý và việc Ngân hàng Nhà nước đã làm thật */
+  when?: string;
+  fact?: string;
 };
+
+export const QUARTERS = 6;
+export const EDGE = 4;
+export const MAX_RESERVE = 5;
+export const START_RESERVE = 2;
+export const START_CALM = 2;
+export const RATE_STEP = 0.5;
+export const MIN_RATE = 0.5;
+export const NOTCHES = [-2, -1, 0, 1, 2] as const;
+
+export type State = { levels: Levels; reserve: number; calm: number; rate: number; /** Nấc lãi suất quý trước, chưa ngấm */ pending: number };
+/** dollar: -1 bán, 1 mua · calm: người được trấn an, -1 là không ai */
+export type Plan = { notch: number; dollar: number; calm: number };
+export const NO_PLAN: Plan = { notch: 0, dollar: 0, calm: -1 };
+
+const clamp = (x: number) => Math.max(-EDGE, Math.min(EDGE, x));
+const map3 = (l: Levels, fn: (x: number, i: number) => number): Levels => [fn(l[0], 0), fn(l[1], 1), fn(l[2], 2)];
+
+export const isCalm = (x: number) => Math.abs(x) <= 1;
+export const allCalm = (l: Levels) => l.every(isCalm);
+/** Người nổi giận (chạm ±4), -1 là không ai */
+export const angryOne = (l: Levels) => l.findIndex((x) => Math.abs(x) === EDGE);
+
+export const startState = (rate: number): State => ({ levels: [0, 0, 0], reserve: START_RESERVE, calm: START_CALM, rate, pending: 0 });
+
+/** Đầu quý, trước khi có tin: người lệch nhiều tự hồi một mức, lãi suất quý trước ngấm vào việc làm và giá cả */
+export function soak(s: State): State {
+  return { ...s, pending: 0, levels: map3(s.levels, (x, i) => clamp((Math.abs(x) >= 2 ? x - Math.sign(x) : x) - (i < 2 ? s.pending : 0))) };
+}
+export const hit = (s: State, shock: Levels): State => ({ ...s, levels: map3(s.levels, (x, i) => clamp(x + shock[i])) });
+
+export function canPlan(s: State, p: Plan): boolean {
+  if (p.dollar < 0 && s.reserve < 1) return false;
+  if (p.dollar > 0 && s.reserve >= MAX_RESERVE) return false;
+  if (p.notch && s.rate + p.notch * RATE_STEP < MIN_RATE) return false;
+  return p.calm < 0 || (s.calm > 0 && dollarMove(s.levels, p)[p.calm] !== 0);
+}
+const dollarMove = (l: Levels, p: Plan): Levels => [l[0], l[1], clamp(l[2] - p.notch + p.dollar)];
+
+/** Áp quyết định: đô la đổi ngay, trấn an kéo một người một mức về giữa, lãi suất chờ ngấm quý sau */
+export function applyPlan(s: State, p: Plan): State {
+  const levels = map3(dollarMove(s.levels, p), (x, i) => (i === p.calm ? x - Math.sign(x) : x));
+  return { levels, reserve: s.reserve + p.dollar, calm: s.calm - (p.calm >= 0 ? 1 : 0), rate: s.rate + p.notch * RATE_STEP, pending: p.notch };
+}
+
+/** Số trạng thái cuối giữ cả ba yên đủ các quý; 0 là không giải được */
+export function countWins(shocks: Levels[], rate = RANDOM_RATE): number {
+  let front = [startState(rate)];
+  for (const shock of shocks) {
+    const next = new Map<string, State>();
+    for (const before of front) {
+      const s = hit(soak(before), shock);
+      for (const notch of NOTCHES) for (const dollar of [-1, 0, 1]) for (const calm of [-1, 0, 1, 2]) {
+        const p = { notch, dollar, calm };
+        if (!canPlan(s, p)) continue;
+        const after = applyPlan(s, p);
+        if (allCalm(after.levels)) next.set(`${after.levels}|${after.reserve}|${after.calm}|${after.pending}|${after.rate}`, after);
+      }
+    }
+    front = [...next.values()];
+  }
+  return front.length;
+}
+
+export const RANDOM_RATE = 4.5;
+export const EVENTS: NewsEvent[] = [
+  { id: "fed-hike", title: "Mỹ tăng lãi suất", note: "Tiền ngoại rút về Mỹ", icon: "dollar", shock: [0, 0, 2] },
+  { id: "credit", title: "Sốt đất, vay dễ", note: "Nhà nhà vay tiền mua đất", icon: "house", shock: [2, 1, 0] },
+  { id: "export", title: "Đơn hàng xuất khẩu tụt", note: "Nhà máy cắt ca", icon: "box", shock: [-2, 0, 1] },
+  { id: "storm", title: "Bão lớn đổ bộ", note: "Đường đứt, hàng khan", icon: "storm", shock: [-1, 2, 0] },
+  { id: "fed-cut", title: "Mỹ hạ lãi suất", note: "Đô la mất giá khắp nơi", icon: "dollar", shock: [0, 0, -2] },
+  { id: "oil", title: "Giá dầu tăng vọt", note: "Xăng kéo mọi thứ lên theo", icon: "oil", shock: [-1, 2, 1] },
+  { id: "harvest", title: "Mùa vụ bội thu", note: "Rau củ đầy chợ", icon: "harvest", shock: [0, -2, 0] },
+  { id: "fdi", title: "Nhà máy ngoại đổ vào", note: "Đô la chảy về", icon: "crane", shock: [1, 0, -2] },
+  { id: "tourism", title: "Khách du lịch kín phòng", note: "Hàng quán đông nghịt", icon: "travel", shock: [1, 1, -1] },
+  { id: "weak-demand", title: "Dân thắt chặt chi tiêu", note: "Chợ vắng, tiệm ế", icon: "shop", shock: [-1, -2, 0] },
+  { id: "stimulus", title: "Đẩy mạnh xây cầu đường", note: "Công trường khắp nơi", icon: "crane", shock: [2, 1, 1] },
+  { id: "gold-rush", title: "Dân đổ đi mua vàng", note: "Ai cũng sợ tiền mất giá", icon: "gold", shock: [0, 1, 2] },
+];
 
 export type CrisisId = "2008" | "2022";
-export type Crisis = {
-  id: CrisisId;
-  name: string;
-  period: string;
-  tagline: string;
-  start: Macro;
-  /** Lãi suất điều hành đầu kịch bản, lấy theo mốc thật gần nhất */
-  startRate: number;
-  rateName: string;
-  events: GovEvent[];
-  /** Bài học tổng kết và diễn biến VN-Index (làm tròn) */
-  outcome: string;
+export type Mode = "random" | CrisisId;
+export type Crisis = { id: CrisisId; rate: number; events: NewsEvent[]; outcome: string };
+
+export const CRISES: Record<CrisisId, Crisis> = {
+  "2008": {
+    id: "2008", rate: 8.25,
+    outcome: "VN-Index từ khoảng 930 điểm cuối 2007 xuống đáy khoảng 235 điểm tháng 2/2009, rồi hồi phục khi tiền rẻ quay lại.",
+    events: [
+      { id: "08-1", when: "Q4/2007", title: "Tiền ngoại ồ ạt vào", note: "Vừa gia nhập WTO", icon: "travel", shock: [1, 1, -1], fact: "Ngân hàng Nhà nước bắt đầu siết tín dụng." },
+      { id: "08-2", when: "Q1/2008", title: "Gạo, xăng cùng tăng giá", note: "Dân lo tích trữ", icon: "oil", shock: [0, 2, 1], fact: "Các ngân hàng phải mua 20.300 tỷ đồng tín phiếu bắt buộc." },
+      { id: "08-3", when: "Q2/2008", title: "Lạm phát vượt 20%", note: "Dân bỏ tiền đồng mua vàng", icon: "gold", shock: [-1, 1, 2], fact: "Lãi suất cơ bản được nâng lên 14%." },
+      { id: "08-4", when: "Q3/2008", title: "Giá dầu quay đầu giảm", note: "Chợ dịu dần", icon: "oil", shock: [0, -1, 0], fact: "Lãi suất cơ bản giữ nguyên 14%." },
+      { id: "08-5", when: "Q4/2008", title: "Lehman Brothers sụp đổ", note: "Xuất khẩu lao dốc", icon: "bank", shock: [-2, -1, 0], fact: "Lãi suất cơ bản hạ từ 14% xuống 8,5%." },
+      { id: "08-6", when: "Q1/2009", title: "Cả thế giới suy thoái", note: "Nhà máy thiếu đơn", icon: "box", shock: [-1, -2, 1], fact: "Lãi suất cơ bản hạ tiếp xuống 7%." },
+    ],
+  },
+  "2022": {
+    id: "2022", rate: 4,
+    outcome: "VN-Index từ khoảng 1.500 điểm đầu 2022 xuống dưới 900 điểm tháng 11/2022, rồi hồi phục dần khi lãi suất hạ từ tháng 3/2023.",
+    events: [
+      { id: "22-1", when: "Q1/2022", title: "Mở cửa sau Covid", note: "Hàng quán đông lại", icon: "travel", shock: [1, 1, 0], fact: "Lãi suất tái cấp vốn giữ ở 4%." },
+      { id: "22-2", when: "Q2/2022", title: "Mỹ tăng lãi suất mạnh", note: "Đô la lên giá", icon: "dollar", shock: [0, 1, 1], fact: "Ngân hàng Nhà nước bán đô la dự trữ, chưa tăng lãi suất." },
+      { id: "22-3", when: "Q3/2022", title: "Đô la cao nhất 20 năm", note: "Dự trữ vơi nhanh", icon: "dollar", shock: [1, 0, 2], fact: "Lãi suất tái cấp vốn tăng từ 4% lên 5%." },
+      { id: "22-4", when: "Q4/2022", title: "Dân xếp hàng rút tiền", note: "Một ngân hàng gặp chuyện", icon: "bank", shock: [0, 1, 2], fact: "Lãi suất tái cấp vốn tăng tiếp lên 6%." },
+      { id: "22-5", when: "Q1/2023", title: "Đơn hàng biến mất", note: "GDP quý I chỉ tăng 3,41%", icon: "box", shock: [-2, -1, -1], fact: "Lãi suất tái cấp vốn bắt đầu hạ, còn 5,5%." },
+      { id: "22-6", when: "Q2/2023", title: "Doanh nghiệp ngại vay", note: "Tiền nằm im trong ngân hàng", icon: "shop", shock: [-1, -1, -1], fact: "Lãi suất tái cấp vốn hạ còn 4,5%." },
+    ],
+  },
 };
 
-/** Chế độ ngẫu nhiên: lấy 6 trong 8 biến cố, ưu tiên biến cố chưa gặp */
-export const RANDOM_START: Macro = { gdp: 6.5, cpi: 3.3, fx: 0 };
-export const RANDOM_START_RATE = 4.5;
+/** Ván phát ra phải còn từ 3 đường giữ yên đủ sáu quý */
+export const MIN_WINS = 3;
 
-export const EVENTS: GovEvent[] = [
-  {
-    id: "fed-hike", when: "Toàn cầu", scope: "Toàn cầu", title: "Fed tăng lãi suất mạnh, đồng USD lên giá",
-    brief: "Chênh lệch lãi suất USD và VND thu hẹp, vốn ngoại rút ra, giá hàng nhập khẩu tính bằng VND tăng theo.",
-    shock: { gdp: 0.6, cpi: 0.8, fx: 2.0 }, best: "up",
-    lesson: "Khi Fed tăng lãi suất, giữ lãi suất VND đứng yên làm dòng vốn chảy ra và tỷ giá bị đẩy lên. Tăng lãi suất giữ được sức hấp dẫn của VND và chặn lạm phát nhập khẩu.",
-    market: "Khối ngoại thường bán ròng; nhóm ngân hàng, chứng khoán chịu áp lực; doanh nghiệp vay nợ USD lỗ tỷ giá.",
-  },
-  {
-    id: "credit-boom", when: "Việt Nam", scope: "Việt Nam", title: "Tín dụng bất động sản tăng quá nóng",
-    brief: "Dư nợ cho vay mua nhà, đất tăng nhanh gấp đôi tăng trưởng kinh tế, giá đất ở nhiều nơi tăng dựng đứng.",
-    shock: { gdp: 0.9, cpi: 1.0, fx: 1.5 }, best: "up",
-    lesson: "Tín dụng nóng đẩy cả tăng trưởng lẫn lạm phát vượt vùng an toàn. Tăng lãi suất sớm hạ nhiệt trước khi thành bong bóng, đỡ phải phanh gấp về sau.",
-    market: "Nhóm bất động sản và ngân hàng nhạy nhất với lãi suất: định giá thường điều chỉnh khi chi phí vốn tăng.",
-  },
-  {
-    id: "export-drop", when: "Việt Nam", scope: "Việt Nam", title: "Đơn hàng xuất khẩu sụt giảm",
-    brief: "Thị trường Mỹ, EU giảm nhập khẩu, nhà máy dệt may, gỗ, điện tử cắt ca. Nhập khẩu nguyên liệu cũng giảm theo.",
-    shock: { gdp: -0.9, cpi: -0.9, fx: -1.4 }, best: "cut",
-    lesson: "Cầu bên ngoài yếu kéo tăng trưởng và lạm phát cùng xuống. Hạ lãi suất kích cầu trong nước, bù phần hụt của xuất khẩu.",
-    market: "Nhóm dệt may, thủy sản, gỗ thường phản ánh tin xấu trước; khi lãi suất hạ, nhóm tiêu dùng nội địa được chú ý hơn.",
-  },
-  {
-    id: "supply-shock", when: "Việt Nam", scope: "Việt Nam", title: "Thiên tai làm đứt gãy chuỗi cung ứng",
-    brief: "Bão lớn làm nhiều khu công nghiệp ngừng sản xuất hàng tuần, tiêu dùng chững lại.",
-    shock: { gdp: -1.0, cpi: -0.5, fx: -1.5 }, best: "cut",
-    lesson: "Ưu tiên đỡ tăng trưởng và chấp nhận lạm phát nhích nhẹ: sản xuất phục hồi thì giá cả tự về. Tăng lãi suất lúc này làm doanh nghiệp đã khó càng khó hơn.",
-    market: "Nhóm vật liệu xây dựng, hạ tầng thường được chú ý khi bắt đầu tái thiết; nhóm bảo hiểm chịu chi bồi thường.",
-  },
-  {
-    id: "fed-cut", when: "Toàn cầu", scope: "Toàn cầu", title: "Fed bắt đầu chu kỳ hạ lãi suất",
-    brief: "USD suy yếu trên toàn cầu, áp lực tỷ giá của các nước mới nổi giảm hẳn.",
-    shock: { gdp: -0.6, cpi: -0.8, fx: -2.1 }, best: "cut",
-    lesson: "Áp lực tỷ giá giảm mở ra dư địa nới lỏng. Hạ lãi suất hỗ trợ tăng trưởng mà không sợ VND mất giá.",
-    market: "Dòng vốn ngoại thường quay lại các thị trường mới nổi; nhóm chứng khoán, bất động sản hưởng lợi khi lãi suất giảm.",
-  },
-  {
-    id: "oil-spike", when: "Toàn cầu", scope: "Toàn cầu", title: "Giá dầu thế giới tăng vọt",
-    brief: "Căng thẳng ở Trung Đông đẩy giá dầu Brent tăng mạnh trong một tháng, giá xăng trong nước điều chỉnh tăng.",
-    shock: { gdp: -0.4, cpi: 0.6, fx: 0.3 }, best: "hold",
-    lesson: "Đây là cú sốc cung: tăng lãi suất không làm giá dầu giảm mà chỉ làm tăng trưởng yếu thêm. Giữ nguyên và theo dõi lạm phát lõi.",
-    market: "Nhóm dầu khí thường hưởng lợi; hàng không, vận tải, nhựa chịu áp lực chi phí đầu vào.",
-  },
-  {
-    id: "harvest", when: "Việt Nam", scope: "Việt Nam", title: "Mùa vụ bội thu, giá lương thực giảm",
-    brief: "Sản lượng lúa, rau quả tăng mạnh, giá thực phẩm giảm, CPI tháng này thấp hơn dự kiến.",
-    shock: { gdp: 0.1, cpi: -0.6, fx: 0 }, best: "hold",
-    lesson: "Bẫy quen thuộc: lạm phát giảm vì yếu tố mùa vụ chỉ là tạm thời, không phải lý do để hạ lãi suất. Giữ nguyên chờ số liệu các tháng sau.",
-    market: "Nhóm phân bón, xuất khẩu gạo biến động theo giá nông sản; chỉ số chung ít phản ứng với tin tạm thời.",
-  },
-  {
-    id: "fdi-inflow", when: "Việt Nam", scope: "Việt Nam", title: "Kiều hối và FDI đổ về kỷ lục",
-    brief: "Vốn FDI giải ngân và kiều hối dịp cuối năm cao nhất nhiều năm, ngoại tệ dồi dào trên thị trường.",
-    shock: { gdp: 0.3, cpi: -0.1, fx: -1.2 }, best: "hold",
-    lesson: "Ngoại tệ dồi dào là lúc NHNN mua vào để tăng dự trữ, không cần đổi lãi suất. Dự trữ dày là tấm đệm cho lần Fed tăng lãi suất kế tiếp.",
-    market: "VND ổn định có lợi cho doanh nghiệp vay nợ USD; nhóm khu công nghiệp được chú ý khi FDI tăng.",
-  },
-];
+function shuffle<T>(xs: readonly T[]): T[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 
-export const CRISES: Crisis[] = [
-  {
-    id: "2008", name: "Khủng hoảng 2008", period: "Q4/2007 → Q1/2009",
-    tagline: "Lạm phát phi mã trong nước, rồi khủng hoảng tài chính toàn cầu.",
-    start: { gdp: 6.8, cpi: 3.4, fx: 0 }, startRate: 8.25, rateName: "Lãi suất cơ bản",
-    outcome: "VN-Index từ khoảng 930 điểm cuối 2007 xuống khoảng 315 điểm cuối 2008, đáy khoảng 235 điểm tháng 2/2009. Thắt chặt đúng lúc kéo lạm phát xuống; nới lỏng nhanh khi khủng hoảng toàn cầu nổ ra giúp tránh suy thoái sâu.",
-    events: [
-      {
-        id: "08-q4-2007", when: "Q4/2007", scope: "Việt Nam", title: "Tín dụng và vốn ngoại tăng nóng",
-        brief: "Sau khi gia nhập WTO, vốn ngoại đổ vào, tín dụng tăng rất nhanh, chứng khoán vừa qua đỉnh bong bóng đầu năm 2007.",
-        shock: { gdp: 0.9, cpi: 1.1, fx: 1.4 }, best: "up",
-        lesson: "Tiền vào nhanh hơn sức hấp thụ của nền kinh tế là mầm mống lạm phát. Siết sớm rẻ hơn siết muộn.",
-        market: "Nhóm ngân hàng, chứng khoán, bất động sản tăng nóng nhờ tín dụng dễ dãi, cũng là nhóm giảm sâu nhất khi bị siết.",
-        history: "NHNN tăng tỷ lệ dự trữ bắt buộc, siết cho vay đầu tư chứng khoán. VN-Index đã lên đỉnh khoảng 1.170 điểm tháng 3/2007.",
-      },
-      {
-        id: "08-q1-2008", when: "Q1/2008", scope: "Việt Nam", title: "CPI tăng tốc vì giá lương thực, xăng dầu",
-        brief: "Giá gạo, thịt, xăng dầu cùng tăng mạnh; lạm phát kỳ vọng của người dân bắt đầu bùng lên.",
-        shock: { gdp: 0.9, cpi: 1.1, fx: 2.0 }, best: "up",
-        lesson: "Khi lạm phát kỳ vọng đã hình thành, chần chừ sẽ phải trả giá đắt hơn. Phải hút bớt tiền ra khỏi lưu thông.",
-        market: "Thanh khoản thị trường chứng khoán co lại nhanh khi ngân hàng thiếu vốn và lãi suất huy động bị đẩy lên.",
-        history: "Tháng 3/2008 NHNN bắt các ngân hàng mua 20.300 tỷ đồng tín phiếu bắt buộc, tiếp tục tăng dự trữ bắt buộc.",
-      },
-      {
-        id: "08-q2-2008", when: "Q2/2008", scope: "Việt Nam", title: "Lạm phát vượt 20%, tỷ giá căng thẳng",
-        brief: "CPI so cùng kỳ lên trên 20%, nhập siêu lớn, giá USD trên thị trường tự do cao hơn nhiều so với giá niêm yết.",
-        shock: { gdp: 0.7, cpi: 0.8, fx: 2.2 }, best: "up",
-        lesson: "Lãi suất thực âm sâu khiến người dân rút tiền đồng mua vàng, USD. Tăng lãi suất mạnh để lãi suất thực trở lại dương.",
-        market: "Lãi suất huy động có lúc lên gần 20%/năm; cổ phiếu mất sức hút so với gửi tiết kiệm, nhóm bất động sản chịu áp lực bán.",
-        history: "NHNN nâng lãi suất cơ bản từ 8,75% lên 12% (5/2008) rồi 14% (6/2008), nới biên độ tỷ giá. CPI so cùng kỳ đạt đỉnh khoảng 28% tháng 8/2008.",
-      },
-      {
-        id: "08-q3-2008", when: "Q3/2008", scope: "Toàn cầu", title: "Lạm phát lên đỉnh, giá dầu bắt đầu hạ",
-        brief: "Giá dầu thế giới quay đầu giảm từ đỉnh gần 150 USD/thùng, CPI tháng bắt đầu chậm lại.",
-        shock: { gdp: -0.2, cpi: -0.3, fx: 0.2 }, best: "hold",
-        lesson: "Chính sách cần thời gian để ngấm. Lạm phát vừa chậm lại thì giữ nguyên, chưa nới vội cũng chưa siết thêm.",
-        market: "Thị trường chứng khoán có nhịp hồi ngắn khi lạm phát qua đỉnh, nhưng niềm tin chưa trở lại.",
-        history: "NHNN giữ lãi suất cơ bản 14% suốt quý III/2008.",
-      },
-      {
-        id: "08-q4-2008", when: "Q4/2008", scope: "Toàn cầu", title: "Lehman Brothers sụp đổ, xuất khẩu lao dốc",
-        brief: "Khủng hoảng tài chính Mỹ lan ra toàn cầu, đơn hàng xuất khẩu của Việt Nam giảm mạnh, doanh nghiệp cắt giảm lao động.",
-        shock: { gdp: -0.9, cpi: -1.1, fx: -1.7 }, best: "cut",
-        lesson: "Rủi ro đổi chiều: từ lạm phát sang suy thoái. Hạ lãi suất nhanh để giữ dòng vốn cho doanh nghiệp.",
-        market: "VN-Index tiếp tục giảm theo chứng khoán thế giới; nhóm xuất khẩu chịu tác động trực tiếp nhất.",
-        history: "NHNN hạ lãi suất cơ bản liên tiếp từ 21/10/2008, từ 14% xuống 8,5% vào cuối tháng 12/2008.",
-      },
-      {
-        id: "08-q1-2009", when: "Q1/2009", scope: "Việt Nam", title: "Suy thoái toàn cầu, tăng trưởng chậm lại",
-        brief: "Kinh tế thế giới suy thoái, tăng trưởng quý I của Việt Nam thấp nhất trong nhiều năm.",
-        shock: { gdp: -0.7, cpi: -0.9, fx: -2.0 }, best: "cut",
-        lesson: "Nới lỏng tiền tệ phối hợp với gói kích thích tài khóa giúp nền kinh tế qua đáy sớm hơn.",
-        market: "VN-Index tạo đáy khoảng 235 điểm tháng 2/2009 rồi hồi phục mạnh trong năm 2009 khi tiền rẻ quay lại.",
-        history: "NHNN hạ lãi suất cơ bản xuống 7% (2/2009); Chính phủ triển khai gói hỗ trợ lãi suất 4% cho vay vốn lưu động.",
-      },
-    ],
-  },
-  {
-    id: "2022", name: "Khủng hoảng 2022", period: "Q1/2022 → Q2/2023",
-    tagline: "Fed tăng lãi suất nhanh nhất 40 năm, thị trường trái phiếu doanh nghiệp đóng băng.",
-    start: { gdp: 6.3, cpi: 2.8, fx: 0 }, startRate: 4.0, rateName: "Lãi suất tái cấp vốn",
-    outcome: "VN-Index từ khoảng 1.500 điểm đầu 2022 xuống dưới 900 điểm tháng 11/2022. Nhóm bất động sản và chứng khoán chịu ảnh hưởng nặng nhất khi lãi suất và rủi ro trái phiếu cùng tăng; khi NHNN hạ lãi suất từ tháng 3/2023, thị trường hồi phục dần.",
-    events: [
-      {
-        id: "22-q1-2022", when: "Q1/2022", scope: "Toàn cầu", title: "Phục hồi sau Covid, chiến sự Nga–Ukraine đẩy giá dầu",
-        brief: "Kinh tế mở cửa trở lại, giá năng lượng và nguyên liệu thế giới tăng mạnh từ cuối tháng 2.",
-        shock: { gdp: 0.3, cpi: 0.3, fx: 0.2 }, best: "hold",
-        lesson: "Phục hồi còn non, lạm phát trong nước vẫn thấp: ưu tiên giữ nguyên để hỗ trợ phục hồi.",
-        market: "Nhóm dầu khí, phân bón, thép tăng mạnh theo giá hàng hóa; thị trường chung dao động quanh vùng đỉnh.",
-        history: "NHNN giữ lãi suất tái cấp vốn 4%, mức thấp từ thời Covid, ưu tiên phục hồi kinh tế.",
-      },
-      {
-        id: "22-q2-2022", when: "Q2/2022", scope: "Toàn cầu", title: "Fed tăng 0,75 điểm %, vụ hủy trái phiếu Tân Hoàng Minh",
-        brief: "Fed tăng lãi suất mạnh nhất từ 1994, USD lên giá. Trong nước, một đợt phát hành trái phiếu lớn bị hủy, niềm tin trái phiếu doanh nghiệp lung lay.",
-        shock: { gdp: -0.1, cpi: 0.1, fx: 0.9 }, best: "hold",
-        lesson: "Tỷ giá mới căng nhẹ: dùng dự trữ ngoại hối can thiệp trước, chưa cần tăng lãi suất làm khó phục hồi.",
-        market: "Nhóm bất động sản, chứng khoán giảm mạnh khi kênh huy động trái phiếu bị siết; khối ngoại thận trọng hơn.",
-        history: "NHNN bán ngoại tệ can thiệp tỷ giá, chưa đổi lãi suất điều hành.",
-      },
-      {
-        id: "22-q3-2022", when: "Q3/2022", scope: "Toàn cầu", title: "Fed tiếp tục tăng, dự trữ ngoại hối giảm",
-        brief: "Fed tăng lãi suất liên tiếp, chỉ số USD lên cao nhất 20 năm; dự trữ ngoại hối của Việt Nam giảm sau nhiều tháng bán can thiệp.",
-        shock: { gdp: 0.8, cpi: 1.0, fx: 1.4 }, best: "up",
-        lesson: "Dự trữ ngoại hối có hạn. Khi không thể bán mãi, phải tăng lãi suất để giữ giá trị VND.",
-        market: "Nhóm ngân hàng, chứng khoán chịu áp lực; doanh nghiệp vay nợ USD ghi nhận lỗ tỷ giá.",
-        history: "NHNN tăng lãi suất tái cấp vốn từ 4% lên 5% (22/9/2022), mỗi lần tăng 1 điểm %; trò chơi dùng bước 0,5%.",
-      },
-      {
-        id: "22-q4-2022", when: "Q4/2022", scope: "Việt Nam", title: "Sự kiện SCB – Vạn Thịnh Phát, VND mất giá",
-        brief: "Người dân xếp hàng rút tiền tại một ngân hàng, thanh khoản hệ thống căng thẳng, lãi suất liên ngân hàng tăng vọt.",
-        shock: { gdp: 0.7, cpi: 0.9, fx: 1.6 }, best: "up",
-        lesson: "Tỷ giá và niềm tin cùng chao đảo: tiếp tục tăng lãi suất giữ VND, đồng thời bơm thanh khoản cho hệ thống ngân hàng.",
-        market: "VN-Index xuống dưới 900 điểm tháng 11/2022; nhóm bất động sản, chứng khoán giảm sâu nhất.",
-        history: "NHNN tăng tiếp lên 6% (25/10/2022) và nới biên độ tỷ giá lên ±5% (17/10/2022).",
-      },
-      {
-        id: "22-q1-2023", when: "Q1/2023", scope: "Việt Nam", title: "Tăng trưởng quý I chỉ khoảng 3,4%",
-        brief: "Đơn hàng xuất khẩu giảm, doanh nghiệp bất động sản khó đảo nợ trái phiếu; tỷ giá đã hạ nhiệt khi Fed chậm lại.",
-        shock: { gdp: -1.1, cpi: -0.8, fx: -1.6 }, best: "cut",
-        lesson: "Tỷ giá ổn định trở lại là tín hiệu có dư địa nới lỏng. Hạ lãi suất để cứu tăng trưởng.",
-        market: "Thị trường chứng khoán bắt đầu tạo đáy khi lãi suất đổi chiều; nhóm chứng khoán thường phản ứng sớm nhất.",
-        history: "NHNN hạ lãi suất tái cấp vốn từ 6% xuống 5,5% (31/3/2023), sau lần hạ lãi suất tái chiết khấu 14/3/2023. GDP quý I/2023 tăng 3,41%.",
-      },
-      {
-        id: "22-q2-2023", when: "Q2/2023", scope: "Việt Nam", title: "Doanh nghiệp khó khăn, tín dụng tăng chậm",
-        brief: "Doanh nghiệp thiếu đơn hàng, ngại vay; tín dụng nửa đầu năm tăng thấp so với kế hoạch.",
-        shock: { gdp: -0.6, cpi: -1.1, fx: -2.0 }, best: "cut",
-        lesson: "Cầu tín dụng yếu thì cần hạ lãi suất tiếp và đủ lâu để doanh nghiệp quay lại vay vốn.",
-        market: "Thanh khoản thị trường cải thiện; nhóm bất động sản, chứng khoán hồi phục theo kỳ vọng lãi suất thấp.",
-        history: "NHNN hạ tiếp xuống 5% (23/5/2023) và 4,5% (16/6/2023).",
-      },
-    ],
-  },
-];
+/** Sáu tin: 30 lần đầu lấy tin chưa gặp trước, sau đó trộn tự do; hết lượt thử thì dùng bộ dự phòng đã kiểm */
+export function pickEvents(seen: readonly string[] = []): NewsEvent[] {
+  for (let i = 0; i < 200; i += 1) {
+    const pool = shuffle(EVENTS);
+    const six = i < 30 ? shuffle([...pool.filter((e) => !seen.includes(e.id)), ...pool.filter((e) => seen.includes(e.id))].slice(0, QUARTERS)) : pool.slice(0, QUARTERS);
+    if (countWins(six.map((e) => e.shock)) >= MIN_WINS) return six;
+  }
+  return FALLBACK.map((id) => EVENTS.find((e) => e.id === id)!);
+}
+export const FALLBACK = ["fed-cut", "weak-demand", "stimulus", "export", "gold-rush", "credit"];
+
+// ---------- Lựa chọn tối ưu của hệ thống ----------
+
+/** Mọi quyết định có thể có trong một quý */
+const PLANS: Plan[] = NOTCHES.flatMap((notch) => [0, -1, 1].flatMap((dollar) => [-1, 0, 1, 2].map((calm) => ({ notch, dollar, calm }))));
+
+/**
+ * Điểm một quý: 100 cho quý cả ba cùng yên, trừ nhẹ theo chỗ lệch và số việc phải làm. Tổng phần trừ của sáu quý luôn dưới 100
+ * nên số quý yên quyết định trước, phần trừ chỉ phân xử khi bằng nhau: ít lệch, ít tay chân, giữ lại lượt trấn an.
+ */
+const quarterScore = (l: Levels, p: Plan) =>
+  (allCalm(l) ? 100 : 0) - l.reduce((n, x) => n + Math.max(0, Math.abs(x) - 1), 0) - (Math.abs(p.notch) + Math.abs(p.dollar) + (p.calm >= 0 ? 2 : 0)) * 0.5;
+
+export type Advice = {
+  plan: Plan;
+  /** Số quý yên còn giữ được tính từ quý này: đi theo hệ thống, và đi nước của bạn rồi mới chơi tối ưu */
+  best: number;
+  yours: number;
+};
+
+/**
+ * Duyệt hết mọi quyết định của các quý còn lại. `shocks[0]` là tin quý này, đã cộng vào `s`; hệ thống biết trước các tin sau,
+ * người chơi chỉ biết hướng của tin đồn.
+ */
+export function advise(s: State, shocks: Levels[], mine: Plan): Advice {
+  const memo = new Map<number, number>();
+  const valueOf = (at: State, p: Plan, i: number): number => {
+    const after = applyPlan(at, p);
+    const now = quarterScore(after.levels, p);
+    return angryOne(after.levels) >= 0 || i + 1 >= shocks.length ? now : now + bestFrom(after, i + 1);
+  };
+  const bestFrom = (before: State, i: number): number => {
+    const at = hit(soak(before), shocks[i]);
+    const [a, b, c] = at.levels;
+    const key = ((((((a + 4) * 9 + b + 4) * 9 + c + 4) * 6 + at.reserve) * 3 + at.calm) * 64 + Math.round(at.rate / RATE_STEP)) * 8 + i;
+    const known = memo.get(key);
+    if (known !== undefined) return known;
+    let top = -Infinity;
+    for (const p of PLANS) if (canPlan(at, p)) top = Math.max(top, valueOf(at, p, i));
+    memo.set(key, top);
+    return top;
+  };
+  let plan = NO_PLAN, top = -Infinity;
+  for (const p of PLANS) {
+    if (!canPlan(s, p)) continue;
+    const v = valueOf(s, p, 0);
+    if (v > top) [plan, top] = [p, v];
+  }
+  const quarters = (v: number) => Math.max(0, Math.ceil(v / 100));
+  return { plan, best: quarters(top), yours: quarters(valueOf(s, mine, 0)) };
+}
