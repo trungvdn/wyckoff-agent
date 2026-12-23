@@ -348,7 +348,7 @@ Tab Tổng quan có biểu đồ của mã đang chọn trong form lệnh (bấm
   tiêu đề là dòng giá trực tiếp bản gọn (`LiveQuote`). Nến này chỉ để xem: lệnh giả lập vẫn khớp sau phiên theo nến 1
   phút. Người dùng thường chỉ có nến đã đóng, chờ giai đoạn 2 (cùng điều kiện bản quyền dữ liệu).
 
-Thư viện: TradingView Lightweight Charts (`lightweight-charts` 5, giấy phép Apache 2.0), web đã dùng cho `PriceChart`, `MarketChart`, `MacroChart`. Ghi nguồn "Biểu đồ: TradingView Lightweight Charts" dưới biểu đồ như các trang khác. Dùng lại `chartPrimitives.ts`, `chartTime.ts`.
+Thư viện: TradingView Lightweight Charts (`lightweight-charts` 5, giấy phép Apache 2.0), web đã dùng cho `PriceChart`, `MacroChart`. Ghi nguồn "Biểu đồ: TradingView Lightweight Charts" dưới biểu đồ như các trang khác. Dùng lại `chartPrimitives.ts`, `chartTime.ts`.
 
 Về sau chuyển sang thư viện đầy đủ của TradingView (Advanced Charts) khi được TradingView cấp phép: thư viện này không có trên npm, phải đăng ký và được duyệt cho từng dự án, tự host file và viết datafeed. Để đổi gọn, biểu đồ của trang này nằm sau một component bọc (`PaperChart`) nhận dữ liệu nến, dấu khớp, đường giá; phần còn lại của trang không gọi thẳng thư viện.
 

@@ -215,6 +215,56 @@ def _trend_segments(trend: pd.Series) -> list[dict[str, Any]]:
     return out
 
 
+RSI_PERIOD = 14
+MACD_PERIODS = (12, 26, 9)      # EMA nhanh, EMA chậm, đường tín hiệu
+BB_PARAMS = (20, 2)             # số phiên, số độ lệch chuẩn
+
+
+def chart_oscillators(close: pd.Series) -> dict[str, pd.Series]:
+    """RSI (Wilder), MACD và dải Bollinger của biểu đồ VN-Index. Chỉ để vẽ: không vào quy tắc xu hướng, phân tích hay điểm tin
+    cậy. Mỗi giá trị chỉ dùng dữ liệu tới phiên đó; chưa đủ phiên thì NaN."""
+    diff = close.diff()
+    up = diff.clip(lower=0).ewm(alpha=1 / RSI_PERIOD, adjust=False, min_periods=RSI_PERIOD).mean()
+    down = (-diff.clip(upper=0)).ewm(alpha=1 / RSI_PERIOD, adjust=False, min_periods=RSI_PERIOD).mean()
+    total = up + down
+    rsi = (100 * up / total).where(total > 0, 50.0).where(total.notna())
+    fast, slow, sig = MACD_PERIODS
+    macd = (close.ewm(span=fast, adjust=False, min_periods=slow).mean()
+            - close.ewm(span=slow, adjust=False, min_periods=slow).mean())
+    signal = macd.ewm(span=sig, adjust=False, min_periods=sig).mean()
+    n, k = BB_PARAMS
+    mid, sd = close.rolling(n, min_periods=n).mean(), close.rolling(n, min_periods=n).std(ddof=0)
+    return {"rsi": rsi, "macd": macd, "macd_signal": signal, "macd_hist": macd - signal,
+            "bb_up": mid + k * sd, "bb_low": mid - k * sd}
+
+
+PROFILE_BINS = 36
+
+
+def volume_profile(bars: list[dict[str, Any]], start: str, end: str, bins: int = PROFILE_BINS) -> dict[str, Any] | None:
+    """Khối lượng theo vùng điểm của các nến ngày từ `start` tới `end` (ISO, gồm hai đầu), cho biểu đồ kỹ thuật VN-Index.
+    Ước tính: khối lượng mỗi phiên rải đều trên biên độ cao thấp của phiên đó. Chỉ để vẽ; không có phiên nào thì None."""
+    rows = [b for b in bars if start <= b["t"] <= end and b["h"] is not None and b["l"] is not None]
+    if not rows:
+        return None
+    lo, hi = min(b["l"] for b in rows), max(b["h"] for b in rows)
+    step = (hi - lo) / bins
+    vol = np.zeros(bins)
+    if step <= 0:      # mọi phiên cùng một điểm
+        vol[0] = sum(b["v"] for b in rows)
+    else:
+        edges = lo + step * np.arange(bins + 1)
+        for b in rows:
+            if b["h"] > b["l"]:
+                part = np.clip(np.minimum(edges[1:], b["h"]) - np.maximum(edges[:-1], b["l"]), 0, None)
+                vol += b["v"] * part / part.sum()
+            else:
+                vol[min(bins - 1, int((b["l"] - lo) / step))] += b["v"]
+    top = int(vol.argmax())
+    return {"from": rows[0]["t"], "to": rows[-1]["t"], "sessions": len(rows), "low": _f(lo), "step": _f(step, 4),
+            "volumes": [int(round(x)) for x in vol], "top": {"low": _f(lo + step * top), "high": _f(lo + step * (top + 1))}}
+
+
 def market_overview(index: pd.DataFrame, cfg: MarketConfig | None = None, volume_ma: int = 20,
                     ema_periods: tuple[int, int] = (9, 21)) -> dict[str, Any]:
     """Số liệu trang thị trường tại phiên cuối của `index`. Xu hướng và mức giảm dùng cùng định nghĩa với
@@ -224,6 +274,7 @@ def market_overview(index: pd.DataFrame, cfg: MarketConfig | None = None, volume
     c = index["close"]
     # EMA chỉ để vẽ, không dùng trong quy tắc xu hướng; cách tính giống cột ema_fast / ema_slow của add_indicators
     ema_fast, ema_slow = (c.ewm(span=p, adjust=False, min_periods=p).mean() for p in ema_periods)
+    osc = chart_oscillators(c)     # RSI, MACD, dải Bollinger: cũng chỉ để vẽ
     vma = index["volume"].rolling(volume_ma, min_periods=volume_ma).mean()
     dates = [f"{ts:%Y-%m-%d}" for ts in index.index]
     n = len(index)
@@ -293,11 +344,13 @@ def market_overview(index: pd.DataFrame, cfg: MarketConfig | None = None, volume
         "sma_periods": [cfg.sma_fast, cfg.sma_slow],
         "ema_periods": list(ema_periods),
         "volume_ma_period": volume_ma,
+        "osc_periods": {"rsi": RSI_PERIOD, "macd": list(MACD_PERIODS), "bb": list(BB_PARAMS)},
         "bars": [
             {"t": dates[i], "o": _f(r.open), "h": _f(r.high), "l": _f(r.low), "c": _f(r.close), "v": int(r.volume),
              "vma": None if pd.isna(vma.iloc[i]) else int(vma.iloc[i]),
              "ema_fast": _f(ema_fast.iloc[i]), "ema_slow": _f(ema_slow.iloc[i]),
-             "sma_fast": _f(regime["sma_fast"].iloc[i]), "sma_slow": _f(regime["sma_slow"].iloc[i])}
+             "sma_fast": _f(regime["sma_fast"].iloc[i]), "sma_slow": _f(regime["sma_slow"].iloc[i]),
+             **{k: _f(v.iloc[i]) for k, v in osc.items()}}
             for i, r in enumerate(index.itertuples())
         ],
         "trend_segments": segments,

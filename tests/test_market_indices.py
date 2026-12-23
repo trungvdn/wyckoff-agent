@@ -295,3 +295,16 @@ def test_view_diem_co_ohlc_va_cuc_tri(tmp_path):
     assert card["points"][0] == {"t": "09:40", "index": 1650.5, "open": 1650, "high": 1651, "low": 1647, "volume": 100}
     assert card["extremes"]["low"] == {"value": 1647, "t": "09:40"}
     assert card["extremes"]["high"] == {"value": 1655, "t": "09:45"}
+
+
+def test_atc_provisional_index_is_dropped() -> None:
+    """14:30 tới 14:45 nguồn ghi chỉ số tạm tính của đợt ATC: chỉ giữ giá mở phút 14:30, khối lượng vẫn cộng đủ."""
+    day = date(2026, 12, 18)
+    at = lambda m, o, h, lo, c, v: MinuteBar(datetime.combine(day, time(14, m), TZ), o, h, lo, c, v)  # noqa: E731
+    bars = [at(29, 1646.72, 1646.72, 1644.44, 1644.44, 10), at(30, 1645.72, 1645.72, 1612.39, 1612.39, 5),
+            at(31, 1612.0, 1650.0, 1600.0, 1650.0, 2), at(45, 1643.33, 1643.33, 1643.33, 1643.33, 100)]
+    pts = buckets(bars)
+    assert [p["t"] for p in pts] == ["14:25", "14:30", "14:45"]
+    assert pts[1] == {"t": "14:30", "open": 1645.72, "high": 1645.72, "low": 1645.72, "close": 1645.72, "volume": 7}
+    assert pts[2]["close"] == 1643.33
+    assert candle(bars) == {"open": 1646.72, "high": 1646.72, "low": 1643.33, "close": 1643.33, "volume": 117}

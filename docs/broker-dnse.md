@@ -344,6 +344,7 @@ trình duyệt admin ──GET /api/realtime/{symbol}?tf= mỗi 3 giây──┘
 | Phương thức | Đường dẫn | Trả về |
 |---|---|---|
 | GET | `/api/realtime` | `{enabled, market_open}`: bật khi có `WYCKOFF_REALTIME=1`, đủ khóa `WYCKOFF_DNSE_MD_*` và là admin |
+| GET | `/api/realtime/market/stocks` | Giá trong phiên của mọi mã HOSE cho trang Thị trường ([chi tiết](#giá-trong-phiên-của-mọi-mã-hose)) |
 | GET | `/api/realtime/{symbol}?tf=1D\|1W` | `{status, bar, updated, note, quote}`; `quote` là dòng giá trực tiếp (#89, xem dưới) |
 | GET | `/api/realtime/{symbol}/depth` | Bước giá ở Đầu tư giả lập (#89): kênh `top_price`, `tick_extra`, `foreign` chỉ đăng ký cho mã đang mở khung ([chi tiết](paper-trading.md#bước-giá)) |
 
@@ -420,6 +421,32 @@ giá trị 2.959,92 tỷ, 116 tăng, 146 giảm, 59 đứng; nến phút REST `/
 - Tin giữ trong RAM (`index_ticks`, `index_minutes`), không ghi database. Server khởi động lại giữa phiên thì đường điểm
   có khoảng trống từ nến REST cuối tới lúc nghe lại, tới khi REST bắt kịp; điểm, KL, giá trị đúng ngay vì là tổng cả ngày.
 - Route không ghi `realtime_sessions` (không theo tài khoản, như mọi số liệu thị trường công khai).
+
+### Giá trong phiên của mọi mã HOSE
+
+Mốc **1 phiên** ở phần Cổ phiếu của `/thi-truong` cho hơn 300 hình tròn di chuyển theo giá trong phiên (23/12/2026,
+`wyckoff/market_live.py`, `GET /api/realtime/market/stocks`). Cùng quyền với nến realtime; người khác nhận 403 và giao
+diện giữ phiên đã đóng.
+
+Đo bằng khóa production ngày 23/12/2026:
+
+- WebSocket: tối đa **200 kênh** (mỗi mã một kênh), đăng ký 316 mã bị `SUBSCRIBE_FAILED`, `MAX_CHANNELS_EXCEEDED`.
+- `GET /price/{mã}/trades/latest?boardId=G1`: lệnh khớp mới nhất, `X-Ratelimit-Limit: 100000`, hạn mức đặt lại sau
+  khoảng một ngày.
+- `GET /price/{mã}/secdef`: hạn mức riêng, thấp hơn nhiều: trả 429 `OA-400` sau vài trăm lần gọi trong khoảng 10 phút và
+  còn chặn ít nhất vài phút sau đó. Bước giá cũng dùng đường này.
+
+Vì vậy giá ghép từ hai nguồn: mã hub đang nghe `tick_extra` (rổ VN30 của Bảng giá) lấy thẳng lệnh khớp trong RAM; các mã
+còn lại hỏi `trades/latest` xoay vòng, 50 mã vốn hóa lớn nhất mỗi 20 giây, mã khác mỗi 120 giây (dưới 70.000 lần mỗi
+phiên). Chỉ chạy khi có người đang xem (gia hạn 45 giây mỗi lần gọi), trong giờ khớp lệnh; nghỉ trưa và sau 14:46 mỗi mã
+hỏi thêm một lần để chốt. Tham chiếu ban đầu là đóng cửa phiên trước trong `cache/`, rồi xác nhận dần bằng `secdef` một mã
+mỗi 4 giây, mã lệch nhiều nhất trước; lỗi thì nghỉ 15 phút. Trước khi được xác nhận, mã ở ngày không hưởng quyền có thể
+hiện % sai.
+
+Trả về `status` (`off` ngoài phiên hoặc số cuối phiên đã có, `loading` chưa hỏi đủ 90% số mã, `waiting`, `live`, `closed`
+chờ số cuối ngày), `session_day`, `updated`, `loaded`, `total`, `stocks` (mã -> giá, %, trạng thái giá), `distribution`
+(số mã tăng, giảm, đứng, `untraded` chưa khớp lệnh, trung vị, VN-Index, số mã kém VN-Index). Giá chỉ nằm trong RAM, không
+vào `cache/`, database, phân tích. Test: `tests/test_market_live.py`.
 
 ### Bật trên Azure
 

@@ -97,10 +97,11 @@ from wyckoff.data.fetcher import drop_incomplete_today
 from wyckoff import fundamentals
 from wyckoff import telemetry
 from wyckoff import r2
-from wyckoff.paper.calendar import load_holidays, previous_trading_day
+from wyckoff.paper.calendar import is_trading_day, load_holidays, previous_trading_day
 from wyckoff.paper.live import LeaderLock, PaperLive
 from wyckoff.ticks import TickRecorder, TickStore
 from wyckoff.data.dnse_ohlc import dnse_ohlcv
+from wyckoff.market_live import LiveBoard
 from wyckoff.market_indices import FINAL_AFTER, INDICES, IndexDaily, IndexIntraday, daily_view, indices_view, session_day
 from wyckoff.paper.minutes import MinuteSource, dnse_minutes
 from wyckoff.paper.metrics import weekly as paper_weekly
@@ -2156,6 +2157,17 @@ def create_app(settings: Settings | None = None,
     def market(refresh: bool = False) -> dict[str, Any]:
         return store.market(refresh=refresh, tail=closed_index_tail)
 
+    @app.get("/api/market/profile")
+    def market_profile(start: date = Query(alias="from"), end: date = Query(alias="to")) -> dict[str, Any]:
+        """Khối lượng theo vùng điểm của VN-Index trong khoảng đang xem trên biểu đồ kỹ thuật (nến ngày đã đóng, ước tính)."""
+        from wyckoff.market import volume_profile
+
+        bars = store.market(tail=closed_index_tail)["bars"]
+        view = volume_profile(bars, start.isoformat(), end.isoformat())
+        if view is None:
+            raise HTTPException(404, "Không có phiên nào trong khoảng này.")
+        return view
+
     breadth_cache: dict[str, Any] = {}
 
     @app.get("/api/market/breadth")
@@ -2186,6 +2198,36 @@ def create_app(settings: Settings | None = None,
                             {s: i.name for s, i in symbol_names.items()}, {s: f.shares for s, f in fund.items()},
                             paper_cfg.margin_symbols, index, load_sectors())
         breadth_cache.update(key=key, view=view)
+        return view
+
+    structure_cache: dict[str, Any] = {}
+
+    @app.get("/api/market/structure")
+    def market_structure() -> dict[str, Any]:
+        """Chỉ số so với cổ phiếu trung vị, phân bố, sức mạnh ngành, các đợt giảm (wyckoff/market_structure.py), từ phiên đã
+        đóng trong cache/. Đệm theo thời điểm sửa file nến; không có dữ liệu người dùng."""
+        from wyckoff.fundamentals import load_cache as load_fundamentals
+        from wyckoff.market import benchmark_for
+        from wyckoff.market_breadth import load_panel, load_sectors
+        from wyckoff.market_structure import structure_view
+
+        syms = [s for s in cached_symbols(settings.cache_dir) if not is_index(s, store.cfg)]
+        close, _ = load_panel(settings.cache_dir, syms)
+        path = cache_path(settings.cache_dir, benchmark_for(store.cfg.data.exchange, store.cfg.market))
+        key = (id(close), str(path), path.stat().st_mtime if path.exists() else None)
+        if structure_cache.get("key") == key:
+            return structure_cache["view"]
+        index = None
+        try:
+            import pandas as pd
+
+            index = pd.read_csv(path, parse_dates=["date"], index_col="date")
+        except (OSError, ValueError, KeyError) as exc:
+            logger.warning("Không đọc được %s cho cấu trúc thị trường: %s", path.name, exc)
+        fund = load_fundamentals(settings.cache_dir)
+        view = structure_view(close, {s: f.shares for s, f in fund.items()},
+                              {s: i.exchange for s, i in symbol_names.items()}, index, load_sectors())
+        structure_cache.update(key=key, view=view)
         return view
 
     macro_store = MacroStore(db)   # vĩ mô (#83, docs/macro.md): chỉ đọc, số do scripts/sync_macro.py ghi
@@ -3102,6 +3144,37 @@ def create_app(settings: Settings | None = None,
         out = realtime_bar(hub.candle(s), hub.info.get(s), last_bar, week_bar, t, now)
         out["quote"] = hub.quote(s) if out["status"] in ("live", "held") else None
         return out
+
+    market_live = LiveBoard(realtime_hub, realtime_now)
+    app.state.market_live = market_live
+
+    @app.get("/api/realtime/market/stocks")
+    async def realtime_market_stocks(request: Request) -> dict[str, Any]:
+        """Giá trong phiên của mọi mã HOSE cho mốc 1 phiên của trang Thị trường (wyckoff/market_live.py): cùng quyền với nến
+        realtime, chỉ hỏi DNSE khi có người xem. `off`: ngoài phiên, hoặc số cuối phiên của hôm nay đã có trong cache/."""
+        user = realtime_admin(request)
+        if not realtime_ready():
+            raise CodedError(403, "Máy chủ này chưa bật dữ liệu realtime.", "realtime_disabled")
+        throttle(f"realtime-market:{user}", 60, 60, "Gọi giá trong phiên quá nhiều lần.")
+        now = realtime_now().astimezone(tz)
+        today = now.date()
+        base = await asyncio.to_thread(market_breadth)
+        off = {"status": "off", "session_day": None, "updated": None, "loaded": 0, "total": 0, "stocks": {}, "distribution": None}
+        if (not is_trading_day(today, paper_holidays) or now.hour < 9 or not base["session_day"]
+                or base["session_day"] >= today.isoformat()):
+            return off
+        rows = sorted((x for x in base["stocks"] if x["ex"] == "HOSE" and x["cap"]), key=lambda x: -x["cap"])
+        market_live.touch({x["s"]: x["c"] for x in rows})
+        hub = realtime_hub()
+        if in_session(now):
+            hub.touch_index()
+        if app.state.realtime_autostart:
+            market_live.ensure_running()
+            if in_session(now):
+                hub.ensure_running()
+        await asyncio.to_thread(realtime_log.seen, user, client_ip(request), "HOSE", now)
+        tick, _ = hub.index_live("VNINDEX", today)
+        return market_live.view((tick.value / tick.prior - 1) * 100 if tick and tick.prior else None)
 
     async def depth_with_snapshot(hub: Any, s: str, now: datetime) -> tuple[dict[str, Any], date]:
         """Bước giá trong RAM; ngoài giờ giao dịch mà RAM không còn gì (khởi động lại, sang ngày mới) thì ảnh chụp cuối

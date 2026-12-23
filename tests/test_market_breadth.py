@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from wyckoff.market_breadth import (SECTORS_PATH, Sector, breadth_view, distribution_days, load_panel, load_sectors,
+from wyckoff.market_breadth import (SECTORS_PATH, Sector, breadth_view, distribution_days, drop_partial, load_panel, load_sectors,
                                     price_state, read_rows)
 from wyckoff.service import extend_index
 
@@ -149,3 +149,14 @@ def test_day_ohlc_merges_rest_and_stream():
     assert got == {"open": 1650.0, "high": 1660.0, "low": 1648.5}
     # Chưa có số nào của phiên: không lấy số phiên khác
     assert _day_ohlc(None, day) is None
+
+
+def test_partial_last_session_is_dropped():
+    """Đồng bộ giá đang chạy: phiên mới có dưới 80% số mã thì vẫn dùng phiên trước, đủ mã thì chuyển sang phiên mới."""
+    days = pd.bdate_range("2026-12-21", periods=3)
+    close = pd.DataFrame({f"S{i:02d}": [10.0, 11.0, 12.0] for i in range(10)}, index=days)
+    part = close.copy()
+    part.iloc[-1, 7:] = float("nan")
+    assert drop_partial(part, part)[0].index[-1] == days[1]
+    part.iloc[-1, 7] = 12.0
+    assert drop_partial(part, part)[0].index[-1] == days[2]

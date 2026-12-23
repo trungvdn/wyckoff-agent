@@ -494,6 +494,13 @@ export interface MarketBar {
   ema_slow: number | null; // chỉ để vẽ
   sma_fast: number | null;
   sma_slow: number | null;
+  /** RSI, MACD, dải Bollinger: chỉ để vẽ (wyckoff/market.py `chart_oscillators`) */
+  rsi?: number | null;
+  macd?: number | null;
+  macd_signal?: number | null;
+  macd_hist?: number | null;
+  bb_up?: number | null;
+  bb_low?: number | null;
 }
 
 export type MacroRegion = "vn" | "world";
@@ -842,6 +849,7 @@ export interface MarketOverview {
   sma_periods: [number, number];
   ema_periods: [number, number];
   volume_ma_period: number;
+  osc_periods?: { rsi: number; macd: [number, number, number]; bb: [number, number] };
   bars: MarketBar[];
   trend_segments: { kind: TrendKind; i0: number; i1: number }[];
   notices: string[];
@@ -1001,6 +1009,86 @@ export interface MarketBreadth {
   brief: MarketBrief | null;
   /** Chưa có nguồn khối ngoại toàn thị trường: luôn null cho tới khi có API */
   foreign: null;
+}
+
+/** Một mốc so sánh của `/api/market/structure`: các mảng cùng độ dài với `t`, đơn vị % so với phiên gốc `from`. */
+export interface MarketWindow {
+  id: "ytd" | "peak" | "trough" | "year";
+  label: string;
+  from: string;
+  /** số mã HOSE có giá ở cả hai đầu */
+  n: number;
+  t: string[];
+  index: number[];
+  median: number[];
+  /** rổ các mã theo vốn hóa, bỏ mã lớn nhất (ước tính); null khi mã đó chưa có giá ở phiên gốc */
+  without_largest: number[] | null;
+  down_pct: number;
+  below_index: number;
+  up: { s: string; points: number; pct: number }[];
+  down: { s: string; points: number; pct: number }[];
+  /** tổng đóng góp ước tính và thay đổi thật của chỉ số, điểm */
+  estimated: number;
+  actual: number;
+}
+
+export interface MarketDistribution { n: number; up: number; down: number; unchanged: number; median: number; index: number; below_index: number }
+
+export interface SectorRotationRow {
+  id: string;
+  label: string;
+  /** chênh với VN-Index, điểm %: 60 phiên và 20 phiên */
+  long: number;
+  short: number;
+  /** [60 phiên, 20 phiên] tại 15, 10, 5, 0 phiên trước */
+  trail: [number, number][];
+}
+
+/** `/api/market/profile`: khối lượng theo vùng điểm của các nến ngày trong khoảng, ước tính (wyckoff/market.py::volume_profile).
+ *  `volumes[i]` là khối lượng của vùng `low + i * step` tới `low + (i + 1) * step`; `top` là vùng nhiều nhất. */
+export interface MarketProfile {
+  from: string; to: string; sessions: number; low: number; step: number; volumes: number[]; top: { low: number; high: number };
+}
+
+export interface MarketDrawdown {
+  peak: string;
+  value: number;
+  depth_pct: number;
+  /** số phiên từ đỉnh tới đáy; từ đáy tới khi vượt lại đỉnh (null: chưa vượt lại) */
+  to_low: number;
+  low: string;
+  recovered: string | null;
+  to_recover: number | null;
+  sessions: number;
+  current_pct: number | null;
+  /** % so với đỉnh theo phiên, tối đa 260 phiên đầu */
+  path: number[];
+}
+
+/** `/api/realtime/market/stocks` (wyckoff/market_live.py): giá trong phiên của mọi mã HOSE. `off`: ngoài phiên hoặc số cuối
+ *  phiên đã có; `loading`: chưa hỏi đủ mã; `waiting`: chưa mã nào khớp; `closed`: phiên đã đóng, chờ số cuối ngày. */
+export interface MarketLiveStocks {
+  status: "off" | "loading" | "waiting" | "live" | "closed";
+  session_day: string | null;
+  updated: string | null;
+  loaded: number;
+  total: number;
+  /** mã -> [giá nghìn đồng, % so với tham chiếu, trạng thái giá] */
+  stocks: Record<string, [number, number, BreadthState]>;
+  distribution: (Omit<MarketDistribution, "index" | "below_index"> & { untraded: number; index: number | null; below_index: number | null }) | null;
+}
+
+/** `/api/market/structure` (wyckoff/market_structure.py): phía sau VN-Index, từ phiên đã đóng trong cache/ */
+export interface MarketStructure {
+  session_day: string | null;
+  largest: { s: string; weight_pct: number } | null;
+  windows: MarketWindow[];
+  distribution: Partial<Record<PerfWindow, MarketDistribution>>;
+  /** % mã HOSE trên SMA50 và tỷ lệ số phiên gần đây có mức cao hơn hôm nay */
+  breadth_rank: { above50: number; sessions: number; lower_than_pct: number } | null;
+  rotation: SectorRotationRow[];
+  drawdowns: MarketDrawdown[];
+  history_from: string | null;
 }
 
 // Danh mục (wyckoff/portfolio.py). Giá: nghìn đồng; giá trị: đồng.

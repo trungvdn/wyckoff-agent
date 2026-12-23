@@ -52,6 +52,7 @@ SECTOR_WINDOWS = {"1d": 1, "1w": 5, "1m": 20}
 PERF_WINDOWS = {"1": 1, "20": 20, "60": 60}
 SPARK_SESSIONS = 20
 VALUE_AVG_SESSIONS = 20         # thanh khoản tương đối: so với trung bình 20 phiên trước
+MIN_COVERAGE = 0.8      # phiên mới nhất cần ít nhất 80% số mã của phiên trước mới được dùng
 DIST_LOOKBACK = 25              # phiên phân phối: cửa sổ đếm
 DIST_DROP_PCT = 0.2             # phiên phân phối: mức giảm tối thiểu, %
 TOP_CONTRIB = 10
@@ -122,8 +123,19 @@ def read_rows(path: Path, rows: int = TAIL_ROWS) -> list[tuple[date, float, floa
 _panel_cache: dict[str, tuple[tuple[Any, ...], tuple[pd.DataFrame, pd.DataFrame]]] = {}
 
 
+def drop_partial(close: pd.DataFrame, volume: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Bỏ phiên mới nhất khi mới có ít mã (script đồng bộ đang chạy dở): dưới `MIN_COVERAGE` số mã của phiên liền trước thì
+    trang vẫn đọc phiên trước, tránh tính độ rộng, GTGD trên vài mã."""
+    while len(close) > 1:
+        n = close.iloc[-2:].notna().sum(axis=1)
+        if n.iloc[1] >= n.iloc[0] * MIN_COVERAGE:
+            break
+        close, volume = close.iloc[:-1], volume.iloc[:-1]
+    return close, volume
+
+
 def load_panel(cache_dir: str | Path, symbols: Iterable[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(đóng cửa, khối lượng): hàng là ngày, cột là mã. Đệm theo thời điểm sửa file của mọi mã."""
+    """(đóng cửa, khối lượng): hàng là ngày, cột là mã; bỏ phiên cuối còn đồng bộ dở (`drop_partial`). Đệm theo thời điểm sửa file của mọi mã."""
     syms = sorted(set(symbols))
     paths = {s: cache_path(cache_dir, s) for s in syms}
     sig = tuple((s, os.path.getmtime(p)) for s, p in paths.items() if p.exists())
@@ -142,6 +154,7 @@ def load_panel(cache_dir: str | Path, symbols: Iterable[str]) -> tuple[pd.DataFr
         vols[s] = pd.Series([r[2] for r in rows], index=idx)
     close = pd.DataFrame(closes).sort_index()
     volume = pd.DataFrame(vols).sort_index()
+    close, volume = drop_partial(close, volume)
     with _lock:
         _panel_cache[key] = (sig, (close, volume))
     return close, volume
