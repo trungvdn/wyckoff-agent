@@ -51,6 +51,10 @@ def test_tao_giai_va_danh_sach(tmp_path, db_url):
     body = c.get("/api/leagues").json()
     assert body["leagues"] == [] and body["nickname"] == "Lan_A"
     assert body["options"]["start_days"][0] == "2026-11-26" and body["options"]["capitals"][0] == 100_000_000
+    # Lịch khớp với giải tạo thật bên dưới: giải tuần 5 phiên, vào muộn hết phiên 1; giải tháng tới hết phiên 5
+    plan = body["options"]["schedule"]["2026-11-26"]
+    assert plan["week"] == {"end": "2026-12-02", "late": "2026-11-26"} and plan["month"]["late"] == "2026-12-02"
+    assert sorted(body["options"]["schedule"]) == body["options"]["start_days"] and body["options"]["blocked"] is None
     lg = create(c, max_weight_pct=20)
     assert (lg["status"], lg["start_day"], lg["end_day"], lg["is_owner"], lg["agreed"]) == \
         ("upcoming", "2026-11-26", "2026-12-02", True, True)
@@ -187,3 +191,13 @@ def test_tong_ket_cong_khai_danh_muc_va_the_chia_se_qua_api(tmp_path, db_url):
         assert ha.get(f"/api/leagues/{code}/{path}").status_code == 404
     assert ha.put(f"/api/leagues/{code}/me", json={"show_portfolio": True}).status_code == 404
     assert c.post("/api/leagues", json={"name": "Mùa 2", "duration": "week", "rematch": code}).status_code == 422
+
+
+def test_het_luot_tao_giai_bao_truoc(tmp_path, db_url):
+    c, _ = client(tmp_path, db_url)
+    create(c, duration="month")
+    create(c, name="Nhóm thứ hai")
+    msg = c.get("/api/leagues").json()["options"]["blocked"]
+    assert msg == "Bạn đang có 2 giải tự tạo chưa kết thúc, là mức tối đa. Giải sớm nhất kết thúc ngày 02/12/2026."
+    r = c.post("/api/leagues", json={"name": "Nhóm thứ ba", "duration": "week"})
+    assert r.status_code == 422 and r.json()["detail"] == msg
