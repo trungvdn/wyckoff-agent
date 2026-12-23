@@ -2,11 +2,10 @@
 // bằng bps, giá tài sản bằng %), nhóm chỉ số và tùy chọn lưu ở trình duyệt (ghim, xem gần đây). Mọi con số do API
 // tính; ở đây chỉ định dạng.
 import { useCallback, useSyncExternalStore } from "react";
-import { fmtDate, fmtDec1, fmtDec2, fmtInt } from "@/lib/format";
+import { fmtDate, fmtDec2, fmtInt } from "@/lib/format";
 import type { MacroChangeKind, MacroFreq, MacroIndicator } from "@/lib/types";
 
 export type Horizon = "1d" | "1w" | "1m" | "3m" | "ytd" | "1y";
-export type WorldRes = "day" | "week" | "month" | "quarter" | "year";
 export type WorldGroup = "monetary" | "yields" | "fx" | "growth" | "inflation" | "commodities";
 export type PulseState = "support" | "pressure" | "neutral";
 
@@ -78,44 +77,14 @@ export interface WorldImpact {
   } | null;
 }
 
-export interface WorldHeatCell extends HorizonChange { tone: number | null; z: number | null }
-export interface WorldHeatRow {
-  key: string; name: string; unit: string; freq: MacroFreq; change_kind: MacroChangeKind; rate: boolean;
-  group: WorldGroup; value: number; date: string; cells: Record<Horizon, WorldHeatCell | null>;
-  pct5y: WorldMetric["pct5y"]; source: string | null; stale: boolean;
-}
-
 export interface WorldData {
   pulse: WorldPulse;
   impact: WorldImpact[];
-  heatmap: { horizons: Horizon[]; labels: Record<Horizon, string>; groups: Record<WorldGroup, string>; rows: WorldHeatRow[]; basis: string };
   sources: { key: string; name: string; series: string; freq: MacroFreq; unit: string; source: string; desc: string }[];
 }
 
-export interface WorldPoint { period: string; value: number; idx?: number; partial?: boolean; last_obs?: string; n?: number }
-export interface WorldStats {
-  last: WorldPoint; first: WorldPoint; max: WorldPoint; min: WorldPoint; avg: number; median: number;
-  change: number | null; pct: number | null; n: number; streak: { dir: "up" | "down" | "flat"; n: number } | null;
-  partial_last: boolean;
-}
-export interface WorldSeriesLine {
-  key: string; name: string; unit: string; freq: MacroFreq; change_kind: MacroChangeKind; rebase: boolean;
-  source: string | null; desc?: string; year_agg?: string; points: WorldPoint[];
-  available: { first: string | null; last: string | null }; stats: WorldStats | null;
-  base_invalid?: boolean; base_period?: string;
-}
-/** Mốc cần làm nổi trên biểu đồ tab Chỉ số khi mở từ một sự kiện (ngăn Lịch kinh tế): ngày, hoặc kỳ số liệu của lần
- *  công bố (cùng dạng `period` của điểm), và nhãn ngắn. */
-export interface ChartFocus { date: string; label: string }
-/** Chọn chỉ số từ tab khác: `withKey` thêm chuỗi so sánh, `focus` bật Mốc sự kiện và làm nổi một mốc. */
-export type WorldPick = (k: string, withKey?: string, focus?: ChartFocus) => void;
-
-export interface WorldSeries {
-  res: WorldRes; start: string | null; end: string | null; series: WorldSeriesLine[]; base: string | null;
-  events: { date: string; kind: "fomc" | "cpi" | "nfp" | "policy"; label: string }[];
-}
-
-export const HORIZON_SHORT: Record<Horizon, string> = { "1d": "1D", "1w": "1W", "1m": "1M", "3m": "3M", ytd: "YTD", "1y": "1Y" };
+/** Chọn chỉ số từ tab khác: mở biểu đồ ở tab Chỉ số. */
+export type WorldPick = (k: string) => void;
 
 /** Nhóm chỉ số dùng chung Tổng quan, Heatmap và tab Chỉ số (trùng 6 nhóm của Bức tranh vĩ mô toàn cầu). */
 export const WORLD_GROUPS: { key: WorldGroup; label: string }[] = [
@@ -191,30 +160,14 @@ export function worldParts(v: number | null | undefined, unit: string, key?: str
 /** Thay đổi: lãi suất, lợi suất (%, điểm %) viết bps (1 điểm % = 100 bps); % thay đổi; chênh lệch tuyệt đối. */
 export function worldChange(c: number | null | undefined, kind: MacroChangeKind, unit: string, rate: boolean, unsigned = false): string {
   if (c == null) return "—";
-  // `unsigned`: chỉ độ lớn, dùng khi đã có mũi tên ▲ ▼ chỉ chiều (thẻ KPI, đầu biểu đồ); bảng giữ dấu + −
-  const sign = unsigned ? "" : c > 0 ? "+" : c < 0 ? "−" : "";
+  // `unsigned`: chỉ độ lớn, dùng khi đã có mũi tên ▲ ▼ chỉ chiều (thẻ KPI, đầu biểu đồ); bảng giữ dấu + -
+  const sign = unsigned ? "" : c > 0 ? "+" : c < 0 ? "-" : "";
   const a = Math.abs(c);
   if (kind === "pt" && rate) return `${sign}${fmtInt(Math.round(a * 100))} bps`;
   if (kind === "pt") return `${sign}${fmtDec2(a)} điểm %`;
   if (kind === "pct") return `${sign}${fmtDec2(a)}%`;
   if (unit === "nghìn việc làm") return `${sign}${fmtInt(a)}K`;
   return `${sign}${fmtDec2(a)}`;
-}
-
-/** Chiều số học của thay đổi (không phải tốt hay xấu): mũi tên đi kèm chữ để không chỉ dựa vào màu. */
-export const dirOf = (c: number | null | undefined): "up" | "down" | "flat" | null =>
-  c == null ? null : Math.abs(c) < 1e-9 ? "flat" : c > 0 ? "up" : "down";
-export const ARROW = { up: "▲", down: "▼", flat: "■" } as const;
-export const DIR_WORD = { up: "Tăng", down: "Giảm", flat: "Đi ngang" } as const;
-export const dirTone = (d: "up" | "down" | "flat" | null) => (d === "up" ? "text-pos" : d === "down" ? "text-neg" : "text-muted");
-
-/** Khoảng so sánh viết đủ chữ cho nhãn ngắn của server ("1T" -> "1 tháng", "3T", "1N", "1D"); nhãn khác giữ nguyên
- *  (ví dụ "kỳ họp"). Chỉ đổi cách viết, không suy ra kỳ so sánh. */
-export function horizonWord(h: string): string {
-  const m = /^(\d+)\s*([DWTNQ])$/i.exec(h.trim());
-  if (!m) return h;
-  const unit = { D: "phiên", W: "tuần", T: "tháng", N: "năm", Q: "quý" }[m[2].toUpperCase() as "D" | "W" | "T" | "N" | "Q"];
-  return `${m[1]} ${unit}`;
 }
 
 /** Ngày quan sát: chuỗi ngày dd/mm/yyyy, tháng T11/2026, quý Q3/2026. */
@@ -224,36 +177,6 @@ export function worldPeriod(p: string | null | undefined, freq: MacroFreq): stri
   if (freq === "Q") return `Q${Math.ceil(Number(p.slice(5, 7)) / 3)}/${p.slice(0, 4)}`;
   return `T${Number(p.slice(5, 7))}/${p.slice(0, 4)}`;
 }
-
-/** Câu xu hướng có ghi cơ sở: "Tăng 5 tháng liên tiếp (bình quân tháng)". */
-export function trendText(t: WorldMetric["trend"]): string | null {
-  if (!t || t.n < 2) return null;
-  const dir = { up: "Tăng", down: "Giảm", flat: "Đi ngang" }[t.dir];
-  const basis = t.basis.startsWith("từng") ? "" : ` (${t.basis})`;
-  return `${dir} ${t.n} ${t.word} liên tiếp${basis}`;
-}
-
-/** Câu phân vị: "Cao hơn 87% số quan sát trong 5 năm qua". */
-export function pctText(p: WorldMetric["pct5y"]): string | null {
-  if (!p) return null;
-  return `Cao hơn ${fmtDec1(p.pct)}% số quan sát trong 5 năm qua`;
-}
-
-/** Màu tác động kinh tế (tab Tác động Việt Nam): hỗ trợ xanh, gây áp lực đỏ, phân hóa vàng, trung tính xám. */
-export const EFFECT_TONE: Record<ImpactEffect, { text: string; bg: string; dot: string }> = {
-  support: { text: "text-pos", bg: "bg-pos/10", dot: "bg-pos" },
-  pressure: { text: "text-neg", bg: "bg-neg/10", dot: "bg-neg" },
-  mixed: { text: "text-notice-warn", bg: "bg-notice-warn/10", dot: "bg-notice-warn" },
-  neutral: { text: "text-fg-2", bg: "bg-raised", dot: "bg-muted" },
-};
-export const LEVEL_LABEL = { 1: "Thấp", 2: "Vừa", 3: "Cao" } as const;
-export const REGIME_TONE: Record<RegimeTone, { text: string; bg: string; dot: string }> = {
-  favorable: { text: "text-pos", bg: "bg-pos/10", dot: "bg-pos" },
-  neutral: { text: "text-fg-2", bg: "bg-raised", dot: "bg-muted" },
-  mixed: { text: "text-notice-warn", bg: "bg-notice-warn/10", dot: "bg-notice-warn" },
-  caution: { text: "text-neg", bg: "bg-neg/10", dot: "bg-neg" },
-  high: { text: "text-neg", bg: "bg-neg/15", dot: "bg-neg" },
-};
 
 export const STATE_TONE: Record<PulseState, { text: string; bg: string; border: string; dot: string }> = {
   support: { text: "text-pos", bg: "bg-pos-soft", border: "border-pos/40", dot: "bg-pos" },
@@ -287,6 +210,4 @@ export function useStoredList(key: string, max = 50): [string[], (next: string[]
 }
 
 export const FAV_KEY = "macro-world-fav";
-export const RECENT_KEY = "macro-world-recent";
 export const WATCH_KEY = "macro-world-watch";
-export const VIEW_KEY = "macro-world-kpi-view";

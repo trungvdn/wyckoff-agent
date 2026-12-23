@@ -10,7 +10,6 @@ import { fmtDate } from "@/lib/format";
 import { REASON_HINT, REASON_LABEL, macroPeriodShort } from "@/lib/macro";
 import type { MacroDataStatus } from "@/lib/types";
 
-const FREQ_LABEL: Record<string, string> = { D: "Ngày", M: "Tháng", Q: "Quý" };
 
 const fmtRun = (iso: string | null | undefined) => {
   if (!iso) return "—";
@@ -18,9 +17,7 @@ const fmtRun = (iso: string | null | undefined) => {
   return iso.length > 10 ? `${iso.slice(11, 16)} ${d}` : d;
 };
 
-/** `label` (trang Thế giới): chip ghi "Cập nhật đến … · X/Y chỉ số khả dụng" thay cho "Dữ liệu đúng lịch X/Y"; không truyền
- *  thì giữ nguyên như trang Việt Nam. */
-export function DataStatusChip({ status, onPick, label }: { status: MacroDataStatus; onPick: (k: string) => void; label?: string }) {
+export function DataStatusChip({ status, onPick }: { status: MacroDataStatus; onPick: (k: string) => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -43,24 +40,12 @@ export function DataStatusChip({ status, onPick, label }: { status: MacroDataSta
   return (
     <div ref={box} className="relative">
       <button ref={btn} type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((v) => !v)}
-        className={cx("inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
-          late ? "border-notice-warn/40 bg-notice-warn/10 text-notice-warn hover:bg-notice-warn/15" : "border-line-strong text-fg-2 hover:bg-raised")}>
-        <span aria-hidden="true" className={cx("size-1.5 rounded-full", late ? "bg-notice-warn" : "bg-macro")} />
-        {label ? (
-          <>
-            <span className="max-sm:sr-only">{label} ·</span> {status.total}/{status.total + status.empty}
-            <span className="max-sm:sr-only">chỉ số khả dụng</span>
-            {late > 0 && <span className="text-fg-2 max-sm:hidden">· {late} chậm</span>}
-            <Info aria-hidden="true" className="size-3.5 opacity-70" />
-          </>
-        ) : (
-          <>
-            <span className="max-sm:sr-only">Dữ liệu đúng lịch</span> {status.on_time}/{status.total}
-            <span className="sm:hidden sr-only">chỉ số đúng lịch</span>
-            {waiting > 0 && <span className="text-fg-2 max-sm:hidden">· {waiting} chờ nguồn</span>}
-            {late > 0 && <span className="text-fg-2 max-sm:hidden">· {late} chậm</span>}
-          </>
-        )}
+        className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-line-strong px-3 text-[13px] whitespace-nowrap text-fg-2 tabular-nums transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-macro">
+        <span aria-hidden="true" className={cx("size-2 rounded-full", late ? "bg-notice-warn" : "bg-macro")} />
+        <span><span className="font-semibold text-fg">{status.on_time}/{status.total}</span> đúng lịch</span>
+        {waiting > 0 && <span className="text-muted max-sm:hidden">{waiting} chờ nguồn</span>}
+        {late > 0 && <span className="text-notice-warn max-sm:hidden">{late} chậm</span>}
+        <Info aria-hidden="true" className="size-3.5 opacity-70" />
       </button>
       {open && (
         <div role="dialog" aria-label="Tình trạng dữ liệu vĩ mô"
@@ -84,7 +69,6 @@ export function DataStatusChip({ status, onPick, label }: { status: MacroDataSta
                 <tr>
                   <th scope="col" className="px-4 py-2 font-medium">Chỉ số</th>
                   <th scope="col" className="px-3 py-2 font-medium">Kỳ quan sát mới nhất</th>
-                  {label && <th scope="col" className="px-3 py-2 font-medium max-sm:hidden">Tần suất</th>}
                   <th scope="col" className="px-3 py-2 font-medium max-sm:hidden">Nguồn</th>
                   <th scope="col" className="px-3 py-2 font-medium max-md:hidden">Đồng bộ gần nhất</th>
                   <th scope="col" className="px-3 py-2 font-medium">Tình trạng</th>
@@ -107,7 +91,6 @@ export function DataStatusChip({ status, onPick, label }: { status: MacroDataSta
                         {i.period ? (i.freq === "D" ? fmtDate(i.period) : macroPeriodShort(i.period, i.freq)) : "—"}
                         {i.published && <span className="block text-faint">công bố {fmtDate(i.published)}</span>}
                       </td>
-                      {label && <td className="px-3 py-2 text-fg-2 max-sm:hidden">{FREQ_LABEL[i.freq] ?? i.freq}</td>}
                       <td className="px-3 py-2 text-fg-2 max-sm:hidden">{i.source ?? "—"}{i.manual && <span className="block text-faint">nhập tay</span>}</td>
                       <td className="px-3 py-2 text-fg-2 max-md:hidden">
                         {i.manual ? <span className="text-faint">Không có job tự lấy</span> : (

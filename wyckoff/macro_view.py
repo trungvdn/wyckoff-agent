@@ -65,9 +65,9 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
     _ind("vn_cpi_yoy", "pt", "Chỉ số giá tiêu dùng, % so cùng kỳ năm trước"),
     _ind("vn_gdp_yoy", "pt", "Tổng sản phẩm trong nước, % so cùng kỳ năm trước, theo quý; theo năm là số cả năm",
          annual="vn_gdp_annual", bar="vn_gdp_usd"),
-    _ind("vn_exports", "pct", "Trị giá hàng hóa xuất khẩu trong tháng, triệu USD"),
-    _ind("vn_imports", "pct", "Trị giá hàng hóa nhập khẩu trong tháng, triệu USD"),
-    _ind("vn_trade_balance", "abs", "Xuất khẩu trừ nhập khẩu trong tháng, triệu USD", name="Cán cân thương mại",
+    _ind("vn_exports", "pct", "Trị giá hàng hóa xuất khẩu trong tháng, tỷ USD"),
+    _ind("vn_imports", "pct", "Trị giá hàng hóa nhập khẩu trong tháng, tỷ USD"),
+    _ind("vn_trade_balance", "abs", "Xuất khẩu trừ nhập khẩu trong tháng, tỷ USD", name="Cán cân thương mại",
          unit="triệu USD", freq="M", year_agg="sum", base=("vn_exports", "vn_imports")),
     _ind("us_fed_rate", "pt", "Lãi suất quỹ liên bang hiệu dụng, %/năm"),
     _ind("us_2y", "pt", "Lợi suất trái phiếu chính phủ Mỹ kỳ hạn 2 năm, %"),
@@ -576,8 +576,7 @@ def overview(store: MacroStore, region: str, day: str, layout: list[str] | None 
             "extra": [every[k] for k in CATALOG[region] if k not in keys],
             "layout": {"cards": keys, "custom": keys != DEFAULTS[region], "defaults": DEFAULTS[region]},
             "catalog": catalog, "summary": summary,
-            "data_status": data_status(list(every.values()), sync),
-            "heatmap": heatmap(store, day) if region == "vn" else None}
+            "data_status": data_status(list(every.values()), sync)}
 
 
 def _aggregate(points: list[dict], how: str) -> float:
@@ -869,148 +868,6 @@ def series(store: MacroStore, key: str, day: str, *, mode: str = "month", start:
             "overlay": over, "rebase": can_rebase(ind) and transform == "none", "align": "published" if aligned else "period",
             "transform": meta, "transforms": transforms(INDICATORS[key]),
             "gaps": gaps(points, "Q" if ind.freq == "Q" else "M") if mode == "month" and not aligned else []}
-
-
-# Macro Heatmap (V4 18/12/2026, docs/macro.md#macro-heatmap): mỗi hàng một chỉ số, mỗi cột một tháng. Màu ô (`tone`,
-# -2..2) chỉ dùng số tới kỳ của ô (cửa sổ lùi), không dùng kỳ sau, và theo đặc tính chỉ số chứ không mặc định tăng là tốt.
-HEATMAP_KEYS = ("vn_gdp_yoy", "vn_cpi_yoy", "vn_pmi", "vn_central_rate", "vn_usd_avg", "vn_refi_rate", "vn_interbank_on",
-                "vn_exports", "vn_imports", "vn_trade_balance")
-HEATMAP_MODE = {"vn_pmi": "threshold", "vn_trade_balance": "sign", "vn_refi_rate": "policy"}
-HEAT_WINDOW = 24      # cửa sổ lùi của cách tô "range": vị trí so với 24 kỳ trước đó (gồm kỳ đang xét)
-HEAT_MIN_OBS = 6      # ít hơn 6 kỳ trong cửa sổ thì chưa đủ để nói cao hay thấp: ô không tô
-HEAT_PCT_MIN = 12     # bách phân vị lịch sử cần ít nhất 12 kỳ tới ô đó, ít hơn thì không tính
-HEAT_PCT_WINDOW = 36  # cách xem "36 kỳ gần nhất": bách phân vị trong 36 kỳ tới ô đó (đủ 36 kỳ mới tính)
-# Nhóm hàng của Heatmap, trùng 4 trụ của Bức tranh vĩ mô
-HEATMAP_GROUP = {"vn_gdp_yoy": "growth", "vn_pmi": "growth", "vn_cpi_yoy": "inflation", "vn_refi_rate": "monetary",
-                 "vn_interbank_on": "monetary", "vn_central_rate": "fx", "vn_usd_avg": "fx", "vn_exports": "fx",
-                 "vn_imports": "fx", "vn_trade_balance": "fx"}
-
-
-def _tone_change(changes: list[float], step: bool) -> int | None:
-    """Mức màu −2..2 của thay đổi cuối `changes` so với độ lớn thay đổi thường lệ tới kỳ đó (trung vị |thay đổi| của
-    tối đa 24 kỳ). Lãi suất điều hành: tháng giữ nguyên 0, có đổi ±2. Chưa đủ 6 thay đổi thì None.
-
-    >>> _tone_change([0.1, -0.2, 0.1, 0.3, -0.1, 0.5], False), _tone_change([0.1, 0.2], False), _tone_change([0, -0.5], True)
-    (2, None, -2)
-    """
-    c = changes[-1]
-    if step:
-        return 0 if abs(c) < 1e-9 else (2 if c > 0 else -2)
-    window = changes[-HEAT_WINDOW:]
-    if len(window) < HEAT_MIN_OBS:
-        return None
-    mags = sorted(abs(x) for x in window)
-    median = mags[len(mags) // 2]
-    if abs(c) < 1e-9:
-        return 0
-    return (1 if c > 0 else -1) * (2 if abs(c) > median else 1)
-
-
-def _percentile(history: list[float]) -> float | None:
-    """Bách phân vị (percent rank, hạng giữa cho số bằng nhau) của số cuối trong `history` (lịch sử tới nó, không có số
-    sau): (số kỳ nhỏ hơn + nửa số kỳ bằng nó, kể cả chính nó) / số kỳ × 100. Ít hơn `HEAT_PCT_MIN` kỳ thì None.
-
-    Số cao nhất từ trước tới kỳ đó cho gần 100 (12 kỳ: 95,8; 120 kỳ: 99,6, hiện P100 sau làm tròn); chuỗi giữ nguyên
-    một mức cho 50 chứ không phải 100 (V5.1: trước đây đếm "nhỏ hơn hoặc bằng" nên mức không đổi cũng là P100).
-
-    >>> _percentile(list(range(1, 13))), _percentile([3, 1, 2]), _percentile([5] * 11 + [1]), _percentile([4.5] * 12)
-    (95.8, None, 4.2, 50.0)
-    """
-    if len(history) < HEAT_PCT_MIN:
-        return None
-    v = history[-1]
-    below = sum(1 for x in history if x < v - 1e-12)
-    equal = sum(1 for x in history if abs(x - v) <= 1e-12)
-    return round((below + equal / 2) / len(history) * 100, 1)
-
-
-def _tone_pct(pct: float | None) -> int | None:
-    """Bách phân vị ra 5 mức: dưới 10 −2, dưới 30 −1, tới 70 0, tới 90 +1, trên 90 +2."""
-    if pct is None:
-        return None
-    return -2 if pct < 10 else -1 if pct < 30 else 0 if pct <= 70 else 1 if pct <= 90 else 2
-
-
-def _tone(mode: str, history: list[float], prev: float | None) -> int | None:
-    """Mức màu -2..2 của số cuối `history` chỉ từ các số tới nó.
-
-    - range: vị trí trong khoảng thấp nhất – cao nhất của tối đa 24 kỳ gần nhất (thấp −2, cao +2).
-    - threshold (PMI): khoảng cách tới 50 điểm, mỗi 1,5 điểm một bậc.
-    - sign (cán cân): thặng dư dương, thâm hụt âm; lớn hơn trung vị độ lớn của cửa sổ thì đậm hơn.
-    - policy (lãi suất điều hành): chỉ tô tháng có đổi (+2 tăng, −2 giảm), tháng giữ nguyên là 0.
-
-    >>> _tone("range", [1, 2, 3, 4, 5, 6], 5), _tone("threshold", [52.1], 52.3), _tone("policy", [4.5, 4.5], 4.5)
-    (2, 1, 0)
-    """
-    v = history[-1]
-    if mode == "threshold":
-        return max(-2, min(2, round((v - 50) / 1.5)))
-    if mode == "policy":
-        return 0 if prev is None or abs(v - prev) < 1e-9 else (2 if v > prev else -2)
-    window = history[-HEAT_WINDOW:]
-    if mode == "sign":
-        mags = sorted(abs(x) for x in window)
-        median = mags[len(mags) // 2] if mags else 0
-        return 0 if v == 0 else (1 if v > 0 else -1) * (2 if abs(v) > median else 1)
-    if len(window) < HEAT_MIN_OBS:
-        return None
-    lo, hi = min(window), max(window)
-    return 0 if hi == lo else round((v - lo) / (hi - lo) * 4) - 2
-
-
-def heatmap(store: MacroStore, day: str, months: int = 24) -> dict[str, Any]:
-    """Bảng màu `months` tháng gần nhất có số của các chỉ số trong `HEATMAP_KEYS` (bỏ chỉ số chưa có số). Mỗi ô: kỳ,
-    giá trị, thay đổi so kỳ trước, `tone`; chuỗi quý chỉ có ô ở tháng cuối quý (tháng khác `na`), không tạo số tháng;
-    tháng thiếu số là `value: None`. Chuỗi ngày gộp theo tháng như biểu đồ.
-
-    Ba cách xem dùng chung ô: `tone` (giá trị, theo đặc tính chỉ số), `tone_change` (thay đổi so kỳ trước so với độ lớn
-    thường lệ), `pct` / `tone_pct` (bách phân vị trong lịch sử tới kỳ đó). Mọi mức màu chỉ dùng số tới kỳ của ô."""
-    rows_out, last_month = [], None
-    per_by = {}
-    for key in HEATMAP_KEYS:
-        ind = INDICATORS[key]
-        per = [p for p in periodic(_rows(store, ind, day), ind, day) if p["value"] is not None]
-        if per:
-            per_by[key] = per
-            if not ind.step:     # mức điều hành kéo tới tháng đang xem: không dùng để chọn cột cuối
-                last_month = max(last_month or "", per[-1]["period"][:7])
-    if not last_month:
-        return {"months": [], "rows": []}
-    cols = _months(_shift(last_month, -(months - 1)), last_month)
-    for key, per in per_by.items():
-        ind = INDICATORS[key]
-        step = 3 if ind.freq == "Q" else 1
-        mode = HEATMAP_MODE.get(key, "range")
-        values = [p["value"] for p in per]
-        at = {p["period"][:7]: i for i, p in enumerate(per)}
-        cells = []
-        for ym in cols:
-            if ind.freq == "Q" and int(ym[5:]) % 3:
-                cells.append({"period": ym, "na": True})
-                continue
-            i = at.get(ym)
-            if i is None:
-                cells.append({"period": ym, "value": None})
-                continue
-            # so kỳ trước: đúng tháng (quý) liền trước theo lịch; kỳ đó thiếu số thì không có thay đổi (V5.1)
-            j = at.get(_shift(ym, -step))
-            prev = values[j] if j is not None else None
-            chg = change(prev, values[i], ind.change) if prev is not None else None
-            diffs = [values[k] - values[at[pk]] for k in range(1, i + 1)
-                     if (pk := _shift(per[k]["period"][:7], -step)) in at]
-            pct = _percentile(values[:i + 1])
-            pct36 = _percentile(values[:i + 1][-HEAT_PCT_WINDOW:]) if i + 1 >= HEAT_PCT_WINDOW else None
-            cells.append({"period": ym, "value": round(values[i], 4), "change": chg,
-                          "ref": per[j]["period"][:7] if j is not None else None,
-                          "tone": _tone(mode, values[:i + 1], prev),
-                          "tone_change": _tone_change(diffs, ind.step) if diffs and chg is not None else None,
-                          "pct": pct, "tone_pct": _tone_pct(pct), "pct36": pct36, "tone_pct36": _tone_pct(pct36),
-                          "n": i + 1})
-        rows_out.append({"key": key, "name": ind.name, "unit": ind.unit, "freq": ind.freq, "change_kind": ind.change,
-                         "group": HEATMAP_GROUP.get(key, "fx"),
-                         "mode": mode, "source": SOURCE_LABEL.get(primary_source(ind) or "", primary_source(ind)),
-                         "cells": cells})
-    return {"months": cols, "rows": rows_out, "window": HEAT_WINDOW}
 
 
 def valid_month(value: str | None) -> bool:

@@ -40,6 +40,16 @@
   --color-macro-bar: #4A5868;    /* cột quy mô (tỷ USD) vẽ cùng đường % trên biểu đồ vĩ mô theo năm (GDP) */
   --color-macro-cmp: #C4A1FF;    /* chuỗi so sánh vẽ cạnh chỉ số vĩ mô (VN-Index, chỉ số khác), tách màu khỏi --color-macro */
   --color-macro-low: #F2A93B;    /* vùng dưới ngưỡng trên biểu đồ vĩ mô: PMI dưới 50 (thu hẹp), cán cân thâm hụt */
+  /* bản đồ nhiệt vĩ mô, bảy bậc: vàng cam (thấp, giảm mạnh) qua xám tới xanh (cao, tăng mạnh); không mang nghĩa tốt xấu */
+  --color-heat-l3: #E0983A;
+  --color-heat-l2: #8A6230;
+  --color-heat-l1: #4A3A26;
+  --color-heat-0: #23272E;
+  --color-heat-h1: #23435A;
+  --color-heat-h2: #2F78A8;
+  --color-heat-h3: #6FC0F5;
+  --color-heat-ink-3: #0E0F12;   /* chữ trên ô bậc 3 của bản đồ nhiệt */
+  --color-heat-ink-2: #FFFFFF;   /* chữ trên ô bậc 2 của bản đồ nhiệt */
   /* nhóm chỉ số vĩ mô Việt Nam (icon và viền mảnh đầu thẻ, không tô số): tăng trưởng, giá cả, tiền tệ, tỷ giá và thương mại */
   --color-macro-grp-growth: #34D399;
   --color-macro-grp-price: #F59E8B;
@@ -768,6 +778,15 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-macro-bar: #C3CDD7;
     --color-macro-cmp: #7C3AED;
     --color-macro-low: #B45309;
+    --color-heat-l3: #B45309;
+    --color-heat-l2: #E3A45C;
+    --color-heat-l1: #F6E0C4;
+    --color-heat-0: #E8ECF0;
+    --color-heat-h1: #CFE3F3;
+    --color-heat-h2: #7FB5DE;
+    --color-heat-h3: #1D74B8;
+    --color-heat-ink-3: #FFFFFF;
+    --color-heat-ink-2: #14202B;
     --color-macro-grp-growth: #047857;
     --color-macro-grp-price: #C2410C;
     --color-macro-grp-money: #1D74B8;

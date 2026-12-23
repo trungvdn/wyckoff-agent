@@ -72,6 +72,73 @@ Bản quyền từng chuỗi (ghi chú `notes` của FRED API, đọc ngày 22/1
 - Số hiển thị kiểu Việt Nam qua `lib/format.ts`. Thay đổi của chỉ số tính bằng % ghi theo điểm phần trăm (`+0,35 điểm`).
 - Số liệu theo quý (GDP) giữ nguyên trong ba tháng của quý khi xem theo tháng.
 
+### Vĩ mô 2.0
+
+Bản hiện hành từ 23/12/2026, mockup duyệt cùng ngày: [Mockup Vĩ mô 2.0](https://claude.ai/artifact/6sDtfS7MzFaWPiGws5K1X6) (riêng tư). Hai trang Việt Nam và Thế giới dùng chung một khung, nên các bản V3–V5.1, V1.0–V1.1 và Vòng 4 bên dưới chỉ còn là lịch sử: giao diện của các bản đó đã thay, cách tính trong server còn dùng ở chỗ nào thì mục này dẫn tới.
+
+**Đầu trang** (`components/macro/story/MacroHeader.tsx`): hai hàng. Hàng tên: tên trang, ngày cập nhật, kỳ công bố kế tiếp (bấm mở tab Lịch), tình trạng dữ liệu ("8/11 đúng lịch, 3 chậm"), nút góp ý; hàng này cuộn đi. Hàng điều hướng: năm tab giống nhau (Tổng quan, Chỉ số, Bản đồ nhiệt, Tác động, Lịch) và công tắc Việt Nam / Thế giới ở cuối hàng, luôn ghim. Màn hẹp: công tắc nằm dưới tên trang, chỉ hàng tab ghim.
+
+**Tab Tổng quan**, từ trên xuống:
+
+| Khối | Việt Nam | Thế giới |
+|---|---|---|
+| Kết luận | Một câu về tăng trưởng và lạm phát, đoạn dẫn nêu số | Một câu theo phân vị 5 năm, đoạn dẫn, biến động một tháng |
+| Biểu đồ cạnh kết luận | Đường đi GDP và CPI qua 12 quý, tua từng quý, nét đứt là trung vị 20 quý | Mọi chỉ số trên thang phân vị 5 năm 0–100, bấm chấm để mở biểu đồ |
+| Các chỉ số chính | Bảng theo thẻ của người dùng; chọn dòng thì hiện diễn biến 24 kỳ bên cạnh (màn hẹp: ngay dưới dòng). Cột vị trí trong 24 kỳ | Như bên trái, cột vị trí trong 5 năm |
+| Biểu đồ theo chủ đề | Xuất nhập khẩu và cán cân 24 tháng | Lãi suất tái cấp vốn so với Fed; lợi suất Mỹ 3 tháng, 2 năm, 10 năm hôm nay so với một năm trước |
+| Kênh tác động | Rút gọn, bấm dòng sang tab Tác động | Như bên trái |
+| Lịch | Ba kỳ vừa công bố, ba kỳ sắp tới | Như bên trái |
+
+Bản đồ nhiệt là một tab riêng (`?muc=ban-do-nhiet`; đường dẫn cũ `?muc=chi-so&xem=ban-do-nhiet` vẫn mở được, `macroTabOf`). Bốn tab Chỉ số, Bản đồ nhiệt, Tác động, Lịch dùng chung component cho hai trang, tải số liệu riêng khi mở tab lần đầu. Mockup duyệt ngày 23/12/2026 trên cùng canvas.
+
+#### Chỉ số
+
+`IndicatorLab.tsx`, `IndicatorList.tsx`, `LabChart.tsx`; số liệu ở `wyckoff/macro_lab.py`.
+
+- **Danh sách:** tìm, ghim (Việt Nam lưu theo tài khoản, Thế giới lưu ở trình duyệt), Tùy chỉnh thẻ ngay trong danh sách. Màn hẹp thành ô chọn.
+- **Biểu đồ:** 1, 3, 5 (mặc định), 10 năm hoặc tất cả (`?khoang=1y|3y|10y|all`); trung vị, đỉnh và đáy của khoảng. Mức điều hành vẽ bậc thang. Chuỗi ngày gộp theo tháng, tháng chưa hết ghi "tạm tính".
+- **So với:** một chỉ số khác hoặc VN-Index, vẽ ở ô riêng bên dưới cùng trục thời gian, không dùng hai trục tung. Danh sách chỉ gồm chuỗi có ít nhất 13 kỳ (`comparable`).
+- **Vị trí trong khoảng, các kỳ gần nhất, Đọc chỉ số này:** câu chữ và phần trăm do server tính. Có tải CSV và toàn màn hình.
+
+#### Bản đồ nhiệt
+
+`HeatMap.tsx`, `wyckoff/macro_heat.py`. Mỗi hàng một chỉ số, mỗi ô một tháng (GDP một quý), 60 tháng.
+
+- **Mức cao thấp:** hạng của kỳ trong 60 tháng tính tới chính ô đó, bảy bậc; vùng cao từ 80%, vùng thấp từ 20% trở xuống. Dưới 12 kỳ thì ô nét đứt.
+- **Mức thay đổi:** thay đổi so với kỳ liền trước, chia cho độ lớn thay đổi thường gặp của chính chỉ số. Kỳ liền trước thiếu số thì không so.
+- Không ô nào dùng số về sau. Màu xanh dương và cam (`--color-heat-*`) chỉ nói cao, thấp, không nói tốt, xấu.
+- Câu tiêu đề đếm chỉ số ở vùng cao, bỏ chỉ số đang chậm cập nhật.
+
+#### Tác động
+
+`ImpactMatrix.tsx`, `wyckoff/macro_impact.py`. Trên là chuỗi bốn bước (điều đã xảy ra, truyền qua, dẫn tới, chạm tới ngành) và điều kiện làm đánh giá đổi; dưới là bảng 13 nhóm ngành và 12 yếu tố. Thứ tự ngành cố định, không phải xếp hạng.
+
+Yếu tố chưa vượt ngưỡng hiện vòng tròn, số chậm cập nhật hiện dấu hỏi. Chiều tác động lấy từ bảng cố định `LINKS`, là cơ chế kinh tế thường gặp chứ không phải kết quả kiểm định. Yếu tố đi xuống thì chiều ngược lại; lãi suất điều hành giữ nguyên ghi "hai chiều". Tỷ giá, USD/CNY đi lên nghĩa là VND, nhân dân tệ yếu đi.
+
+| Ngành | Yếu tố đi lên thì |
+|---|---|
+| Ngân hàng | Hai chiều: Lãi suất, Lãi suất Fed, Lợi suất Mỹ |
+| Chứng khoán | Áp lực: Lãi suất, Lãi suất Fed, Lợi suất Mỹ, VIX |
+| Bất động sản | Áp lực: Lạm phát, Lãi suất, Lãi suất Fed, Lợi suất Mỹ |
+| Khu công nghiệp | Hỗ trợ: Tăng trưởng |
+| Thép | Áp lực: Tỷ giá, Chỉ số USD, USD/CNY, Quặng sắt |
+| Xây dựng, vật liệu | Hỗ trợ: Tăng trưởng; Áp lực: Quặng sắt |
+| Bán lẻ, tiêu dùng | Áp lực: Lạm phát; Hỗ trợ: USD/CNY |
+| Dệt may, thủy sản, gỗ | Hỗ trợ: Tỷ giá, Chỉ số USD; Hai chiều: USD/CNY |
+| Vận tải, logistics | Hỗ trợ: Tăng trưởng; Áp lực: Dầu Brent |
+| Hàng không | Áp lực: Tỷ giá, Chỉ số USD, Dầu Brent |
+| Dầu khí | Hỗ trợ: Dầu Brent |
+| Hóa chất, nhựa, phân bón | Áp lực: Tỷ giá, Chỉ số USD, Dầu Brent |
+| Thiết bị điện | Áp lực: Giá đồng |
+
+#### Lịch
+
+`Agenda.tsx`, `wyckoff/macro_agenda.py`. Dòng thời gian hai làn Việt Nam và Mỹ (từ 30 ngày trước, ẩn ở màn hẹp), danh sách sắp công bố 60 ngày và vừa công bố 30 ngày. Bấm một dòng sắp công bố để xem ý nghĩa và 12 kỳ gần nhất. Hai ô chọn: kèm lịch khu vực kia, chỉ sự kiện lớn. Theo dõi chỉ đánh dấu trên trình duyệt. Quy tắc ngày ở [Lịch công bố](#lịch-công-bố).
+
+#### Trợ năng và test
+
+Mỗi biểu đồ có chữ đọc được bằng trình đọc màn hình và điều khiển được bằng phím mũi tên. Đường thứ hai luôn là nét đứt kèm nhãn vì hai màu `macro`, `macro-cmp` khó phân biệt với người mù màu ở giao diện tối. Test giao diện: `tests_ui/test_macro_story_ui.py`.
+
 ### Vĩ mô Việt Nam (bản nâng cấp 18/12/2026)
 
 Trang `/thi-truong/vi-mo` dùng `web/components/macro/vn/` (`MacroVnView.tsx`); trang Thế giới giữ `MacroView.tsx` như bảng
@@ -700,5 +767,6 @@ Thử tay: `python scripts/push_macro_summary.py --host azureuser@<ip-VM> --dry-
 | 3. API và giao diện | `wyckoff/macro_view.py`, `/api/macro`, `/api/macro/series/{key}`, tab Vĩ mô Việt Nam và Thế giới ([handoff-dashboard.md](handoff-dashboard.md#vĩ-mô-83)), khóa FRED qua Key Vault, lịch `wyckoff-macro.timer`. Xong ngày 20/11/2026 |
 | 4. Diễn giải LLM | Khối Tóm tắt kỳ này: `wyckoff/agent/macro_summary.py`, bảng `macro_summaries`, viết trong `sync_macro.py`. Xong ngày 21/11/2026, mục [Tóm tắt kỳ này](#tóm-tắt-kỳ-này) |
 | 5. Lịch công bố | `wyckoff/macro_calendar.py`, bảng `macro_calendar`, nguồn `lich` của `sync_macro.py`, khối Lịch công bố ở hai tab. Xong ngày 22/11/2026, mục [Lịch công bố](#lịch-công-bố) |
+| 6. Vĩ mô 2.0 | `wyckoff/macro_story.py`, `web/components/macro/story/`: một khung cho hai trang, câu kết luận, biểu đồ theo chủ đề. Code ngày 23/12/2026, mục [Vĩ mô 2.0](#vĩ-mô-20) |
 
 Phân quyền: trang vĩ mô mở cho mọi người dùng đã đăng nhập, không phân gói (chốt ở bước 3). Lịch công bố cũng không phân gói.

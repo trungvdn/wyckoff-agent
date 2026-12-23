@@ -1,6 +1,8 @@
 """Tùy chỉnh thẻ trang Thế giới (#83), sửa ngay trong danh sách: thêm chỉ số thứ 9 vào cuối, đổi chỗ, bỏ thẻ, giữ sau khi tải lại, khôi phục."""
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -48,9 +50,8 @@ def test_them_doi_cho_bo_va_khoi_phuc_the(page: Page, macro_data) -> None:
         expect(groups).to_have_count(9)
         expect(groups.nth(7)).to_have_attribute("aria-label", "Sửa thẻ Dầu WTI")
 
-        # Từ Tổng quan mở lại trình sửa chung, kể cả khi đã thu gọn danh sách.
+        # Từ Tổng quan mở lại trình sửa chung.
         page.get_by_role("button", name="Xong", exact=True).click()
-        page.get_by_role("button", name="Thu gọn danh sách chỉ số").click()
         page.get_by_role("tab", name="Tổng quan", exact=True).click()
         page.get_by_role("button", name="Tùy chỉnh", exact=True).click()
         expect(page.get_by_role("tab", name="Chỉ số", exact=True)).to_have_attribute("aria-selected", "true")
@@ -73,17 +74,27 @@ def test_them_doi_cho_bo_va_khoi_phuc_the(page: Page, macro_data) -> None:
     expect(page.get_by_role("button", name="Tùy chỉnh")).to_be_visible()
 
 
-def test_so_sanh_lai_sau_khi_chon_chi_so_khac(page: Page, macro_data) -> None:
-    """Sau khi chọn chỉ số không kèm so sánh, yêu cầu lặp lại vẫn phải được xử lý."""
-    page.goto("/thi-truong/the-gioi?muc=tac-dong")
-    for lan in range(2):
-        if lan:
-            page.get_by_role("tab", name="Tác động Việt Nam").click()
-        page.get_by_role("row", name="Lãi suất Fed:").click()
-        page.get_by_role("button", name="So sánh với Việt Nam").click()
-        bo = page.get_by_role("button", name="Bỏ Lãi suất tái cấp vốn")
-        expect(bo).to_be_visible()
-        bo.click()
-        expect(bo).to_have_count(0)
-        if not lan:
-            page.locator("button[data-item]").filter(has_text="Dầu Brent").first.click()
+def test_so_sanh_giu_khi_doi_chi_so_va_bo_duoc(page: Page, macro_data) -> None:
+    """Chọn chỉ số đặt cạnh, đổi khoảng, bỏ so sánh: biểu đồ và địa chỉ đi theo."""
+    page.goto("/thi-truong/the-gioi?muc=chi-so&chi-so=us_fed_rate")
+    side = page.get_by_role("combobox", name="So với")
+    expect(page.get_by_role("heading", name="Lãi suất Fed", exact=True)).to_be_visible()
+    side.select_option(label="Lãi suất tái cấp vốn")
+    expect(page.locator("#macro-world-panel-chi-so")).to_contain_text("tái cấp vốn 4,50%")
+    page.get_by_role("group", name="Khoảng thời gian").get_by_role("button", name="1 năm").click()
+    expect(page).to_have_url(re.compile("khoang=1y"))
+    side.select_option(label="Không so sánh")
+    expect(page.locator("#macro-world-panel-chi-so")).not_to_contain_text("tái cấp vốn 4,50%")
+
+
+def test_tim_va_ghim_trong_danh_sach(page: Page, macro_data) -> None:
+    page.goto("/thi-truong/the-gioi?muc=chi-so")
+    rows = page.locator("button[data-item]")
+    page.get_by_role("searchbox", name="Tìm chỉ số").fill("wti")
+    expect(rows).to_have_count(1)
+    rows.first.click()
+    expect(page).to_have_url(re.compile("chi-so=wti"))
+    page.get_by_role("button", name="Ghim Dầu WTI").focus()              # nút hiện khi rê chuột hoặc tới bằng bàn phím
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="Bỏ ghim Dầu WTI")).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="Bỏ ghim Dầu WTI").press("Enter")

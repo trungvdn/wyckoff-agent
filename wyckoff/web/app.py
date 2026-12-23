@@ -44,7 +44,8 @@ from wyckoff.access import COURSE, FEATURES, FREE, FREE_COURSES, PLAN_REQUIRED, 
 from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, with_unsynced
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
-from wyckoff import macro_calendar, macro_insights, macro_view, macro_world
+from wyckoff import (macro_agenda, macro_calendar, macro_heat, macro_impact, macro_insights, macro_lab, macro_story, macro_view,
+                     macro_world)
 from wyckoff.fin_brief import build_brief
 from wyckoff.fin_periods import build_detail
 from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
@@ -2216,7 +2217,11 @@ def create_app(settings: Settings | None = None,
             vn_cards = {k: macro_view.card(macro_store, k, day) for k in macro_world.VN_REFS}
             macro_world.enrich_calendar(macro_store, cal, day)   # số từng chỉ số của mỗi lần công bố
             world = {**macro_world.page(macro_store, page, day, vn_cards, cal), "sources": macro_world.sources()}
-        return {**page, "calendar": cal, "insights": insights, "world": world}
+        # Vĩ mô 2.0 (wyckoff/macro_story.py): câu kết luận và biểu đồ của Tổng quan, tính bằng quy tắc cố định
+        by_key = {c["key"]: c for c in every}
+        story = (macro_story.vietnam if region == "vn" else macro_story.world)(macro_store, by_key, day)
+        return {**page, "calendar": cal, "insights": insights, "world": world, "story": story,
+                "lab": macro_lab.page(region, every, macro_lab.comparable(macro_store))}
 
     def vnindex_monthly() -> list[dict]:
         """VN-Index đóng cửa cuối tháng từ cache/ (phiên đã đóng), để đặt cạnh chỉ số vĩ mô."""
@@ -2276,6 +2281,36 @@ def create_app(settings: Settings | None = None,
                 cards = None      # trùng mặc định: không lưu, sau này đổi mặc định thì người dùng nhận bản mới
         my_settings().set_macro_cards(region, cards)
         return macro_page(region, cards)
+
+    @app.get("/api/macro/lab/{key}")
+    def macro_lab_series(key: str) -> dict[str, Any]:
+        """Tab Chỉ số (wyckoff/macro_lab.py): mọi kỳ, số đo từng khoảng, các kỳ gần nhất; `vnindex` để đặt cạnh."""
+        if key == "vnindex":
+            return macro_lab.vnindex(vnindex_monthly(), macro_day())
+        if key not in macro_view.INDICATORS:
+            raise HTTPException(404, f"Không có chỉ số {key}.")
+        return macro_lab.series(macro_store, key, macro_day())
+
+    @app.get("/api/macro/heat")
+    def macro_heat_map(region: str = "vn") -> dict[str, Any]:
+        """Bản đồ nhiệt của một vùng (wyckoff/macro_heat.py), tải khi mở."""
+        return macro_heat.heat(macro_store, macro_region(region), macro_day())
+
+    @app.get("/api/macro/impact")
+    def macro_impact_matrix() -> dict[str, Any]:
+        """Bảng yếu tố và nhóm ngành (wyckoff/macro_impact.py), chung cho hai trang."""
+        day = macro_day()
+        vn = {k: macro_view.card(macro_store, k, day) for k in ("vn_gdp_yoy", "vn_cpi_yoy", "vn_pmi", "vn_refi_rate", "vn_central_rate")}
+        sync = macro_store.sync_status()
+        leads = {s["lead"]: macro_view.card(macro_store, s["lead"], day) for s in macro_world.IMPACT}
+        for c in leads.values():
+            c["world"] = macro_world.metric(macro_store, c, day, sync)
+        return macro_impact.matrix(vn, macro_insights.pillars(vn, day), macro_world.impact(leads, {}))
+
+    @app.get("/api/macro/agenda")
+    def macro_agenda_events() -> dict[str, Any]:
+        """Lịch công bố của cả hai vùng trên một dòng thời gian (wyckoff/macro_agenda.py)."""
+        return macro_agenda.agenda(macro_store, macro_day())
 
     @app.get("/api/macro/series/{key}")
     def macro_series(key: str, mode: str = "month", start: str | None = None, end: str | None = None,
