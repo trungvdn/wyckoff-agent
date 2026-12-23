@@ -38,7 +38,7 @@ export function menuTitle(pathname: string): string | null {
 export function PageTitle() {
   const pathname = usePathname();
   // Đầu tư giả lập tự vẽ tiêu đề cùng ô tài khoản (PaperTabs), Bảng giá thì không có tiêu đề; Thị trường tự vẽ tên trang con (MarketTabs)
-  // Hôm nay tự vẽ h1 "Hôm nay" cùng lời chào và trạng thái dữ liệu (TodayView)
+  // Hôm nay tự vẽ h1 là câu kết luận của phiên (TodayView)
   // Lọc cổ phiếu tự vẽ h1 trong toolbar cùng bộ lọc đã lưu và phiên quét (ScreenerView)
   // Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính có HUD riêng mang tên trò chơi: bỏ tiêu đề lớn để bàn chơi vừa một màn hình
   // Hành trình tự vẽ h1 cùng hàng số nhiệm vụ, XP, Ngọc (JourneyView)

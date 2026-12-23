@@ -1,103 +1,109 @@
-// Trang "Hôm nay": bảng điều khiển trong ngày, gom số liệu đã có từ API của các trang khác. Bốn vùng theo mức ưu tiên:
-// Tổng quan (thị trường, tài sản), Vị thế và quy tắc bán, Biến động và nghiên cứu, Học tập và trò chơi. Chỉ mô tả trạng
-// thái và quy tắc đạt hay chưa, không xếp hạng, không khuyến nghị mua bán. Mỗi khối tự báo lỗi riêng, khối khác vẫn hiện.
+"use client";
+
+// Trang Hôm nay (docs/handoff-dashboard.md#trang-hôm-nay): câu kết luận của phiên, bạn so với VN-Index, việc cần xem và lịch sắp tới, dải thị
+// trường, mã của bạn, toàn cảnh Wyckoff, học và luyện. Mọi số từ một lần gọi `/api/today`; trang tự hỏi lại khi đang mở.
 import Link from "next/link";
-import { ChartNoAxesCombined } from "lucide-react";
-import { PulseBanner } from "@/components/games/pulse/PulseBanner";
-import { StatusPill } from "@/components/layout/Header";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { cx } from "@/components/ui/Card";
-import { fmtDate, fmtWeekdayDate } from "@/lib/format";
+import { getToday } from "@/lib/api";
+import { fmtWeekdayDate } from "@/lib/format";
 import { PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
-import { greetName, greeting, vnClock, vnHour, vnToday } from "@/lib/today";
-import { BUTTON_LINK, Zone, type TodayData } from "./parts";
-import { AssetsCard, MarketCard } from "./TodayOverview";
-import { HoldingsRulesCard, PaperPositionsCard } from "./TodayPositions";
-import { ChangesCard, FiltersCard } from "./TodayResearch";
-import { ContestCard, CourseCard, showContest } from "./TodayLearn";
+import type { TodayData, TodayPhrase } from "@/lib/today";
+import { CycleZone } from "./CycleZone";
+import { MarketStrip } from "./MarketStrip";
+import { NavCompare } from "./NavCompare";
+import { BUTTON_LINK, PartError, Zone } from "./parts";
+import { PracticeBand } from "./PracticeBand";
+import { SymbolTable } from "./SymbolTable";
+import { TodoPanel } from "./TodoPanel";
+import { Upcoming } from "./Upcoming";
 
-export type { Section, TodayData } from "./parts";
+const LIVE_MS = 60_000;
+const IDLE_MS = 5 * 60_000;
+const PHRASE: Record<NonNullable<TodayPhrase["tone"]>, string> = { pos: "text-pos", neg: "text-neg", flat: "text-ref" };
 
-function TodayHeader({ data }: { data: TodayData }) {
-  const name = greetName(data.username);
-  const now = new Date();
-  return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="m-0 text-2xl font-bold tracking-tight text-fg sm:text-[28px]">Hôm nay</h1>
-        <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-fg-2">
-          <span className="max-w-full truncate" title={name ?? undefined}>{greeting(vnHour(now))}{name && `, ${name}`}</span>
-          <span aria-hidden="true" className="text-faint">·</span>
-          <span>{fmtWeekdayDate(vnToday(now))}</span>
-          <span aria-hidden="true" className="text-faint">·</span>
-          <span className="font-mono tabular-nums">{vnClock(now)} <span className="font-sans text-muted">(GMT+7)</span></span>
-        </p>
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-        <StatusPill inline />
-        {/* Hai nút luôn đi cùng hàng; điện thoại chia đôi bề ngang. Đặt lệnh là nút chính */}
-        <nav aria-label="Lối tắt giao dịch giả lập" className="grid grid-cols-2 gap-2 sm:flex sm:gap-2">
-          <Link href={PAPER_BOARD_HREF} className={BUTTON_LINK.ghost}>
-            <ChartNoAxesCombined aria-hidden="true" className="size-4" />
-            Bảng giá
-          </Link>
-          <Link href={PAPER_HREF} className={BUTTON_LINK.primary}>Đặt lệnh</Link>
-        </nav>
-      </div>
-    </header>
-  );
+/** Tên không tách dòng giữa chừng: "VN-Index" (dấu gạch nối), "Danh mục giả lập". */
+const keepNames = (s: string) => s.split(/(VN-Index|Danh mục giả lập)/).map((x, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{x}</span> : x));
+
+/** Giữ số liệu mới: trong phiên một phút một lần, ngoài phiên 5 phút, chỉ khi thẻ đang hiện; quay lại thẻ thì hỏi ngay nếu đã cũ. */
+function useToday(initial: TodayData) {
+  const [data, setData] = useState(initial);
+  const [failed, setFailed] = useState(false);
+  const busy = useRef(false);
+  const at = useRef(0);
+  const load = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    at.current = Date.now();      // tính từ lúc gọi: máy chủ chậm không làm lỡ nhịp kế tiếp
+    try {
+      setData(await getToday());
+      setFailed(false);
+    } catch {
+      setFailed(true);     // giữ số cũ và báo giờ của số đó
+    } finally {
+      busy.current = false;
+    }
+  }, []);
+  const every = data.session.live ? LIVE_MS : IDLE_MS;
+  useEffect(() => {
+    at.current ||= Date.now();
+    const tick = () => { if (document.visibilityState === "visible" && Date.now() - at.current >= every - 500) void load(); };
+    const id = setInterval(tick, Math.min(every, LIVE_MS));
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };
+  }, [every, load]);
+  return { data, failed, reload: () => void load() };
 }
 
-/** Phiên mới nhất trong các khối đã tải được, dùng cho pill trạng thái và cảnh báo lượt quét cũ. */
-function priceSession(d: TodayData): string | null {
-  const xs = [d.market.ok ? d.market.data.as_of : null, d.portfolio.ok ? d.portfolio.data.as_of : null, d.watchlist.ok ? d.watchlist.data.as_of : null].filter((x): x is string => !!x);
-  return xs.length ? xs.sort().at(-1)!.slice(0, 10) : null;
-}
-
-const GRID_2 = "grid grid-cols-1 gap-4 wide:grid-cols-2 wide:gap-5";
-
-/** Bố cục: hàng đầu trang; Tổng quan hai cột từ `wide` (thị trường rộng hơn); các vùng sau hai cột cân nhau từ `wide`.
- *  Màn hẹp một cột theo thứ tự ưu tiên. */
-export function TodayView({ data }: { data: TodayData }) {
-  const session = priceSession(data);
-  const blocks = [data.market, data.portfolio, data.watchlist, data.scan, data.paper, data.contests, data.course];
-  const failed = blocks.filter((s) => !s.ok).length;
-  const contest = showContest(data.contests);
-  const course = !(data.course.ok && !data.course.data);
+export function TodayView({ initial }: { initial: TodayData }) {
+  const { data, failed, reload } = useToday(initial);
+  const { session, headline, account, market } = data;
+  const day = data.as_of.slice(0, 10);
   return (
-    <div className="flex w-full flex-col gap-6 sm:gap-8">
-      <SetStatus kind={failed === blocks.length ? "error" : "ok"} text={session ? `Dữ liệu đến ${fmtDate(session)}` : "Không tải được dữ liệu"} />
-      <TodayHeader data={data} />
-      <main className="flex w-full min-w-0 flex-col gap-8 sm:gap-10">
-        <Zone id="today-zone-overview" title="Tổng quan" srOnly>
-          <div className="grid grid-cols-1 gap-4 wide:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] wide:gap-5">
-            <MarketCard s={data.market} />
-            <AssetsCard paper={data.paper} portfolio={data.portfolio} />
+    <div className="flex w-full flex-col">
+      <SetStatus kind={failed ? "error" : "ok"} text={`Cập nhật ${data.as_of.slice(11, 16)}`} />
+      <header className="flex flex-col gap-4 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-x-2.5 text-sm text-fg-2 tabular-nums">
+          <span>{fmtWeekdayDate(day)}</span>
+          <span className="inline-flex items-center gap-2">
+            <span aria-hidden="true" className={cx("size-2 rounded-full", session.phase === "open" ? "bg-pos" : session.phase === "lunch" ? "bg-ref" : "bg-faint")} />
+            {session.label}, {session.detail}
+          </span>
+          {/* Báo mất kết nối thay chỗ giờ cập nhật, hàng cao cố định nên trang không bị đẩy xuống */}
+          <span role={failed ? "alert" : undefined} className={cx("inline-flex min-h-11 items-center gap-x-2 sm:ml-auto", failed ? "text-notice-warn" : "text-muted")}>
+            {failed ? <>Mất kết nối, số liệu lúc {data.as_of.slice(11, 16)}<button type="button" onClick={reload} className="min-h-11 cursor-pointer font-semibold underline underline-offset-4">Tải lại</button></>
+              : <>Cập nhật {data.as_of.slice(11, 16)}</>}
+          </span>
+        </div>
+        <h1 className="m-0 max-w-[24em] text-[30px] leading-[1.14] font-semibold tracking-[-0.03em] text-balance text-fg tabular-nums sm:max-wide:text-[38px] wide:text-[46px]">
+          <span className="sr-only">Hôm nay. </span>
+          {headline.title.map((p, i) => <span key={i} className={p.tone ? cx("whitespace-nowrap", PHRASE[p.tone]) : undefined}>{keepNames(p.text)}</span>)}
+        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-4">
+          <p className="m-0 max-w-[72ch] text-base leading-relaxed text-pretty text-fg-2 tabular-nums sm:text-[17px]">{headline.sub}</p>
+          <div className="flex gap-3">
+            <Link href={PAPER_HREF} className={BUTTON_LINK.primary}>Đặt lệnh</Link>
+            <Link href={PAPER_BOARD_HREF} className={BUTTON_LINK.ghost}>Bảng giá</Link>
           </div>
-        </Zone>
-        <Zone id="today-zone-positions" title="Vị thế và quy tắc bán"
-          hint="Quy tắc do bạn đặt; hệ thống chỉ báo đạt hay chưa, quyết định bán thuộc về bạn.">
-          <div className={GRID_2}>
-            <PaperPositionsCard s={data.paper} />
-            <HoldingsRulesCard s={data.portfolio} />
-          </div>
-        </Zone>
-        <Zone id="today-zone-research" title="Biến động và nghiên cứu">
-          <div className={GRID_2}>
-            <ChangesCard portfolio={data.portfolio} watchlist={data.watchlist} />
-            <FiltersCard s={data.scan} priceAsOf={session} />
-          </div>
-        </Zone>
-        <Zone id="today-zone-learn" title="Học tập và trò chơi">
-          <PulseBanner />
-          {(contest || course) && (
-            <div className={cx(GRID_2, contest && course && "wide:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]")}>
-              {contest && <ContestCard s={data.contests} />}
-              <CourseCard s={data.course} />
-            </div>
-          )}
-        </Zone>
-      </main>
+        </div>
+      </header>
+
+      <div className="mt-8 grid grid-cols-1 items-start gap-10 sm:mt-10 wide:grid-cols-[minmax(0,1fr)_380px] wide:grid-rows-[auto_1fr] wide:gap-x-14 wide:gap-y-12">
+        <section aria-label="Bạn so với VN-Index" className="min-w-0">
+          {account.ok ? <NavCompare account={account.data} asOf={data.as_of} /> : <Zone id="tai-san" title="Tài sản giả lập"><PartError {...account} onRetry={reload} /></Zone>}
+        </section>
+        <div className="flex min-w-0 flex-col gap-8 wide:col-start-2 wide:row-span-2 wide:row-start-1">
+          <TodoPanel todos={data.todos} />
+          <Upcoming upcoming={data.upcoming} most={Math.max(4, 8 - data.todos.items.length)} />
+        </div>
+        <div className="min-w-0 max-wide:mt-4">
+          {market.ok ? <MarketStrip m={market.data} today={day} live={session.live} /> : <Zone id="thi-truong" title="Thị trường"><PartError {...market} onRetry={reload} /></Zone>}
+        </div>
+      </div>
+      <div className="mt-14 sm:mt-16"><SymbolTable symbols={data.symbols} onRetry={reload} /></div>
+      <div className="mt-14 sm:mt-16"><CycleZone cycle={data.cycle} onRetry={reload} /></div>
+      <div className="mt-14 mb-6 sm:mt-16"><PracticeBand learn={data.learn} pulse={data.pulse} contest={data.contest} onRetry={reload} /></div>
     </div>
   );
 }

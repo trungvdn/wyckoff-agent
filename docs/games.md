@@ -256,7 +256,7 @@ Bóng ma của người nhận là chủ phòng; chủ phòng chưa đấu thì 
 
 ## Dự Đoán Phiên Mai
 
-Daily Market Pulse, trò điểm danh hằng ngày. Kế hoạch đầu duyệt ngày 05/12/2026 (phiếu 3 câu trắc nghiệm). Từ ngày 23/12/2026 đổi sang **luật gieo hạt** (mockup duyệt cùng ngày, nhánh `improve/103-phien-mai-gieo-hat`). Đường dẫn `/tro-choi/du-doan-phien-mai`, banner nhắc ở trang Hôm nay và `/thi-truong`. Luồng: **sảnh → gieo hai luống → vườn ngủ → trời sáng** sau khi phiên được chấm, thêm **vườn tập** chơi được bất cứ lúc nào.
+Daily Market Pulse, trò điểm danh hằng ngày. Kế hoạch đầu duyệt ngày 05/12/2026 (phiếu 3 câu trắc nghiệm). Từ ngày 23/12/2026 đổi sang **luật gieo hạt** (mockup duyệt cùng ngày, nhánh `improve/103-phien-mai-gieo-hat`). Đường dẫn `/tro-choi/du-doan-phien-mai`, banner nhắc ở `/thi-truong`, trang Hôm nay nhắc trong Cần bạn xem và Học và luyện. Luồng: **sảnh → gieo hai luống → vườn ngủ → trời sáng** sau khi phiên được chấm, thêm **vườn tập** chơi được bất cứ lúc nào.
 
 ### Vì sao đổi luật
 
@@ -307,7 +307,7 @@ Sớm nhất 15:15 (`results_at`), khi `cache/` đã có nến VN-Index của ph
 - **Bàn gieo** (`SowBoard`, `GardenBed`): mỗi luống có dải 20 phiên gần nhất (cột chỉ số tô màu theo ô, cột khối lượng có đường trung bình), bấm ô để thêm hạt, nút trừ để bớt, số trên ô là phần hái được nếu trúng. Điện thoại xếp dọc, nút chính dính đáy. Dải chưa có phiên vừa đóng cửa (trước khi đồng bộ giá) thì ghi rõ.
 - **Vườn ngủ** (`SleepingGarden`): phiếu đã gieo, Dời hạt tới 08:45; sau đó hiện cách gieo của hệ thống ("máy").
 - **Trời sáng** (`RevealBoard`): bướm bay qua vài ô rồi đậu ô trúng, hoa nở; phần hái được so với hệ thống và hai câu tần suất. Tự mở một lần cho mỗi phiên vừa chấm (`mamola.pulse.seen` ở localStorage). Giảm chuyển động thì hiện ngay.
-- **Banner** `PulseBanner` ở Hôm nay và Thị trường: chưa gieo thì đếm ngược, đã gieo thì ngày, vừa chấm thì số Hạt Mầm. Phiên chơi thử (#88) không thấy (API trả 401).
+- **Banner** `PulseBanner` ở Thị trường (trang Hôm nay có cột riêng trong Học và luyện): chưa gieo thì đếm ngược, đã gieo thì ngày, vừa chấm thì số Hạt Mầm. Phiên chơi thử (#88) không thấy (API trả 401).
 
 ### Lịch chấm
 

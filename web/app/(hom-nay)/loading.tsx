@@ -1,48 +1,30 @@
 import { SetStatus } from "@/components/layout/StatusContext";
-import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 
-// Khung giữ chỗ cùng bố cục với TodayView: hàng đầu trang, vùng Tổng quan (thị trường rộng hơn, tài sản), rồi ba vùng
-// hai cột cân nhau từ `wide`, mỗi vùng có tiêu đề nhỏ
+// Khung giữ chỗ cùng bố cục và chiều cao với TodayView: câu kết luận, biểu đồ cạnh khung việc, dải thị trường, bảng mã
 export default function Loading() {
   return (
-    <div className="flex w-full flex-col gap-6 sm:gap-8">
+    <div aria-busy="true" className="flex w-full flex-col">
       <SetStatus kind="loading" text="Đang tải…" />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-8 w-40" />
-          <Skeleton className="w-80 max-w-full" />
+      <div className="flex flex-col gap-4 sm:gap-3">
+        <div className="flex h-[68px] items-center sm:h-11"><Skeleton className="h-5 w-80 max-w-full" /></div>
+        <Skeleton className="h-[102px] max-w-[900px] sm:h-[44px] wide:h-[52px]" />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Skeleton className="h-6 w-[560px] max-w-full" />
+          <Skeleton className="h-11 w-[226px]" />
         </div>
-        <Skeleton className="h-11 w-72 max-w-full" />
       </div>
-      <main aria-busy="true" className="flex w-full flex-col gap-8 sm:gap-10">
-        <div className="grid grid-cols-1 gap-4 wide:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] wide:gap-5">
-          <Card className="min-h-[340px] sm:p-6">
-            <Skeleton className="w-40" />
-            <Skeleton className="h-10 w-56" />
-            <Skeleton className="h-28 w-full" />
-          </Card>
-          <Card className="min-h-[340px] sm:p-6">
-            <Skeleton className="w-40" />
-            <Skeleton className="h-8 w-48" />
-            <Skeleton />
-          </Card>
+      <div className="mt-8 grid grid-cols-1 items-start gap-10 sm:mt-10 wide:grid-cols-[minmax(0,1fr)_380px] wide:gap-14">
+        <div className="flex flex-col gap-5">
+          <Skeleton className="h-[92px] w-72 max-w-full" />
+          <Skeleton className="h-[280px] w-full" />
+          <Skeleton className="h-11 w-96 max-w-full" />
         </div>
-        {[0, 1, 2].map((zone) => (
-          <div key={zone} className="flex flex-col gap-3">
-            <Skeleton className="h-5 w-48" />
-            <div className="grid grid-cols-1 gap-4 wide:grid-cols-2 wide:gap-5">
-              {[0, 1].map((i) => (
-                <Card key={i}>
-                  <Skeleton className="w-1/3" />
-                  <Skeleton className="h-7 w-2/3" />
-                  <Skeleton />
-                </Card>
-              ))}
-            </div>
-          </div>
-        ))}
-      </main>
+        <Skeleton className="h-[320px] w-full rounded-xl wide:col-start-2 wide:row-start-1" />
+        <Skeleton className="h-[400px] w-full" />
+      </div>
+      <Skeleton className="mt-14 h-8 w-40 sm:mt-16" />
+      <Skeleton className="mt-4 h-[240px] w-full" />
     </div>
   );
 }
