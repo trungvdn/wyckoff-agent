@@ -1,43 +1,37 @@
 "use client";
 
-// Trang Vĩ mô Việt Nam (#83, bản nâng cấp 12/2026, docs/macro.md#giao-diện). Trang Thế giới vẫn dùng MacroView.tsx.
-// Hàng tab ghim đầu khung (Tổng quan, Chỉ số, Lịch công bố) kèm trạng thái dữ liệu: ngày công bố mới nhất và số chỉ số
-// chậm cập nhật. Link sâu: `?muc=chi-so&chi-so=vn_pmi&khoang=5y` mở thẳng biểu đồ PMI 5 năm.
+// Trang Vĩ mô Việt Nam (#83, docs/macro.md#vĩ-mô-20). Trang Thế giới ở world/MacroWorldView.tsx, chung đầu trang và các khối
+// của Tổng quan (story/). Bốn tab: Tổng quan, Chỉ số (biểu đồ hoặc bản đồ nhiệt), Tác động, Lịch. Link sâu:
+// `?muc=chi-so&chi-so=vn_pmi&khoang=5y` mở thẳng biểu đồ PMI 5 năm, `?muc=ban-do-nhiet` mở bản đồ nhiệt.
 // Các tab ẩn vẫn giữ trong cây (`hidden`): khoảng thời gian, so sánh, bộ lọc lịch không mất khi đổi tab.
 // "Có gì mới từ lần xem trước": kỳ mới nhất của từng chỉ số lưu trong localStorage (không gửi server); lần sau mở trang,
 // chỉ số có kỳ mới hơn được liệt kê kèm số sắp công bố trong 7 ngày.
 import { X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { SupportEntry } from "@/components/common/SupportEntry";
 import { TabStatus } from "@/components/layout/TabStatus";
 import { Card, cx } from "@/components/ui/Card";
-import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { ApiError, saveMacroLayout } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
-import { macroPeriodShort } from "@/lib/macro";
-import type { MacroIndicator, MacroOverview } from "@/lib/types";
+import { macroPeriodShort, macroValue } from "@/lib/macro";
+import type { MacroCalendarEntry, MacroOverview } from "@/lib/types";
 import { smoothScrollTo } from "@/lib/scroll";
+import { useWide } from "@/lib/useWide";
+import { Agenda } from "../story/Agenda";
+import { CalendarRail, ImpactLines, type RailItem } from "../story/Brief";
+import { TradeChart } from "../story/Charts";
+import { GrowthPath, Hero } from "../story/Hero";
+import { HeatMap } from "../story/HeatMap";
+import { ImpactMatrix } from "../story/ImpactMatrix";
+import { IndicatorLab } from "../story/IndicatorLab";
+import { IndicatorTable } from "../story/IndicatorTable";
+import { LINK } from "../story/kit";
+import { MacroHeader, macroTabOf, type MacroTab } from "../story/MacroHeader";
+import { vnRow } from "../story/rows";
 import { dataStatus } from "./parts";
-import { VnCalendar } from "./VnCalendar";
 import { DataStatusChip } from "./VnDataStatus";
-import { HeatmapBlock } from "./VnHeatmap";
-import { PRESETS, VnIndicators, type PresetId } from "./VnIndicators";
-import { HighlightsBlock, ImpactBlock, MetricGrid, PillarsBlock, SourcesBlock, UpcomingBlock } from "./VnOverview";
-
-const TABS = [
-  { key: "tong-quan", label: "Tổng quan" },
-  { key: "chi-so", label: "Chỉ số" },
-  { key: "lich", label: "Lịch công bố" },
-] as const;
-type Tab = (typeof TABS)[number]["key"];
-
-const WIDE = "(min-width: 1081px)";
-function subscribeWide(fn: () => void) {
-  const mq = window.matchMedia(WIDE);
-  mq.addEventListener("change", fn);
-  return () => mq.removeEventListener("change", fn);
-}
-const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => true);
+import { SourcesBlock } from "./SourcesBlock";
 
 const VISIT_KEY = "macro-vn-visit";
 type Visit = { at: string; seen: Record<string, string> };
@@ -58,11 +52,24 @@ const usePreviousVisit = (): Visit | null => {
   }, [raw]);
 };
 
-/** Ghi tham số lên URL tại chỗ (không thêm lịch sử): tải lại hay chia sẻ link vẫn mở đúng chỗ. */
-function writeQuery(set: Record<string, string | null>) {
+/** Ghi tham số lên URL: tải lại hay chia sẻ link vẫn mở đúng chỗ. `push`: thêm một bước để nút Back quay về tab trước. */
+function writeQuery(set: Record<string, string | null>, push = false) {
   const q = new URLSearchParams(window.location.search);
   for (const [k, v] of Object.entries(set)) if (v == null) q.delete(k); else q.set(k, v);
-  window.history.replaceState(window.history.state, "", q.size ? `${window.location.pathname}?${q}` : window.location.pathname);
+  window.history[push ? "pushState" : "replaceState"](window.history.state, "", q.size ? `${window.location.pathname}?${q}` : window.location.pathname);
+}
+
+/** Một kỳ trên dải lịch: vừa công bố thì ghi số, sắp tới thì ghi kỳ trước và ngày ước tính. */
+function railItem(e: MacroCalendarEntry, ahead: boolean, open?: string): RailItem {
+  const unit = e.unit ?? "";
+  const missing = e.status === "missing";
+  const when = ahead ? (e.days === 0 ? "hôm nay" : e.days === 1 ? "ngày mai" : `còn ${e.days} ngày`) : missing ? "chưa có số" : "đã công bố";
+  const note = ahead ? [e.previous && `Kỳ trước ${macroValue(e.previous.value, unit)}`, e.estimated && "ngày ước tính"].filter(Boolean).join(", ")
+    : e.value != null ? macroValue(e.value, unit) : missing ? "Đã qua ngày dự kiến, nguồn chưa có số" : "Trang chưa lưu số";
+  return {
+    key: `${e.item}-${e.date}`, day: e.date, when, note: note || e.source, open,
+    name: e.period && e.freq !== "E" ? `${e.name} ${macroPeriodShort(e.period, e.freq)}` : e.name,
+  };
 }
 
 export function MacroVnView({ data: initial }: { data: MacroOverview }) {
@@ -81,14 +88,14 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
     return k && all.some((c) => c.key === k && c.latest) ? k : first?.key;
   });
   const selected = byKey.get(key ?? "") ?? first;
-  const [tab, setTab] = useState<Tab>(() => {
-    const raw = params.get("muc");
-    return TABS.some((t) => t.key === raw) ? (raw as Tab) : "tong-quan";
-  });
-  const [preset, setPresetState] = useState<PresetId | null>(() => {
-    const raw = params.get("khoang");
-    return PRESETS.some((p) => p.id === raw) ? (raw as PresetId) : "5y";
-  });
+  const [tab, setTab] = useState<MacroTab>(() => macroTabOf(params));
+  // tab đã mở: dựng khi mở lần đầu, sau đó giữ trong cây
+  const [seen, setOpened] = useState<Set<MacroTab>>(() => new Set([tab]));
+  // yếu tố, sự kiện mở sẵn khi tới tab Tác động, Lịch từ chỗ khác (`n` đổi mỗi lần bấm)
+  const [impact, setImpact] = useState<{ key: string; n: number } | null>(null);
+  const [event, setEvent] = useState<{ key: string; n: number } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const stamp = d.updated ?? d.as_of;
   const empty = all.every((c) => !c.latest);
   const late = all.filter((c) => dataStatus(c)?.tone === "warn");
   const insights = d.insights;
@@ -104,17 +111,24 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
     try { localStorage.setItem(VISIT_KEY, JSON.stringify({ at: d.as_of, seen })); } catch { /* chế độ riêng tư: bỏ qua */ }
   }, [all, d.as_of]);
 
-  function setPreset(p: PresetId | null) {
-    setPresetState(p);
-    writeQuery({ khoang: p && p !== "5y" ? p : null });
-  }
-
   // vị trí cuộn của tab Lịch: rời Lịch (mở phân tích một chỉ số) rồi quay lại thì về đúng chỗ đang xem (V5.1)
-  const scrolls = useRef<Partial<Record<Tab, number>>>({});
-  function choose(t: Tab) {
+  const scrolls = useRef<Partial<Record<MacroTab, number>>>({});
+  const show = useCallback((t: MacroTab) => { setTab(t); setOpened((x) => (x.has(t) ? x : new Set(x).add(t))); }, []);
+  // Back, Forward: đọc lại tab và chỉ số từ URL
+  useEffect(() => {
+    const onPop = () => {
+      const q = new URLSearchParams(window.location.search), k = q.get("chi-so");
+      show(macroTabOf(q));
+      if (k && byKey.get(k)?.latest) setKey(k);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [show, byKey]);
+  function choose(t: MacroTab) {
+    if (t === tab) return;
     scrolls.current[tab] = window.scrollY;
-    setTab(t);
-    writeQuery({ muc: t === "tong-quan" ? null : t });
+    show(t);
+    writeQuery({ muc: t === "tong-quan" ? null : t, xem: null }, true);
     const back = scrolls.current.lich;
     if (t === "lich" && tab !== "lich" && back != null) requestAnimationFrame(() => window.scrollTo({ top: back }));
   }
@@ -126,33 +140,18 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
     });
   }
 
-  // kỳ cần mở khi bấm ô Heatmap: khoảng biểu đồ kết thúc ở đúng kỳ đó (`n` đổi mỗi lần bấm để bấm lại cùng ô vẫn áp)
-  const [focus, setFocus] = useState<{ key: string; period: string; n: number } | null>(null);
-
-  /** Từ Tổng quan, Lịch: sang tab Chỉ số với biểu đồ của chỉ số `k`; có `period` (YYYY-MM) thì khoảng kết thúc ở kỳ đó. */
-  function pick(k: string, period?: string) {
-    if (period) {
-      setFocus((f) => ({ key: k, period, n: (f?.n ?? 0) + 1 }));
-      setPreset(null);
-    }
+  /** Sang tab Chỉ số với biểu đồ của chỉ số `k`. */
+  function pick(k: string) {
     setKey(k);
-    choose("chi-so");
-    writeQuery({ "chi-so": k });
-    requestAnimationFrame(() => {
-      const el = document.getElementById(wide ? `${rid}-tabs-top` : `${rid}-row-${k}`);
-      if (el && (!wide || el.getBoundingClientRect().top < 0)) smoothScrollTo(el);
-    });
+    const moved = tab !== "chi-so";
+    if (moved) { scrolls.current[tab] = window.scrollY; show("chi-so"); }
+    writeQuery({ muc: "chi-so", "chi-so": k, xem: null }, moved);
+    toTop();
   }
-
-  function select(k: string, row?: HTMLElement) {
-    setKey(k);
-    writeQuery({ "chi-so": k });
-    if (wide || !row) return;
-    requestAnimationFrame(() => {
-      const chart = document.getElementById(`${rid}-chart`);
-      if (chart && chart.getBoundingClientRect().bottom > window.innerHeight) smoothScrollTo(row);
-    });
-  }
+  const open = (t: MacroTab) => { choose(t); toTop(); };
+  function toImpact(f: string) { setImpact((x) => ({ key: f, n: (x?.n ?? 0) + 1 })); open("tac-dong"); }
+  function toAgenda(k: string) { setEvent((x) => ({ key: k, n: (x?.n ?? 0) + 1 })); open("lich"); }
+  const pin = (k: string) => void save(d.layout.cards.includes(k) ? d.layout.cards.filter((x) => x !== k) : [...d.layout.cards, k]);
 
   async function save(next: string[] | null) {
     if (next && !next.length) return;
@@ -167,47 +166,33 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
     }
   }
 
-  const pane = (t: Tab) => ({
+  const pane = (t: MacroTab) => ({
     id: `${rid}-panel-${t}`, role: "tabpanel" as const, "aria-labelledby": `${rid}-tab-${t}`,
     className: cx("flex min-w-0 flex-col gap-5", tab !== t && "hidden"),
   });
 
   const emptyCard = (
     <Card>
-      <p className="m-0 text-fg-2">Chưa có số liệu vĩ mô trong database.</p>
+      <p className="m-0 text-fg-2">Chưa có số liệu vĩ mô Việt Nam.</p>
       <p className="m-0 text-sm text-muted">
-        Quản trị viên chạy <code>python scripts/sync_macro.py --backfill 2015</code> để dựng lịch sử (docs/macro.md).
+        Số liệu được cập nhật mỗi ngày. Bạn quay lại sau, hoặc xem lịch công bố ở tab Lịch.
       </p>
     </Card>
   );
 
+  const story = d.story;
+  const rows = d.indicators.filter((c) => c.latest).map((c) => vnRow(c, story?.position));
+  const card = (e: MacroCalendarEntry) => `${e.item}-${e.date}`;
+
   return (
     <main className="flex flex-col gap-4 pb-6">
       <TabStatus kind="ok" text={d.updated ? `Số liệu công bố đến ${fmtDate(d.updated)}` : "Chưa có số liệu vĩ mô"} />
-      <h1 className="sr-only">Vĩ mô Việt Nam</h1>
-      <div id={`${rid}-tabs-top`} aria-hidden="true" className="-mb-4 h-0 scroll-mt-0 menu-top:scroll-mt-26" />
-      <div className="sticky top-0 z-20 -mx-1 bg-bg/95 px-1 backdrop-blur-md menu-top:top-26">
-        <UnderlineTabs
-          label="Mục Vĩ mô Việt Nam"
-          tabsClassName="gap-5 overflow-x-auto [scrollbar-width:none] sm:gap-6"
-          tabs={TABS.map((t) => ({
-            key: t.key, label: t.label, active: tab === t.key, id: `${rid}-tab-${t.key}`, controls: `${rid}-panel-${t.key}`,
-            onClick: () => choose(t.key),
-          }))}
-          trailing={d.updated && (
-            <span className="flex shrink-0 items-center gap-3 text-xs text-muted tabular-nums">
-              {d.data_status ? <DataStatusChip status={d.data_status} onPick={pick} /> : late.length > 0 && (
-                <span title={late.map((c) => `${c.name}: ${dataStatus(c)!.title}`).join("\n")}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-notice-warn/40 bg-notice-warn/10 px-2 py-0.5 text-notice-warn">
-                  <span aria-hidden="true" className="size-1.5 rounded-full bg-notice-warn" />
-                  {late.length} chỉ số chậm cập nhật
-                  <span className="sr-only">: {late.map((c) => c.name).join(", ")}</span>
-                </span>
-              )}
-            </span>
-          )}
-        />
-      </div>
+      <MacroHeader region="vn" tab={tab} onTab={choose} updated={d.updated} onNext={() => open("lich")}
+        next={d.calendar?.upcoming[0] && railItem(d.calendar.upcoming[0], true)} extra={<SupportEntry className="w-8 justify-center px-0 [&>span]:hidden" />} status={d.updated && (
+        d.data_status ? <DataStatusChip status={d.data_status} onPick={pick} /> : late.length > 0 && (
+          <span title={late.map((c) => `${c.name}: ${dataStatus(c)!.title}`).join("\n")} className="text-xs text-notice-warn tabular-nums">{late.length} chỉ số chậm cập nhật</span>
+        )
+      )} />
 
       <div {...pane("tong-quan")}>
         {empty ? emptyCard : (
@@ -229,33 +214,47 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
                 </button>
               </div>
             )}
-            {insights?.pillars.length ? <PillarsBlock pillars={insights.pillars} cards={byKey} onPick={pick} rid={rid} /> : null}
-            <div className="grid grid-cols-1 items-start gap-4 wide:grid-cols-[minmax(0,65fr)_minmax(320px,35fr)]">
-              <HighlightsBlock items={insights?.highlights ?? []} waiting={insights?.waiting ?? []} cards={byKey} onPick={pick} rid={rid} />
-              <UpcomingBlock cal={d.calendar} cards={byKey} onPick={pick} onAll={() => { choose("lich"); toTop(); }} rid={rid} />
+            <div className="mt-4 flex min-w-0 flex-col gap-14 max-sm:mt-1 max-sm:gap-12">
+              {story && <Hero story={story} rid={rid} chart={<GrowthPath path={story.path} />} />}
+              <IndicatorTable rows={rows} rid={rid} onOpen={pick} positionLabel="Vị trí trong 24 kỳ"
+                positionHint="0 là mức thấp nhất, 100 là mức cao nhất của 24 kỳ gần nhất"
+                action={<button type="button" onClick={() => { setEditing(true); if (selected) pick(selected.key); }} className={LINK} title="Thêm, bỏ, sắp xếp chỉ số; lưu theo tài khoản">Tùy chỉnh</button>} />
+              {story?.trade && <TradeChart t={story.trade} rid={rid} />}
+              <ImpactLines title="Điều này chạm tới nhóm ngành nào" rid={rid} onAll={() => open("tac-dong")}
+                onLine={toImpact}
+                lines={(insights?.impact ?? []).map((it) => ({
+                  key: it.pillar, title: `${it.label}: ${/^.[a-zà-ỹ ]/.test(it.signal) ? it.signal.charAt(0).toLowerCase() + it.signal.slice(1) : it.signal}`,
+                  note: (it.evidence ?? []).map((e) => `${e.name} ${e.value}`).join(", "), text: it.meaning || it.text, sectors: it.sectors,
+                  warn: it.evidence?.some((e) => e.outdated) ? "Một phần số chưa cập nhật" : null,
+                }))} />
+              {d.calendar && <CalendarRail rid={rid} onItem={toAgenda} onAll={() => open("lich")}
+                past={d.calendar.recent.slice(0, 3).reverse().map((e) => railItem(e, false, card(e)))}
+                next={d.calendar.upcoming.slice(0, 3).map((e) => railItem(e, true, card(e)))} />}
+              <SourcesBlock cards={all} rid={rid} />
             </div>
-            <MetricGrid cards={d.indicators} busy={busy} rid={rid} onPick={pick}
-              onUnpin={(k) => void save(d.layout.cards.filter((x) => x !== k))} onAll={() => { choose("chi-so"); toTop(); }} />
-            {saveError && tab === "tong-quan" && <p role="alert" className="m-0 text-sm text-neg">{saveError}</p>}
-            {d.heatmap?.rows.length ? <HeatmapBlock data={d.heatmap} onPick={pick} rid={rid} /> : null}
-            {insights?.impact.length ? <ImpactBlock items={insights.impact} pillars={insights.pillars} cal={d.calendar} onPick={pick} rid={rid} /> : null}
-            <SourcesBlock cards={all} rid={rid} />
           </>
         )}
       </div>
 
       <div {...pane("chi-so")}>
-        {empty ? emptyCard : (
-          <VnIndicators all={all} pinned={d.layout.cards} selected={selected as MacroIndicator | undefined} onSelect={select}
-            onSave={(n) => void save(n)} busy={busy} saveError={saveError} asOf={d.as_of} wide={wide} preset={preset} setPreset={setPreset} rid={rid}
-            focus={focus} />
-        )}
+        {seen.has("chi-so") && (empty ? emptyCard : (
+          <>
+            {selected && d.lab && (
+              <IndicatorLab d={d} all={all} selected={selected} onSelect={pick} wide={wide} rid={rid} onImpact={toImpact} onAgenda={toAgenda}
+                pinned={d.layout.cards} onPin={pin} pinBusy={busy} onLayout={setD} editing={editing} onEditing={setEditing} />
+            )}
+            {saveError && <p role="alert" className="m-0 text-sm text-neg">{saveError}</p>}
+          </>
+        ))}
       </div>
-
+      <div {...pane("ban-do-nhiet")}>
+        {seen.has("ban-do-nhiet") && (empty ? emptyCard : <HeatMap region="vn" stamp={stamp} onPick={pick} rid={rid} />)}
+      </div>
+      <div {...pane("tac-dong")}>
+        {seen.has("tac-dong") && (empty ? emptyCard : <ImpactMatrix region="vn" stamp={stamp} rid={rid} focus={impact} />)}
+      </div>
       <div {...pane("lich")}>
-        {d.calendar ? <VnCalendar cal={d.calendar} cards={byKey} onPick={pick} today={d.as_of} rid={rid} /> : (
-          <Card><p className="m-0 text-sm text-muted">Chưa có lịch công bố. Lịch sẽ hiện khi quản trị viên đồng bộ nguồn vĩ mô.</p></Card>
-        )}
+        {seen.has("lich") && <Agenda region="vn" stamp={stamp} rid={rid} focus={event} onPick={pick} />}
       </div>
     </main>
   );

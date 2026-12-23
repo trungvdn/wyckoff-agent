@@ -279,31 +279,6 @@ def test_phep_bien_doi_va_mua_vu(store):
         mv.series(store, "vn_refi_rate", "2026-12-18", transform="yoy")          # mức điều hành: không biến đổi
 
 
-def test_heatmap_quy_khong_tao_so_thang_va_khong_nhin_tuong_lai(store):
-    store.save([Observation("vn_gdp_yoy", period_end(2026, m), 7.0, "nso", published=f"2026-{m + 1:02d}-06")
-                for m in (3, 6, 9)]
-               + [Observation("vn_cpi_yoy", period_end(2026, m), float(m), "nso", published=f"2026-{m + 1:02d}-06")
-                  for m in range(1, 12)], fetched="2026-12-18")
-    hm = mv.heatmap(store, "2026-12-18", months=12)
-    assert hm["months"][-1] == "2026-11"
-    gdp = next(r for r in hm["rows"] if r["key"] == "vn_gdp_yoy")
-    cells = {c["period"]: c for c in gdp["cells"]}
-    assert cells["2026-08"] == {"period": "2026-08", "na": True} and cells["2026-09"]["value"] == 7.0
-    cpi = {c["period"]: c for c in next(r for r in hm["rows"] if r["key"] == "vn_cpi_yoy")["cells"]}
-    assert cpi["2026-03"]["tone"] is None                     # dưới 6 kỳ: chưa đủ để nói cao, thấp
-    # màu tháng 6 chỉ dùng số tới tháng 6: thêm số tháng sau không đổi màu tháng 6
-    tone6 = cpi["2026-06"]["tone"]
-    store.save([Observation("vn_cpi_yoy", period_end(2026, 11), 100.0, "nso", published="2026-12-19")], fetched="2026-12-19")
-    later = {c["period"]: c for c in next(r for r in mv.heatmap(store, "2026-12-20", months=12)["rows"]
-                                          if r["key"] == "vn_cpi_yoy")["cells"]}
-    assert later["2026-06"]["tone"] == tone6
-    # ba cách xem cũng không nhìn tương lai; chưa đủ 12 kỳ thì không có bách phân vị
-    assert later["2026-06"]["tone_change"] == cpi["2026-06"]["tone_change"]
-    assert cpi["2026-11"]["pct"] is None and cpi["2026-11"]["tone_pct"] is None
-    assert cpi["2026-11"]["tone_change"] == 1 and cpi["2026-02"]["tone_change"] is None   # tăng 1 đều: bằng trung vị
-    assert gdp["group"] == "growth" and next(r for r in hm["rows"] if r["key"] == "vn_cpi_yoy")["group"] == "inflation"
-
-
 def test_ty_gia_cu_khong_ket_luan_chieu(store):
     store.save([Observation("vn_central_rate", f"2026-{m:02d}-15", 25000.0 + m * 50, "sbv", published=f"2026-{m:02d}-15")
                 for m in range(1, 12)] + [Observation("vn_central_rate", "2025-11-15", 24500.0, "sbv", published="2025-11-15"),

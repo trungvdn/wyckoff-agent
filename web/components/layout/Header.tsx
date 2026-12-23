@@ -156,7 +156,7 @@ export function Header() {
   // Trang danh mục và trang lọc tự có hàng tiêu đề, gồm pill trạng thái; trang đăng nhập không có thanh này
   // Trang khóa học không dùng ô mã: tiêu đề và đường dẫn vị trí nằm trong trang
   // Trang Hôm nay: pill trạng thái nằm ở hàng chào của trang (TodayView)
-  // Trang Thị trường: pill trạng thái nằm cùng hàng với thanh tab (MarketTabs)
+  // Trang Thị trường: pill trạng thái trang Vĩ mô tự vẽ ở đầu trang (macro/story/MacroHeader)
   if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || pathname === OVERVIEW_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isGamePage(pathname) || pathname.startsWith(JOURNEY_HREF) || pathname === GEM_SHOP_HREF || pathname === NOTIFICATIONS_HREF) return null;
   // Trang cổ phiếu có mã (cả Phân tích cơ bản, Phương pháp Wyckoff và trang lỗi của chúng): ô mã nằm trên hàng tiêu đề
   // trang (StockBar trong PageTitle), khung thời gian trong StockHeader; không có hàng Header

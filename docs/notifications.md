@@ -89,7 +89,7 @@ Năm loại sau ghi trong cùng giao dịch với thao tác của `LeagueStore`.
 
 ## Quy tắc và rủi ro
 
-`wyckoff/paper/notices.py` (`rule_met`, `margin_call`), chỉ tài khoản Tập luyện; `wyplan_*` ở `wyckoff/reading_plans.py`.
+`wyckoff/paper/notices.py` (`rule_met`, `margin_call`), chỉ tài khoản Tập luyện; `wyplan_*` ở `wyckoff/reading_plans.py`, `thesis_*` ở `wyckoff/theses.py`.
 
 | Khóa | Loại | Khi nào |
 |---|---|---|
@@ -97,6 +97,7 @@ Năm loại sau ghi trong cùng giao dịch với thao tác của `LeagueStore`.
 | `rule:<quy tắc>:<phiên mở vị thế>:near` (`:near2`…) | `rule_near` Gần đạt quy tắc Chốt lãi / Chốt lỗ | Cùng job, khi quy tắc chuyển từ Chưa đạt sang Gần đạt (cùng `evaluate_rule`, ngưỡng `NEAR_RULE_PCT`). Tin ghi "Hệ thống không tự bán, bạn tự quyết định và đặt lệnh." |
 | `margin:<tài khoản>:call:<phiên>` | `margin_call` Call margin | Job sau phiên (`margin_calls` trong `scripts/paper_match.py`): Rtt theo giá đóng cửa nằm giữa ngưỡng giải chấp và ngưỡng Call (`config/paper.yaml`). Dưới ngưỡng giải chấp thì job bán ngay, tin là `force_sell` của nhóm Giao dịch giả lập. Chạy thử không ghi |
 | `wyplan:<kế hoạch>:<loại>:<phiên>` | `wyplan_stop`, `wyplan_confirm`, `wyplan_change` | Kế hoạch ở Hồ sơ Wyckoff chuyển trạng thái, `scripts/send_alerts.py` kiểm sau phiên ([chi tiết](wyckoff-reading.md#lưu-và-báo-tin)). Không có giá vào; link `/co-phieu/<mã>/ho-so` |
+| `thesis:<luận điểm>:<thời điểm>` | `thesis_broken`, `thesis_met` | Điều kiện trong Luận điểm của bạn đổi trạng thái sau khi có báo cáo mới, cùng job, không cần kênh nhận ([chi tiết](financials.md#luận-điểm-của-bạn)). Không có ghi chú của người dùng; link `/co-phieu/<mã>/co-ban?muc=luan-diem` |
 
 **Chỉ báo khi chuyển trạng thái** (06/12/2026): bảng `paper_rule_states` (migration `paper` số 10) giữ trạng thái lần chấm trước của mỗi (quy tắc, lần nắm giữ): `none`, `near`, `met`, cùng số lần đã vào Gần đạt (`near_n`) và Đạt (`met_n`). `PaperStore.note_rule_states` so trạng thái mới với lần trước:
 

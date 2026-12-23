@@ -62,18 +62,16 @@ export function WorldStatus({ status, updated, onPick }: {
         aria-label={`Đồng bộ ${updated ? fmtDate(updated) : "—"}, ${count("ok")}/${total} chỉ số đúng lịch công bố${bad ? `, ${bad} chỉ số chậm hoặc gián đoạn` : ""}. Xem ngày quan sát từng chỉ số`}
         title="Ngày hệ thống đồng bộ và số chỉ số có kỳ mới nhất đúng lịch công bố. Mỗi chỉ số có ngày quan sát riêng."
         className={cx("inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px] whitespace-nowrap tabular-nums transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
-          bad ? "border-notice-warn/40 text-notice-warn hover:bg-notice-warn/10" : "border-line-strong text-fg-2 hover:bg-raised")}>
+          "border-line-strong text-fg-2 hover:bg-raised")}>
         <span aria-hidden="true" className={cx("size-2 rounded-full", bad ? "bg-notice-warn" : "bg-macro")} />
-        {/* Điện thoại: "22/22 đúng lịch · 18/12" (ngày đủ năm trong bảng chi tiết và nhãn đọc màn hình) */}
-        <span className="max-sm:order-2"><span className="text-muted max-sm:hidden">Đồng bộ </span>
-          {updated ? <><span className="max-sm:hidden">{fmtDate(updated)}</span><span className="sm:hidden">{fmtDate(updated).slice(0, 5)}</span></> : "—"}</span>
-        <span aria-hidden="true" className="text-faint max-sm:order-1">·</span>
-        <span>{count("ok")}/{total} <span className="text-muted">đúng lịch</span></span>
-        <Info aria-hidden="true" className="size-3.5 opacity-70 max-sm:order-3" />
+        {/* ngày đồng bộ đã có dưới tên trang; ở đây chỉ nói bao nhiêu chỉ số đúng lịch */}
+        <span><span className="font-semibold text-fg">{count("ok")}/{total}</span> đúng lịch</span>
+        {bad > 0 && <span className="text-notice-warn max-sm:hidden">{bad} chậm</span>}
+        <Info aria-hidden="true" className="size-3.5 opacity-70" />
       </button>
       {open && (
         <div role="dialog" aria-label="Tình trạng dữ liệu vĩ mô thế giới"
-          className="absolute top-full right-0 z-40 mt-2 flex max-h-[70vh] max-sm:right-auto max-sm:left-0 w-[min(760px,calc(100vw-24px))] flex-col overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl motion-safe:animate-macro-panel-in">
+          className="absolute top-full right-0 z-40 mt-2 flex max-h-[70vh] w-[min(760px,calc(100vw-24px))] flex-col overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl motion-safe:animate-macro-panel-in">
           <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
             <div className="flex flex-col gap-1">
               <span className="text-sm font-semibold text-fg">Tình trạng dữ liệu</span>

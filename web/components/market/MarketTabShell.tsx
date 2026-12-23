@@ -11,10 +11,13 @@ import { FadeIn } from "@/components/layout/PageTransition";
 import { TabActiveContext } from "@/components/layout/TabStatus";
 import { Card, cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Button } from "@/components/ui/Button";
 import { MARKET_TABS, marketTabOf } from "@/lib/marketTabNav";
 import { freshMarketTab, loadMarketTab, type MarketTab, type MarketTabData } from "@/lib/marketTabCache";
 import { MacroVnView } from "@/components/macro/vn/MacroVnView";
 import { MacroWorldView } from "@/components/macro/world/MacroWorldView";
+import { MacroHeader } from "@/components/macro/story/MacroHeader";
+import { MacroLoading } from "@/components/macro/story/MacroLoading";
 import { MarketView } from "./MarketView";
 
 const TABS = MARKET_TABS;
@@ -41,14 +44,26 @@ function TabSkeleton() {
 function LazyTab({ tab }: { tab: MarketTab }) {
   const [data, setData] = useState<MarketTabData[MarketTab] | null>(() => freshMarketTab(tab));
   const [error, setError] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let alive = true;
     loadMarketTab(tab)
       .then((d) => { if (alive) setData((prev) => prev ?? d); })
       .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : "Không tải được dữ liệu."); });
     return () => { alive = false; };
-  }, [tab]);
-  if (!data) return error ? <p role="alert" className="m-0 text-sm text-neg">{error}</p> : <TabSkeleton />;
+  }, [tab, tries]);
+  if (!data) {
+    if (!error) return tab === "index" ? <TabSkeleton /> : <MacroLoading region={tab} />;
+    return (
+      <>
+        {tab !== "index" && <MacroHeader region={tab} />}
+        <Card className="items-start">
+          <p role="alert" className="m-0 text-fg-2">{error}</p>
+          <Button variant="ghost" onClick={() => { setError(null); setTries((n) => n + 1); }}>Thử lại</Button>
+        </Card>
+      </>
+    );
+  }
   return tab === "index"
     ? <MarketView data={data as MarketTabData["index"]} />
     : tab === "vn" ? <MacroVnView data={data as MarketTabData["vn"]} />

@@ -44,10 +44,14 @@ from wyckoff.access import COURSE, FEATURES, FREE, FREE_COURSES, PLAN_REQUIRED, 
 from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, with_unsynced
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
-from wyckoff import macro_calendar, macro_insights, macro_view, macro_world
+from wyckoff import (macro_agenda, macro_calendar, macro_heat, macro_impact, macro_insights, macro_lab, macro_story, macro_view,
+                     macro_world)
+from wyckoff.fin_brief import build_brief
+from wyckoff.fin_periods import build_detail
 from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
 from wyckoff.fin_practice import valuation as practice_valuation
 from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, demo_fundamental, financial_view
+from wyckoff.implied_growth import growth_view
 from wyckoff.macro import MacroStore
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
@@ -62,6 +66,7 @@ from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
                              load_ohlcv, run_analysis)
 from wyckoff.symbols import load_symbols, symbol_rows
+from wyckoff.theses import CONDITION_MAX, NOTE_MAX_CHARS as THESIS_NOTE_MAX, THESIS_MAX, ThesisLimit, ThesisStore, metrics_view
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
@@ -270,6 +275,20 @@ class ReadingPlanBody(BaseModel):
     notify_confirm: bool = True
     notify_stop: bool = True
     notify_change: bool = True
+
+
+class ThesisCondition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    metric: Literal["gross_margin", "revenue_yoy", "profit_yoy", "roe", "cfo_to_profit", "liabilities_to_equity"]   # METRICS
+    op: Literal["gte", "lte"]
+    value: Finite = Field(ge=-10_000, le=10_000)
+
+
+class ThesisBody(BaseModel):
+    """Luận điểm của bạn ở trang Phân tích cơ bản (wyckoff/theses.py)."""
+    model_config = ConfigDict(extra="forbid")
+    note: str = Field(default="", max_length=THESIS_NOTE_MAX)
+    conditions: list[ThesisCondition] = Field(default_factory=list, max_length=CONDITION_MAX)
 
 
 class SettingsBody(BaseModel):
@@ -761,6 +780,7 @@ def create_app(settings: Settings | None = None,
         return portfolios.for_user(current_user())
 
     reading_plans = ReadingPlanStore(db, owner)   # kế hoạch ở Hồ sơ Wyckoff (#106, docs/wyckoff-reading.md)
+    theses = ThesisStore(db, owner)          # luận điểm ở trang Phân tích cơ bản (#100, docs/financials.md)
     watchlists = WatchlistStore(db, owner)   # danh sách theo dõi (#43, docs/watchlist.md)
     paper_lists = ListStore(db, owner)       # danh mục tự tạo ở Bảng giá (#85)
 
@@ -2239,7 +2259,11 @@ def create_app(settings: Settings | None = None,
             vn_cards = {k: macro_view.card(macro_store, k, day) for k in macro_world.VN_REFS}
             macro_world.enrich_calendar(macro_store, cal, day)   # số từng chỉ số của mỗi lần công bố
             world = {**macro_world.page(macro_store, page, day, vn_cards, cal), "sources": macro_world.sources()}
-        return {**page, "calendar": cal, "insights": insights, "world": world}
+        # Vĩ mô 2.0 (wyckoff/macro_story.py): câu kết luận và biểu đồ của Tổng quan, tính bằng quy tắc cố định
+        by_key = {c["key"]: c for c in every}
+        story = (macro_story.vietnam if region == "vn" else macro_story.world)(macro_store, by_key, day)
+        return {**page, "calendar": cal, "insights": insights, "world": world, "story": story,
+                "lab": macro_lab.page(region, every, macro_lab.comparable(macro_store))}
 
     def vnindex_monthly() -> list[dict]:
         """VN-Index đóng cửa cuối tháng từ cache/ (phiên đã đóng), để đặt cạnh chỉ số vĩ mô."""
@@ -2299,6 +2323,36 @@ def create_app(settings: Settings | None = None,
                 cards = None      # trùng mặc định: không lưu, sau này đổi mặc định thì người dùng nhận bản mới
         my_settings().set_macro_cards(region, cards)
         return macro_page(region, cards)
+
+    @app.get("/api/macro/lab/{key}")
+    def macro_lab_series(key: str) -> dict[str, Any]:
+        """Tab Chỉ số (wyckoff/macro_lab.py): mọi kỳ, số đo từng khoảng, các kỳ gần nhất; `vnindex` để đặt cạnh."""
+        if key == "vnindex":
+            return macro_lab.vnindex(vnindex_monthly(), macro_day())
+        if key not in macro_view.INDICATORS:
+            raise HTTPException(404, f"Không có chỉ số {key}.")
+        return macro_lab.series(macro_store, key, macro_day())
+
+    @app.get("/api/macro/heat")
+    def macro_heat_map(region: str = "vn") -> dict[str, Any]:
+        """Bản đồ nhiệt của một vùng (wyckoff/macro_heat.py), tải khi mở."""
+        return macro_heat.heat(macro_store, macro_region(region), macro_day())
+
+    @app.get("/api/macro/impact")
+    def macro_impact_matrix() -> dict[str, Any]:
+        """Bảng yếu tố và nhóm ngành (wyckoff/macro_impact.py), chung cho hai trang."""
+        day = macro_day()
+        vn = {k: macro_view.card(macro_store, k, day) for k in ("vn_gdp_yoy", "vn_cpi_yoy", "vn_pmi", "vn_refi_rate", "vn_central_rate")}
+        sync = macro_store.sync_status()
+        leads = {s["lead"]: macro_view.card(macro_store, s["lead"], day) for s in macro_world.IMPACT}
+        for c in leads.values():
+            c["world"] = macro_world.metric(macro_store, c, day, sync)
+        return macro_impact.matrix(vn, macro_insights.pillars(vn, day), macro_world.impact(leads, {}))
+
+    @app.get("/api/macro/agenda")
+    def macro_agenda_events() -> dict[str, Any]:
+        """Lịch công bố của cả hai vùng trên một dòng thời gian (wyckoff/macro_agenda.py)."""
+        return macro_agenda.agenda(macro_store, macro_day())
 
     @app.get("/api/macro/series/{key}")
     def macro_series(key: str, mode: str = "month", start: str | None = None, end: str | None = None,
@@ -4617,7 +4671,50 @@ def create_app(settings: Settings | None = None,
         require_demo([sym])
         if period not in ("quarter", "year"):
             raise HTTPException(422, "period phải là quarter hoặc year.")
-        return financial_view(financial_store.report(sym), annual=period == "year")
+        report = financial_store.report(sym)
+        view = financial_view(report, annual=period == "year")
+        return {**view, "brief": build_brief(report, view), "detail": build_detail(report, view)} if view["available"] else view
+
+    @app.get("/api/stocks/{symbol}/implied-growth")
+    def stock_implied_growth(symbol: str) -> dict[str, Any]:
+        """Định giá ngược: lợi nhuận phải tăng bao nhiêu mỗi năm theo từng giả định của người dùng, từ giá và EPS của `/summary`."""
+        sym = _symbol(symbol)
+        require_demo([sym])
+        s = stock_summary(sym)
+        return growth_view(s.get("price"), s.get("eps_ttm"), s.get("eps_period"), s.get("as_of"), financial_view(financial_store.report(sym)))
+
+    def _thesis_symbol(symbol: str) -> str:
+        sym = _symbol(symbol)
+        require_demo([sym])
+        if is_index(sym, store.cfg) or sym not in known_symbols():
+            raise HTTPException(404, f"Mã {sym} chưa có trong dữ liệu.")
+        return sym
+
+    @app.get("/api/stocks/{symbol}/thesis")
+    def stock_thesis(symbol: str) -> dict[str, Any]:
+        """Luận điểm của mình về mã và số hiện tại của các chỉ số đặt được điều kiện."""
+        sym = _thesis_symbol(symbol)
+        mine = theses.for_user(current_user()).get(sym)
+        return {**metrics_view(financial_view(financial_store.report(sym))), "max_conditions": CONDITION_MAX, "max_note": THESIS_NOTE_MAX,
+                "thesis": mine.view() if mine else None}
+
+    @app.put("/api/stocks/{symbol}/thesis")
+    def save_thesis(symbol: str, body: ThesisBody) -> dict[str, Any]:
+        sym = _thesis_symbol(symbol)
+        note = body.note.replace("\x00", "").strip()
+        if not note and not body.conditions:
+            raise HTTPException(422, "Viết luận điểm hoặc thêm ít nhất một điều kiện.")
+        try:
+            return theses.for_user(current_user()).save(sym, note, [c.model_dump() for c in body.conditions],
+                                                        financial_view(financial_store.report(sym)), datetime.now(ZoneInfo(cfg.data.timezone))).view()
+        except ThesisLimit:
+            raise HTTPException(409, f"Mỗi tài khoản lưu tối đa {THESIS_MAX} luận điểm. Xóa bớt luận điểm cũ rồi lưu lại.") from None
+
+    @app.delete("/api/stocks/{symbol}/thesis", status_code=204)
+    def delete_thesis(symbol: str) -> None:
+        """Xóa luận điểm của mình; mã không còn trong dữ liệu vẫn xóa được."""
+        if not theses.for_user(current_user()).delete(_symbol(symbol)):
+            raise HTTPException(404, "Mã này chưa có luận điểm.")
 
     @app.get("/api/stocks/{symbol}/financials/quick")
     def stock_financials_quick(symbol: str) -> dict[str, Any]:
