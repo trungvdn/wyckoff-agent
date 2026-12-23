@@ -46,9 +46,9 @@ const RANKED_GAMES: ReadonlySet<GameId> = new Set<GameId>(["pulse", "replay", "r
 
 // Thưởng tối đa mỗi ván là trần của server (wyckoff/arcade.py: PLAY_MAX; Dự Đoán Phiên Mai, Vòng Quay chấm ở server)
 const CARDS: Card[] = [
-  { id: "pulse", name: "Dự Đoán Phiên Mai", tagline: "Daily Market Pulse", skill: "Điểm danh hàng ngày", duration: "30 giây", level: "Tân thủ", cta: "Gieo phiếu ngay",
+  { id: "pulse", name: "Dự Đoán Phiên Mai", tagline: "Daily Market Pulse", skill: "Nghĩ theo khả năng", duration: "1 phút", level: "Tân thủ", cta: "Gieo hạt ngay",
     reward: "+30 mỗi phiên", href: PULSE_GAME_HREF, icon: Sprout, theme: THEME.pulse, preview: "pulse",
-    record: (s) => (s.plays ? `${fmtInt(s.plays)} phiếu · đúng ${fmtInt(s.wins)} câu` : "Chưa gieo phiếu") },
+    record: (s) => (s.plays ? `${fmtInt(s.plays)} phiếu · hái ${fmtInt(s.seeds)} Hạt Mầm` : "Chưa gieo phiếu") },
   { id: "replay", name: "Bắt Nhịp Sóng Wyckoff", tagline: "Chart Replay Challenge", skill: "Đọc nến & Volume", duration: "2 phút", level: "Thực tập sinh", cta: "Luyện bắt sóng",
     reward: "Tối đa +50", href: REPLAY_GAME_HREF, icon: ChartCandlestick, theme: THEME.replay, preview: "replay",
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
@@ -278,7 +278,7 @@ export function PulseBadge({ pulse }: { pulse: PulseSummary | null }) {
     <span className={cx("absolute top-2.5 left-2.5 inline-flex max-w-[calc(100%-5rem)] items-center sm:max-w-[calc(100%-9rem)] gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold",
       open ? "bg-pos-soft text-pos" : "bg-raised text-muted")}>
       <span className={cx("size-1.5 rounded-full", open ? "animate-pulse bg-pos" : "bg-muted")} aria-hidden />
-      <span className="shrink-0 whitespace-nowrap">{open ? (pulse.voted ? "Đã gieo phiếu" : "Đang mở phiên") : "Chờ mở phiếu"}</span>
+      <span className="shrink-0 whitespace-nowrap">{open ? (pulse.voted ? "Đã gieo hạt" : "Đang mở phiên") : "Chờ mở phiếu"}</span>
       <span className="min-w-0 truncate font-mono tabular-nums">· {left == null ? "—" : `${open ? "chốt sau" : "mở sau"} ${fmtCountdown(left)}`}</span>
     </span>
   );

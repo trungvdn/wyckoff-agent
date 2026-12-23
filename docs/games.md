@@ -17,7 +17,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 2 | Bắt Nhịp Sóng Wyckoff | Chart Replay Challenge, mục dưới | Đang mở, `/tro-choi/bat-nhip-song` |
 | 6 | Thám Tử Báo Cáo Tài Chính | Financial Red-Flag Hunter: soi báo cáo tài chính 4 quý của doanh nghiệp hư cấu, khoanh vùng điểm mù, [mục dưới](#thám-tử-báo-cáo-tài-chính) | Đang mở, `/tro-choi/tham-tu-bctc` |
 | 7 | Đấu Trường Nến Mù | Đấu 1v1 với bot trên biểu đồ ẩn danh, 10 hiệp giăng lưới cắt lỗ, để lãi chạy, [mục dưới](#đấu-trường-nến-mù) | Đang mở, `/tro-choi/dau-truong-nen-mu` |
-| 8 | Dự Đoán Phiên Mai | Daily Market Pulse: phiếu 3 câu mỗi phiên (VN-Index, nhóm ngành hút tiền, thanh khoản HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
+| 8 | Dự Đoán Phiên Mai | Daily Market Pulse: mỗi phiên gieo 10 hạt lên 5 ô của hai luống (VN-Index, khối lượng HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
 | 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, đoán pha trên vòng quay, chia vốn vào 4 lớp tài sản, xử lý cú sốc 10 giây, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
 | 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: mở từng quả cân là chỉ số của doanh nghiệp hư cấu, gõ búa tìm quả rỗng ruột, chốt Rẻ / Hợp lý / Đắt, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
 | 11 | Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất | Gạt cần lãi suất qua 6 quý giữ ba người dân cùng yên (việc làm, giá cả, giá đô la); lãi suất có độ trễ một quý; tin ngẫu nhiên hoặc khủng hoảng 2008, 2022, [mục dưới](#thống-đốc-ngân-hàng) | Đang mở, `/tro-choi/thong-doc` |
@@ -269,17 +269,30 @@ Bóng ma của người nhận là chủ phòng; chủ phòng chưa đấu thì 
 
 ## Dự Đoán Phiên Mai
 
-Daily Market Pulse, trò điểm danh hằng ngày. Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-du-doan-phien-mai`. Đường dẫn `/tro-choi/du-doan-phien-mai`, thẻ thứ 8 ở `/tro-choi`, mục con trong menu Trò chơi, banner nhắc ở trang Hôm nay và `/thi-truong`. Giao diện cùng bố cục với Thám Tử Báo Cáo Tài Chính (người dùng yêu cầu 05/12/2026). Luồng: **sảnh chờ → bàn dự đoán (3 câu) → xem lại phiếu → Gieo Hạt → phiếu đã gieo → màn Trả kết quả** sau khi phiên được chấm.
+Daily Market Pulse, trò điểm danh hằng ngày. Kế hoạch đầu duyệt ngày 05/12/2026 (phiếu 3 câu trắc nghiệm). Từ ngày 23/12/2026 đổi sang **luật gieo hạt** (mockup duyệt cùng ngày, nhánh `improve/103-phien-mai-gieo-hat`). Đường dẫn `/tro-choi/du-doan-phien-mai`, banner nhắc ở trang Hôm nay và `/thi-truong`. Luồng: **sảnh → gieo hai luống → vườn ngủ → trời sáng** sau khi phiên được chấm, thêm **vườn tập** chơi được bất cứ lúc nào.
 
-**Phiếu 3 câu** cho phiên giao dịch kế tiếp (`config/pulse.yaml`, `wyckoff/pulse.py`):
+### Vì sao đổi luật
 
-| Câu | Lựa chọn | Chấm sau phiên |
+Phiếu cũ bắt chọn một đáp án cho mỗi câu nên đúng sai phần nhiều nhờ may, câu nhóm ngành gần như ngẫu nhiên, và phải chờ một ngày mới biết kết quả. Luật mới cho người chơi nói mình tin tới đâu, có lời giải của hệ thống để so và có vườn tập để thấy kết quả ngay.
+
+### Luật gieo hạt
+
+Hai luống, mỗi luống 10 hạt rải lên 5 ô (`config/pulse.yaml`, `wyckoff/pulse_garden.py`). Mốc tính theo % thay đổi so với phiên trước, làm tròn hai chữ số, đúng mốc thì thuộc ô bên trái:
+
+| Luống | Ô | Mốc |
 |---|---|---|
-| VN-Index phiên mai sẽ đóng cửa như thế nào? | Xanh tăng điểm, Đi ngang / Tham chiếu, Đỏ giảm điểm | Thay đổi điểm đóng cửa so với phiên trước: trên +2 là Xanh, dưới -2 là Đỏ, từ -2 đến +2 là Đi ngang (`index_flat_points`) |
-| Nhóm ngành nào sẽ hút dòng tiền mạnh nhất phiên mai? | Ngân hàng, Chứng khoán, Bất động sản, Thép & Vật liệu | Nhóm có tổng giá trị giao dịch (giá đóng cửa × khối lượng các mã trong rổ) tăng mạnh nhất so với phiên trước; bằng nhau thì cả hai nhóm đều đúng. Rổ mã ở `sectors`, mã thiếu trong `cache/` thì bỏ qua |
-| Thanh khoản sàn HOSE phiên mai sẽ ra sao so với hôm nay? | Bùng nổ, Tương đương hôm nay, Sụt giảm / Cạn cung | Khối lượng khớp của VN-Index (cột volume trong `cache/VNINDEX_1D.csv`): trên +10% Bùng nổ, dưới -10% Sụt giảm, còn lại Tương đương (`volume_band_pct`) |
+| VN-Index mai đi đâu? | Rơi mạnh, Rơi, Quanh đây, Tăng, Tăng mạnh | -1,2; -0,4; 0,4; 1,2 (`index_edges_pct`) |
+| Chợ mai đông hay vắng? (khối lượng khớp HOSE) | Vắng hẳn, Vắng bớt, Như nay, Đông lên, Đông hẳn | -25; -10; 10; 25 (`volume_edges_pct`) |
 
-Thưởng (`rewards`): đúng 1 câu +5, đúng 2 câu +15, đúng cả 3 câu +30 Hạt Mầm kèm huy hiệu **Nhà Tiên Tri Phố Wall**. Sai không trừ điểm.
+Ô trúng có 0 tới 10 hạt thì hái được 0, 3, 6, 8, 10, 11, 12, 13, 14, 15, 15 Hạt Mầm (`yields`): trồng dày thì chen nhau, hạt sau không hơn hạt trước. Tối đa 30 mỗi phiên, trượt thì 0, không trừ.
+
+**Hệ thống gieo thế nào.** Lấy 150 phiên cũ giống phiên vừa đóng cửa nhất: luống chỉ số theo độ rung (trung bình mũ của |% thay đổi|, span 10), luống khối lượng theo khối lượng so với trung bình 20 phiên. Đếm hôm sau rơi vào ô nào, rồi đặt từng hạt vào ô có phần hái thêm trung bình lớn nhất. Chỉ dùng nến trước phiên được đoán (`test_he_thong_khong_nhin_truoc`). Cách gieo cho phiên đang mở **không có trong phản hồi API**, chỉ mở sau 08:45.
+
+Mô phỏng trên 600 phiên VN-Index tới 23/12/2026: hệ thống trung bình 14,3 Hạt Mầm mỗi phiên, rải đều 12, gieo bừa 10,9, dồn cả vào một ô 10,5. Hướng tăng giảm gần như không đoán được; độ rung và khối lượng đoán được phần nào.
+
+**Vườn tập:** 3 phiên thật trong 700 phiên gần nhất (bỏ 12 phiên cuối), giấu ngày tới khi trời sáng, chấm ở trình duyệt, không cộng Hạt Mầm.
+
+**Phiếu 3 câu cũ** (`plots` trống) vẫn được chấm theo luật cũ (`index_flat_points`, `volume_band_pct`, `sectors`, `rewards`); gieo lại trước giờ chốt sổ thì phiếu mới thay phiếu cũ.
 
 ### Cửa sổ phiếu
 
@@ -287,41 +300,31 @@ Giờ Việt Nam, ngày nghỉ theo `config/holidays.yaml` (`wyckoff/paper/calen
 
 - Phiếu của phiên T mở lúc 15:00 (`open_at`) của phiên giao dịch liền trước T và chốt sổ lúc **08:45** (`lock_at`) sáng phiên T. Thứ Bảy, Chủ nhật, ngày nghỉ thì phiên kế tiếp là ngày giao dịch đầu tiên sau đó (ví dụ tối thứ Sáu đếm ngược tới 08:45 thứ Hai).
 - Từ 08:45 tới 15:00 của một phiên không có phiếu mở: phiếu phiên đó đã khóa, phiếu phiên sau chưa mở. Sảnh hiện đồng hồ tới giờ mở.
-- Trong cửa sổ mở, người chơi đổi lựa chọn bao nhiêu lần cũng được; quá 08:45 thì server trả 409. Đồng hồ đếm ngược theo giờ server (`now` trong phản hồi).
+- Trong cửa sổ mở, người chơi dời hạt bao nhiêu lần cũng được; quá 08:45 thì server trả 409. Đồng hồ đếm ngược theo giờ server (`now` trong phản hồi).
 
 ### Chấm và Hạt Mầm
 
-Sớm nhất 15:15 (`results_at`), khi `cache/` đã có nến VN-Index của phiên T: `PulseStore.settle` ghi đáp án vào `pulse_results`, số câu đúng và Hạt Mầm vào từng phiếu, một dòng vào sổ `game_seeds` (`ref = pulse:<ngày>`, duy nhất theo người dùng nên chấm lại không cộng hai lần) và chuông `pulse_result` (nhóm Giải đấu). Server tự chấm khi có người mở trang hoặc banner sau giờ đó; lịch trên VM chấm cho mọi người ([bên dưới](#lịch-chấm)).
+Sớm nhất 15:15 (`results_at`), khi `cache/` đã có nến VN-Index của phiên T: `PulseStore.settle` ghi số đo và ô trúng vào `pulse_results`, Hạt Mầm hái được vào từng phiếu, một dòng vào sổ `game_seeds` (`ref = pulse:<ngày>`, duy nhất theo người dùng nên chấm lại không cộng hai lần) và chuông `pulse_result` (nhóm Giải đấu). Server tự chấm khi có người mở trang hoặc banner sau giờ đó; lịch trên VM chấm cho mọi người ([bên dưới](#lịch-chấm)).
 
 `game_seeds` là sổ Hạt Mầm chung ở server, chỉ thêm dòng (`source`: `pulse`, `pulse_sim`). Từ ngày 06/12/2026 mọi trò ghi vào sổ này ([Sảnh Gieo Hạt](#sảnh-gieo-hạt)): `welcome`, `quest`, `store` (số âm), `replay`, `redflag`, `duel`, `cycle`.
 
-**Bản tin phiên** (3 dòng: VN-Index, khối lượng khớp HOSE, nhóm ngành mạnh nhất / yếu nhất và giá trị giao dịch) viết theo mẫu từ số liệu phiên gần nhất, không gọi LLM. Không có dòng khối ngoại vì `cache/` không có số liệu này.
-
-**Tỷ lệ cộng đồng** tính từ phiếu thật của phiên đang mở; dưới 20 phiếu (`crowd_min_votes`) thì không hiện tỷ lệ. **Tiên Tri Tuần**: tỷ lệ câu đúng trong tuần (thứ Hai – Chủ nhật, tuần này chưa chấm phiên nào thì lấy tuần trước), cần ít nhất 3 phiên đã chấm (`board_min_sessions`, ít hơn nếu tuần mới có ít phiên), Top 5 (`board_size`), người xem ngoài Top 5 thì thêm dòng của mình. Tên là biệt danh giải đấu (#86), chưa đặt thì "Người chơi ẩn danh"; không có email, tên đăng nhập.
+**Tỷ lệ cả vườn** là phần hạt của mọi người ở từng ô trong phiên đang mở, chỉ hiện sau khi đã gieo và từ 20 phiếu (`crowd_min_votes`). **Tiên Tri Tuần**: Hạt Mầm trung bình mỗi phiên trong tuần (thứ Hai – Chủ nhật, tuần này chưa chấm phiên nào thì lấy tuần trước), cần ít nhất 3 phiên đã chấm (`board_min_sessions`, ít hơn nếu tuần mới có ít phiên), Top 5 (`board_size`), người xem ngoài Top 5 thì thêm dòng của mình. Bảng xếp hạng theo trò ở Sảnh Gieo Hạt xếp theo tổng Hạt Mầm đã hái. Tên là biệt danh giải đấu (#86), chưa đặt thì "Người chơi ẩn danh"; không có email, tên đăng nhập.
 
 ### Máy phát triển
 
-`WYCKOFF_PULSE_DEV=1` (chỉ máy phát triển):
-
-- Nút **[Test] Giả lập đóng cửa phiên & Trả thưởng** ở góc trái dưới. Server tạo kết quả ngẫu nhiên (mỗi câu một nửa khả năng trùng lựa chọn), cộng Hạt Mầm với `source = 'pulse_sim'`, mở màn Trả kết quả. Không ghi `pulse_results`, không đổi phiếu thật, không vào bảng xếp hạng.
-- Tỷ lệ cộng đồng và bảng tuần dùng số liệu mẫu (`SAMPLE_CROWD`, `SAMPLE_BOARD`) khi chưa có dữ liệu thật, luôn ghi "Số liệu mẫu (máy phát triển)".
-
-Tắt cờ thì route `/simulate` trả 404 và không có số liệu mẫu.
+`WYCKOFF_PULSE_DEV=1` (chỉ máy phát triển): nút **[Test] Giả lập trời sáng** cho bướm đậu ngẫu nhiên, cộng Hạt Mầm với `source = 'pulse_sim'`, không ghi `pulse_results`, không đổi phiếu thật, không vào bảng xếp hạng. Tỷ lệ cả vườn và bảng tuần dùng số liệu mẫu (`SAMPLE_CROWD`, `SAMPLE_BOARD`) khi chưa có dữ liệu thật, luôn ghi rõ là mẫu. Tắt cờ thì route `/simulate` trả 404 và không có số liệu mẫu.
 
 ### Giao diện
 
-Cùng bố cục Thám Tử Báo Cáo Tài Chính (`web/components/games/pulse/`):
-
-- **Sảnh chờ** (`PulseLobby`): tên, chuỗi điểm danh, ba thông số, luật chấm, đồng hồ chốt sổ, nút **Mở phiếu dự đoán**, cách chơi, bậc thưởng.
-- Sảnh và phiếu đã gieo có cột phải `lg:col-span-4`: **Tiên Tri Tuần**, **5 phiên dự đoán gần nhất** (ngày, đúng N/3, Hạt Mầm).
-- **Bàn dự đoán**: thanh trạng thái `PulseHud` (Câu N/3, chuỗi, Hạt Mầm, đồng hồ đỏ ở 10 phút cuối, tiến độ 3 câu bấm để quay lại). Bên trái 7 cột là **Hồ sơ phiên** (`PulseDossier`: bản tin, dòng liên quan tới câu đang mở viền vàng, diễn biến giá 4 nhóm ngành). Bên phải 5 cột là câu hỏi (`PulseQuestion`: phím A–D hoặc 1–4, Enter sang câu sau, mũi tên trái quay lại). Chọn xong hiện **thanh tâm lý đám đông**: xanh ngọc là tỷ lệ chọn giống bạn, đỏ là chọn khác, kèm "đi cùng số đông" hay "đi ngược đám đông". Bước cuối **xem lại phiếu** (`PulseReview`) với nút **Gieo Hạt Dự Đoán** sáng khi đủ 3 câu.
-- Gieo xong có thông báo "Đã ghi nhận phiếu dự đoán! Quay lại vào 15:15 … để nhận tới +30 Hạt Mầm". Sau đó là **phiếu đã gieo** (`PulseTicket`: con dấu ĐÃ GIEO HẠT, 3 lựa chọn, đồng hồ, nút **Thay đổi lựa chọn** tới 08:45) và thẻ phiếu phiên trước (chờ kết quả hoặc đã chấm).
-- **Màn Trả kết quả** (`PulseResult`): danh hiệu theo số câu đúng, Hạt Mầm đếm dần, tổng mới, huy hiệu khi 3/3, bảng đối chiếu từng câu (bạn chọn, thị trường). Pháo giấy khi đúng từ 2 câu. Tự mở một lần cho mỗi phiên vừa chấm (`mamola.pulse.seen` ở localStorage).
-- **Banner** `PulseBanner` ở Hôm nay và Thị trường: chưa gieo thì đếm ngược tới giờ chốt sổ, đã gieo thì ngày, phiếu vừa chấm thì kết quả. Phiên chơi thử (#88) không thấy (API trả 401).
+- **Sảnh** (`PulseLobby`): ba bước chơi, nút Gieo cho phiên mai, Dạo vườn tập, đồng hồ. Bên dưới là phiếu phiên trước, Tiên Tri Tuần, 5 phiên gần nhất.
+- **Bàn gieo** (`SowBoard`, `GardenBed`): mỗi luống có dải 20 phiên gần nhất (cột chỉ số tô màu theo ô, cột khối lượng có đường trung bình), bấm ô để thêm hạt, nút trừ để bớt, số trên ô là phần hái được nếu trúng. Điện thoại xếp dọc, nút chính dính đáy. Dải chưa có phiên vừa đóng cửa (trước khi đồng bộ giá) thì ghi rõ.
+- **Vườn ngủ** (`SleepingGarden`): phiếu đã gieo, Dời hạt tới 08:45; sau đó hiện cách gieo của hệ thống ("máy").
+- **Trời sáng** (`RevealBoard`): bướm bay qua vài ô rồi đậu ô trúng, hoa nở; phần hái được so với hệ thống và hai câu tần suất. Tự mở một lần cho mỗi phiên vừa chấm (`mamola.pulse.seen` ở localStorage). Giảm chuyển động thì hiện ngay.
+- **Banner** `PulseBanner` ở Hôm nay và Thị trường: chưa gieo thì đếm ngược, đã gieo thì ngày, vừa chấm thì số Hạt Mầm. Phiên chơi thử (#88) không thấy (API trả 401).
 
 ### Lịch chấm
 
-`scripts/pulse_settle.py` (`--dry-run` chỉ in phiên sẽ chấm và đáp án) chạy trong container api bằng `deploy/wyckoff-pulse.service`, `deploy/wyckoff-pulse.timer` lúc 17:05 thứ Hai – thứ Sáu:
+`scripts/pulse_settle.py` (`--dry-run` chỉ in phiên sẽ chấm và ô trúng) chạy trong container api bằng `deploy/wyckoff-pulse.service`, `deploy/wyckoff-pulse.timer` lúc 17:05 thứ Hai – thứ Sáu:
 
 ```bash
 sudo cp deploy/wyckoff-pulse.service deploy/wyckoff-pulse.timer /etc/systemd/system/
@@ -332,29 +335,31 @@ sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-pulse.timer
 
 | Route | Việc |
 |---|---|
-| `GET /api/games/pulse` | Màn hình chơi: `session` (phiên, giờ mở, chốt sổ, có kết quả, `open` / `waiting`), `questions`, `rewards`, `mine`, `crowd`, `bulletin`, `streak`, `seeds`, `oracle`, `last` (phiếu gần nhất đã khóa, kèm đối chiếu khi đã chấm), `history`, `board`, `dev` |
+| `GET /api/games/pulse` | Màn hình chơi: `session` (phiên, giờ mở, chốt sổ, có kết quả, `open` / `waiting`), `beds`, `yields`, `strip`, `mine`, `crowd`, `streak`, `seeds`, `last` (phiếu gần nhất đã khóa, `round` kèm cách gieo của hệ thống và ô trúng khi đã chấm), `history`, `board`, `dev` |
 | `GET /api/games/pulse/summary` | Banner: phiên, trạng thái, đã gieo chưa, chuỗi, phiếu gần nhất |
-| `POST /api/games/pulse/vote` | Thân `{index, sector, volume}`: gieo hoặc đổi phiếu; lựa chọn sai 422, ngoài cửa sổ 409 |
+| `GET /api/games/pulse/practice` | Vườn tập: 3 phiên thật đã qua, kèm kết quả và cách gieo của hệ thống |
+| `POST /api/games/pulse/vote` | Thân `{plots: [[5 số], [5 số]]}`, mỗi luống đúng 10 hạt: gieo hoặc dời hạt; sai 422, ngoài cửa sổ 409 |
 | `POST /api/games/pulse/simulate` | Chỉ khi `WYCKOFF_PULSE_DEV=1` (không thì 404): giả lập đóng cửa và trả thưởng |
 
 | Bảng | Cột |
 |---|---|
-| `pulse_votes` | `user_key`, `day`, `index_pick`, `sector_pick`, `volume_pick`, `created`, `updated`, `correct`, `seeds`, `resolved_at`; duy nhất theo (`user_key`, `day`) |
-| `pulse_results` | `day` (khóa), `data` (JSON số đo và đáp án), `created` |
+| `pulse_votes` | `user_key`, `day`, `plots` (JSON hai luống), `index_pick`, `sector_pick`, `volume_pick` (chỉ phiếu cũ), `created`, `updated`, `correct`, `seeds`, `resolved_at`; duy nhất theo (`user_key`, `day`) |
+| `pulse_results` | `day` (khóa), `data` (JSON số đo, `win` là ô trúng), `created` |
 | `game_seeds` | `user_key`, `source`, `ref`, `amount`, `created`; duy nhất theo (`user_key`, `ref`) |
 
 ### File
 
 | File | Vai trò |
 |---|---|
-| `config/pulse.yaml` | Mốc giờ, ngưỡng chấm, thưởng, rổ mã nhóm ngành |
-| `wyckoff/pulse.py` | Cửa sổ phiếu, số đo từ `cache/`, bản tin, chấm, sổ Hạt Mầm, cộng đồng, bảng tuần, giả lập |
+| `config/pulse.yaml` | Mốc giờ, mốc chia ô, phần hái; ngưỡng của phiếu cũ |
+| `wyckoff/pulse_garden.py` | Luật gieo hạt: chia ô, phần hái, dải lịch sử, cách gieo của hệ thống, vườn tập |
+| `wyckoff/pulse.py` | Cửa sổ phiếu, số đo từ `cache/`, chấm, sổ Hạt Mầm, cộng đồng, bảng tuần, giả lập |
 | `wyckoff/web/pulse_routes.py` | Route `/api/games/pulse*` |
 | `scripts/pulse_settle.py`, `deploy/wyckoff-pulse.*` | Chấm sau phiên theo lịch |
-| `web/lib/games/pulse.ts` | Kiểu dữ liệu, màu theo lựa chọn, đánh dấu đã xem kết quả |
-| `web/components/games/pulse/` | `PulseGame` (điều phối), `PulseLobby`, `PulseHud`, `PulseDossier`, `PulseQuestion` (câu hỏi, xem lại phiếu), `PulseTicket`, `PulseResult`, `PulseSide` (Tiên Tri Tuần, lịch sử), `PulseBanner` |
+| `web/lib/games/pulse.ts` | Kiểu dữ liệu, đếm hạt, danh hiệu, đánh dấu đã xem kết quả (test: `web/lib/pulse.test.mjs`) |
+| `web/components/games/pulse/` | `PulseGame` (điều phối), `PulseLobby`, `SowBoard`, `GardenBed`, `HistoryStrip`, `GardenArt` (mầm, hoa, bướm), `RevealBoard`, `PulseTicket` (vườn ngủ, phiếu phiên trước), `PracticeWalk` (vườn tập), `GardenHud`, `PulseSide`, `PulseBanner` |
 | `web/app/tro-choi/du-doan-phien-mai/page.tsx` | Route |
-| `tests/test_pulse.py` | Cửa sổ phiếu (cuối tuần, ngày nghỉ, 08:45), ngưỡng chấm, thưởng, chấm lại không cộng hai lần, chuỗi, tách người dùng, tỷ lệ cộng đồng, bảng tuần, giả lập chỉ ở máy phát triển, API |
+| `tests/test_pulse.py` | Cửa sổ phiếu (cuối tuần, ngày nghỉ, 08:45), mốc chia ô, số hạt, chấm lại không cộng hai lần, phiếu cũ, hệ thống không nhìn trước, chuỗi, tách người dùng, tỷ lệ cộng đồng, bảng tuần, giả lập chỉ ở máy phát triển, API |
 
 ## Vòng Quay Khủng Hoảng
 

@@ -60,7 +60,7 @@ function PulseButton() {
     return () => ac.abort();
   }, []);
   const open = p?.status === "open";
-  const note = !p ? null : open && !p.voted ? "Chưa gieo" : open ? "Đã gieo" : p.last?.status === "resolved" ? `Đúng ${fmtInt(p.last.correct)}/3` : `Mở ${fmtHourMinute(p.opens_at)}`;
+  const note = !p ? null : open && !p.voted ? "Chưa gieo" : open ? "Đã gieo" : p.last?.status === "resolved" ? `+${fmtInt(p.last.seeds)} Hạt Mầm` : `Mở ${fmtHourMinute(p.opens_at)}`;
   return (
     <Link href={PULSE_GAME_HREF} title={p ? `Dự Đoán Phiên Mai, phiên ${fmtDate(p.day)}` : "Dự Đoán Phiên Mai"}
       className={cx("inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium no-underline transition-colors duration-150 max-sm:h-11",

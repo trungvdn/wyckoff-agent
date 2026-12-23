@@ -1,9 +1,9 @@
-// Cột phải của Dự Đoán Phiên Mai (#103): bảng Tiên Tri Tuần (Top 5 theo tỷ lệ câu đúng, chỉ biệt danh) và lịch sử 5 phiếu
+// Dưới sảnh của Dự Đoán Phiên Mai (#103): bảng Tiên Tri Tuần (Top 5 theo Hạt Mầm trung bình, chỉ biệt danh) và lịch sử 5 phiếu
 // gần nhất. Số liệu do server tính; bảng mẫu chỉ có ở máy phát triển và luôn ghi rõ.
 import { Crown, History, Medal, Trophy } from "lucide-react";
 import { Card, cx } from "@/components/ui/Card";
-import { fmtDate, fmtDateShort, fmtInt } from "@/lib/format";
-import type { PulseBoardRow, PulseView } from "@/lib/games/pulse";
+import { fmtDate, fmtDateShort, fmtDec1, fmtInt } from "@/lib/format";
+import { MAX_SEEDS, type PulseBoardRow, type PulseView } from "@/lib/games/pulse";
 
 const RANK_TONE = ["text-medal-gold", "text-medal-silver", "text-medal-bronze"];
 
@@ -26,7 +26,7 @@ export function PulseLeaderboard({ board }: { board: PulseView["board"] }) {
         </ol>
       )}
       <p className="m-0 text-xs text-faint">
-        {board.sample ? "Số liệu mẫu (máy phát triển). " : ""}Xếp theo tỷ lệ câu đúng trong tuần, cần đủ số phiên đã chấm. Tên là biệt danh
+        {board.sample ? "Số liệu mẫu (máy phát triển). " : ""}Xếp theo Hạt Mầm trung bình mỗi phiên, cần đủ số phiên đã chấm. Tên là biệt danh
         giải đấu, chưa đặt thì ẩn danh.
       </p>
     </Card>
@@ -42,8 +42,8 @@ function BoardRow({ row }: { row: PulseBoardRow }) {
       </span>
       <span className="min-w-0 flex-1 truncate text-sm text-fg" title={row.name}>{row.name}{row.me && <span className="text-pos"> (bạn)</span>}</span>
       <span className="text-right">
-        <span className="block font-mono text-sm font-bold text-fg tabular-nums">{fmtInt(row.pct)}%</span>
-        <span className="block font-mono text-[11px] text-muted tabular-nums">{fmtInt(row.correct)}/{fmtInt(row.total)} câu</span>
+        <span className="block font-mono text-sm font-bold text-fg tabular-nums">{fmtDec1(row.avg)}</span>
+        <span className="block font-mono text-[11px] text-muted tabular-nums">{fmtInt(row.sessions)} phiên</span>
       </span>
     </li>
   );
@@ -61,7 +61,7 @@ export function PulseHistory({ history }: { history: PulseView["history"] }) {
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="text-left text-xs text-muted">
-              <th className="py-1 font-medium">Phiên</th><th className="py-1 font-medium">Đoán đúng</th>
+              <th className="py-1 font-medium">Phiên</th><th className="w-1/2 py-1 font-medium">Mùa hoa</th>
               <th className="py-1 text-right font-medium">Hạt Mầm</th>
             </tr>
           </thead>
@@ -70,7 +70,7 @@ export function PulseHistory({ history }: { history: PulseView["history"] }) {
               <tr key={h.day} className="border-t border-line">
                 <td className="py-2 font-mono tabular-nums">{fmtDateShort(h.day)}</td>
                 <td className="py-2">
-                  {h.resolved ? <Dots n={h.correct ?? 0} /> : <span className="text-xs text-muted">Chờ kết quả</span>}
+                  {h.resolved ? <Bar seeds={h.seeds ?? 0} /> : <span className="text-xs text-muted">Chờ kết quả</span>}
                 </td>
                 <td className={cx("py-2 text-right font-mono font-semibold tabular-nums", h.resolved && h.seeds ? "text-medal-gold" : "text-muted")}>
                   {h.resolved ? `+${fmtInt(h.seeds ?? 0)}` : "—"}
@@ -84,11 +84,10 @@ export function PulseHistory({ history }: { history: PulseView["history"] }) {
   );
 }
 
-function Dots({ n }: { n: number }) {
+function Bar({ seeds }: { seeds: number }) {
   return (
-    <span className="inline-flex items-center gap-1.5" aria-label={`Đúng ${n}/3 câu`}>
-      {[0, 1, 2].map((i) => <span key={i} aria-hidden className={cx("size-2 rounded-full", i < n ? "bg-pos" : "bg-line-strong")} />)}
-      <span className="font-mono text-xs text-fg-2 tabular-nums">{n}/3</span>
+    <span role="img" aria-label={`${seeds} trên ${MAX_SEEDS} Hạt Mầm`} className="block h-2 overflow-hidden rounded-full bg-sunken">
+      <span className="block h-full rounded-full bg-game-pulse" style={{ width: `${(seeds / MAX_SEEDS) * 100}%` }} />
     </span>
   );
 }

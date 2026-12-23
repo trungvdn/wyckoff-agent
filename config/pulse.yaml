@@ -1,18 +1,26 @@
-# Dự Đoán Phiên Mai (#103, docs/games.md#dự-đoán-phiên-mai): mốc giờ, ngưỡng chấm, thưởng Hạt Mầm, rổ mã từng nhóm ngành.
+# Dự Đoán Phiên Mai (#103, docs/games.md#dự-đoán-phiên-mai): mốc giờ, mốc chia ô, phần hái theo số hạt.
 # Giờ Việt Nam. Mốc chốt sổ là giờ của phiên được dự đoán; phiếu phiên kế tiếp mở sau giờ đóng cửa phiên trước.
 lock_at: "08:45"          # chốt sổ phiếu của phiên, trước giờ mở cửa
 open_at: "15:00"          # phiếu phiên kế tiếp mở sau giờ đóng cửa
 results_at: "15:15"       # sớm nhất chấm kết quả (sau khi sync_cache.py cập nhật cache/)
 
-index_flat_points: 2      # VN-Index: tăng trên +2 điểm là Xanh, giảm dưới -2 là Đỏ, còn lại Đi ngang
-volume_band_pct: 10       # khối lượng khớp HOSE (cột volume của VN-Index): trên +10% Bùng nổ, dưới -10% Sụt giảm
+# Luật gieo hạt: mỗi luống 5 ô, 10 hạt. Mốc chia ô theo % thay đổi so với phiên trước, đúng mốc thì thuộc ô bên trái.
+index_edges_pct: [-1.2, -0.4, 0.4, 1.2]     # VN-Index: Rơi mạnh / Rơi / Quanh đây / Tăng / Tăng mạnh
+volume_edges_pct: [-25, -10, 10, 25]        # khối lượng HOSE: Vắng hẳn / Vắng bớt / Như nay / Đông lên / Đông hẳn
+# Ô trúng có 0, 1, 2... 10 hạt thì hái được bấy nhiêu Hạt Mầm. Hạt sau không được hơn hạt trước (trồng dày thì chen nhau).
+yields: [0, 3, 6, 8, 10, 11, 12, 13, 14, 15, 15]
 
-rewards: {1: 5, 2: 15, 3: 30}   # đúng N/3 câu -> Hạt Mầm; 3/3 kèm huy hiệu Nhà Tiên Tri Phố Wall
 crowd_min_votes: 20       # dưới số phiếu này không hiện tỷ lệ cộng đồng
 board_min_sessions: 3     # bảng Tiên Tri Tuần: số phiên đã chấm tối thiểu (nhỏ hơn số phiên đã chấm trong tuần thì lấy số đó)
 board_size: 5
 
-# Câu 2: nhóm có tổng giá trị giao dịch (giá đóng cửa x khối lượng) tăng mạnh nhất so với phiên trước. Mã thiếu trong
+# Luật phiếu 3 câu trước 23/12/2026, chỉ còn để chấm phiếu đã gieo trước khi đổi luật.
+index_flat_points: 2      # VN-Index: tăng trên +2 điểm là Xanh, giảm dưới -2 là Đỏ, còn lại Đi ngang
+volume_band_pct: 10       # khối lượng khớp HOSE (cột volume của VN-Index): trên +10% Bùng nổ, dưới -10% Sụt giảm
+
+rewards: {1: 5, 2: 15, 3: 30}   # đúng N/3 câu -> Hạt Mầm; 3/3 kèm huy hiệu Nhà Tiên Tri Phố Wall
+
+# Câu 2 của phiếu cũ: nhóm có tổng giá trị giao dịch (giá đóng cửa x khối lượng) tăng mạnh nhất so với phiên trước. Mã thiếu trong
 # cache/ thì bỏ qua.
 sectors:
   - id: bank

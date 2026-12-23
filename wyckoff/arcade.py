@@ -126,7 +126,7 @@ BOARD_GAMES = (
     ("governor", "Thống Đốc Ngân Hàng", "điểm"),
     ("signal", "Tín Hiệu Vĩ Mô", "Hạt Mầm"),
     ("order", "Thử Thách Bản Lĩnh Vào Lệnh", "điểm"),
-    ("pulse", "Dự Đoán Phiên Mai", "phiếu đúng"),
+    ("pulse", "Dự Đoán Phiên Mai", "Hạt Mầm"),
 )
 
 MIGRATIONS = [
@@ -685,13 +685,13 @@ class ArcadeStore:
         """Bảng xếp hạng một trò chơi: top `BOARD_SIZE`, cộng dòng của người xem nếu nằm ngoài top (kèm hạng thật).
 
         Trò chạy ở trình duyệt, Vòng Quay, Đấu Trường: điểm cao nhất của từng người (càng cao càng tốt, hòa thì nhiều ván hơn
-        rồi người chơi sớm hơn). Dự Đoán Phiên Mai: số phiếu đúng. Tên là biệt danh của mục Giải đấu, không lộ email."""
+        rồi người chơi sớm hơn). Dự Đoán Phiên Mai: tổng Hạt Mầm đã hái. Tên là biệt danh của mục Giải đấu, không lộ email."""
         meta = next((b for b in BOARD_GAMES if b[0] == game), None)
         if meta is None:
             raise ArcadeError("Trò chơi không có bảng xếp hạng.")
         with self._conn() as c:
             if game == "pulse":
-                rows = c.execute("SELECT user_key, COALESCE(SUM(correct), 0), COUNT(*), COALESCE(SUM(correct), 0) FROM pulse_votes "
+                rows = c.execute("SELECT user_key, COALESCE(SUM(seeds), 0), COUNT(*), COALESCE(SUM(correct), 0) FROM pulse_votes "
                                  "GROUP BY user_key ORDER BY 2 DESC, 3 DESC, MIN(created)").fetchall()
             else:
                 rows = c.execute("SELECT user_key, MAX(score), COUNT(*), COALESCE(SUM(won), 0) FROM game_plays "
