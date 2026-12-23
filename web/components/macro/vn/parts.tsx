@@ -6,23 +6,11 @@
 //
 // Màu: chiều tăng giảm của số vĩ mô không mặc định tốt hay xấu (tỷ giá tăng có lợi cho nhóm này, bất lợi cho nhóm kia),
 // nên mũi tên dùng màu chữ trung tính; màu trạng thái chỉ dùng cho tình trạng dữ liệu, luôn kèm chữ.
-import { Info } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
-import { fmtDate, fmtInt } from "@/lib/format";
-import { REASON_LABEL, macroChange, macroParts, macroPeriodLong, macroPeriodShort, macroValue } from "@/lib/macro";
+import { fmtDate } from "@/lib/format";
+import { REASON_LABEL, macroChange, macroPeriodShort, macroValue } from "@/lib/macro";
 import type { MacroChangeKind, MacroFreq, MacroIndicator } from "@/lib/types";
-
-/** Số lớn kèm đơn vị nhỏ hơn: `5,09` `%`. */
-export function ValueText({ v, unit, className, unitClass }: { v: number | null | undefined; unit: string; className?: string; unitClass?: string }) {
-  const p = macroParts(v, unit);
-  return (
-    <span className={cx("font-mono font-semibold tracking-tight whitespace-nowrap text-fg tabular-nums", className)}>
-      {p.num}
-      {p.unit && <span className={cx("ml-1 font-sans text-[0.55em] font-medium tracking-normal text-muted", unitClass)}>{p.unit}</span>}
-    </span>
-  );
-}
 
 /** Thay đổi kèm mũi tên, màu trung tính: `▲ +0,01 điểm %`, `▼ -1,45%`, `= Không đổi`. */
 export function Delta({ c, kind, unit, className, suffix }: {
@@ -86,10 +74,6 @@ export function StatusBadge({ s, className }: { s: DataStatus | null; className?
   );
 }
 
-/** Kỳ của số mới nhất: "Tháng 10/2026"; chỉ số giữ mức: "Hiệu lực từ 19/06/2023". */
-export const cardPeriod = (c: MacroIndicator) =>
-  !c.latest ? "Chưa có số liệu" : c.step ? `Hiệu lực từ ${fmtDate(c.latest.period)}` : macroPeriodLong(c.latest.period, c.freq);
-
 /** Đường diễn biến: nét `macro`, dải khoảng dao động 12 kỳ (`band`), đường ngưỡng (`line`, PMI 50), chú thích kỳ và giá
  *  trị khi rê chuột hoặc chạm. Chỉ vẽ số API trả, không làm mượt. */
 export function Spark({ values, periods, freq, unit, band, line, label, className, interactive = true, color = "var(--color-macro)" }: {
@@ -149,60 +133,6 @@ export function Spark({ values, periods, freq, unit, band, line, label, classNam
         </span>
       )}
     </div>
-  );
-}
-
-/** Vị trí kỳ hiện tại trong khoảng dao động 12 kỳ gần nhất: thanh từ thấp nhất tới cao nhất, chấm tròn là kỳ hiện tại.
- *  Rê chuột hoặc focus hiện thấp nhất, cao nhất, hiện tại kèm kỳ (`periods`: kỳ của từng số, để tìm kỳ của min, max). */
-export function RangeBar({ value, range, unit, freq, values, periods, period }: {
-  value: number; range: { min: number; max: number; n: number }; unit: string; freq: MacroFreq;
-  values?: number[]; periods?: string[]; period?: string;
-}) {
-  const span = range.max - range.min;
-  const pos = span > 0 ? Math.min(1, Math.max(0, (value - range.min) / span)) : 0.5;
-  const word = freq === "Q" ? "quý" : "tháng";
-  const f = freq === "D" ? "M" : freq;
-  // kỳ của mức thấp nhất, cao nhất trong n kỳ cuối của đường diễn biến (cùng nguồn số với range12)
-  const tail = values && periods ? values.slice(-range.n).map((v, i) => ({ v, p: periods.slice(-range.n)[i] })) : [];
-  const at = (x: number) => tail.findLast((t) => t.v === x)?.p;
-  const pMin = at(range.min), pMax = at(range.max);
-  const tip = `Vị trí kỳ hiện tại trong ${range.n} ${word} gần nhất`;
-  return (
-    <div tabIndex={0} aria-label={`${tip}: thấp nhất ${macroValue(range.min, unit)}, cao nhất ${macroValue(range.max, unit)}, hiện tại ${macroValue(value, unit)}`}
-      className="group/rb relative z-10 flex flex-col gap-1 rounded focus-visible:outline-2 focus-visible:outline-macro">
-      <div className="relative h-1 rounded-full bg-sunken">
-        <span aria-hidden="true" className="absolute top-1/2 size-2 -translate-1/2 rounded-full bg-fg-2 ring-2 ring-surface" style={{ left: `${pos * 100}%` }} />
-      </div>
-      <div className="flex justify-between gap-2 font-mono text-[11px] text-muted tabular-nums">
-        <span>{macroValue(range.min, unit)}</span>
-        <span className="font-sans text-muted"><span aria-hidden="true" className="mr-1 inline-block size-1.5 rounded-full bg-fg-2 align-middle" />kỳ này trong {range.n} {word}</span>
-        <span>{macroValue(range.max, unit)}</span>
-      </div>
-      <span role="tooltip" className="pointer-events-none absolute bottom-full left-0 z-20 mb-1.5 hidden w-full min-w-52 flex-col gap-0.5 rounded-md border border-line-strong bg-raised px-2.5 py-2 text-[11px] text-fg-2 shadow-lg tabular-nums group-hover/rb:flex group-focus-visible/rb:flex">
-        <span className="font-semibold text-fg">{tip}</span>
-        <span className="flex justify-between gap-3"><span className="text-muted">Thấp nhất{pMin ? ` (${macroPeriodShort(pMin, f)})` : ""}</span><span className="font-mono">{macroValue(range.min, unit)}</span></span>
-        <span className="flex justify-between gap-3"><span className="text-muted">Cao nhất{pMax ? ` (${macroPeriodShort(pMax, f)})` : ""}</span><span className="font-mono">{macroValue(range.max, unit)}</span></span>
-        <span className="flex justify-between gap-3"><span className="text-muted">Hiện tại{period ? ` (${macroPeriodShort(period, f)})` : ""}</span><span className="font-mono font-semibold text-fg">{macroValue(value, unit)}</span></span>
-        <span className="flex justify-between gap-3"><span className="text-muted">Vị trí trong biên</span><span className="font-mono">{span > 0 ? `${fmtInt(Math.round(pos * 100))}%` : "—"}</span></span>
-        <span className="text-faint">Chấm tròn trên thanh là kỳ hiện tại; 0% là mức thấp nhất, 100% là mức cao nhất của {range.n} {word}.</span>
-      </span>
-    </div>
-  );
-}
-
-/** Biểu tượng "i" có chú thích khi rê chuột hoặc focus (cách tính, chi tiết thống kê). `align` canh chú thích. */
-export function InfoTip({ text, label = "Chi tiết", align = "left", className }: { text: string; label?: string; align?: "left" | "right"; className?: string }) {
-  return (
-    <span className={cx("group/it relative z-10 inline-flex", className)}>
-      <button type="button" aria-label={`${label}: ${text}`} onClick={(e) => e.stopPropagation()}
-        className="grid size-5 cursor-help place-items-center rounded text-faint transition-colors duration-150 hover:text-fg-2 focus-visible:outline-2 focus-visible:outline-macro">
-        <Info className="size-3.5" aria-hidden="true" />
-      </button>
-      <span role="tooltip" className={cx("pointer-events-none absolute top-full z-30 mt-1 hidden w-64 rounded-md border border-line-strong bg-raised px-2.5 py-2 text-left text-xs leading-snug font-normal text-fg-2 shadow-lg group-hover/it:block group-focus-within/it:block",
-        align === "right" ? "right-0" : "left-0")}>
-        {text}
-      </span>
-    </span>
   );
 }
 

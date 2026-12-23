@@ -1,4 +1,4 @@
-"""Lịch công bố trang Vĩ mô Việt Nam (#83): kỳ sắp công bố theo quy tắc ước tính, số vừa công bố ở tab Lịch công bố, bấm dòng
+"""Lịch công bố trang Vĩ mô Việt Nam (#83): kỳ sắp công bố theo quy tắc ước tính, số vừa công bố ở tab Lịch, bấm dòng
 để sang tab Chỉ số xem biểu đồ của chỉ số đó."""
 from __future__ import annotations
 
@@ -32,22 +32,38 @@ def test_lich_cong_bo_va_bam_dong_xem_bieu_do(page: Page, cpi_data) -> None:
     page.goto("/thi-truong/vi-mo")
     chi_so = page.get_by_role("tab", name="Chỉ số")
     chi_so.click()
-    cards = page.locator("button[aria-pressed][aria-controls]")                               # dòng chỉ số ở tab Chỉ số
+    cards = page.locator("button[data-item]")                                  # dòng chỉ số ở tab Chỉ số
     cards.filter(has_text="Lãi suất tái cấp vốn").click()                      # đổi sang chỉ số khác trước
     cpi = cards.filter(has_text="CPI so cùng kỳ")
     expect(cpi).to_have_attribute("aria-pressed", "false")
 
-    page.get_by_role("tab", name="Lịch công bố").click()
+    page.get_by_role("tab", name="Lịch", exact=True).click()
     expect(page).to_have_url(re.compile(r"\?muc=lich&chi-so=vn_refi_rate$"))
-    block = page.get_by_role("region", name="Lịch công bố")
-    expect(block).to_be_visible()
-    upcoming = block.locator("tbody").filter(has_text="Sắp công bố")
-    recent = block.locator("tbody").filter(has_text="Đã công bố")
-    expect(upcoming.get_by_text("Ngày ước tính", exact=True).first).to_be_visible()
-    expect(recent.get_by_text("3,30%", exact=True)).to_be_visible()
+    upcoming, recent = page.get_by_role("region", name="Sắp công bố"), page.get_by_role("region", name="Vừa công bố")
+    row = upcoming.get_by_role("listitem").filter(has_text="CPI").first
+    expect(row).to_contain_text("Ngày ước tính")
+    row.get_by_role("button", expanded=False).click()                          # mở ngay tại chỗ: ý nghĩa và các kỳ gần nhất
+    expect(row).to_contain_text("2 kỳ gần nhất, từ 3,10% tới 3,30%")
+    star = row.get_by_role("button", name=re.compile("^Theo dõi CPI"))
+    star.click()
+    expect(row.get_by_role("button", name=re.compile("^Bỏ theo dõi CPI"))).to_have_attribute("aria-pressed", "true")
 
-    # Lịch V3 mở chi tiết trước khi chuyển sang biểu đồ của kỳ công bố.
-    recent.get_by_role("row").filter(has_text="3,30%").get_by_role("button", name="CPI").click()
-    page.get_by_role("dialog").get_by_role("button", name="Xem phân tích CPI so cùng kỳ").click()
+    done = recent.get_by_role("listitem").filter(has_text="3,30%")
+    expect(done).to_contain_text("Kỳ trước 3,10%")
+    done.get_by_role("button", name=re.compile("^CPI")).click()
     expect(chi_so).to_have_attribute("aria-selected", "true")
     expect(cpi).to_have_attribute("aria-pressed", "true")
+
+
+def test_lich_kem_khu_vuc_kia_va_dong_thoi_gian(page: Page, cpi_data) -> None:
+    page.goto("/thi-truong/vi-mo?muc=lich")
+    upcoming = page.get_by_role("region", name="Sắp công bố")
+    expect(upcoming.get_by_role("listitem").first).to_be_visible()
+    expect(upcoming).not_to_contain_text("FOMC")
+    # bấm một mốc của làn Mỹ: tự kèm lịch Mỹ và mở đúng dòng
+    mark = page.get_by_role("group", name="Lịch Mỹ").get_by_role("button").last
+    if mark.count():
+        mark.click()
+        expect(page.get_by_role("checkbox", name="Kèm lịch Mỹ")).to_be_checked()
+    page.get_by_role("checkbox", name="Chỉ sự kiện lớn").check()
+    expect(upcoming).not_to_contain_text("PMI")

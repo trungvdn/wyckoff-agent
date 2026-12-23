@@ -571,34 +571,6 @@ export interface MacroDataStatus {
   }[];
 }
 
-/** Macro Heatmap (wyckoff/macro_view.py `heatmap`): `tone` -2..2 theo đặc tính chỉ số, chỉ dùng số tới kỳ của ô. */
-export interface MacroHeatCell {
-  period: string;   // YYYY-MM
-  na?: boolean;     // chuỗi quý ở tháng giữa quý: không có ô
-  value?: number | null;
-  change?: number | null;
-  /** mức màu −2..2 theo cách xem: giá trị, biến động so kỳ trước, vị trí lịch sử; null khi chưa đủ số */
-  tone?: number | null;
-  tone_change?: number | null;
-  /** bách phân vị 0–100 trong lịch sử tới kỳ đó (cần ít nhất 12 kỳ) */
-  pct?: number | null;
-  tone_pct?: number | null;
-  /** kỳ tham chiếu của `change` (YYYY-MM, đúng kỳ liền trước), bách phân vị trong 36 kỳ gần nhất, số kỳ lịch sử tới ô */
-  ref?: string | null;
-  pct36?: number | null;
-  tone_pct36?: number | null;
-  n?: number;
-}
-
-export interface MacroHeatmap {
-  months: string[];
-  window?: number;
-  rows: { key: string; name: string; unit: string; freq: MacroFreq; change_kind: MacroChangeKind;
-          mode: "range" | "threshold" | "sign" | "policy"; source: string | null; cells: MacroHeatCell[];
-          /** nhóm hàng, trùng 4 trụ của Bức tranh vĩ mô */
-          group?: "growth" | "inflation" | "monetary" | "fx" }[];
-}
-
 /** Trụ cột của Bức tranh vĩ mô (wyckoff/macro_insights.py `pillars`): chỉ số đại diện, trạng thái kèm cách tính. */
 export interface MacroPillar {
   key: "growth" | "inflation" | "monetary" | "fx";
@@ -659,6 +631,24 @@ export interface MacroInsights {
   waiting?: { key: string; name: string; state: "late" | "stale"; period: string; freq: MacroFreq; expected: string | null; next_period: string | null; reason?: MacroDataReason | null }[];
 }
 
+/** Câu chuyện của trang Tổng quan (wyckoff/macro_story.py): câu kết luận theo quy tắc cố định và số cho biểu đồ chứng minh.
+ *  Việt Nam có `path`, `trade`, `position`; Thế giới có `moves`, `gap`, `curve`. Thiếu số thì mục đó null. */
+export interface MacroStory {
+  headline: string;
+  lead: string;
+  caveat: string | null;
+  moves?: string | null;
+  /** GDP và CPI bình quân theo quý (tối đa 12 quý liền nhau), trung vị `n` quý */
+  path?: { points: { period: string; gdp: number; cpi: number }[]; median: { gdp: number; cpi: number; n: number } } | null;
+  /** tỷ USD theo tháng, tối đa 24 tháng */
+  trade?: { title: string; text: string; rows: { period: string; exports: number; imports: number; balance: number }[] } | null;
+  /** vị trí 0–100 của số mới nhất giữa mức thấp nhất và cao nhất của đường diễn biến; null khi đứng yên hoặc thiếu kỳ */
+  position?: Record<string, { pct: number; n: number } | null>;
+  /** lãi suất tái cấp vốn và Fed hiệu dụng cuối tháng, chênh lệch điểm % */
+  gap?: { title: string; text: string; rows: { period: string; vn: number; us: number; gap: number }[]; as_of: string } | null;
+  curve?: { title: string; text: string; now: string; ago: string; points: { key: string; label: string; now: number; ago: number; change: number }[] } | null;
+}
+
 export interface MacroOverview {
   region: MacroRegion;
   as_of: string;
@@ -677,7 +667,9 @@ export interface MacroOverview {
   /** Lịch công bố (#83, wyckoff/macro_calendar.py): sắp công bố `ahead` ngày tới, vừa công bố `back` ngày qua */
   calendar: MacroCalendar;
   data_status?: MacroDataStatus;
-  heatmap?: MacroHeatmap | null;
+  story?: MacroStory | null;
+  /** nhóm, tên gọn, câu đọc của tab Chỉ số (wyckoff/macro_lab.py) */
+  lab?: import("@/lib/macroLab").LabPage;
   /** chỉ trang Thế giới (wyckoff/macro_world.py `page`): Bức tranh, Tác động tới Việt Nam, Heatmap, nguồn */
   world?: import("@/lib/macroWorld").WorldData | null;
 }

@@ -15,10 +15,10 @@ import type { CycleHome, CycleRun, Weights } from "./games/cycle";
 import type { DrillBrief, DrillOrderInput, DrillScore } from "./games/order";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
-import type { WorldRes, WorldSeries } from "./macroWorld";
+import type { AgendaData, HeatMapData, ImpactData, LabSeries } from "./macroLab";
 import type { FeedbackStatus } from "./types";
 import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, FacebookPending, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
-import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketBreadth, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperPortfolio, PaperRebalance, PaperScenario, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, ImpliedGrowth, Thesis, ThesisView, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
+import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MarketBreadth, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperPortfolio, PaperRebalance, PaperScenario, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, ImpliedGrowth, Thesis, ThesisView, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -281,24 +281,21 @@ export function getMacro(region: MacroRegion) {
   return request<MacroOverview>(`${base()}/api/macro?region=${region}`, { cache: "no-store" });
 }
 
-export function getMacroSeries(key: string, q: { mode: "month" | "year"; start?: string; end?: string; overlay?: string; base100?: boolean; align?: "period" | "published"; transform?: string }, signal?: AbortSignal) {
-  const p = new URLSearchParams({ mode: q.mode });
-  if (q.start) p.set("start", q.start);
-  if (q.end) p.set("end", q.end);
-  if (q.overlay) p.set("overlay", q.overlay);
-  if (q.base100) p.set("base100", "true");
-  if (q.align === "published") p.set("align", "published");
-  if (q.transform && q.transform !== "none") p.set("transform", q.transform);
-  return request<MacroSeries>(`${base()}/api/macro/series/${enc(key)}?${p}`, { cache: "no-store", signal });
+/** Mọi kỳ của một chỉ số kèm số đo từng khoảng (wyckoff/macro_lab.py); `vnindex` để đặt cạnh. */
+export function getMacroLab(key: string) {
+  return request<LabSeries>(`${base()}/api/macro/lab/${enc(key)}`, { cache: "no-store" });
 }
-
-/** Chuỗi của tab Chỉ số trang Thế giới (wyckoff/macro_world.py `series`): tối đa 4 mã, mã đầu là chính. */
-export function getMacroWorldSeries(keys: string[], q: { start?: string; end?: string; res: WorldRes; base100?: boolean }, signal?: AbortSignal) {
-  const p = new URLSearchParams({ keys: keys.join(","), res: q.res });
-  if (q.start) p.set("start", q.start);
-  if (q.end) p.set("end", q.end);
-  if (q.base100) p.set("base100", "true");
-  return request<WorldSeries>(`${base()}/api/macro/world/series?${p}`, { cache: "no-store", signal });
+/** Bản đồ nhiệt (wyckoff/macro_heat.py). */
+export function getMacroHeat(region: MacroRegion) {
+  return request<HeatMapData>(`${base()}/api/macro/heat?region=${region}`, { cache: "no-store" });
+}
+/** Bảng yếu tố và nhóm ngành (wyckoff/macro_impact.py), chung cho hai trang. */
+export function getMacroImpact() {
+  return request<ImpactData>(`${base()}/api/macro/impact`, { cache: "no-store" });
+}
+/** Lịch công bố của cả hai vùng (wyckoff/macro_agenda.py). */
+export function getMacroAgenda() {
+  return request<AgendaData>(`${base()}/api/macro/agenda`, { cache: "no-store" });
 }
 
 /** Lưu bố cục thẻ vĩ mô (#83); `cards: null` về mặc định. Trả lại trang vĩ mô theo bố cục mới. */
