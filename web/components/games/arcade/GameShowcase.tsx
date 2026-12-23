@@ -52,7 +52,7 @@ const CARDS: Card[] = [
   { id: "replay", name: "Bắt Nhịp Sóng Wyckoff", tagline: "Đi tiếp hay quay lại?", skill: "Đọc cú vượt biên", duration: "2 phút", level: "Thực tập sinh", cta: "Luyện bắt sóng",
     reward: "Tối đa +50", href: REPLAY_GAME_HREF, icon: ChartCandlestick, theme: THEME.replay, preview: "replay",
     record: (s) => (s.best != null ? `Xa nhất ${fmtInt(s.best)} m · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
-  { id: "redflag", name: "Thám Tử Báo Cáo Tài Chính", tagline: "Red-Flag Hunter", skill: "Soi BCTC thực chiến", duration: "2 phút", level: "Thực tập sinh", cta: "Nhận hồ sơ",
+  { id: "redflag", name: "Thám Tử Báo Cáo Tài Chính", tagline: "Red-Flag Hunter", skill: "Soi BCTC thực chiến", duration: "5 phút", level: "Thực tập sinh", cta: "Nhận hồ sơ",
     reward: "Tối đa +75", href: REDFLAG_GAME_HREF, icon: FileSearch, theme: THEME.redflag, preview: "redflag",
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
   { id: "order", name: "Thử Thách Bản Lĩnh Vào Lệnh", tagline: "Tactical Order Simulator", skill: "Loại lệnh, giá, khối lượng, Margin", duration: "4 phút", level: "Thực tập sinh", cta: "Vào lệnh thử",

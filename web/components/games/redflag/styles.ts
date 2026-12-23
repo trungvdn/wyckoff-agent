@@ -1,0 +1,3 @@
+/** Nút chính, nút phụ của Thám Tử Báo Cáo Tài Chính (#103). */
+export const PRIMARY = "inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border-0 bg-game-redflag px-6 text-base font-bold whitespace-nowrap text-on-redflag shadow-[inset_0_-4px_0_var(--color-game-shadow)] transition-transform hover:brightness-105 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-game-redflag";
+export const GHOST = "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line-strong bg-transparent px-3.5 text-[15px] font-semibold whitespace-nowrap text-fg-2 no-underline hover:enabled:border-game-redflag hover:enabled:text-fg disabled:cursor-default disabled:opacity-45";

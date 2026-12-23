@@ -1,112 +1,120 @@
 "use client";
 
-// Thám Tử Báo Cáo Tài Chính (#103): sảnh chờ -> 5 vụ (soi hồ sơ, kết luận trong 45 giây, đóng mộc, Bản tin Kiểm toán)
-// -> tổng kết. Chạy hết ở trình duyệt trên 10 hồ sơ hư cấu (lib/games/redflagCases.ts); điểm, kỷ lục, hồ sơ đã gặp lưu
-// localStorage. Luật: phá án +15 Hạt Mầm, dùng kính lúp thì +12; sai hoặc hết giờ +0 (docs/games.md).
-import { MotionConfig } from "framer-motion";
-import { Clock3, Play } from "lucide-react";
-import { cx } from "@/components/ui/Card";
+// Thám Tử Báo Cáo Tài Chính (#103): sảnh -> 5 vụ (ghim hai dòng, xem chúng đối chất, đóng dấu một trong năm kết luận) ->
+// tổng kết. Luật, hồ sơ ở lib/games/redflagCases.ts; chạy hết ở trình duyệt, chỉ gửi kết quả lượt lên ví chung
+// (docs/games.md#thám-tử-báo-cáo-tài-chính).
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { consumeMagnifier } from "@/lib/api";
 import { newPlayRef, refreshSeedWallet, reportPlay, useSeedWallet } from "@/lib/games/arcade";
+import { RULES, markSeen, readBest, readSeen, saveBest, type CaseResult } from "@/lib/games/redflag";
+import { CASE_SECONDS, KINDS, ROUNDS, isProof, pickRun, pointsFor, type CaseKind, type RedFlagCase, type RowKey } from "@/lib/games/redflagCases";
 import { CoinFlight, type Flight } from "../arcade/CoinFlight";
 import type { Receipt } from "../arcade/SeedReceipt";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-  MAGNIFIER_COST, OPTION_KEYS, OPTION_ROWS, ROUNDS, WARN_SECONDS, markSeen, pickRun, pointsFor, readBest, readBestSolved, readSeen,
-  reshuffleRun, saveBest, saveBestSolved, tableRows,
-  type CaseResult, type RoundCase,
-} from "@/lib/games/redflag";
-import type { OptionId } from "@/lib/games/redflagCases";
-import { CaseBulletin } from "./CaseBulletin";
 import { CaseFile } from "./CaseFile";
-import { RedFlagHud, SCORE_TARGET_ID, timerTone } from "./RedFlagHud";
+import { CaseVerdict } from "./CaseVerdict";
+import { ContrastBoard } from "./ContrastBoard";
+import { RedFlagHud, SCORE_TARGET_ID } from "./RedFlagHud";
 import { RedFlagLobby } from "./RedFlagLobby";
 import { RedFlagSummary } from "./RedFlagSummary";
-import { SuspectBoard } from "./SuspectBoard";
+import { VerdictPanel } from "./VerdictPanel";
 
 type Phase = "lobby" | "deciding" | "result" | "summary";
+/** none: chưa dùng · paid: trừ điểm · free: lấy từ kho đã đổi ở Sảnh */
+type Lens = "none" | "paid" | "free";
 
+const TICK_MS = 200;
+const FULL_MS = CASE_SECONDS * 1000;
 const noSubscribe = () => () => {};
-const TICK_MS = 100;
 
 export function RedFlagGame() {
   const [phase, setPhase] = useState<Phase>("lobby");
-  const [run, setRun] = useState<RoundCase[]>([]);
+  const [run, setRun] = useState<RedFlagCase[]>([]);
   const [index, setIndex] = useState(0);
-  const [score, setScore] = useState(0);
+  const [pins, setPins] = useState<RowKey[]>([]);
+  const [lens, setLens] = useState<Lens>("none");
   const [results, setResults] = useState<CaseResult[]>([]);
-  const [eliminated, setEliminated] = useState<OptionId | null>(null);
-  // Phương án đang rê chuột / focus: chiếu đèn dòng số liệu liên quan trên hồ sơ (OPTION_ROWS)
-  const [probe, setProbe] = useState<OptionId | null>(null);
-  const [remainingMs, setRemainingMs] = useState(0);
+  const [remainingMs, setRemainingMs] = useState(FULL_MS);
   const [paused, setPaused] = useState(false);
-  const stored = useSyncExternalStore(noSubscribe, readBest, () => 0);
   const [saved, setSaved] = useState<{ best: number; newRecord: boolean } | null>(null);
-  const best = saved?.best ?? stored;
-  const bestSolved = useSyncExternalStore(noSubscribe, readBestSolved, () => 0);
-  // Hạt Mầm bay từ con dấu lên ô điểm khi phá án
-  const [flight, setFlight] = useState<Flight | null>(null);
-  const fileRef = useRef<HTMLDivElement>(null);
-  const clearFlight = useCallback(() => setFlight(null), []);
-
-  const remainingRef = useRef(0);
-  // Ví Hạt Mầm chung (#103): kính lúp trong kho không trừ điểm; chơi lại bộ đã biết đáp án thì không cộng
-  const wallet = useSeedWallet();
-  const lensStock = wallet?.items.magnifier ?? 0;
-  const [freeLens, setFreeLens] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const playRef = useRef({ id: "", practice: false });
-  const round = run[index] as RoundCase | undefined;
-  const totalMs = (round?.c.timeLimit ?? 45) * 1000;
+  const [flight, setFlight] = useState<Flight | null>(null);
+  const clearFlight = useCallback(() => setFlight(null), []);
+  const stored = useSyncExternalStore(noSubscribe, readBest, () => 0);
+  const lensStock = useSeedWallet()?.items.magnifier ?? 0;
+  const remainingRef = useRef(FULL_MS);
+  const playRef = useRef("");
+  const fileRef = useRef<HTMLDivElement>(null);
 
-  const openCase = (r: RoundCase | undefined) => {
-    const ms = (r?.c.timeLimit ?? 45) * 1000;
-    remainingRef.current = ms;
-    setRemainingMs(ms);
-    setEliminated(null);
-    setProbe(null);
-    setFreeLens(false);
+  const c = run[index] as RedFlagCase | undefined;
+  const score = results.reduce((a, r) => a + r.points, 0);
+  const result = phase === "result" ? results[index] ?? null : null;
+
+  const openCase = (at: number) => {
+    remainingRef.current = FULL_MS;
+    setRemainingMs(FULL_MS);
+    setIndex(at);
+    setPins([]);
+    setLens("none");
     setPaused(false);
     setPhase("deciding");
   };
 
-  const begin = (list: RoundCase[], practice = false) => {
-    playRef.current = { id: newPlayRef(), practice };
-    setReceipt(null);
-    markSeen(list.map((r) => r.c.id));
+  const begin = () => {
+    const list = pickRun(readSeen());
+    markSeen(list.map((x) => x.id));
+    playRef.current = newPlayRef();
     setRun(list);
-    setIndex(0);
-    setScore(0);
     setResults([]);
     setSaved(null);
-    openCase(list[0]);
+    setReceipt(null);
+    openCase(0);
+    window.scrollTo(0, 0);
   };
 
-  const decide = useCallback((choice: OptionId | null) => {
-    if (phase !== "deciding" || !round || (paused && choice !== null)) return;
-    const correct = choice === round.c.kind;
-    const usedMagnifier = eliminated !== null;
-    const points = pointsFor(correct, usedMagnifier && !freeLens);
-    setResults((rs) => [...rs, { round, choice, correct, usedMagnifier, freeLens: usedMagnifier && freeLens, points, usedMs: totalMs - remainingRef.current }]);
-    if (points > 0) setScore((s) => s + points);
+  const togglePin = (row: RowKey) => {
+    if (paused) return;
+    setPins((p) => (p.includes(row) ? p.filter((x) => x !== row) : p.length < 2 ? [...p, row] : [p[1], row]));
+  };
+
+  const decide = (choice: CaseKind | null) => {
+    if (phase !== "deciding" || !c || (choice && (paused || pins.length < 2))) return;
+    const correct = choice === c.kind;
+    const proof = correct && isProof(c, pins);
+    setResults((rs) => [...rs, { c, choice, pins, correct, proof, points: pointsFor(correct, proof, lens === "paid") }]);
     setPhase("result");
-  }, [phase, round, paused, eliminated, freeLens, totalMs]);
-  const decideRef = useRef(decide);
+  };
+
+  const takeLens = () => {
+    if (phase !== "deciding" || paused || lens !== "none") return;
+    if (lensStock > 0) {
+      setLens("free");
+      // Kho không trừ được (vừa hết ở tab khác, lỗi mạng) thì tính như kính trừ điểm
+      consumeMagnifier().then(() => refreshSeedWallet(), () => setLens((l) => (l === "free" ? "paid" : l)));
+    } else setLens("paid");
+  };
+
+  const next = () => {
+    if (index + 1 < ROUNDS) {
+      openCase(index + 1);
+      window.scrollTo(0, 0);
+      return;
+    }
+    const before = readBest();
+    setSaved({ best: saveBest(score), newRecord: score > before });
+    const solved = results.filter((r) => r.correct).length;
+    setReceipt("pending");
+    void reportPlay({ game: "redflag", ref: playRef.current, score, won: solved >= 1, seeds: score, detail: { rules: RULES, solved, proofs: results.filter((r) => r.proof).length } })
+      .then((r) => setReceipt(r ?? "error"));
+    setPhase("summary");
+    window.scrollTo(0, 0);
+  };
+
+  // Hành động mới nhất cho đồng hồ và phím tắt, để hiệu ứng không phải nối lại mỗi lần vẽ
+  const actions = useRef({ decide, takeLens });
   useEffect(() => {
-    decideRef.current = decide;
+    actions.current = { decide, takeLens };
   });
 
-  const applyMagnifier = useCallback(() => {
-    if (phase !== "deciding" || paused || !round || eliminated) return;
-    const wrong = round.options.filter((o) => o.id !== round.c.kind);
-    setEliminated(wrong[Math.floor(Math.random() * wrong.length)].id);
-    if (lensStock > 0) {
-      setFreeLens(true);
-      consumeMagnifier().then(() => refreshSeedWallet(), () => setFreeLens(false));
-    }
-  }, [phase, paused, round, eliminated, lensStock]);
-
-  // Đồng hồ theo mốc hết giờ, mỗi 100 ms; tạm dừng giữ lại thời gian còn
   useEffect(() => {
     if (phase !== "deciding" || paused) return;
     const deadline = Date.now() + remainingRef.current;
@@ -114,156 +122,73 @@ export function RedFlagGame() {
       const left = Math.max(0, deadline - Date.now());
       remainingRef.current = left;
       setRemainingMs(left);
-      if (left <= 0) {
-        window.clearInterval(id);
-        decideRef.current(null);
-      }
+      if (left > 0) return;
+      window.clearInterval(id);
+      actions.current.decide(null);
     }, TICK_MS);
     return () => window.clearInterval(id);
   }, [phase, index, paused]);
 
-  const lastPoints = phase === "result" ? results[results.length - 1]?.points ?? 0 : 0;
   useEffect(() => {
-    if (phase !== "result" || lastPoints <= 0) return;
-    // Chờ con dấu đập xuống rồi hạt mới bay
+    if (phase !== "deciding") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      const key = e.key.toLowerCase();
+      const kind = KINDS[Number(key) - 1];
+      if (kind) actions.current.decide(kind);
+      else if (key === "k") actions.current.takeLens();
+      else if (key === "p") setPaused((p) => !p);
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") setPaused(true);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [phase]);
+
+  // Con dấu đập xuống rồi Hạt Mầm mới bay lên ô điểm
+  const won = result != null && result.points > 0;
+  useEffect(() => {
+    if (!won) return;
     const id = window.setTimeout(() => {
       const stamp = fileRef.current?.querySelector("[data-stamp]");
       if (stamp) setFlight({ key: Date.now(), from: stamp.getBoundingClientRect() });
     }, 420);
     return () => window.clearTimeout(id);
-  }, [phase, lastPoints, index]);
+  }, [won, index]);
 
-  const next = useCallback(() => {
-    if (index + 1 >= ROUNDS) {
-      const before = readBest();
-      setSaved({ best: saveBest(score), newRecord: score > before && score > 0 });
-      const solved = results.filter((r) => r.correct).length;
-      saveBestSolved(solved);
-      const { id, practice } = playRef.current;
-      setReceipt("pending");
-      // Thám Tử chỉ thưởng Hạt Mầm (không có Giọt Sương); chơi lại bộ đã biết đáp án thì không có Hạt Mầm
-      void reportPlay({ game: "redflag", ref: id, score, won: solved >= 1, seeds: practice ? 0 : score, detail: { solved, practice } })
-        .then((r) => setReceipt(r == null ? "error" : practice ? "practice" : r));
-      setPhase("summary");
-      return;
-    }
-    setIndex((i) => i + 1);
-    openCase(run[index + 1]);
-  }, [index, score, run, results]);
-
-  const togglePause = useCallback(() => {
-    if (phase === "deciding") setPaused((p) => !p);
-  }, [phase]);
-
-  // Rời tab trong lúc điều tra: tự tạm dừng
-  useEffect(() => {
-    if (phase !== "deciding") return;
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") setPaused(true);
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [phase]);
-
-  // Phím tắt: A–D hoặc 1–4 chọn, K kính lúp, P tạm dừng (Esc tiếp tục)
-  useEffect(() => {
-    if (phase !== "deciding" || !round) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
-      const k = e.key.toUpperCase();
-      const at = OPTION_KEYS.indexOf(k as (typeof OPTION_KEYS)[number]);
-      const pos = at >= 0 ? at : ["1", "2", "3", "4"].indexOf(k);
-      if (!paused && pos >= 0) {
-        const o = round.options[pos];
-        if (o && o.id !== eliminated) {
-          e.preventDefault();
-          decide(o.id);
-        }
-      } else if (k === "K" && !paused) {
-        e.preventDefault();
-        applyMagnifier();
-      } else if (k === "P" || (k === "ESCAPE" && paused)) {
-        e.preventDefault();
-        togglePause();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [phase, paused, round, eliminated, decide, applyMagnifier, togglePause]);
-
-  if (phase === "lobby") {
-    return (
-      <MotionConfig reducedMotion="user">
-        <RedFlagLobby best={best} bestSolved={bestSolved} onStart={() => begin(pickRun(readSeen()))} />
-      </MotionConfig>
-    );
-  }
+  if (phase === "lobby") return <RedFlagLobby best={stored} onStart={begin} />;
   if (phase === "summary") {
-    return (
-      <MotionConfig reducedMotion="user">
-        <RedFlagSummary
-          results={results} score={score} best={best} newRecord={saved?.newRecord ?? false} receipt={receipt}
-          onNewRun={() => begin(pickRun(readSeen()))} onReplay={() => begin(reshuffleRun(run), true)}
-        />
-      </MotionConfig>
-    );
+    return <RedFlagSummary results={results} score={score} best={saved?.best ?? stored} newRecord={saved?.newRecord ?? false} receipt={receipt} onNewRun={begin} />;
   }
-  if (!round) return null;
+  if (!c) return null;
 
-  const result = phase === "result" ? results[results.length - 1] : undefined;
-  const rows = tableRows(round.c);
+  const pair = c.proofs[0];
   return (
-    <div className="@container flex flex-col gap-3">
-      <RedFlagHud
-        score={score} wallet={wallet?.balance ?? null} index={index} results={results} remainingMs={remainingMs} totalMs={totalMs}
-        timerState={phase === "deciding" ? "running" : "stopped"} paused={paused} canPause={phase === "deciding"} onPause={togglePause}
-      />
-
-      <div className="grid grid-cols-1 items-start gap-3 @4xl:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] @4xl:gap-4">
-        <div key={`${index}-${round.c.id}`} ref={fileRef} className="relative min-w-0 scroll-mt-24">
-          <CaseFile
-            c={round.c} highlight={eliminated !== null} hidden={paused}
-            spot={!result && probe ? OPTION_ROWS[probe] : null}
-            verdict={result ? { solved: result.correct, points: result.points } : null}
-          />
-          {paused && (
-            <div className="absolute inset-0 z-20 grid place-items-center rounded-xl bg-bg/70 backdrop-blur-sm">
-              <div className="flex animate-game-pop flex-col items-center gap-3 px-4 text-center">
-                <p className="m-0 text-lg font-bold text-fg">Đã tạm dừng</p>
-                <p className="m-0 text-sm text-muted">Hồ sơ được che lại. Còn {Math.ceil(remainingMs / 1000)} giây.</p>
-                <button type="button" onClick={togglePause} autoFocus className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg bg-pos px-5 text-sm font-semibold text-on-pos hover:bg-pos-hover">
-                  <Play className="size-4" aria-hidden /> Tiếp tục (P)
-                </button>
-              </div>
-            </div>
-          )}
+    <div className="@container">
+      {/* Đồng hồ luôn trong tầm mắt; từ xl thì nằm dưới thanh menu dính (Sidebar.tsx) */}
+      <div className="sticky top-0 z-20 bg-bg xl:top-26">
+        <RedFlagHud score={score} index={index} results={results} remainingMs={remainingMs} running={phase === "deciding" && !paused} />
+      </div>
+      <div className="flex flex-col gap-3 @4xl:grid @4xl:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)] @4xl:grid-rows-[1fr_auto] @4xl:gap-x-5">
+        {/* Khung hẹp: bảng đối chất dính ngay dưới đồng hồ để vừa ghim vừa thấy hai đường */}
+        <div className="sticky top-12 z-10 -mb-3 bg-bg pb-1 @4xl:static @4xl:col-start-2 @4xl:row-start-1 @4xl:mt-7 @4xl:mb-0 @4xl:flex @4xl:pb-0">
+          <ContrastBoard c={c} pins={pins} compact={result != null} />
         </div>
-
-        {/* Đang điều tra: cột kết luận đi theo khi cuộn bảng số liệu */}
-        <div className={cx("flex min-w-0 flex-col gap-3", !result && "@4xl:sticky @4xl:top-4")}>
-          {/* Đã chốt: bảng nghi vấn khóa giữ chỗ, bản tin hiện trong popup */}
-          <SuspectBoard
-            options={round.options} rows={rows} probe={probe} eliminated={eliminated} magnifierUsed={eliminated !== null} locked={paused || !!result} lensStock={lensStock}
-            onChoose={decide} onMagnifier={applyMagnifier} onProbe={setProbe}
-          />
-          {result && <CaseBulletin result={result} index={index} total={ROUNDS} isLast={index + 1 >= ROUNDS} onNext={next} />}
+        <div ref={fileRef} className="flex min-w-0 @4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1">
+          <CaseFile key={c.id} c={c} pins={pins} lens={lens === "none" ? null : pair[0]} result={result} paused={paused} onPin={togglePin} onResume={() => setPaused(false)} />
+        </div>
+        <div className="min-w-0 @4xl:col-start-2 @4xl:row-start-2">
+          {result
+            ? <CaseVerdict key={c.id} result={result} pairShown={pair.every((k) => pins.includes(k))} isLast={index + 1 >= ROUNDS} onShowPair={() => setPins([...pair])} onNext={next} />
+            : <VerdictPanel ready={pins.length === 2} paused={paused} lensUsed={lens !== "none"} lensStock={lensStock} onChoose={decide} onLens={takeLens} onPause={() => setPaused((p) => !p)} />}
         </div>
       </div>
-      {/* Điện thoại: hồ sơ dài, cuộn xuống phần nghi vấn thì HUD trôi mất; đồng hồ nhỏ nổi ở góc trái dưới */}
-      {phase === "deciding" && (
-        <div aria-hidden className={cx(
-          "fixed bottom-4 left-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-current bg-raised/95 px-3 py-2 font-mono text-sm font-bold tabular-nums shadow-lg backdrop-blur lg:hidden",
-          paused ? "text-faint" : timerTone(Math.ceil(remainingMs / 1000)),
-          !paused && Math.ceil(remainingMs / 1000) <= WARN_SECONDS && "motion-safe:animate-game-heartbeat",
-        )}>
-          <Clock3 className="size-4" />{Math.ceil(remainingMs / 1000)}s
-        </div>
-      )}
       <CoinFlight flight={flight} onDone={clearFlight} targetId={SCORE_TARGET_ID} />
-      <p className="m-0 text-center text-xs leading-relaxed text-muted">
-        Hồ sơ doanh nghiệp hư cấu, số liệu dựng để luyện đọc báo cáo tài chính; không phải doanh nghiệp thật, không phải khuyến nghị mua bán.
-        {" "}Kính lúp trừ {MAGNIFIER_COST} Hạt Mầm vào thưởng của vụ, trừ khi dùng kính lúp trong kho đổi ở Sảnh Gieo Hạt.
-      </p>
     </div>
   );
 }

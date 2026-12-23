@@ -7,7 +7,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Không dùng tiền thật, không khuyến nghị mua bán (bất biến 6): trò chơi chỉ rèn mắt đọc cung cầu theo Wyckoff và kỷ luật. Màn hình chơi ghi rõ "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán".
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
-- **Popup kết quả sau mỗi lượt** (09/12/2026): Thám Tử và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Vòng Quay từ luật bản 2 (23/12/2026) hiện kết quả ngay trên vòng quay; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân; Thống Đốc, Tín Hiệu Vĩ Mô và Bắt Nhịp Sóng từ 23/12/2026 hiện kết quả ngay trên bàn chơi.
+- **Kết quả sau mỗi lượt**: từ 23/12/2026 hiện ngay trên bàn chơi (Bắt Nhịp Sóng, Thám Tử, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô, Vòng Quay). Riêng Bản Lĩnh Vào Lệnh hiện bảng chấm từng lệnh trong hộp thoại `web/components/games/order/DebriefModal.tsx`. Dự Đoán Phiên Mai chấm sau phiên hôm sau.
 
 ## Mười ba trò chơi
 
@@ -15,7 +15,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 |---|---|---|---|
 | 1 | Đấu trí bảng điện | Giải tháng (#86) và giải nhóm (#102), đổi tên từ Giải đấu | Đang mở, `/giai-dau` |
 | 2 | Bắt Nhịp Sóng Wyckoff | Giá vừa vượt mép vùng đi ngang: gọi Đi tiếp, Quay lại hoặc chờ thêm nến, 5 con sóng biểu đồ thật, [mục dưới](#bắt-nhịp-sóng-wyckoff) | Đang mở, `/tro-choi/bat-nhip-song` |
-| 6 | Thám Tử Báo Cáo Tài Chính | Financial Red-Flag Hunter: soi báo cáo tài chính 4 quý của doanh nghiệp hư cấu, khoanh vùng điểm mù, [mục dưới](#thám-tử-báo-cáo-tài-chính) | Đang mở, `/tro-choi/tham-tu-bctc` |
+| 6 | Thám Tử Báo Cáo Tài Chính | Financial Red-Flag Hunter: ghim hai dòng không khớp nhau trong báo cáo 4 quý của doanh nghiệp hư cấu rồi kết luận, [mục dưới](#thám-tử-báo-cáo-tài-chính) | Đang mở, `/tro-choi/tham-tu-bctc` |
 | 7 | Đấu Trường Nến Mù | Đấu 1v1 với bot trên biểu đồ ẩn danh, 10 hiệp giăng lưới cắt lỗ, để lãi chạy, [mục dưới](#đấu-trường-nến-mù) | Đang mở, `/tro-choi/dau-truong-nen-mu` |
 | 8 | Dự Đoán Phiên Mai | Daily Market Pulse: mỗi phiên gieo 10 hạt lên 5 ô của hai luống (VN-Index, khối lượng HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
 | 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, đoán pha trên vòng quay, chia vốn vào 4 lớp tài sản, xử lý cú sốc 10 giây, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
@@ -94,39 +94,50 @@ File nằm cạnh slide khóa học (mặc định `data/course/replay_bank.json
 
 ## Thám Tử Báo Cáo Tài Chính
 
-Financial Red-Flag Hunter, rèn kỹ năng đọc báo cáo tài chính của khóa Phân tích cơ bản (#93, #100). Kế hoạch duyệt ngày 05/12/2026. Chạy hết ở trình duyệt, không gọi API. Luồng: **sảnh chờ → 5 vụ án → tổng kết**.
+Financial Red-Flag Hunter, rèn kỹ năng đọc báo cáo tài chính của khóa Phân tích cơ bản (#93, #100). Chạy hết ở trình duyệt, chỉ gửi kết quả lượt lên ví chung. Luật bản 2 "ghim bằng chứng" (mockup duyệt 23/12/2026, nhánh `improve/103-tham-tu-ghim-bang-chung`).
 
-**Hồ sơ** (`web/lib/games/redflagCases.ts`): 10 doanh nghiệp **hư cấu** (tên mã hóa, ví dụ Hồ sơ #01: Công ty BĐS Hoàng Hôn), 5 dạng rủi ro, mỗi dạng 2 biến thể. Mỗi hồ sơ có `caseTitle`, `industry`, `timeLimit` (45 giây), số liệu tỷ đồng 4 quý (Q4/2025–Q3/2026), dòng bất thường `suspectRows`, 3 phương án nhiễu và lời của Thanh tra Mamola `investigationNote`. Màn chơi ghi rõ hồ sơ hư cấu, không phải doanh nghiệp thật, không khuyến nghị mua bán.
+**Vì sao đổi luật.** Bản cũ mỗi hồ sơ chỉ bày các dòng liên quan tới vụ đó và bốn câu trả lời dài viết riêng: chỉ đọc tên dòng đã biết chắc đáp án ở 6 trên 10 hồ sơ, và 10 hồ sơ thì hai lượt là hết. Bản mới bày đủ 10 dòng giống nhau ở mọi hồ sơ, câu trả lời giống nhau ở mọi vụ, nên phải nhìn số.
 
-| Dạng (`kind`) | Điểm mù | Biểu đồ đối chiếu | Bài đọc lại (khóa `co-ban`) |
+**Một vụ (60 giây).**
+
+1. Hồ sơ có 10 dòng, 4 quý (Q4/25 tới Q3/26, tỷ đồng), tên gọi dễ hiểu; rê chuột thấy tên trên báo cáo thật (`ROWS`).
+2. Bấm hai dòng để ghim. Chỉ đỏ nối hai dòng, **bảng đối chất** vẽ thay đổi của chúng so với quý đầu trên cùng một trục và tô phần hở. Ghim dòng thứ ba thì dòng ghim trước nhất được gỡ.
+3. Đủ hai ghim mới đóng dấu một trong năm kết luận (thứ tự cố định).
+4. Con dấu PHÁ ÁN / BỎ LỌT / HẾT GIỜ, lời giải hiện ngay cạnh hồ sơ: vì sao, cặp nên ghim (nút **Xem cặp này**), chỗ dễ nhầm, tên dòng trên báo cáo thật, bài học.
+
+| Kết luận (`kind`) | Điều kiện trên bảng số (`TESTS`) | Cặp nên ghim | Bài (khóa `co-ban`) |
 |---|---|---|---|
-| `fake-profit` | Lợi nhuận tăng, CFO âm nặng, phải thu tăng nhanh hơn doanh thu | Cột LNST, CFO; đường khoản phải thu | 4.2 Lợi nhuận so với dòng tiền |
-| `inventory` | Tồn kho phình to, doanh thu đi ngang | Cột doanh thu; đường tồn kho chung trục | 3.2 Hàng tồn kho và khoản phải thu |
-| `short-funding` | Vay ngắn hạn đầu tư tài sản dài hạn, thanh toán hiện hành < 0,8 lần | Cột nợ vay ngắn hạn, tài sản cố định; đường thanh toán hiện hành | 3.4 Khả năng thanh toán |
-| `margin-decay` | Biên gộp giảm 4 quý, LNST tăng nhờ thu nhập khác | Cột LNST, thu nhập khác; đường biên gộp | 2.2 Giá vốn và biên lợi nhuận gộp |
-| `clean` | Báo cáo sạch: doanh thu tăng, biên gộp mở rộng, CFO vượt LNST, nợ thấp | Cột LNST, CFO; đường biên gộp | 6.2 Dấu hiệu cảnh báo |
+| Lãi chưa thu được tiền (`fake-profit`) | Khách còn nợ tăng nhanh hơn 2 lần doanh thu, lợi nhuận tăng, dòng tiền kinh doanh 4 quý âm | Khách còn nợ, doanh thu | 4.2 |
+| Hàng ế trong kho (`inventory`) | Hàng tồn kho tăng nhanh hơn 2 lần doanh thu, dòng tiền kinh doanh 4 quý âm | Hàng tồn kho, doanh thu | 3.2 |
+| Vay ngắn hạn nuôi tài sản dài hạn (`short-funding`) | Tài sản dài hạn tăng trên 20%, vay ngắn hạn tăng hơn 60% phần tăng đó | Vay ngắn hạn, tài sản dài hạn | 3.4 |
+| Lãi nhờ bán tài sản (`one-off`) | Biên gộp giảm hơn 1 điểm mỗi quý, lãi bán tài sản quý cuối hơn nửa lợi nhuận | Lãi bán tài sản, lợi nhuận sau thuế | 2.2 |
+| Hồ sơ sạch, không có án (`clean`) | Không dính điều kiện nào | Lợi nhuận, dòng tiền (hoặc cặp riêng của hồ sơ) | 6.2 |
 
-**Bằng chứng số liệu** trong Bản tin Kiểm toán do `evidenceOf` (`web/lib/games/redflag.ts`) tính từ chính bảng của hồ sơ (ví dụ "Khoản phải thu tăng +85,0% (900 tỷ → 1.665 tỷ), doanh thu chỉ tăng +25,0%"), không gõ tay, nên sửa số liệu thì lời giải tự đúng theo. Biên lợi nhuận gộp và hệ số thanh toán hiện hành là dòng in nghiêng tính thêm trên bảng.
+Doanh thu đi ngang hoặc giảm thì mức so sánh tính là 5%. Mỗi loại nhận vài cặp bằng chứng (`PROOFS`), không chỉ cặp nên ghim.
 
-**Sảnh chờ** (`RedFlagLobby`, nâng cấp 08/12/2026): ba con số (5 vụ án, 45 giây mỗi vụ, tối đa +75 Hạt Mầm), nút **Mở hồ sơ điều tra**, luật chấm, 3 huy hiệu cấp bậc (Tập sự, Chuyên viên phân tích, Kiểm toán trưởng) mở khóa theo số vụ phá được nhiều nhất trong một lượt (`localStorage` `mamola.redflag.solved`) và 3 công cụ điều tra.
+**Điểm** (`pointsFor`): kết luận đúng +10, thêm +5 khi hai dòng đã ghim chứng minh được; kính lúp (một lần mỗi vụ) khoanh một dòng của cặp nên ghim, trừ 3, kính trong kho đổi ở Sảnh thì không trừ; sai hoặc hết giờ +0. Tối đa 75 mỗi lượt, 10 lượt có thưởng mỗi ngày. Phím 1–5 kết luận, K kính lúp, P tạm dừng; tạm dừng hoặc rời tab thì số liệu bị che.
 
-**Màn chơi**: thanh điều tra (cấp bậc, Hạt Mầm của lượt và số dư ví, đồng hồ 45 giây có thanh năng lượng: hổ phách từ 10 giây, đỏ từ 5 giây, đập nhịp; tạm dừng; 5 thẻ hồ sơ sáng đèn xanh hoặc đỏ theo kết quả). Bàn làm việc chia 55/45 khi khung rộng từ 896px (container query), hẹp hơn xếp dọc. Trái: tài liệu kiểm toán `CASE #NN`, bảng chia nhóm Kết quả kinh doanh, Cân đối kế toán, Lưu chuyển tiền tệ, Chỉ số thanh toán; cột **4 quý** tô màu theo chiều tăng giảm (không phán tốt xấu); biểu đồ đối chiếu dùng lại `ComboChart`. Phải: **KẾT LUẬN ĐIỀU TRA** với 4 thẻ (thứ tự xáo mỗi lượt) và nút **Dùng kính lúp (-3 Hạt Mầm)**.
+**Hồ sơ** (`web/lib/games/redflagCases.ts`): 20 doanh nghiệp **hư cấu**, mỗi kết luận 4 hồ sơ. Chỉ gõ tay các dòng gốc; lợi nhuận gộp, lợi nhuận sau thuế, dòng tiền kinh doanh và tiền cuối quý do `build` tính nên sổ sách khớp, còn kết luận do `truthOf` suy từ số liệu. Muốn thêm hồ sơ thì thêm một dòng vào `RAW` rồi chạy `npm run test:unit`: test chặn hồ sơ dính hai kết luận, tiền âm, hồ sơ sạch nằm gần ranh giới. Lượt 5 vụ (`pickRun`) ưu tiên hồ sơ chưa gặp, đi từ dễ tới khó, có ít nhất 3 loại kết luận và không loại nào quá 2 lần.
 
-**Đèn chiếu manh mối**: rê chuột hoặc focus vào một phương án thì 1–2 dòng của phương án đó (`OPTION_ROWS`, theo câu chữ, không theo đáp án) sáng lên kèm chấm nháy. Màn cảm ứng có nút soi riêng ở mỗi thẻ (chạm thẻ là chốt án), số của các dòng hiện ngay dưới thẻ.
+| Mẹo nhìn một dòng | Đúng trên 20 hồ sơ |
+|---|---|
+| Lợi nhuận tăng thì cho là sạch, không tăng thì cho là ế hàng | 6 |
+| Dòng tiền quý cuối âm thì cho là bán chịu, dương thì cho là sạch | 8 |
+| Vay ngắn hạn tăng trên 50% thì cho là lệch kỳ hạn, còn lại sạch | 8 |
+| Theo dòng tăng % nhiều nhất | 9 |
 
-**Luật**: phá án +15 Hạt Mầm; kính lúp (một lần mỗi vụ) loại một phương án sai và viền vàng dòng bất thường, 3 Hạt Mầm trừ vào thưởng của vụ đó (đúng được +12) để điểm không âm; sai hoặc hết giờ +0. Phím A–D hoặc 1–4 chọn, K kính lúp, P tạm dừng; tạm dừng hoặc rời tab thì hồ sơ bị che mờ.
+**Tổng kết**: danh hiệu theo số kết luận đúng (0–2 Tập sự, 3–4 Chuyên viên phân tích, 5 Kiểm toán trưởng), năm hồ sơ, và **Bạn hay nhìn vào đâu** (`habitOf`): số dòng đã ghim theo ba báo cáo kèm một lời khuyên. Không còn nút chơi lại bộ cũ vì đã biết đáp án.
 
-**Kết quả từng vụ**: con dấu **PHÁ ÁN THÀNH CÔNG** hoặc **BỎ LỌT RỦI RO** (`--color-game-solved`, `--color-game-missed`) đóng lên bìa hồ sơ; đúng thì hạt bay lên ô Hạt Mầm. Dòng bằng chứng được khóa sáng trên bảng, gắn nhãn **Bằng chứng** (đúng), **Red-Flag** (bỏ lọt) hoặc **Khỏe** (hồ sơ sạch). Cột phải: thẻ chọn sai rung nhẹ, đáp án, khung **Thanh tra Mamola nhận xét** (3 câu bằng chứng và lời bình), link bài học, nút **Vụ án tiếp theo →** (Enter).
-
-**Tổng kết**: danh hiệu theo số vụ phá được (0–2 Tập sự, 3–4 Chuyên viên phân tích, 5 Kiểm toán trưởng), số vụ, Hạt Mầm đếm dần, XP (bằng số Hạt Mầm server vừa cộng, tính cấp ở Sảnh), kỷ lục (`localStorage` khóa `mamola.redflag.best`), thanh thăng hạng, 5 thẻ vụ án (trạng thái, nhãn Red-Flag `KIND_TAG`, bài học), nút **Chơi lại bộ hồ sơ mới** (ưu tiên hồ sơ chưa gặp, `mamola.redflag.seen`), **Chơi lại bộ này** (không cộng Hạt Mầm), **Chơi trò khác**. Hạt Mầm của lượt cộng vào ví chung ở server ([Sảnh Gieo Hạt](#sảnh-gieo-hạt), tối đa 75 mỗi lượt, 10 lượt có thưởng mỗi ngày); kính lúp đổi ở cửa hàng của Sảnh thì dùng không bị trừ điểm. Không đổi ra XP, Ngọc hay gói.
+**Kỷ lục** tính lại từ đầu: trình duyệt dùng khóa `mamola.redflag.best2`, `.seen2`; lượt gửi kèm `detail.rules = 2`, server chỉ lấy lượt đó cho kỷ lục và bảng xếp hạng (`REDFLAG_RULES`, `COMPARABLE` ở `wyckoff/arcade.py`). Hạt Mầm đã có, kính lúp trong kho và số ván tính cho chứng nhận năng lực (`detail.solved`) giữ nguyên.
 
 | File | Vai trò |
 |---|---|
-| `web/lib/games/redflagCases.ts` | 10 hồ sơ, nhãn chỉ tiêu, câu phương án |
-| `web/lib/games/redflag.ts` | Chọn bộ hồ sơ, xáo phương án, điểm, cấp bậc, dòng bảng, `evidenceOf`, `CHART_SPEC`, `KIND_LESSON`, kỷ lục |
+| `web/lib/games/redflagCases.ts` | Luật, 20 hồ sơ, điểm, chọn lượt; không import |
+| `web/lib/games/redflag.ts` | Tên dòng, câu giải thích tính từ số, danh hiệu, thói quen, lưu ở trình duyệt |
 | `web/components/games/redflag/RedFlagGame.tsx` | Điều phối: sảnh, vụ, đồng hồ, kính lúp, tạm dừng, phím tắt, tổng kết |
-| `web/components/games/redflag/RedFlagLobby.tsx`, `RedFlagHud.tsx`, `CaseFile.tsx`, `SuspectBoard.tsx`, `CaseBulletin.tsx`, `RedFlagSummary.tsx` | Sảnh chờ, thanh trạng thái, hồ sơ và con dấu, bảng nghi vấn, Bản tin Kiểm toán, tổng kết |
-| `web/app/tro-choi/tham-tu-bctc/page.tsx` | Route |
+| `CaseFile.tsx`, `ContrastBoard.tsx`, `VerdictPanel.tsx`, `CaseVerdict.tsx` (cùng thư mục) | Hồ sơ và chỉ đỏ, bảng đối chất, năm kết luận, lời giải |
+| `RedFlagLobby.tsx`, `RedFlagHud.tsx`, `RedFlagSummary.tsx`, `art.tsx`, `styles.ts` (cùng thư mục) | Sảnh, thanh trạng thái, tổng kết, hình vẽ, nút |
+| `web/lib/redflag.test.mjs`, `tests_ui/test_redflag_ui.py` | Test luật và bộ hồ sơ; test chơi trọn một lượt trên máy tính và điện thoại |
 
 ## Đấu Trường Nến Mù
 
@@ -666,9 +677,8 @@ Cả hai tắt khi người dùng bật giảm chuyển động (`MotionConfig r
 | `game-boing` | 520ms | Chuông Nhắc tôi khi bật |
 
 - **Bắt Nhịp Sóng Wyckoff:** giao diện thay ngày 23/12/2026, xem [mục riêng](#bắt-nhịp-sóng-wyckoff).
-- **Thám Tử Báo Cáo Tài Chính:** hồ sơ có nền giấy, dải mép bìa, kẹp giấy và dấu MẬT (nhường chỗ cho con dấu kết luận). Rê chuột hoặc focus vào một
-  phương án thì chiếu đèn các dòng số liệu phương án đó nói tới (`OPTION_ROWS` ở `web/lib/games/redflag.ts`), các dòng khác mờ đi. Đèn gắn theo câu chữ
-  của phương án, phương án nhiễu cũng chiếu dòng của nó, nên không lộ đáp án; "Báo cáo sạch" không chiếu dòng nào.
+- **Thám Tử Báo Cáo Tài Chính:** hồ sơ nền giấy `--color-game-paper`, hai dòng ghim màu `--color-redflag-a`, `--color-redflag-b`, chỉ đỏ
+  `--color-redflag-thread`; con dấu đập xuống khi kết luận. Khung hẹp thì đồng hồ và bảng đối chất dính trên đầu.
 
 ### API
 
