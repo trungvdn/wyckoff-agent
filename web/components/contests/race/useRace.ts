@@ -3,7 +3,6 @@
 // Trạng thái xem Đường đua: vị trí đang xem (số phiên, có phần lẻ khi đang chạy), phát lại, người đang so găng.
 import { useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
-import type { ContestRace } from "@/lib/types";
 
 /** Thời gian chạy qua một phiên khi phát lại */
 const MS_PER_SESSION = 620;
@@ -20,7 +19,7 @@ export interface RaceState {
   pick: (runner: number | null) => void;
 }
 
-export function useRace(race: ContestRace): RaceState {
+export function useRace(race: { last: number; runners: { you: boolean }[] }): RaceState {
   const { last } = race;
   const [at, setAt] = useState(last);
   const [playing, setPlaying] = useState(false);

@@ -332,6 +332,27 @@ class LeagueStore:
                           "score": x["score"], "score_parts": x["score_parts"], "badges": x["badges"],
                           "founder": x["user_key"] in founders, "frame": x["user_key"] in frames} for x in rows]}
 
+    def race(self, code: str, user: str) -> dict[str, Any]:
+        """Đường đua cho thành viên (docs/private-league.md#đường-đua): điểm, ROI, hạng của mọi người trên bảng qua từng
+        phiên đã xếp, đọc từ bản đã lưu; người ngoài giải nhận `LeagueNotFound`."""
+        from wyckoff.contests import AVATAR_COLORS
+        from wyckoff.league_race import build_league_race
+
+        lg = self._member(code, user)
+        boards: dict[date, list[dict[str, Any]]] = {}
+        with self.contests._connect() as c:
+            for r in c.execute(f"SELECT {LEAGUE_S_COLS}, day FROM contest_standings WHERE contest_id = ? ORDER BY day, rank",
+                               (lg.id,)).fetchall():
+                boards.setdefault(date.fromisoformat(r[12]), []).append(_league_standing(r))
+        users = [r["user_key"] for r in boards[max(boards)]] if boards else []
+        names, avs = self.contests.displays(users), self.contests.avatars(users)
+        founders, frames = self.founders(users), self.frames(users)
+        people = {u: {"nickname": names.get(u, "Nhà đầu tư"),
+                      "avatar": {k: avs[u][k] for k in AVATAR_COLORS} if u in avs else None,
+                      "founder": u in founders, "frame": u in frames} for u in users}
+        return build_league_race(sessions=league_days(lg, self.holidays), boards=boards, me=user, fmt=lg.format,
+                                 people=people)
+
     def preview(self, invite: str, user: str, now: datetime) -> dict[str, Any]:
         """Trang mời: giải theo mã mời (cần đăng nhập, route giới hạn tần suất). Mã sai, giải đã hủy thì
         `LeagueNotFound`. `joined`: đã là thành viên; `can_join`: vào được; `join_issue`: lý do chưa vào được."""

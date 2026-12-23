@@ -7,6 +7,7 @@ import { fmtDateShort, fmtInt, fmtPct2, fmtRate } from "@/lib/format";
 import { latestAt } from "@/lib/race";
 import type { ContestRace, RaceEvent, RaceHist } from "@/lib/types";
 import { arenaPanel } from "../arena";
+import { roiTone } from "../contestUi";
 import { AsOf } from "./RaceMe";
 
 const FEED_ROWS = 5;
@@ -36,13 +37,13 @@ export const RaceDuel = memo(function RaceDuel({ race, session, rival: picked, p
         <h2 id="race-duel-h" className="m-0 min-w-0 truncate text-[17px] font-semibold">{rival ? `Bạn và ${rival.nickname}` : "So găng"}</h2>
         {rival && <button type="button" onClick={() => pick(null)} className="h-10 flex-none rounded-lg border border-line-strong px-3 text-[13px] font-semibold hover:border-muted">Bỏ chọn</button>}
       </div>
-      {rival ? rows.length > 0 ? (
+      {rival ? b && rows.length > 0 ? (
         <dl className="m-0 flex flex-col gap-2 text-sm">
           {rows.map(([k, x, y]) => (
             <div key={k} className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-3">
-              <dd className="order-1 m-0 font-mono text-base font-semibold text-pos tabular-nums"><span className="sr-only">Bạn: </span>{x}</dd>
+              <dd className={cx("order-1 m-0 font-mono text-base font-semibold tabular-nums", k === "ROI" ? a && roiTone(a.roi_pct) : "text-pos")}><span className="sr-only">Bạn: </span>{x}</dd>
               <dt className="order-2 text-[13px] text-muted">{k}</dt>
-              <dd className="order-3 m-0 text-right font-mono text-base font-semibold text-jersey-climb tabular-nums"><span className="sr-only">{rival.nickname}: </span>{y}</dd>
+              <dd className={cx("order-3 m-0 text-right font-mono text-base font-semibold tabular-nums", k === "ROI" ? roiTone(b.roi_pct) : "text-jersey-climb")}><span className="sr-only">{rival.nickname}: </span>{y}</dd>
             </div>
           ))}
         </dl>

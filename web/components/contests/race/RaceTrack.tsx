@@ -1,18 +1,28 @@
 "use client";
 
 // Đường đua (#86, docs/contests.md#đường-đua): ROI hoặc hạng của cả giải qua từng phiên, phát lại từ vạch xuất phát.
+// Giải nhóm (#102) dùng chung, thêm cách xem Điểm; nhóm nhỏ thì ai cũng có nhãn tên.
 // Đường của cả đoàn vẽ mờ một lần; khi phát lại chỉ khung cắt và nhãn ở đầu đường di chuyển.
 import { Pause, Play } from "lucide-react";
 import { memo, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
 import { cx } from "@/components/ui/Card";
-import { fmtDateShort, fmtInt, fmtPct2, fmtRate } from "@/lib/format";
+import { fmtDateShort, fmtDec2, fmtInt, fmtPct2, fmtRate } from "@/lib/format";
 import { latestAt, roiTicks, roiTrack, spreadLabels, valueAt, type TrackPoint } from "@/lib/race";
-import type { ContestRace } from "@/lib/types";
+import type { ContestRace, RacePerson } from "@/lib/types";
 import { AvatarBadge } from "../AvatarBadge";
 import { roiTone } from "../contestUi";
 import type { RaceState } from "./useRace";
 
-type View = "roi" | "rank";
+export type TrackView = "roi" | "rank" | "score";
+const VIEW_NAME: Record<TrackView, string> = { score: "Điểm", roi: "ROI", rank: "Thứ hạng" };
+/** Phần của dữ liệu đường đua mà biểu đồ dùng: giải tháng (`ContestRace`) và giải nhóm (`LeagueRace`) */
+export interface TrackRace extends Pick<ContestRace, "sessions" | "public_to" | "last" | "index" | "freeze_from"> {
+  runners: (RacePerson & { points: { s: number; roi_pct: number; rank: number; score?: number | null }[] })[];
+  frames: { s: number }[];
+  mine: { s: number; roi_pct: number }[];
+}
+/** Tới số người này thì mọi đường đều có nhãn tên (vừa chiều cao biểu đồ trên điện thoại) */
+const NAME_ALL = 8;
 const MEDAL = ["var(--color-jersey-lead)", "var(--color-medal-silver)", "var(--color-medal-bronze)"];
 const YOU = "var(--color-pos)", RIVAL = "var(--color-jersey-climb)", INDEX = "var(--color-benchmark)";
 const TOP = 22, BOTTOM = 30, LABEL_GAP = 31;
@@ -23,11 +33,12 @@ const pathOf = (t: TrackPoint[], g: Geo) => t.map((p, i) => `${i ? "L" : "M"}${g
 
 /** Đường mờ của cả đoàn: chỉ vẽ lại khi đổi kích thước hoặc cách xem */
 const Pack = memo(function Pack({ paths }: { paths: string[] }) {
-  return <g stroke="var(--color-race-pack)" strokeWidth={1} opacity={0.7}>{paths.map((d, i) => <path key={i} d={d} />)}</g>;
+  const few = paths.length <= NAME_ALL;      // ít người: từng đường đọc được, không chỉ là nền
+  return <g stroke={few ? "var(--color-muted)" : "var(--color-race-pack)"} strokeWidth={few ? 1.5 : 1} opacity={0.7}>{paths.map((d, i) => <path key={i} d={d} />)}</g>;
 });
 
-export function RaceTrack({ race, state, title = "Đường đua" }: { race: ContestRace; state: RaceState; title?: string }) {
-  const [view, setView] = useState<View>("roi");
+export function RaceTrack({ race, state, title = "Đường đua", views = ["roi", "rank"] }: { race: TrackRace; state: RaceState; title?: string; views?: TrackView[] }) {
+  const [view, setView] = useState<TrackView>(views[0]);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -46,13 +57,14 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
 
   // Đường của mình ở chế độ ROI đi tiếp trong khoảng đóng băng (`mine`); người khác dừng ở phiên công khai
   const tracks = useMemo(() => race.runners.map((r) =>
-    view === "rank" ? r.points.map((p) => ({ s: p.s, v: p.rank })) : roiTrack(r.you ? race.mine : r.points)), [race, view]);
+    view === "rank" ? r.points.map((p) => ({ s: p.s, v: p.rank }))
+      : view === "score" ? r.points.flatMap((p) => (p.score == null ? [] : [{ s: p.s, v: p.score }])) : roiTrack(r.you ? race.mine : r.points)), [race, view]);
   const index = useMemo(() => roiTrack(race.index), [race]);
 
   const geo = useMemo<Geo | null>(() => {
     if (!size || size.w < 50) return null;
     const { w, h } = size, small = w < 600;
-    const left = small ? 44 : 60, right = small ? 46 : 132;
+    const left = small ? 44 : 60, right = small ? 74 : 162;
     const x = (s: number) => left + (s * (w - left - right)) / n;
     const inner = h - TOP - BOTTOM;
     if (view === "rank") {
@@ -60,6 +72,12 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
       const every = [1, 2, 5, 10, 20, 50].find((k) => max / k <= 5) ?? 100;
       const ticks = [1, ...Array.from({ length: Math.floor(max / every) }, (_, i) => (i + 1) * every).filter((v) => v > 1)];
       return { w, h, small, x, y: (v) => TOP + ((v - 1) * inner) / (max - 1), ticks };
+    }
+    if (view === "score") {
+      const all = tracks.flatMap((t) => t.map((p) => p.v));
+      const min = Math.min(100, ...all), max = Math.max(0, ...all), pad = Math.max(0.5, (max - min) * 0.05);
+      const lo = Math.max(0, min - pad), hi = Math.max(lo + 1, Math.min(100, max + pad));
+      return { w, h, small, x, y: (v) => TOP + ((hi - v) * inner) / (hi - lo), ticks: roiTicks(lo, hi) };
     }
     const all = [...tracks.flat(), ...index].map((p) => p.v);
     const lo = Math.min(0, ...all), hi = Math.max(0, ...all), pad = Math.max(0.3, (hi - lo) * 0.05);
@@ -80,7 +98,8 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
   if (me >= 0) marks.set(me, YOU);
 
   const labels = geo ? (() => {
-    const rows = [...marks].map(([i, color]) => {
+    const plain = race.runners.length <= NAME_ALL ? race.runners.flatMap((_, i) => (marks.has(i) ? [] : [[i, "var(--color-line-strong)"] as const])) : [];
+    const rows = [...marks, ...plain].filter(([i]) => (tracks[i][0]?.s ?? Infinity) <= Math.max(pos, 1)).map(([i, color]) => {
       const t = tracks[i];
       const s = t.length ? Math.min(pos, t[t.length - 1].s) : 0;
       const r = race.runners[i];
@@ -92,7 +111,7 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
     }
     const sorted = rows.filter((r) => r.v != null).map((r) => ({ ...r, y: geo.y(r.v as number) })).sort((a, b) => a.y - b.y);
     const ys = spreadLabels(sorted.map((r) => r.y), LABEL_GAP, geo.h - BOTTOM - 12);
-    return sorted.map((r, i) => ({ ...r, y: ys[i], x: Math.min(r.x + 7, geo.w - (geo.small ? 86 : 178)) }));
+    return sorted.map((r, i) => ({ ...r, y: ys[i], x: Math.min(r.x + 7, geo.w - (geo.small ? 70 : 158)) }));
   })() : [];
 
   const hovered = hover != null && !playing && hover <= Math.floor(pos) ? hover : null;
@@ -106,8 +125,8 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
     const r = race.runners[i], p = r.points.find((q) => q.s === hovered);
     const own = r.you ? race.mine.find((q) => q.s === hovered) : undefined;
     const roi = own?.roi_pct ?? p?.roi_pct;
-    return roi == null ? null : { key: i, name: r.you ? "Bạn" : r.nickname, rank: p?.rank ?? null, roi };
-  }).filter((x) => x != null).sort((a, b) => b.roi - a.roi) : [];
+    return roi == null ? null : { key: i, name: r.you ? "Bạn" : r.nickname, rank: p?.rank ?? null, roi, score: view === "score" ? p?.score : null };
+  }).filter((x) => x != null).sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.roi - a.roi) : [];
   const tipIndex = hovered != null ? race.index.find((p) => p.s === hovered)?.roi_pct : undefined;
 
   const dayTicks = geo?.small ? [1, Math.round(n / 2), n] : [1, Math.round(n * 0.25), Math.round(n * 0.5), Math.round(n * 0.75), n];
@@ -127,11 +146,11 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
           </p>
         </div>
         <div role="group" aria-label="Cách xem" className="inline-flex rounded-lg border border-line bg-sunken p-0.5">
-          {(["roi", "rank"] as const).map((v) => (
+          {views.map((v) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
               className={cx("h-10 rounded-md px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-pos",
                 view === v ? "bg-raised text-fg shadow-[0_0_0_1px_var(--color-line-strong)]" : "text-muted hover:text-fg")}>
-              {v === "roi" ? "ROI" : "Thứ hạng"}
+              {VIEW_NAME[v]}
             </button>
           ))}
         </div>
@@ -140,7 +159,7 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
         {geo && (
           <>
             <svg width={geo.w} height={geo.h} viewBox={`0 0 ${geo.w} ${geo.h}`} className="absolute inset-0 block" role="img"
-              aria-label={`${view === "roi" ? "ROI" : "Thứ hạng"} của ${fmtInt(race.runners.length)} người qua từng phiên, tới phiên ${dayLabel}`}>
+              aria-label={`${VIEW_NAME[view]} của ${fmtInt(race.runners.length)} người qua từng phiên, tới phiên ${dayLabel}`}>
               <defs>
                 <pattern id={`${id}-hatch`} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <path d="M0 0v8" stroke="var(--color-line-strong)" strokeWidth={2} />
@@ -158,7 +177,7 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
                   </g>
                 ))}
                 {dayTicks.map((s) => <text key={s} x={geo.x(s)} y={geo.h - 10} textAnchor="middle">{fmtDateShort(race.sessions[s - 1])}</text>)}
-                {!geo.small && <text x={geo.x(n) + 9} y={TOP + 12}>Đích</text>}
+                {!geo.small && pos < n - 2 && <text x={geo.x(n) + 9} y={TOP + 12}>Đích</text>}
                 {freezeAt != null && !geo.small && <text x={geo.x(freezeAt) + 8} y={geo.h - BOTTOM - 10}>Đóng băng</text>}
               </g>
               <path d={`M${geo.x(n)} ${TOP}V${geo.h - BOTTOM}`} stroke="var(--color-fg-2)" strokeWidth={3} strokeDasharray="6 6" />
@@ -177,7 +196,7 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
                   {l.runner && <AvatarBadge avatar={l.runner.avatar} seed={l.runner.nickname} size={22} />}
                   {geo.small
                     ? <span className="font-mono text-xs tabular-nums">{l.runner ? (l.runner.you ? "Bạn" : fmtInt(l.rank)) : "VNI"}</span>
-                    : <span className="max-w-[128px] truncate">{l.runner ? (l.runner.you ? "Bạn" : l.runner.nickname) : "VN-Index"}</span>}
+                    : <span className="max-w-[106px] truncate">{l.runner ? (l.runner.you ? "Bạn" : l.runner.nickname) : "VN-Index"}</span>}
                 </span>
               ))}
             </div>
@@ -188,7 +207,7 @@ export function RaceTrack({ race, state, title = "Đường đua" }: { race: Con
                 {tip.map((t) => (
                   <p key={t.key} className="m-0 flex justify-between gap-3">
                     <span className="truncate">{t.rank != null && <span className="text-muted tabular-nums">{fmtInt(t.rank)}. </span>}{t.name}</span>
-                    <span className={cx("font-mono tabular-nums", roiTone(t.roi))}>{fmtPct2(t.roi)}</span>
+                    {t.score != null ? <span className="font-mono tabular-nums">{fmtDec2(t.score)}</span> : <span className={cx("font-mono tabular-nums", roiTone(t.roi))}>{fmtPct2(t.roi)}</span>}
                   </p>
                 ))}
                 {tipIndex != null && (

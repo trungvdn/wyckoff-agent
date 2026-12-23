@@ -136,11 +136,16 @@ def test_roi_giai_huy_giai_va_bang(tmp_path, db_url):
     minh.post(f"/api/leagues/invite/{invite}/join", json={"accept_rules": True, "rules_version": 1})
     assert c.post(f"/api/leagues/{code}/leave", json={"confirm": True}).status_code == 422   # chủ giải không rời
     assert minh.post(f"/api/leagues/{code}/leave", json={"confirm": True}).json() == {"code": code, "joined": False}
+    assert minh.get(f"/api/leagues/{code}/race").status_code == 404       # đã rời: không còn xem Đường đua
     # rời (không bị mời ra) thì vào lại được, cùng tài khoản
     again = minh.post(f"/api/leagues/invite/{invite}/join", json={"accept_rules": True, "rules_version": 1})
     assert again.status_code == 200 and again.json()["members"] == 2
     board = minh.get(f"/api/leagues/{code}/board").json()
     assert board == {"day": None, "format": "score", "index_roi_pct": None, "rows": []}
+    race = minh.get(f"/api/leagues/{code}/race").json()                  # chưa xếp phiên nào
+    assert (race["runners"], race["frames"], race["mine"], race["last"], len(race["sessions"])) == ([], [], [], 0, 5)
+    ha = other(c, mailer, "ha@vidu.vn", "Ha_C")
+    assert ha.get(f"/api/leagues/{code}/race").status_code == 404         # người ngoài giải
     assert minh.post(f"/api/leagues/{code}/cancel", json={"confirm": True}).status_code == 403
     assert c.post(f"/api/leagues/{code}/cancel", json={"confirm": True}).json()["status"] == "canceled"
     assert c.get("/api/leagues").json()["leagues"][0]["status"] == "canceled"

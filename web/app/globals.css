@@ -92,6 +92,9 @@
   --color-jersey-climb: #A78BFA;  /* Đường đua: Áo tím (vượt nhiều hạng nhất); đường của người đang so găng */
   --color-jersey-trim: #FFFFFF;   /* hoạ tiết, cổ áo trên hình áo, vẽ với độ mờ */
   --color-jersey-fold: #000000;   /* nếp gấp, mảng tối trên hình áo, vẽ với độ mờ */
+  --color-score-return: #2DD4BF;     /* Paper2Pro Score giải nhóm: thanh phần Hiệu suất */
+  --color-score-risk: #60A5FA;       /* Paper2Pro Score giải nhóm: thanh phần Rủi ro */
+  --color-score-discipline: #F5B841; /* Paper2Pro Score giải nhóm: thanh phần Kỷ luật */
   --color-race-pack: #5B6672;     /* Đường đua: đường của cả đoàn, vẽ mờ */
   --color-confetti-gold: #FBBF24;   /* pháo hoa giải đã trao thưởng (ContestConfetti): vàng */
   --color-confetti-amber: #F59E0B;  /* pháo hoa: vàng đậm */
@@ -1020,6 +1023,9 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-jersey-climb: #7C3AED;
     --color-jersey-trim: #FFFFFF;
     --color-jersey-fold: #000000;
+    --color-score-return: #0E7F74;
+    --color-score-risk: #2563EB;
+    --color-score-discipline: #B7791F;
     --color-race-pack: #8794A0;
     --color-confetti-silver: #94A3B8;
     --color-glass-edge: rgb(15 26 34 / 0.1);

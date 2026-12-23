@@ -157,7 +157,7 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 │   Sảnh chờ · còn 2 ngày 14 giờ                             [Mở →]     │
 └───────────────────────────────────────────────────────────────────────┘
 
-/giai-dau/nhom/<mã>   (desktop: 2 cột 8/4; dưới 1024px: một cột, bảng tin thành tab)
+/giai-dau/nhom/<mã>   (bản đầu, thay bằng Đường đua ngày 23/12/2026, mục bên dưới)
 ┌───────────────────────────────────────────────┬───────────────────────┐
 │ Hội Săn Spring K12 · phiên 7/20 · [Giao dịch] │ Bảng tin              │
 │ Vị trí của bạn: hạng 3 · 71 điểm · +5,24%     │ Nam lên hạng 2   👏 3 │
@@ -178,6 +178,22 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 - Số, phần trăm theo `lib/format.ts`; lãi lỗ dùng token `pos`/`neg`; bảng có chiều cao cố định khi tải để không giật layout.
 - Ghi "Tiền ảo, không phải lợi nhuận thực" ở chân trang giải và thẻ mời.
 
+### Đường đua
+
+Phòng thi đấu của giải đang diễn ra và đã kết thúc (`web/components/leagues/race/`), duyệt mockup ngày 23/12/2026. Kéo thanh phiên hoặc bấm phát thì vị trí của mình, bảng và so găng đổi theo phiên đang xem. Biểu đồ dùng chung `RaceTrack.tsx` với [giải tháng](contests.md#đường-đua).
+
+| Khối | Nội dung |
+|---|---|
+| Vị trí của bạn (`LeagueMe.tsx`) | Hạng, số bậc đổi; thể thức Wyckoff & Kỷ luật có điểm tách ba phần; ROI so với VN-Index; khoảng cách với người đứng trên (theo điểm hoặc theo ROI) và phần điểm đang kém nhất |
+| Đường đua | Điểm, ROI, Thứ hạng (thể thức Lợi nhuận không có Điểm). Từ 8 người trở xuống ai cũng có nhãn tên; đông hơn thì chỉ ba hạng đầu, mình, người đang so găng |
+| Bảng xếp hạng nhóm (`LeagueRaceBoard.tsx`) | Mọi thành viên, thanh chia điểm trên thang 100, huy hiệu của phiên đang xem. Từ 13 người bảng cuộn trong khung, dòng của mình bám mép. Điện thoại bỏ avatar, huy hiệu, cột sụt giảm; các số này xem ở So găng |
+| So găng (`LeagueDuel.tsx`) | Từng phần điểm, ROI, sụt giảm, phiên có lệnh, số phiên mỗi bên đứng trên |
+
+- Không có ba áo và Diễn biến như giải tháng: huy hiệu và bảng tin đã giữ vai trò đó.
+- Dưới 1024px: ba tab Đường đua, Bản tin, Luật và thành viên.
+- `GET /api/leagues/{mã}/race` (`wyckoff/league_race.py`) chỉ đọc bản đã lưu ở `contest_standings`, không tính lại điểm hay hạng. Chỉ người còn trên bảng phiên mới nhất có đường; người đã rời không còn tên ở phiên cũ nên bảng phiên đó có thể cách hạng. Không có mã, lệnh, tổng tài sản, khóa tài khoản.
+- Test: `tests/test_league_race.py`, `tests_ui/test_league_race_ui.py`.
+
 ## API
 
 | Route | Việc |
@@ -193,6 +209,7 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 | `POST /api/leagues/{mã}/rules` | Đồng ý luật mới sau khi chủ giải sửa |
 | `POST /api/leagues/{mã}/leave` | Rời giải (không phải chủ giải), `{confirm: true}` |
 | `GET /api/leagues/{mã}/board` | Bảng phiên mới nhất: biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu |
+| `GET /api/leagues/{mã}/race` | [Đường đua](#đường-đua): điểm, ROI, hạng, huy hiệu của mọi người qua từng phiên đã xếp; người ngoài giải nhận 404 |
 | `GET /api/leagues/{mã}/feed` | Bảng tin: 50 tin mới nhất, cảm xúc, câu chọn sẵn của từng tin (bước 4) |
 | `POST /api/leagues/{mã}/feed/react` | `{key, kind}`: bật, tắt cảm xúc hoặc chọn, bỏ câu chọn sẵn; trả tin sau khi đổi; 120 lần một giờ |
 | `GET /api/leagues/{mã}/summary` | Tổng kết giải sau khi giải đóng (409 khi chưa), kèm thẻ chia sẻ của mình (bước 5) |

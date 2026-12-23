@@ -186,6 +186,11 @@ def league_router(*, store: LeagueStore, clock: Callable[[], datetime], current_
     def league_board(code: str) -> dict[str, Any]:
         return run(lambda: store.board(code, current_user()))
 
+    # Đường đua (docs/private-league.md#đường-đua): chỉ thành viên, chỉ đọc bảng đã lưu
+    @r.get("/api/leagues/{code}/race")
+    def league_race(code: str) -> dict[str, Any]:
+        return run(lambda: store.race(code, current_user()))
+
     # Bảng tin (#102 bước 4): tin sinh từ sự kiện, không có chữ tự do; cảm xúc và câu chọn sẵn
     @r.get("/api/leagues/{code}/feed")
     def league_feed(code: str) -> dict[str, Any]:

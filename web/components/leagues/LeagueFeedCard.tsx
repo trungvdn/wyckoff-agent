@@ -185,7 +185,7 @@ export function LeagueFeedCard({ code, initial, className }: { code: string; ini
         <p className="m-0 rounded-xl border border-dashed border-fg/12 px-4 py-6 text-center text-sm text-muted">Chưa có tin nào. Tin đầu tiên hiện khi có người vào giải hoặc khớp lệnh.</p>
       ) : (
         <>
-          <ul className="m-0 flex max-h-[680px] list-none flex-col gap-2 overflow-y-auto overscroll-contain p-0 pr-1">
+          <ul className="relative m-0 flex max-h-[680px] list-none flex-col gap-2 overflow-y-auto overscroll-contain p-0 pr-1">
             {feed.items.map((x) => <FeedRow key={x.key} item={x} feed={feed} busy={busy === x.key} onReact={react} />)}
           </ul>
           <QuickReply feed={feed} busy={busy === feed.items[0]?.key} onReact={react} />

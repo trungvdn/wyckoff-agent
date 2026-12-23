@@ -3451,21 +3451,42 @@ export interface LeagueInput {
   rematch?: string | null;
 }
 
-export interface LeagueBoardRow {
+/** Đường đua giải nhóm (GET /api/leagues/{mã}/race, docs/private-league.md#đường-đua). `s`: số thứ tự phiên từ 1. */
+export type LeaguePart = "return" | "risk" | "discipline";
+export interface LeagueRacePoint {
+  s: number;
   rank: number;
-  nickname: string;
-  you: boolean;
+  /** Số bậc tăng (dương) hoặc giảm so với phiên đã xếp trước đó */
+  moved: number | null;
   roi_pct: number;
   max_drawdown_pct: number;
-  active_sessions: number;
-  /** Paper2Pro Score; null ở thể thức Lợi nhuận */
-  score: number | null;
-  score_parts: { return: number; risk: number; discipline: number; total: number } | null;
+  active: number;
   badges: string[];
-  /** Huy hiệu Nhà Tạo Lập đổi bằng Hạt Mầm ở Sảnh Gieo Hạt (#103) */
-  founder?: boolean;
-  /** Khung Avatar "Bò Tót Phố Wall" đổi bằng Giọt Sương ở Sảnh Gieo Hạt (#103) */
-  frame?: boolean;
+  /** Hai trường dưới chỉ có ở thể thức Wyckoff và Kỷ luật */
+  score?: number | null;
+  parts?: Record<LeaguePart, number> | null;
+}
+/** `gap`: khoảng cách theo điểm (thể thức Kỷ luật) hoặc điểm % ROI (Lợi nhuận) */
+export type LeagueNeighbour = RacePerson & { rank: number; gap: number };
+export interface LeagueRace {
+  format: LeagueFormat;
+  sessions: string[];
+  public_to: number;
+  last: number;
+  freeze_from: null;
+  runners: (RacePerson & { founder: boolean; frame: boolean; points: LeagueRacePoint[] })[];
+  /** Các phiên đã xếp hạng */
+  frames: { s: number; entrants: number }[];
+  mine: {
+    s: number;
+    roi_pct: number;
+    vs_index_pct: number | null;
+    above: LeagueNeighbour | null;
+    below: LeagueNeighbour | null;
+    /** Phần điểm đang kém người đứng trên nhiều nhất */
+    lagging: { part: LeaguePart; points: number } | null;
+  }[];
+  index: { s: number; roi_pct: number }[];
 }
 
 /** Tin của bảng tin giải nhóm (#102 bước 4): sinh từ sự kiện, không có mã, giá, khối lượng. */
@@ -3514,14 +3535,6 @@ export interface LeagueSummary {
   portfolios: { nickname: string; you: boolean; rank: number; items: { symbol: string; weight_pct: number | null }[]; cash_pct: number }[];
   show_portfolio: boolean;
   shares: ShareCardOwn[];
-}
-
-export interface LeagueBoard {
-  /** Phiên của bảng (ISO); null khi chưa xếp phiên nào */
-  day: string | null;
-  format: LeagueFormat;
-  index_roi_pct: number | null;
-  rows: LeagueBoardRow[];
 }
 
 /** Dòng của chính mình ở phiên mới nhất đã xếp. `top_pct` chỉ có khi giải từ 50 người trở lên. */

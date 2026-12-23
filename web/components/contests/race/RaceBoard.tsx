@@ -18,9 +18,9 @@ import { AsOf, Moved } from "./RaceMe";
 
 const TOP_ROWS = 10;
 const COLS = "grid grid-cols-[28px_36px_minmax(0,1fr)_84px] items-center gap-2 px-1.5 sm:grid-cols-[34px_44px_minmax(0,1fr)_104px_96px_88px] sm:gap-2.5 sm:px-3";
-const RANK_TONE = ["text-medal-gold-fg", "text-medal-silver", "text-medal-bronze"];
+export const RANK_TONE = ["text-medal-gold-fg", "text-medal-silver", "text-medal-bronze"];
 
-function Spark({ values }: { values: number[] }) {
+export function Spark({ values }: { values: number[] }) {
   if (values.length < 2) return <span className="max-sm:hidden" />;
   const lo = Math.min(...values), span = Math.max(...values) - lo || 1;
   const pts = values.map((v, i) => `${(3 + (i * 90) / (values.length - 1)).toFixed(1)},${(23 - ((v - lo) / span) * 20).toFixed(1)}`).join(" ");
