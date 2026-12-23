@@ -98,6 +98,7 @@ def test_nguoi_khac_khong_xem_duoc_tai_khoan_giai_va_bang_khong_lo_tai_san(tmp_p
     other = TestClient(c.app)
     new_user(other, mailer, "minh@vidu.vn")
     assert other.get("/api/paper/portfolio?account=2026-12").status_code == 409
+    assert other.put("/api/paper/rebalance?account=2026-12", json={"targets": {}}).status_code == 409   # chưa tham gia
     r = other.get("/api/paper?account=2026-12")
     assert r.status_code == 409 and "Chưa tham gia" in r.json()["detail"]
     join(other, "Minh_A")
@@ -114,6 +115,10 @@ def test_nguoi_khac_khong_xem_duoc_tai_khoan_giai_va_bang_khong_lo_tai_san(tmp_p
                             "prize", "avatar"}
         assert row["avatar"] is None or set(row["avatar"]) == {"skin", "hair", "cloth"}
     assert [h["rank"] for h in detail["history"]] == [2]
+    with store.db.connect(write=True) as conn:                                         # giải đóng: chỉ xem
+        conn.execute("UPDATE paper_accounts SET closed_at = ? WHERE contest_id IS NOT NULL", (T["now"].isoformat(),))
+    assert other.put("/api/paper/rebalance?account=2026-12", json={"targets": {}}).status_code == 409
+    assert other.get("/api/paper/scenario?account=2026-12").status_code == 200
     assert other.post("/api/contests/2026-12/leave", json={"confirm": True}).json() == {"code": "2026-12",
                                                                                        "joined": False}
     assert other.get("/api/paper/accounts").json()["accounts"] == []

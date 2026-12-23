@@ -2,12 +2,14 @@
 
 // Tab Danh mục của Đầu tư giả lập (#85, docs/paper-trading.md#danh-mục): các mã đang giữ so với quy tắc bán tự đặt. Mọi con số do
 // /api/paper/portfolio tính (wyckoff/paper/holdings.py). Từ trên xuống: giá trị cổ phiếu và ba số chính, dải tỷ trọng (cùng
-// màu với biểu đồ tròn của tab Tài sản), Cần xem lại, từng mã với thước chốt lỗ tới chốt lãi.
+// màu với biểu đồ tròn của tab Tài sản), rồi ba phần: Vị thế (Cần xem lại, từng mã với thước chốt lỗ tới chốt lãi), Cân tỷ trọng,
+// Thử kịch bản. Hai phần sau tải số riêng khi mở lần đầu và giữ sống để không mất tỷ trọng đang chỉnh.
 // Tab giữ sống (PaperTabShell): quay lại tab hoặc đổi tài khoản thì tải lại, giữ số cũ (làm mờ) tới khi số mới về; trong
 // phiên thì tự tải lại theo giá trực tiếp.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardHeader, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
+import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { getPaperPortfolio, withPaperAccount } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtWeight } from "@/lib/format";
 import { PAPER_HREF } from "@/lib/market";
@@ -22,10 +24,14 @@ import { PaperRuleDialog } from "./PaperRuleDialog";
 import { onPaperTabClick, usePaperTabActivated, usePaperTabActive, useSendToOrder } from "./PaperTabShell";
 import { HoldingRow, HoldingsHead } from "./portfolio/HoldingRow";
 import { scaleOf } from "./portfolio/Ladder";
+import { RebalanceCard } from "./portfolio/RebalanceCard";
 import { ReviewCard } from "./portfolio/ReviewCard";
+import { ScenarioCard } from "./portfolio/ScenarioCard";
 import { EmptyState } from "./ui/EmptyState";
 
 const LIVE_MS = 5000;
+type Part = "positions" | "rebalance" | "scenario";
+const PARTS: { key: Part; label: string }[] = [{ key: "positions", label: "Vị thế" }, { key: "rebalance", label: "Cân tỷ trọng" }, { key: "scenario", label: "Thử kịch bản" }];
 
 /** `latest`: số mới do PaperTabShell tải sau khi đã hiện bản cache. */
 export function PaperPortfolioView({ initial, latest = null }: { initial: PaperPortfolio; latest?: PaperPortfolio | null }) {
@@ -38,7 +44,11 @@ export function PaperPortfolioView({ initial, latest = null }: { initial: PaperP
   const [open, setOpen] = useState<string | null>(null);
   const [rule, setRule] = useState<{ symbol: string; rule: PaperHoldingRule | null } | null>(null);
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  usePaperTabActivated("portfolio", reload);
+  const [part, setPart] = useState<Part>("positions");
+  const [seen, setSeen] = useState<ReadonlySet<Part>>(new Set());
+  const [visit, setVisit] = useState(0);      // quay lại tab: Cân tỷ trọng, Thử kịch bản tính lại (không theo nhịp giá 5 giây)
+  usePaperTabActivated("portfolio", useCallback(() => { reload(); setVisit((n) => n + 1); }, [reload]));
+  const openPart = (p: Part) => { setPart(p); setSeen((s) => new Set(s).add(p)); };
   const [prevAccount, setPrevAccount] = useState(account);
   if (account !== prevAccount) {    // lỗi, dòng đang mở của tài khoản trước không áp cho tài khoản đang tải
     setPrevAccount(account);
@@ -74,10 +84,13 @@ export function PaperPortfolioView({ initial, latest = null }: { initial: PaperP
   const color = useMemo(() => new Map(d.by_symbol.map((s, i) => [s.key, partCls(s.key, i).bg])), [d.by_symbol]);
   const show = (symbol: string) => {
     setOpen(symbol);
+    setPart("positions");
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     requestAnimationFrame(() => document.getElementById(`ma-${symbol}`)?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" }));
   };
   const order = (symbol: string, side: PaperSide) => sendToOrder(symbol, side);
+  const shown = d.closed && part === "rebalance" ? "positions" : part;
+  const panel = (p: Part) => ({ id: `danh-muc-${p}`, role: "tabpanel", "aria-labelledby": `danh-muc-tab-${p}`, className: cx("flex min-w-0 flex-col gap-4 sm:gap-5", shown !== p && "hidden") });
   const held = rule && !dim ? d.positions.find((p) => p.symbol === rule.symbol) : null;
   return (
     <main className="flex flex-col gap-4 sm:gap-5" aria-busy={(dim && !error) || undefined}>
@@ -88,25 +101,31 @@ export function PaperPortfolioView({ initial, latest = null }: { initial: PaperP
           <>
             <Hero d={d} />
             <WeightStrip d={d} open={open} onPick={show} />
-            <ReviewCard items={d.review} closed={d.closed} onShow={show} onRule={(symbol) => setRule({ symbol, rule: null })} />
-            <Card labelledBy="paper-holdings-h" className="gap-3">
-              <CardHeader>
-                <Title id="paper-holdings-h">{`${fmtInt(d.positions.length)} mã đang giữ`}</Title>
-                <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-                  <span>% so với giá vốn</span>
-                  <Key cls="h-3.5 w-[3px] bg-neg">Mức chốt lỗ</Key><Key cls="size-2.5 rounded-full bg-fg">Giá hiện tại</Key><Key cls="h-3.5 w-[3px] bg-pos">Mức chốt lãi</Key>
-                </p>
-              </CardHeader>
-              <div>
-                <HoldingsHead scale={scale} />
-                <ul className="m-0 list-none p-0">
-                  {d.positions.map((p) => (
-                    <HoldingRow key={p.symbol} p={p} scale={scale} color={color.get(p.symbol) ?? REST_CLS.bg} open={open === p.symbol} closed={d.closed} maxRules={d.max_rules}
-                      onToggle={(s) => setOpen((o) => (o === s ? null : s))} onOrder={order} onRule={(symbol, r) => setRule({ symbol, rule: r })} />
-                  ))}
-                </ul>
-              </div>
-            </Card>
+            <UnderlineTabs label="Phần của Danh mục" tabs={PARTS.filter((p) => !d.closed || p.key !== "rebalance").map((p) => ({
+              ...p, id: `danh-muc-tab-${p.key}`, controls: `danh-muc-${p.key}`, active: shown === p.key, onClick: () => openPart(p.key) }))} />
+            <div {...panel("positions")}>
+              <ReviewCard items={d.review} closed={d.closed} onShow={show} onRule={(symbol) => setRule({ symbol, rule: null })} />
+              <Card labelledBy="paper-holdings-h" className="gap-3">
+                <CardHeader>
+                  <Title id="paper-holdings-h">{`${fmtInt(d.positions.length)} mã đang giữ`}</Title>
+                  <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                    <span>% so với giá vốn</span>
+                    <Key cls="h-3.5 w-[3px] bg-neg">Mức chốt lỗ</Key><Key cls="size-2.5 rounded-full bg-fg">Giá hiện tại</Key><Key cls="h-3.5 w-[3px] bg-pos">Mức chốt lãi</Key>
+                  </p>
+                </CardHeader>
+                <div>
+                  <HoldingsHead scale={scale} />
+                  <ul className="m-0 list-none p-0">
+                    {d.positions.map((p) => (
+                      <HoldingRow key={p.symbol} p={p} scale={scale} color={color.get(p.symbol) ?? REST_CLS.bg} open={open === p.symbol} closed={d.closed} maxRules={d.max_rules}
+                        onToggle={(s) => setOpen((o) => (o === s ? null : s))} onOrder={order} onRule={(symbol, r) => setRule({ symbol, rule: r })} />
+                    ))}
+                  </ul>
+                </div>
+              </Card>
+            </div>
+            {!d.closed && <div {...panel("rebalance")}>{seen.has("rebalance") && <RebalanceCard key={account ?? ""} account={account} visit={visit} color={color} onOrder={(s, side, price, qty) => sendToOrder(s, side, price, qty)} />}</div>}
+            <div {...panel("scenario")}>{seen.has("scenario") && <ScenarioCard key={account ?? ""} account={account} visit={visit} />}</div>
           </>
         )}
       </div>

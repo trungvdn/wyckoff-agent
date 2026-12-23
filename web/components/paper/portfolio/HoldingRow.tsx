@@ -3,7 +3,6 @@
 // Một vị thế ở tab Danh mục: dòng số và thước, bấm để mở phần chi tiết (biểu đồ, số phụ, quy tắc bán, nút sang Đặt lệnh).
 // Điện thoại: mã và lãi lỗ ở hàng đầu, giá và giá trị hàng hai, thước chiếm cả bề ngang.
 import { ChevronDown } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { StatusChip } from "@/components/portfolio/RulesPanel";
@@ -11,6 +10,7 @@ import { fmtBoardPrice, fmtDate, fmtDec2, fmtHourMinute, fmtInt, fmtMoney, fmtPc
 import type { PaperHolding, PaperHoldingRule, PaperSide, RuleItem } from "@/lib/types";
 import { ExitBadge } from "../ExitBadge";
 import { PRICE_STATE_CLS, pnlTone } from "../labels";
+import { PlainButton } from "./ActionButton";
 import { Ladder, LadderAxis, type Scale } from "./Ladder";
 import { PriceChart } from "./PriceChart";
 
@@ -120,10 +120,10 @@ function Detail({ id, p, closed, maxRules, onOrder, onRule }: { id: string; p: P
           ))}
         </dl>
         {closed ? <p className="m-0 text-sm text-muted">Tài khoản giải đã đóng, vị thế chỉ còn để xem.</p> : (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" className="h-10 px-4" onClick={() => onOrder(p.symbol, "buy")}>Mua thêm</Button>
-            <Button variant="ghost" className="h-10 px-4" disabled={p.available <= 0} title={p.available <= 0 ? "Chưa có cổ phiếu bán được" : undefined} onClick={() => onOrder(p.symbol, "sell")}>Bán</Button>
-            {p.rules.length < maxRules && <Button variant="ghost" className="h-10 px-4" onClick={() => onRule(p.symbol, null)}>Thêm quy tắc</Button>}
+          <div className="grid grid-cols-[1fr_1fr_auto] gap-2 sm:grid-cols-3">
+            <PlainButton onClick={() => onOrder(p.symbol, "buy")}>Mua thêm</PlainButton>
+            <PlainButton disabled={p.available <= 0} title={p.available <= 0 ? "Chưa có cổ phiếu bán được" : undefined} onClick={() => onOrder(p.symbol, "sell")}>Bán</PlainButton>
+            {p.rules.length < maxRules && <PlainButton onClick={() => onRule(p.symbol, null)}>Thêm quy tắc</PlainButton>}
           </div>
         )}
       </div>

@@ -35,11 +35,13 @@ export function paperTabOf(pathname: string): PaperTab {
 }
 
 /** Yêu cầu chọn mã cho tab Đặt lệnh (từ Bảng giá); `n` tăng mỗi lần để bấm lại cùng mã vẫn áp dụng. */
-export type PaperSymbolRequest = { symbol: string; side: PaperSide | null; price: number | null; n: number };
+export type PaperSymbolRequest = { symbol: string; side: PaperSide | null; price: number | null; quantity: number | null; n: number };
+
+type SendToOrder = (symbol: string, side?: PaperSide, price?: number, quantity?: number) => void;
 
 const Ctx = createContext<{
   active: PaperTab; setChildTab: (t: PaperTab) => void;
-  request: PaperSymbolRequest | null; sendToOrder: (symbol: string, side?: PaperSide, price?: number) => void;
+  request: PaperSymbolRequest | null; sendToOrder: SendToOrder;
 } | null>(null);
 
 /** Mã do Bảng giá gửi sang tab Đặt lệnh (null khi chưa có). */
@@ -47,9 +49,9 @@ export function usePaperSymbolRequest(): PaperSymbolRequest | null {
   return useContext(Ctx)?.request ?? null;
 }
 
-/** Chuyển sang tab Đặt lệnh với mã (chiều lệnh, giá) chọn sẵn, giữ `?tai-khoan=`, thêm `?ma=` (`&gia=`) cho nút Back
- *  và tải lại. */
-export function useSendToOrder(): (symbol: string, side?: PaperSide, price?: number) => void {
+/** Chuyển sang tab Đặt lệnh với mã (chiều lệnh, giá, khối lượng) chọn sẵn, giữ `?tai-khoan=`, thêm `?ma=` (`&gia=`) cho nút Back
+ *  và tải lại (khối lượng không nằm trong URL). */
+export function useSendToOrder(): SendToOrder {
   return useContext(Ctx)?.sendToOrder ?? (() => undefined);
 }
 
@@ -151,8 +153,8 @@ export function PaperTabShell({ children }: { children: ReactNode }) {
   useEffect(() => idleQueue(paperTabJobs()), []);
   useEffect(() => { document.title = `${TITLE[active]} · Paper2Pro`; }, [active]);
   const [request, setRequest] = useState<PaperSymbolRequest | null>(null);
-  const sendToOrder = useCallback((symbol: string, side?: PaperSide, price?: number) => {
-    setRequest((r) => ({ symbol, side: side ?? null, price: price ?? null, n: (r?.n ?? 0) + 1 }));
+  const sendToOrder = useCallback<SendToOrder>((symbol, side, price, quantity) => {
+    setRequest((r) => ({ symbol, side: side ?? null, price: price ?? null, quantity: quantity ?? null, n: (r?.n ?? 0) + 1 }));
     const q = new URLSearchParams(window.location.search);
     q.set(PAPER_SYMBOL_PARAM, symbol);
     if (price != null) q.set(PAPER_PRICE_PARAM, String(price));
