@@ -284,6 +284,8 @@ def test_bang_theo_tung_tro_choi(db):
     s.report("binh", "replay", "b1", score=45, won=True, seeds=45, detail={})
     s.report("an", "duel", "d1", score=-2.5, won=False, seeds=0, detail={"rules": 2})
     s.report("an", "duel", "cu", score=40, won=True, seeds=0, detail={})          # luật 1 không so với luật 2
+    s.report("an", "redflag", "t1", score=75, won=True, seeds=0, detail={"solved": 5})              # luật 1: chọn 1 trong 4
+    s.report("an", "redflag", "t2", score=27, won=True, seeds=0, detail={"rules": ar.REDFLAG_RULES, "solved": 2, "proofs": 1})
     names = {b["game"]: b for b in s.lobby("an")["game_boards"]}
     assert names["replay"]["players"] == 2 and names["duel"]["players"] == 1 and names["cycle"]["players"] == 0
     b = s.game_board("an", "replay")
@@ -291,6 +293,8 @@ def test_bang_theo_tung_tro_choi(db):
     assert b["rows"][1]["me"] and b["players"] == 2 and b["unit"] == "điểm"
     assert s.game_board("an", "duel")["rows"][0]["best"] == -2.5
     assert s.game_board("an", "cycle")["rows"] == []
+    red = s.game_board("an", "redflag")["rows"]
+    assert [(r["best"], r["plays"]) for r in red] == [(27.0, 1)] and s.lobby("an")["stats"]["redflag"]["best"] == 27.0
     with pytest.raises(ar.ArcadeError):
         s.game_board("an", "khong-co")
     # ngoài top: thêm dòng của mình với hạng thật
