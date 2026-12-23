@@ -2908,6 +2908,64 @@ export interface PaperAssetDay {
 }
 
 /** GET /api/paper/assets (#85, tab Tài sản): mọi con số tính ở server (wyckoff/paper/assets.py). */
+/** Quy tắc bán ở tab Danh mục: đủ thông số để mở hộp sửa, không có vị thế. */
+export type PaperHoldingRule = PaperExitRule & Pick<RuleItem, "id" | "kind" | "value" | "sufficient" | "vol_min" | "min_sessions" | "period" | "fresh" | "note" | "error">;
+
+/** Mức giá của một bên trên thước; phần trăm và lãi lỗ do server tính. */
+export interface PaperLevel {
+  /** Mức kích hoạt đã làm tròn theo bước giá, nghìn đồng */
+  trigger: number;
+  label: string;
+  met: boolean;
+  near: boolean;
+  /** So với giá vốn, % */
+  pct: number | null;
+  /** So với giá hiện tại, % */
+  gap_pct: number | null;
+  /** Lãi lỗ sau phí, thuế nếu bán hết ở mức này */
+  pnl_vnd: number;
+  pnl_pct: number | null;
+}
+
+/** Một mã đang giữ ở tab Danh mục (`/api/paper/portfolio`). `weight_pct` tính trên tổng tài sản trước nợ. */
+export interface PaperHolding extends PaperPosition {
+  name: string | null;
+  rules: PaperHoldingRule[];
+  exit_rules: PaperHoldingRule[];
+  loss: PaperLevel | null;
+  profit: PaperLevel | null;
+  /** Phiên mua đầu của lần nắm giữ hiện tại; `sessions`: số phiên đã giữ */
+  opened: string | null;
+  sessions: number | null;
+  /** Lúc phần chờ về cuối cùng về tài khoản */
+  arrives_at: string | null;
+  /** Độ nhạy với VN-Index, 120 phiên gần nhất; null khi chưa đủ dữ liệu */
+  beta: number | null;
+  /** Đóng cửa tối đa 60 phiên, nghìn đồng */
+  chart: { date: string; close: number }[];
+  marks: PaperAssets["trades"];
+}
+
+export interface PaperReviewItem {
+  kind: "loss_met" | "profit_met" | "loss_near" | "profit_near" | "unchecked" | "no_loss";
+  symbols: string[];
+  label: string | null;
+  trigger: number | null;
+  value: number;
+}
+
+export interface PaperPortfolio extends Pick<PaperOverview, "total" | "stock_value" | "available_cash" | "locked" | "debt" | "unrealized_vnd" | "unrealized_pct" | "day_pnl_vnd" | "day_pnl_pct" | "day_session" | "as_of" | "live_prices"> {
+  cash_pct: number | null;
+  by_symbol: PaperAssets["allocation"]["by_symbol"];
+  /** Giá trị giảm thêm nếu mọi mã xuống mức chốt lỗ; null khi chưa mã nào có mức */
+  loss_reach: { drop_vnd: number | null; covered: number; count: number };
+  review: PaperReviewItem[];
+  positions: PaperHolding[];
+  /** Tài khoản giải đã đóng: chỉ xem */
+  closed: boolean;
+  max_rules: number;
+}
+
 export interface PaperAssets {
   period: PaperAssetPeriod;
   from: string;

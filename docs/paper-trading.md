@@ -20,6 +20,7 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
 |---|---|---|
 | Bảng giá | `/dau-tu-gia-lap/bang-gia` | Dải chỉ số, bảng giá ba kiểu xem và ngăn chi tiết mã trên một màn hình; Mua, Bán hoặc bấm ô giá sang Đặt lệnh ([chi tiết](#bảng-giá)) |
 | Đặt lệnh | `/dau-tu-gia-lap` | Bàn giao dịch một màn hình: dải tài khoản, cột mã, biểu đồ, bước giá, phiếu lệnh, khay danh mục và lệnh ([bố cục](#bố-cục-trang-đặt-lệnh)) |
+| Danh mục | `/dau-tu-gia-lap/danh-muc` | Từng mã đang giữ so với mức chốt lãi, chốt lỗ tự đặt, tỷ trọng, việc cần xem lại ([chi tiết](#danh-mục)) |
 | Sổ lệnh | `/dau-tu-gia-lap/so-lenh` | Mọi lệnh, lọc theo trạng thái, hủy lệnh chờ |
 | Lịch sử | `/dau-tu-gia-lap/lich-su` | Xem lại từng thương vụ, so sánh khi lãi và khi lỗ, lệnh đã khớp, sổ cái tiền, ghi chú, xuất CSV ([chi tiết](#lịch-sử)) |
 | Tài sản | `/dau-tu-gia-lap/tai-san` | Biến động tổng tài sản theo kỳ so với VN-Index, cơ cấu tài sản, nguồn gốc lãi lỗ, biến động theo phiên ([chi tiết](#tài-sản)) |
@@ -828,6 +829,27 @@ Nút **＋ Danh mục** ở hàng nút lọc của Bảng giá (`web/components/
 - Dữ liệu: bảng `paper_lists`, `paper_list_items` (chỉ tên, mã, ngày thêm; không số lượng hay giá vốn), mỗi người dùng chỉ
   đọc và sửa danh mục của mình, dùng chung cho mọi tài khoản của họ. Độc lập với Theo dõi (#43).
 
+## Danh mục
+
+Tab `/dau-tu-gia-lap/danh-muc` (22/12/2026): quản lý các mã đang giữ. Thay bảng cổ phiếu nắm giữ trước ở tab Tài sản. Route
+`GET /api/paper/portfolio?account=<mã giải>`, tính ở `wyckoff/paper/holdings.py` trên cùng `summary` với tab Đặt lệnh, Tài sản
+nên các tab cùng số; giao diện `web/components/paper/PaperPortfolioView.tsx` và `web/components/paper/portfolio/`. Dữ liệu
+riêng, không gửi LLM. Trong phiên có giá trực tiếp thì tự tải lại 5 giây một lần khi tab đang mở.
+
+- **Số tổng:** giá trị cổ phiếu và lãi lỗ tạm tính, lãi lỗ phiên, tiền khả dụng, và Giảm thêm nếu chạm mức chốt lỗ
+  (`loss_reach`): tổng (mức chốt lỗ − giá hiện tại) × khối lượng của các mã còn trên mức, chưa gồm phí, thuế. Luôn ghi đã
+  tính mấy trên mấy mã; chưa mã nào có mức thì để trống, không hiện 0.
+- **Dải tỷ trọng** (`by_symbol`): cùng số và cùng màu với biểu đồ tròn của tab Tài sản (`assets/colors.ts`).
+- **Cần xem lại** (`review`): quy tắc chốt lỗ, chốt lãi đang đạt, rồi gần đạt, mã chưa chấm được vì thiếu dữ liệu giá, cuối
+  cùng là các mã chưa có quy tắc chốt lỗ. Chỉ theo quy tắc người dùng tự đặt; hệ thống không tự bán, không khuyên bán.
+- **Thước của từng mã:** % so với giá vốn, mọi mã chung một thang: vạch đỏ mức chốt lỗ, chấm là giá hiện tại, vạch xanh mức
+  chốt lãi. Nhiều quy tắc cùng bên thì lấy quy tắc đang đạt, không có thì mức gần giá nhất (`level_of`). Quy tắc không có mức
+  giá (theo số phiên) thì không có vạch.
+- **Mở một mã:** đóng cửa 60 phiên với giá vốn, hai mức chốt, phiên mua bán; số phiên đã giữ, bán được ngay, chờ về T+2, lãi
+  lỗ sau phí thuế nếu bán hết ở mức chốt, độ nhạy với VN-Index (hiệp phương sai chia phương sai, 120 phiên chung gần nhất,
+  dưới 60 phiên thì để trống); danh sách quy tắc và nút Sửa; Mua thêm, Bán đưa sang Đặt lệnh với mã và chiều đã chọn.
+- Tài khoản giải đã đóng: chỉ xem, ẩn các nút.
+
 ## Tài sản
 
 Tab thứ tư (28/11/2026), cũng có mục con ở menu trái; giữ sống cùng ba tab kia (`PaperTabShell`), bản cache theo kỳ đang
@@ -836,7 +858,7 @@ chọn. Route `GET /api/paper/assets?period=7d|1m|3m|quarter|all&account=<mã gi
 (làm lại 22/12/2026). Giao diện mở sẵn kỳ Tất cả.
 
 - **Bố cục:** số tổng (tài sản ròng, lãi lỗ phiên gần nhất, từ vốn ban đầu, Xuất CSV, Đặt lệnh); biểu đồ | danh mục tài
-  sản dạng tròn; cổ phiếu nắm giữ; nguồn gốc lãi lỗ dạng bậc thang | lãi lỗ theo mã; lãi lỗ từng phiên | mức độ rủi ro.
+  sản dạng tròn (từng mã đang giữ xem ở tab [Danh mục](#danh-mục)); nguồn gốc lãi lỗ dạng bậc thang | lãi lỗ theo mã; lãi lỗ từng phiên | mức độ rủi ro.
   Chưa có lệnh khớp (`traded` false) thì chỉ hiện số tổng và hướng dẫn; tải lỗi thì giữ số cũ, ghi giờ của số đó.
 - **Biểu đồ** có ba cách xem trên cùng `series`: Tài sản (đồng), Hiệu suất (`pct`, `index_pct` từ đầu kỳ), Sụt giảm
   (`drawdown_pct`, `index_drawdown_pct` so với đỉnh trước đó trong kỳ). Dấu ▲ ▼ dưới trục là lệnh khớp (`trades`, gộp theo

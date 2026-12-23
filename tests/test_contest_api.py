@@ -97,6 +97,7 @@ def test_nguoi_khac_khong_xem_duoc_tai_khoan_giai_va_bang_khong_lo_tai_san(tmp_p
     join(c, "Lua_mua")
     other = TestClient(c.app)
     new_user(other, mailer, "minh@vidu.vn")
+    assert other.get("/api/paper/portfolio?account=2026-12").status_code == 409
     r = other.get("/api/paper?account=2026-12")
     assert r.status_code == 409 and "Chưa tham gia" in r.json()["detail"]
     join(other, "Minh_A")

@@ -27,7 +27,7 @@ def test_dau_tu_gia_lap_la_muc_rieng(page: Page) -> None:
     nav.get_by_role("link", name="Đầu tư giả lập").focus()                    # bàn phím: focus vào mục cũng mở menu con
     expect(nav.get_by_role("group", name=SUB_MENU)).to_have_count(0)
     group = nav.get_by_role("group", name="Mục con Đầu tư giả lập")
-    expect(group.get_by_role("link")).to_have_text(["Bảng giá", "Đặt lệnh", "Tài sản", "Lịch sử"])
+    expect(group.get_by_role("link")).to_have_text(["Bảng giá", "Đặt lệnh", "Danh mục", "Tài sản", "Lịch sử"])
     expect(group.get_by_role("link", name="Tài sản")).to_have_attribute("aria-current", "page")
     page.keyboard.press("Escape")                                            # Esc đóng menu con
     expect(group).to_have_count(0)

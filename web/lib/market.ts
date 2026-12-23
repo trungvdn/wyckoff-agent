@@ -19,6 +19,7 @@ export const PAPER_HREF = "/dau-tu-gia-lap";
 export const PAPER_ORDERS_HREF = "/dau-tu-gia-lap/so-lenh";
 export const PAPER_HISTORY_HREF = "/dau-tu-gia-lap/lich-su";
 export const PAPER_ASSETS_HREF = "/dau-tu-gia-lap/tai-san";
+export const PAPER_PORTFOLIO_HREF = "/dau-tu-gia-lap/danh-muc";
 export const PAPER_BOARD_HREF = "/dau-tu-gia-lap/bang-gia";
 /** Mã chọn sẵn ở tab Đặt lệnh khi mở từ Bảng giá (`?ma=HPG`). */
 export const PAPER_SYMBOL_PARAM = "ma";

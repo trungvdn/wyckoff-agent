@@ -4,7 +4,7 @@
 // (wyckoff/paper/assets.py), giao diện chỉ định dạng theo lib/format.ts. Các thẻ ở components/paper/assets/:
 // - Hàng đầu: tài sản ròng, lãi lỗ phiên gần nhất và từ vốn ban đầu, Xuất CSV, Đặt lệnh.
 // - Biểu đồ (Tài sản, Hiệu suất, Sụt giảm; theo kỳ; so với VN-Index; dấu lệnh khớp) | danh mục tài sản dạng tròn.
-// - Cổ phiếu nắm giữ; nguồn gốc lãi lỗ | lãi lỗ theo mã; lãi lỗ từng phiên | mức độ rủi ro.
+// - Nguồn gốc lãi lỗ | lãi lỗ theo mã; lãi lỗ từng phiên | mức độ rủi ro. Từng mã đang giữ ở tab Danh mục.
 // Tài khoản chưa có lệnh khớp nào thì chỉ hiện hàng đầu và hướng dẫn.
 // Tab giữ sống (PaperTabShell): đổi kỳ, đổi tài khoản, quay lại tab thì tải lại và giữ số cũ (làm mờ) tới khi số mới về.
 import { useEffect, useState } from "react";
@@ -16,7 +16,6 @@ import { PAPER_HREF } from "@/lib/market";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import type { PaperAssetPeriod, PaperAssets } from "@/lib/types";
 import { AllocationCard } from "./assets/AllocationCard";
-import { HoldingsCard } from "./assets/HoldingsCard";
 import { NavChart, type ChartMode } from "./assets/NavChart";
 import { Segmented } from "./assets/parts";
 import { BridgeCard, SymbolProfitCard } from "./assets/ProfitCards";
@@ -90,7 +89,6 @@ export function PaperAssetsView({ initial, latest = null }: { initial: PaperAsse
             <GrowthCard d={d} period={error && !other ? view.period : period} onPeriod={pickPeriod} dim={loading} />
             <AllocationCard d={d} dim={other} />
           </div>
-          <HoldingsCard holdings={d.allocation.holdings} tick={tick} />
           <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-12">
             <BridgeCard d={d} dim={other} />
             <SymbolProfitCard d={d} dim={other} />
@@ -143,7 +141,7 @@ function Delta({ vnd, pct }: { vnd: number; pct: number | null }) {
 }
 
 const STEPS = [
-  { when: "Sau lệnh đầu tiên", what: "Danh mục tài sản, cổ phiếu đang giữ, khoản sắp về" },
+  { when: "Sau lệnh đầu tiên", what: "Danh mục tài sản, khoản sắp về" },
   { when: "Sau 2 phiên", what: "Biểu đồ tài sản, so sánh với VN-Index, lãi lỗ từng phiên" },
   { when: "Sau 20 phiên", what: "Mức biến động và độ nhạy với thị trường" },
 ];

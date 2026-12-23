@@ -1,6 +1,6 @@
 "use client";
 
-// Giữ năm tab Đầu tư giả lập (Bảng giá, Đặt lệnh, Sổ lệnh, Tài sản, Lịch sử) cùng sống trên một trang (keep-alive): đổi tab chỉ đổi URL
+// Giữ sáu tab Đầu tư giả lập (Bảng giá, Đặt lệnh, Danh mục, Sổ lệnh, Tài sản, Lịch sử) cùng sống trên một trang (keep-alive): đổi tab chỉ đổi URL
 // bằng history.pushState (Next đồng bộ usePathname, nút Back vẫn dùng được) và ẩn tab không chọn bằng `hidden`, không
 // unmount, nên biểu đồ lightweight-charts của Đặt lệnh giữ nguyên instance.
 // - Bấm một mã ở Bảng giá (useSendToOrder): chuyển sang Đặt lệnh, URL thêm `?ma=` (bấm ô giá thì thêm `&gia=`), Đặt lệnh
@@ -12,21 +12,22 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { FadeIn } from "@/components/layout/PageTransition";
 import { cx } from "@/components/ui/Card";
-import { getPaper, getPaperAssets, getPaperBoard, getPaperHistory, getPaperOrders } from "@/lib/api";
-import { isPaperPage, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PAPER_PRICE_PARAM, PAPER_RULE_PARAM, PAPER_SYMBOL_PARAM } from "@/lib/market";
+import { getPaper, getPaperAssets, getPaperBoard, getPaperHistory, getPaperOrders, getPaperPortfolio } from "@/lib/api";
+import { isPaperPage, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PAPER_PORTFOLIO_HREF, PAPER_PRICE_PARAM, PAPER_RULE_PARAM, PAPER_SYMBOL_PARAM } from "@/lib/market";
 import { cachedPaperTab, PAPER_ASSETS_DEFAULT_PERIOD, PAPER_BOARD_DEFAULT_GROUP, type PaperTab, type PaperTabData } from "@/lib/paperTabCache";
 import type { PaperSide } from "@/lib/types";
 import { idleQueue } from "@/lib/whenIdle";
 import { LoadError } from "./LoadError";
 import { usePaperAccount } from "./PaperAccount";
-import { AssetsSkeleton, HistorySkeleton, PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, TabSkeleton, paperTabJobs, preloadPaperTab } from "./lazyViews";
+import { AssetsSkeleton, HistorySkeleton, PaperAssetsView, PaperBoardView, PaperHistoryView, PaperOrdersView, PaperOverviewView, PaperPortfolioView, PortfolioSkeleton, TabSkeleton, paperTabJobs, preloadPaperTab } from "./lazyViews";
 
-const TABS: PaperTab[] = ["board", "overview", "orders", "assets", "history"];
-export const PAPER_TAB_HREF: Record<PaperTab, string> = { board: PAPER_BOARD_HREF, overview: PAPER_HREF, orders: PAPER_ORDERS_HREF, history: PAPER_HISTORY_HREF, assets: PAPER_ASSETS_HREF };
-const TITLE: Record<PaperTab, string> = { board: "Bảng giá giả lập", overview: "Đặt lệnh giả lập", orders: "Sổ lệnh giả lập", history: "Lịch sử giả lập", assets: "Tài sản giả lập" };
+const TABS: PaperTab[] = ["board", "overview", "portfolio", "orders", "assets", "history"];
+export const PAPER_TAB_HREF: Record<PaperTab, string> = { board: PAPER_BOARD_HREF, overview: PAPER_HREF, portfolio: PAPER_PORTFOLIO_HREF, orders: PAPER_ORDERS_HREF, history: PAPER_HISTORY_HREF, assets: PAPER_ASSETS_HREF };
+const TITLE: Record<PaperTab, string> = { board: "Bảng giá giả lập", overview: "Đặt lệnh giả lập", portfolio: "Danh mục giả lập", orders: "Sổ lệnh giả lập", history: "Lịch sử giả lập", assets: "Tài sản giả lập" };
 
 export function paperTabOf(pathname: string): PaperTab {
   if (pathname === PAPER_BOARD_HREF) return "board";
+  if (pathname === PAPER_PORTFOLIO_HREF) return "portfolio";
   if (pathname === PAPER_ORDERS_HREF) return "orders";
   if (pathname === PAPER_HISTORY_HREF) return "history";
   if (pathname === PAPER_ASSETS_HREF) return "assets";
@@ -110,6 +111,7 @@ function LazyTab<T extends PaperTab>({ tab, account }: { tab: T; account: string
     let alive = true;
     const load: Promise<unknown> = tab === "board" ? getPaperBoard(cachedPaperTab("board", account)?.group ?? PAPER_BOARD_DEFAULT_GROUP, account)
       : tab === "overview" ? getPaper(undefined, account)
+      : tab === "portfolio" ? getPaperPortfolio(account)
       : tab === "orders" ? getPaperOrders("all", undefined, account).then((r) => r.orders)
         : tab === "history" ? getPaperHistory(account, cachedPaperTab("history", account)?.review.period, cachedPaperTab("history", account)?.review.symbol)
           : getPaperAssets(cachedPaperTab("assets", account)?.period ?? PAPER_ASSETS_DEFAULT_PERIOD, account);
@@ -121,12 +123,13 @@ function LazyTab<T extends PaperTab>({ tab, account }: { tab: T; account: string
   if (!data) {
     return error
       ? <LoadError message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />
-      : tab === "assets" ? <AssetsSkeleton /> : tab === "history" ? <HistorySkeleton /> : <TabSkeleton />;
+      : tab === "assets" ? <AssetsSkeleton /> : tab === "portfolio" ? <PortfolioSkeleton /> : tab === "history" ? <HistorySkeleton /> : <TabSkeleton />;
   }
   if (tab === "overview") {
     // Tổng quan không dựng lại khi số mới về (giữ biểu đồ): nhận số mới qua `latest`
     return <PaperOverviewView initial={data as PaperTabData["overview"]} latest={fresh ? data as PaperTabData["overview"] : null} />;
   }
+  if (tab === "portfolio") return <PaperPortfolioView initial={data as PaperTabData["portfolio"]} latest={fresh ? data as PaperTabData["portfolio"] : null} />;
   // Sổ lệnh không có biểu đồ: bản cache rồi bản mới dựng lại một lần (key)
   if (tab === "board") return <PaperBoardView initial={data as PaperTabData["board"]} latest={fresh ? data as PaperTabData["board"] : null} />;
   if (tab === "orders") return <PaperOrdersView key={fresh ? "fresh" : "cache"} initial={data as PaperTabData["orders"]} />;

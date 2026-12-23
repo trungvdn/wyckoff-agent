@@ -5,7 +5,12 @@
 import { useState } from "react";
 import { Card, CardHeader, cx } from "@/components/ui/Card";
 import { fmtCompactVnd, fmtHourMinute, fmtInt, fmtMoney, fmtWeekdayDate, fmtWeight } from "@/lib/format";
+import { withPaperAccount } from "@/lib/api";
+import { PAPER_PORTFOLIO_HREF } from "@/lib/market";
 import type { PaperAssets } from "@/lib/types";
+import { usePaperAccount } from "../PaperAccount";
+import { onPaperTabClick } from "../PaperTabShell";
+import { partCls } from "./colors";
 import { Segmented, Title } from "./parts";
 
 /** Viết đủ tên lớp để Tailwind sinh tiện ích. */
@@ -15,12 +20,6 @@ const TYPE_CLS: Record<string, { stroke: string; bg: string }> = {
   pending: { stroke: "stroke-alloc-pending", bg: "bg-alloc-pending" },
   locked: { stroke: "stroke-alloc-locked", bg: "bg-alloc-locked" },
 };
-const SYMBOL_CLS = [
-  { stroke: "stroke-alloc-1", bg: "bg-alloc-1" }, { stroke: "stroke-alloc-2", bg: "bg-alloc-2" },
-  { stroke: "stroke-alloc-3", bg: "bg-alloc-3" }, { stroke: "stroke-alloc-4", bg: "bg-alloc-4" },
-  { stroke: "stroke-alloc-5", bg: "bg-alloc-5" }, { stroke: "stroke-alloc-6", bg: "bg-alloc-6" },
-];
-const REST_CLS = { stroke: "stroke-faint", bg: "bg-faint" };
 
 const R = 82;
 const C = 2 * Math.PI * R;
@@ -28,10 +27,11 @@ const MAX_INCOMING = 3;
 
 export function AllocationCard({ d, dim }: { d: PaperAssets; dim: boolean }) {
   const a = d.allocation;
+  const account = usePaperAccount();
   const [by, setBy] = useState<"symbol" | "type">("symbol");
   const [active, setActive] = useState<string | null>(null);
   const all = by === "symbol"
-    ? a.by_symbol.map((s, i) => ({ ...s, cls: s.key === "cash" ? TYPE_CLS.locked : s.key === "other" ? REST_CLS : SYMBOL_CLS[i] }))
+    ? a.by_symbol.map((s, i) => ({ ...s, cls: partCls(s.key, i) }))
     : a.slices.map((s) => ({ ...s, cls: TYPE_CLS[s.key] }));
   const slices = all.filter((s) => s.value > 0);
   const hit = slices.find((s) => s.key === active);
@@ -87,6 +87,12 @@ export function AllocationCard({ d, dim }: { d: PaperAssets; dim: boolean }) {
           <Row label="Ba mã lớn nhất chiếm" value={fmtWeight(a.top3_pct)} />
           <Row label="Dư nợ Margin" value={fmtMoney(a.debt ? -a.debt : 0)} tone={a.debt > 0 ? "text-neg" : "text-muted"} />
         </dl>
+        {a.holdings.length > 0 && (
+          <a href={withPaperAccount(PAPER_PORTFOLIO_HREF, account)} onClick={(e) => onPaperTabClick(e, PAPER_PORTFOLIO_HREF)}
+            className="inline-flex min-h-10 items-center justify-center rounded-lg border border-line-strong px-3 text-[13px] font-semibold text-fg no-underline transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-pos">
+            Xem từng mã ở Danh mục
+          </a>
+        )}
         <div className="flex flex-col gap-2 border-t border-line pt-3 text-sm">
           <h3 className="m-0 text-sm font-semibold text-fg">Sắp về tài khoản</h3>
           {d.incoming.length === 0 ? (
