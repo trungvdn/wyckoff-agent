@@ -59,12 +59,14 @@ DEW_CYCLE_TIER = {"master": 3, "manager": 2, "survivor": 1}         # danh hiệ
 CYCLE_RULES = 2             # bản luật của Vòng Quay (cycle_game.RULES), ghi ở `detail` của lượt chơi
 REPLAY_RULES = 2            # bản luật của Bắt Nhịp Sóng (replay_bank.RULES); luật 1 chấm tối đa 50 điểm, luật 2 tính bằng mét
 DUEL_RULES = 2              # bản luật của Đấu Trường Nến Mù (duel_net.RULES); luật 1 là tất tay nên % không so được
+REDFLAG_RULES = 2           # bản luật của Thám Tử (RULES ở web/lib/games/redflag.ts); luật 2 ghim bằng chứng, khó hơn luật 1
 SIGNAL_RULES = 2            # bản luật của Tín Hiệu Vĩ Mô (RULES ở web/lib/games/macroSignal.ts)
 # Lượt theo luật cũ (Vòng Quay gần như ván nào cũng lãi trên 100%; Tín Hiệu Vĩ Mô tính điểm tới hơn 1.000, luật mới tối đa 45)
 # không tính vào kỷ lục, bảng xếp hạng; dòng cũ giữ nguyên
 COMPARABLE = (f"((game <> 'cycle' OR strpos(detail, '\"rules\": {CYCLE_RULES}') > 0) "
               f"AND (game <> 'replay' OR strpos(detail, '\"rules\": {REPLAY_RULES}') > 0) "
               f"AND (game <> 'duel' OR strpos(detail, '\"rules\": {DUEL_RULES}') > 0) "
+              f"AND (game <> 'redflag' OR strpos(detail, '\"rules\": {REDFLAG_RULES}') > 0) "
               f"AND (game <> 'signal' OR strpos(detail, '\"rules\": {SIGNAL_RULES}') > 0))")
 WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
 LEVELS = (
