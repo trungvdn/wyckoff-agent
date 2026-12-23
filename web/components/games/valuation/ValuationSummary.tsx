@@ -1,40 +1,37 @@
 "use client";
 
-// Tổng kết sau 5 doanh nghiệp của Cân Định Giá (#103), cùng kiểu tổng kết Thám Tử: danh hiệu, số câu đúng, Hạt Mầm đếm
-// dần kèm cách tính (câu đúng + thưởng hoàn thành), kỷ lục, danh sách doanh nghiệp kèm bạn chốt và đáp án, dòng xác nhận ví. Pháo giấy khi đúng từ 4 câu hoặc lập kỷ lục.
-import { ArrowRight, BadgeCheck, BookOpen, Check, RotateCcw, Shuffle, Sprout, X } from "lucide-react";
+// Tổng kết sau 5 khách của Cân Định Giá (#103): danh hiệu, Hạt Mầm, số khách cân đúng, số quả mở trung bình, số quả rỗng bắt
+// được, danh sách khách kèm đáp án và bài đọc lại, dòng xác nhận ví. Pháo giấy khi đúng từ 4 khách, hoặc 3 khách mà lập kỷ lục.
+import { ArrowRight, BadgeCheck, BookOpen, Check, Sprout, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
-import { fmtInt } from "@/lib/format";
-import { ROUNDS, VERDICT_SHORT, VERDICT_TONE, rankOf, type CaseResult } from "@/lib/games/valuation";
+import { fmtDec1, fmtInt } from "@/lib/format";
+import { rankOf, verdictMeta, type CaseResult } from "@/lib/games/valuation";
+import { ROUNDS } from "@/lib/games/valuationCases";
 import { useCountUp } from "@/lib/games/useCountUp";
 import { GAMES_HREF, lessonHref } from "@/lib/market";
+import { CompanyIcon } from "./CompanyIcon";
 
 const CONFETTI = ["--color-confetti-gold", "--color-confetti-amber", "--color-confetti-teal", "--color-confetti-silver"];
 
-export function ValuationSummary({ results, score, bonus, practice, best, newRecord, onNewRun, onReplay, receipt }: {
+export function ValuationSummary({ results, caught, total, best, newRecord, onNewRun, receipt }: {
   results: CaseResult[];
-  /** Hạt Mầm từ câu đúng (10 mỗi câu) */
-  score: number;
-  /** Thưởng hoàn thành (0 khi chơi lại bộ đã biết đáp án) */
-  bonus: number;
-  practice: boolean;
+  /** Số lần gõ trúng quả rỗng ruột */
+  caught: number;
+  /** Hạt Mầm của lượt, gồm thưởng tiếp đủ 5 khách */
+  total: number;
   best: number;
   newRecord: boolean;
   onNewRun: () => void;
-  onReplay: () => void;
   receipt?: React.ReactNode;
 }) {
   const correct = results.filter((r) => r.correct).length;
-  const rank = rankOf(correct);
-  const total = practice ? 0 : score + bonus;
-  const shownScore = useCountUp(total, 1000, 250);
-  const shownCorrect = useCountUp(correct, 800, 250);
+  const shown = useCountUp(total, 1000, 250);
 
   useEffect(() => {
-    if (correct < 4 && !newRecord) return;
+    if (correct < 4 && !(newRecord && correct === 3)) return;
     let stopped = false;
     let reset: (() => void) | undefined;
     const timer = window.setTimeout(async () => {
@@ -64,53 +61,32 @@ export function ValuationSummary({ results, score, bonus, practice, best, newRec
             <BadgeCheck className="size-8" aria-hidden />
           </span>
         </span>
-        <p className="m-0 text-xs font-semibold tracking-widest text-muted uppercase">Danh hiệu đạt được</p>
-        <h1 id="valuation-summary" className="m-0 text-[26px] font-bold text-fg sm:text-[30px]">{rank.title}</h1>
-        <p className="m-0 max-w-md text-sm text-fg-2">{rank.hint}</p>
-
-        <dl className="m-0 mt-3 grid w-full max-w-lg grid-cols-3 gap-2">
-          <Stat label="Đoán đúng" value={`${fmtInt(Math.round(shownCorrect))}/${ROUNDS} đúng`} />
-          <Stat label="Hạt Mầm kiếm được" value={fmtInt(Math.round(shownScore))} icon={<Sprout className="size-4 text-pos" aria-hidden />} />
-          <Stat label={newRecord ? "Kỷ lục mới" : "Kỷ lục"} value={fmtInt(best)} tone={newRecord ? "text-medal-gold" : undefined} />
+        <h1 id="valuation-summary" className="m-0 text-[26px] font-bold text-balance text-fg sm:text-[34px]">{rankOf(correct)}</h1>
+        <p className="m-0 flex items-center gap-2 text-[28px] leading-tight font-bold text-pos tabular-nums"><Sprout className="size-7" aria-hidden />+{fmtInt(Math.round(shown))}</p>
+        <p className={cx("m-0 text-sm", newRecord ? "font-semibold text-medal-gold" : "text-muted")}>{newRecord ? "Kỷ lục mới!" : <>Kỷ lục <span className="tabular-nums">{fmtInt(best)}</span></>}</p>
+        <dl className="m-0 mt-2 grid w-full max-w-lg grid-cols-3 gap-2">
+          <Stat label="Khách cân đúng" value={`${fmtInt(correct)}/${fmtInt(ROUNDS)}`} />
+          <Stat label="Quả mở mỗi khách" value={fmtDec1(results.reduce((n, r) => n + r.opened, 0) / Math.max(1, results.length))} />
+          <Stat label="Quả rỗng bắt được" value={fmtInt(caught)} />
         </dl>
-        <p className="m-0 text-[13px] text-fg-2" aria-label="Cách tính Hạt Mầm">
-          {practice ? (
-            "Chơi lại bộ đã biết đáp án: không cộng Hạt Mầm."
-          ) : (
-            <>
-              <b className="font-mono text-fg tabular-nums">{fmtInt(score)}</b> Hạt Mầm ({fmtInt(correct)} câu đúng)
-              {" + "}<b className="font-mono text-fg tabular-nums">{fmtInt(bonus)}</b> Hạt Mầm (Thưởng hoàn thành)
-              {" = "}<b className="font-mono text-medal-gold tabular-nums">{fmtInt(total)}</b>
-            </>
-          )}
-        </p>
         {receipt}
       </div>
 
       <div className="relative border-t border-line px-4 py-4 sm:px-8">
-        <h2 className="m-0 mb-2 text-sm font-semibold text-fg">Doanh nghiệp đã cân</h2>
+        <h2 className="m-0 mb-2 text-sm font-semibold text-fg">Khách đã cân</h2>
         <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
-          {results.map((r, i) => {
-            const c = r.c;
+          {results.map((r) => {
             return (
-              <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-sunken px-3 py-2 text-[13px]">
-                <span className={cx("grid size-6 shrink-0 place-items-center rounded-full", r.correct ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>
-                  {r.correct ? <Check className="size-3.5" aria-hidden /> : <X className="size-3.5" aria-hidden />}
+              <li key={r.c.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-xl bg-sunken px-3 py-2">
+                <span className="grid size-10 place-items-center rounded-xl bg-game-valuation/15 text-game-valuation"><CompanyIcon id={r.c.id} className="size-5" /></span>
+                <span className="min-w-0 text-sm leading-tight">
+                  <b className="flex items-center gap-1.5 text-fg">{r.c.name}{r.correct ? <Check className="size-4 shrink-0 text-pos" aria-label="Cân đúng" /> : <X className="size-4 shrink-0 text-neg" aria-label="Cân sai" />}</b>
+                  <Link href={lessonHref("co-ban", r.c.read.id)} className="inline-flex min-h-8 items-center gap-1.5 text-[13px] text-muted hover:text-fg"><BookOpen className="size-3.5 shrink-0" aria-hidden />{r.c.read.title}</Link>
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="font-semibold text-fg">{i + 1}. {c.companyAlias}</span>
-                  <span className="text-muted"> · {c.industry}</span>
+                <span className="text-right text-sm leading-tight">
+                  <b className={cx("block", verdictMeta(r.truth).text)}>{verdictMeta(r.truth).label}</b>
+                  {!r.correct && <span className="text-[13px] text-muted">bạn chốt {verdictMeta(r.choice).label}</span>}
                 </span>
-                <span className="flex items-center gap-1.5 text-xs text-muted">
-                  Bạn chọn
-                  <b className={cx("rounded-md border px-1.5 py-0.5", r.choice ? cx(VERDICT_TONE[r.choice].text, VERDICT_TONE[r.choice].border) : "border-line text-faint")}>{r.choice ? VERDICT_SHORT[r.choice] : "Hết giờ"}</b>
-                  Đáp án
-                  <b className={cx("rounded-md border px-1.5 py-0.5", VERDICT_TONE[c.correctVerdict].text, VERDICT_TONE[c.correctVerdict].border)}>{VERDICT_SHORT[c.correctVerdict]}</b>
-                </span>
-                <span className="font-mono text-xs text-muted tabular-nums">+{fmtInt(r.points)}</span>
-                <Link href={lessonHref("co-ban", c.lesson.id)} className="inline-flex min-h-8 w-full items-center gap-1.5 rounded-md border border-game-accent/40 px-2.5 text-xs font-semibold text-fg hover:border-game-accent sm:w-auto">
-                  <BookOpen className="size-3.5 text-game-accent" aria-hidden />{c.lesson.title}
-                </Link>
               </li>
             );
           })}
@@ -119,20 +95,17 @@ export function ValuationSummary({ results, score, bonus, practice, best, newRec
 
       <div className="relative flex flex-wrap items-center justify-center gap-2 border-t border-line px-4 py-4 sm:justify-end sm:px-8">
         <Link href={GAMES_HREF} className="inline-flex h-11 items-center px-3 text-sm font-semibold text-fg-2 hover:text-fg">Trò chơi khác</Link>
-        <Button variant="ghost" onClick={onReplay} className="inline-flex items-center gap-2"><RotateCcw className="size-4" aria-hidden />Chơi lại bộ này</Button>
-        <Button autoFocus onClick={onNewRun} className="inline-flex items-center gap-2">
-          <Shuffle className="size-4" aria-hidden />Bộ doanh nghiệp mới <ArrowRight className="size-4" aria-hidden />
-        </Button>
+        <Button autoFocus onClick={onNewRun} className="inline-flex items-center gap-2">Năm khách mới <ArrowRight className="size-4" aria-hidden /></Button>
       </div>
     </section>
   );
 }
 
-function Stat({ label, value, icon, tone }: { label: string; value: string; icon?: React.ReactNode; tone?: string }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col items-center gap-0.5 rounded-lg border border-line bg-raised px-2 py-2.5">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className={cx("m-0 flex items-center gap-1 font-mono text-xl font-bold tabular-nums", tone ?? "text-fg")}>{icon}{value}</dd>
+      <dd className="m-0 font-mono text-xl font-bold text-fg tabular-nums">{value}</dd>
     </div>
   );
 }
