@@ -11,7 +11,7 @@ import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
 import type { ArcadeLobby, GameBoard, InventoryItem, PlayResult, SeedWallet } from "./games/arcade";
-import type { CycleHome, CycleRun, Weights } from "./games/cycle";
+import type { CycleHome, CycleRun, PhaseId, ShockChoice, Weights } from "./games/cycle";
 import type { DrillBrief, DrillOrderInput, DrillScore } from "./games/order";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
@@ -794,9 +794,14 @@ export function startCycle() {
   return request<CycleRun>(`${base()}/api/games/cycle/start`, jsonBody("POST", {}));
 }
 
-/** Chốt tỷ trọng một quý; server tính NAV, trả kết quả quý và bản tin quý sau (409 khi quý đã chốt). */
-export function allocateCycle(id: string, quarter: number, weights: Weights) {
-  return request<CycleRun>(`${base()}/api/games/cycle/${enc(id)}/allocate`, jsonBody("POST", { quarter, weights }));
+/** Chốt tỷ trọng một quý kèm pha đoán; server tính NAV, trả kết quả quý và bản tin quý sau, hoặc `shock` đang chờ chọn (409 khi quý đã chốt). */
+export function allocateCycle(id: string, quarter: number, weights: Weights, guess: PhaseId | null) {
+  return request<CycleRun>(`${base()}/api/games/cycle/${enc(id)}/allocate`, jsonBody("POST", { quarter, weights, guess }));
+}
+
+/** Chọn cách xử lý cú sốc giữa quý; quá 10 giây theo giờ server thì server coi là giữ nguyên. */
+export function resolveCycleShock(id: string, quarter: number, choice: ShockChoice) {
+  return request<CycleRun>(`${base()}/api/games/cycle/${enc(id)}/shock`, jsonBody("POST", { quarter, choice }));
 }
 
 export function getExercises(courseId: string) {

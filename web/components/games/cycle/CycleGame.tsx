@@ -1,31 +1,38 @@
 "use client";
 
-// Vòng Quay Khủng Hoảng (#103): sảnh chờ -> 8 quý (bản tin vĩ mô, phân bổ 4 lớp tài sản, kết quả quý) -> tổng kết.
-// Server (wyckoff/cycle_game.py) giữ chuỗi sự kiện và lợi suất, tự tính NAV, ghi Hạt Mầm vào sổ chung khi hết ván;
-// trình duyệt chỉ gửi tỷ trọng từng quý và hiển thị (docs/games.md#vòng-quay-khủng-hoảng).
-import { useEffect, useState } from "react";
-import { ApiError, allocateCycle, getCycle, startCycle } from "@/lib/api";
+// Vòng Quay Khủng Hoảng (#103): sảnh chờ -> 8 quý (đọc tin, đoán pha, chia vốn, có thể gặp cú sốc, kim quay, kết quả) -> tổng
+// kết. Server (wyckoff/cycle_game.py) giữ chuỗi sự kiện, cú sốc và lợi suất, tự tính NAV và giờ của cú sốc, ghi Hạt Mầm khi
+// hết ván; trình duyệt chỉ gửi pha đoán, tỷ trọng, lựa chọn và hiển thị (docs/games.md#vòng-quay-khủng-hoảng).
+import { MotionConfig } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, allocateCycle, getCycle, resolveCycleShock, startCycle } from "@/lib/api";
 import { refreshSeedWallet } from "@/lib/games/arcade";
-import { EQUAL_WEIGHTS, type CycleHome, type CycleRun, type Weights } from "@/lib/games/cycle";
-import { AllocationStation } from "./AllocationStation";
+import { EQUAL_WEIGHTS, type CycleHome, type CycleNews, type CycleRun, type PhaseId, type ShockChoice, type Weights } from "@/lib/games/cycle";
 import { CycleHud } from "./CycleHud";
 import { CycleLobby } from "./CycleLobby";
 import { CycleSummary } from "./CycleSummary";
-import { MacroNewsCard } from "./MacroNewsCard";
-import { QuarterRecap } from "./QuarterRecap";
+import { CycleWheel, SPIN_MS } from "./CycleWheel";
+import { FundTowers } from "./FundTowers";
+import { NewsPanel, ResultPanel } from "./NewsPanel";
+import { ShockDialog } from "./ShockDialog";
 
-type Phase = "lobby" | "allocate" | "recap" | "summary";
+type Stage = "lobby" | "play" | "spin" | "result" | "summary";
 
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Không kết nối được máy chủ, thử lại sau.");
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function CycleGame() {
-  const [phase, setPhase] = useState<Phase>("lobby");
+  const [stage, setStage] = useState<Stage>("lobby");
   const [home, setHome] = useState<CycleHome | null>(null);
   const [run, setRun] = useState<CycleRun | null>(null);
+  // Bản tin của quý đang chơi: chốt xong server đã trả bản tin quý sau, nên giữ riêng tới khi bấm sang quý
+  const [news, setNews] = useState<CycleNews | null>(null);
   const [weights, setWeights] = useState<Weights>(EQUAL_WEIGHTS);
+  const [guess, setGuess] = useState<PhaseId | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seedsTotal, setSeedsTotal] = useState<number | null>(null);
+  const wheel = useRef<HTMLDivElement>(null);
 
   const loadHome = async (signal?: AbortSignal) => {
     const h = await getCycle(signal);
@@ -41,15 +48,33 @@ export function CycleGame() {
     return () => ctl.abort();
   }, []);
 
+  // Sang quý mới hoặc sang màn khác thì về đầu trang; lúc quay thì đưa vòng quay vào giữa màn hình điện thoại
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [phase, run?.quarter]);
+    if (stage === "result") return;
+    const behavior = calm() ? "auto" : "smooth";
+    if (stage === "spin") {
+      if (window.innerWidth < 1024) wheel.current?.scrollIntoView({ block: "center", behavior });
+    } else window.scrollTo({ top: 0, behavior });
+  }, [stage]);
+
+  useEffect(() => {
+    if (stage !== "spin") return;
+    const id = window.setTimeout(() => setStage("result"), calm() ? 0 : SPIN_MS);
+    return () => window.clearTimeout(id);
+  }, [stage]);
 
   const enter = (r: CycleRun) => {
     setRun(r);
-    setWeights(r.quarter === 0 ? EQUAL_WEIGHTS : r.weights);
+    setNews(r.news);
+    setWeights(r.weights);
+    setGuess(r.shock?.guess ?? null);
     setError(null);
-    setPhase(r.finished ? "summary" : "allocate");
+    setStage(r.finished ? "summary" : "play");
+  };
+
+  const retryHome = () => {
+    setError(null);
+    loadHome().catch((e) => setError(message(e)));
   };
 
   const start = async () => {
@@ -65,22 +90,24 @@ export function CycleGame() {
     }
   };
 
-  const confirm = async () => {
-    if (!run?.news) return;
+  /** Gửi một bước của quý: chốt tỷ trọng, hoặc cách xử lý cú sốc. Chưa có kết quả (gặp cú sốc) thì ở lại bàn chơi. */
+  const send = async (call: () => Promise<CycleRun>) => {
     setBusy(true);
     setError(null);
     try {
-      const next = await allocateCycle(run.id, run.news.quarter, weights);
+      const next = await call();
       setRun(next);
+      setWeights(next.weights);
+      if (next.shock) return;
       if (next.seeds_total != null) setSeedsTotal(next.seeds_total);
       if (next.finished) void refreshSeedWallet();     // ví Hạt Mầm, Giọt Sương ở thanh trên cùng
-      setPhase("recap");
+      setStage("spin");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         // Quý đã chốt ở tab khác: tải lại ván đang dở
         const h = await loadHome().catch(() => null);
         if (h?.active) enter(h.active);
-        else setPhase("lobby");
+        else setStage("lobby");
       }
       setError(message(e));
     } finally {
@@ -88,52 +115,55 @@ export function CycleGame() {
     }
   };
 
+  if (stage === "lobby" || !run || (stage !== "summary" && !news)) {
+    return <CycleLobby home={home} busy={busy} error={error} onRetry={retryHome} onStart={start} onResume={() => home?.active && enter(home.active)} />;
+  }
+  if (stage === "summary" && run.finished) {
+    return <CycleSummary run={run} seedsTotal={seedsTotal} busy={busy} error={error} onNew={start} />;
+  }
+
+  const last = run.history[run.history.length - 1];
+  const done = stage === "result" && last ? last : null;
+  const settled = stage !== "play";
+  const current = news?.quarter ?? run.quarters;
   const next = () => {
-    if (!run) return;
-    if (run.finished) {
-      setPhase("summary");
+    if (!done) {
+      void send(() => allocateCycle(run.id, current, weights, guess));
+    } else if (run.finished) {
+      setStage("summary");
       loadHome().catch(() => {});
     } else {
-      setPhase("allocate");
+      setNews(run.news);
+      setGuess(null);
+      setStage("play");
     }
   };
 
-  const toLobby = async () => {
-    setPhase("lobby");
-    await loadHome().catch(() => {});
-  };
-
-  if (phase === "lobby" || !run) {
-    return (
-      <div className="flex flex-col gap-3">
-        <CycleLobby home={home} busy={busy} onStart={start} onResume={() => home?.active && enter(home.active)} />
-        {error && <p role="alert" className="m-0 text-center text-sm text-neg">{error}</p>}
-      </div>
-    );
-  }
-
-  if (phase === "summary" && run.finished) {
-    return <CycleSummary run={run} seedsTotal={seedsTotal} busy={busy} onNew={start} />;
-  }
-
-  const recap = phase === "recap" ? run.history[run.history.length - 1] : undefined;
   return (
-    <div className="flex flex-col gap-4">
-      <CycleHud run={run} current={recap ? recap.quarter : (run.news?.quarter ?? run.quarters)} />
-      {/* Kết quả quý hiện trong popup; bàn phân bổ phía sau khóa (busy) tới khi sang quý sau */}
-      {recap && <QuarterRecap key={recap.quarter} run={run} q={recap} onNext={next} />}
-      {run.news ? (
-        <div className="grid gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-5"><MacroNewsCard news={run.news} prev={run.history[run.news.quarter - 2]} /></div>
-          <div className="lg:col-span-7">
-            <AllocationStation weights={weights} onChange={setWeights} previous={run.weights} nav={run.nav}
-              quarter={run.news.quarter} busy={busy || !!recap} error={error} onConfirm={confirm} />
+    <MotionConfig reducedMotion="user">
+      <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3">
+        <CycleHud run={run} shown={stage === "spin" ? run.history.slice(0, -1) : run.history} current={current} />
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <div className="lg:col-start-2">
+            {done ? <ResultPanel key={done.quarter} q={done} /> : news && <NewsPanel news={news} />}
+          </div>
+          <div ref={wheel} className="grid lg:col-start-1 lg:row-span-2 lg:row-start-1">
+            <CycleWheel stage={stage === "result" || stage === "spin" ? stage : "play"} history={run.history} guess={guess} onGuess={setGuess} />
+          </div>
+          <div className="flex lg:col-start-2">
+            <FundTowers weights={weights} onChange={setWeights} locked={settled || busy || !!run.shock} busy={busy || stage === "spin"} result={done}
+              label={done ? (run.finished ? "Xem tổng kết" : `Sang quý ${done.quarter + 1}`) : `Chốt quý ${current}`} error={run.shock ? null : error} onNext={next} />
           </div>
         </div>
-      ) : null}
-      <button type="button" onClick={toLobby} className="mx-auto cursor-pointer py-2 text-xs text-muted underline decoration-dotted underline-offset-[3px] hover:text-fg">
-        Về sảnh (ván được giữ lại)
-      </button>
-    </div>
+        <button type="button" onClick={() => { setStage("lobby"); loadHome().catch(() => {}); }}
+          className="mx-auto min-h-11 cursor-pointer px-3 text-[13px] text-muted underline decoration-dotted underline-offset-[3px] hover:text-fg">
+          Về sảnh (ván được giữ lại)
+        </button>
+        {run.shock && !settled && (
+          <ShockDialog shock={run.shock} busy={busy} error={error}
+            onChoose={(c: ShockChoice) => { if (!busy) void send(() => resolveCycleShock(run.id, current, c)); }} />
+        )}
+      </div>
+    </MotionConfig>
   );
 }
