@@ -41,7 +41,8 @@ export function PageTitle() {
   // Hôm nay tự vẽ h1 là câu kết luận của phiên (TodayView)
   // Lọc cổ phiếu tự vẽ h1 trong toolbar cùng bộ lọc đã lưu và phiên quét (ScreenerView)
   // Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính có HUD riêng mang tên trò chơi: bỏ tiêu đề lớn để bàn chơi vừa một màn hình
-  const title = pathname === TODAY_HREF || pathname === SCREENER_HREF || isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) || pathname === REPLAY_GAME_HREF || pathname === REDFLAG_GAME_HREF || pathname === DUEL_GAME_HREF || pathname === PULSE_GAME_HREF || pathname === CYCLE_GAME_HREF || pathname === VALUATION_GAME_HREF || pathname === GOVERNOR_GAME_HREF || pathname === SIGNAL_GAME_HREF || pathname === ORDER_GAME_HREF || pathname === GAMES_HREF ? null : menuTitle(pathname);
+  // Hành trình tự vẽ h1 cùng hàng số nhiệm vụ, XP, Ngọc (JourneyView)
+  const title = pathname === TODAY_HREF || pathname === SCREENER_HREF || isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) || pathname === REPLAY_GAME_HREF || pathname === REDFLAG_GAME_HREF || pathname === DUEL_GAME_HREF || pathname === PULSE_GAME_HREF || pathname === CYCLE_GAME_HREF || pathname === VALUATION_GAME_HREF || pathname === GOVERNOR_GAME_HREF || pathname === SIGNAL_GAME_HREF || pathname === ORDER_GAME_HREF || pathname === GAMES_HREF || pathname === JOURNEY_HREF ? null : menuTitle(pathname);
   if (!title) return null;
   // Trang một mã (Phân tích cơ bản, Phương pháp Wyckoff): ô mã, Theo dõi nằm bên phải cùng hàng với tiêu đề (không chiếm hàng riêng)
   if (isStocksPage(pathname) && pathname !== STOCKS_HREF) {

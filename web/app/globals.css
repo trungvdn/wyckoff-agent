@@ -103,16 +103,10 @@
   --color-stage-top: #0F172A;       /* sân khấu nhân vật 3D (AvatarStage): nền gradient tối, cả giao diện Sáng */
   --color-stage-mid: #0D191E;
   --color-stage-bottom: #020617;
-  /* Hành trình đầu tư (#95): đường mòn nút tròn 3D trên nền brand-bg, luôn tối, cả giao diện Sáng */
-  --color-journey-done: #10B981;        /* chặng đang làm, đã xong, đoạn đường đã đi, nút Tiếp tục */
-  --color-journey-done-deep: #047857;   /* đế 3D (viền dưới dày) của nút xanh ngọc */
-  --color-journey-gold: #F59E0B;        /* rương kho báu, nút Nhận thưởng, Sao kinh nghiệm */
-  --color-journey-gold-deep: #B45309;   /* đế 3D của rương và nút vàng */
-  --color-journey-path: #334155;        /* đoạn đường chưa đi (nét đứt), nền vòng tiến độ */
-  --color-journey-locked: #1E293B;      /* mặt nút chặng đang khóa */
-  --color-journey-locked-deep: #020617; /* đế 3D của nút đang khóa */
-  --color-journey-locked-fg: #64748B;   /* biểu tượng, chữ của chặng đang khóa */
-  --color-journey-dot: rgb(148 163 184 / 0.14);  /* lưới chấm mờ của nền đường mòn */
+  /* Xanh ngọc, vàng của Hành trình bản đầu (#95), còn dùng ở /cua-hang, bong bóng Cáo Mầm nền tối, thẻ chứng nhận */
+  --color-journey-part: #287C72;        /* Hành trình: ô nhiệm vụ làm dở, ngày có 1 hoạt động; tối thiểu 3:1 với nền raised */
+  --color-journey-done: #10B981;        /* nút trang Cửa hàng, viền bong bóng Cáo Mầm */
+  --color-journey-gold: #F59E0B;        /* thanh tiêu chí chưa đạt ở thẻ chứng nhận */
   /* Giấy chứng nhận (#104, components/certificates/): mặt bằng nền navy tối, giữ nguyên ở giao diện Sáng như tấm bằng in */
   --color-cert-navy: #0B1424;     /* nền giữa tấm bằng, ô mã QR */
   --color-cert-deep: #070B14;     /* mép tấm bằng */
@@ -328,25 +322,6 @@
   }
   @keyframes ladder-down {
     from { background-color: rgb(239 68 68 / 0.55); }
-  }
-  /* Hành trình đầu tư (#95): bong bóng Bắt đầu nhún nhảy, rương đã mở khóa lắc nhẹ, rương đích tỏa hào quang */
-  --animate-journey-bob: journey-bob 1.6s ease-in-out infinite;
-  @keyframes journey-bob {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-6px); }
-  }
-  --animate-journey-wiggle: journey-wiggle 2.4s ease-in-out infinite;
-  @keyframes journey-wiggle {
-    0%, 70%, 100% { rotate: 0deg; }
-    76% { rotate: -9deg; }
-    82% { rotate: 8deg; }
-    88% { rotate: -5deg; }
-    94% { rotate: 3deg; }
-  }
-  --animate-journey-glow: journey-glow 2.4s ease-in-out infinite;
-  @keyframes journey-glow {
-    0%, 100% { opacity: 0.45; transform: scale(0.92); }
-    50% { opacity: 0.9; transform: scale(1.08); }
   }
   /* Linh vật Cáo Mầm (MamMascot, prop animate): lơ lửng nhẹ lên xuống */
   --animate-mascot-float: mascot-float 3.2s ease-in-out infinite;
@@ -1022,6 +997,7 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-ceiling: #9333EA;
     --color-notice-info: #2563EB;
     --color-notice-warn: #B45309;
+    --color-journey-part: #3B9488;
     --color-notice-journey: #7C3AED;
     --color-notice-account: #0E7490;
     --color-attn: #1D4ED8;

@@ -3,7 +3,7 @@ import { cx } from "@/components/ui/Card";
 
 type Size = "xs" | "sm" | "md" | "lg";
 
-/** Chiều cao ảnh theo chỗ dùng (px): `xs` ảnh đại diện tin nhắn, `sm` dòng thông báo, `md` cạnh nút chặng ở Hành trình,
+/** Chiều cao ảnh theo chỗ dùng (px): `xs` ảnh đại diện tin nhắn, `sm` dòng thông báo, `md` cạnh nội dung,
  *  `lg` màn hình trống và hộp chúc mừng. Ảnh gốc 384×480 nên rộng = 0,8 × cao. */
 const HEIGHTS: Record<Size, number> = { xs: 28, sm: 56, md: 84, lg: 144 };
 
@@ -14,7 +14,7 @@ const RATIO = 384 / 480;
 
 /** Linh vật Cáo Mầm của Paper2Pro: cáo trắng đeo kính, mầm hai lá trên đầu, cầm máy tính bảng biểu đồ.
  *  `animate` lơ lửng nhẹ (tắt khi người dùng chọn giảm chuyển động); `speechBubble` hiện bong bóng lời thoại bên cạnh
- *  (`bubbleSide` chọn phía), `tone="dark"` cho nền luôn tối như Hành trình đầu tư. Ảnh mang tính trang trí (`alt=""`),
+ *  (`bubbleSide` chọn phía), `tone="dark"` cho nền luôn tối như trang Cửa hàng. Ảnh mang tính trang trí (`alt=""`),
  *  lời thoại là chữ thật để trình đọc màn hình đọc được. */
 export function MamMascot({ size = "md", animate = false, speechBubble, bubbleSide = "right", tone = "auto", className }: {
   size?: Size;
