@@ -7,7 +7,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Không dùng tiền thật, không khuyến nghị mua bán (bất biến 6): trò chơi chỉ rèn mắt đọc cung cầu theo Wyckoff và kỷ luật. Màn hình chơi ghi rõ "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán".
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
-- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng, Thám Tử, Thống Đốc, Tín Hiệu Vĩ Mô và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Vòng Quay từ luật bản 2 (23/12/2026) hiện kết quả ngay trên vòng quay; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân.
+- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng, Thám Tử, Thống Đốc và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt; Vòng Quay từ luật bản 2 (23/12/2026) hiện kết quả ngay trên vòng quay; Cân Định Giá từ 23/12/2026 hiện kết quả ngay trên chiếc cân.
 
 ## Mười ba trò chơi
 
@@ -21,7 +21,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, đoán pha trên vòng quay, chia vốn vào 4 lớp tài sản, xử lý cú sốc 10 giây, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
 | 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: mở từng quả cân là chỉ số của doanh nghiệp hư cấu, gõ búa tìm quả rỗng ruột, chốt Rẻ / Hợp lý / Đắt, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
 | 11 | Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất | Điều hành lãi suất qua 6 quý giữ GDP, CPI, tỷ giá trong vùng an toàn; biến cố ngẫu nhiên hoặc khủng hoảng 2008, 2022, [mục dưới](#thống-đốc-ngân-hàng) | Đang mở, `/tro-choi/thong-doc` |
-| 12 | Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? | 5 bản tin vĩ mô khẩn, chọn 1 trong 3 nhóm ngành hưởng lợi mạnh nhất trong 45 giây, xem chuỗi truyền dẫn, điểm Combo Streak, [mục dưới](#tín-hiệu-vĩ-mô) | Đang mở, `/tro-choi/tin-hieu-vi-mo` |
+| 12 | Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? | Đọc tin, cắm cờ đoán thuyền ngành nào nổi, thuyền nào chìm theo thứ nó thu và trả, tránh tin nhiễu, rồi thả sóng qua 5 chặng, [mục dưới](#tín-hiệu-vĩ-mô) | Đang mở, `/tro-choi/tin-hieu-vi-mo` |
 | 13 | Thử Thách Bản Lĩnh Vào Lệnh | Tactical Order Simulator: 3 lệnh mỗi ván (phiên ATO, liên tục, ATC), chọn Mua/Bán, LO/ATO/ATC/MP, giá, khối lượng, Tiền mặt hay Margin và luận điểm trong 60 giây, chấm 4 trụ cột, [mục dưới](#thử-thách-bản-lĩnh-vào-lệnh) | Đang mở, `/tro-choi/ban-linh-vao-lenh` |
 | 3 | Thám tử Composite Man | Đánh dấu SC, AR, ST, Spring theo thứ tự trên biểu đồ trước khi hết giờ, đối chiếu engine (dùng lại bài tập đánh dấu `wyckoff/exercises.py`) | Sắp ra mắt |
 | 4 | Đọc vị dòng tiền | Giá bị che, chỉ thấy khối lượng và biên độ nến: đoán phiên tiếp theo cung hay cầu thắng | Sắp ra mắt |
@@ -492,24 +492,43 @@ Hạt Mầm cộng vào ví chung ở server qua `POST /api/games/plays` (`game 
 
 ## Tín Hiệu Vĩ Mô
 
-Sóng Ngành Nào Lên? Kế hoạch duyệt ngày 08/12/2026 (người dùng gọi thưởng là "Hạt Vàng"; dùng Hạt Mầm của ví chung). Trang `/tro-choi/tin-hieu-vi-mo`, chạy hết ở trình duyệt, không gọi mạng khi chơi.
+Sóng Ngành Nào Lên? Bản đầu duyệt ngày 08/12/2026; **luật thuyền ngành** duyệt theo mockup ngày 23/12/2026, nhánh `improve/103-tin-hieu-thuyen-nganh`. Trang `/tro-choi/tin-hieu-vi-mo`, chạy hết ở trình duyệt, chỉ gửi kết quả ván lên ví chung. Kết quả từng chặng hiện ngay trên bàn chơi, không dùng popup chung.
 
-**Luật** (`web/lib/games/macroSignal.ts`): 5 vòng, 45 giây mỗi vòng. Mỗi vòng là một "Bản tin vĩ mô khẩn" kèm 3–4 chỉ số có mũi tên tăng, giảm; người chơi chọn 1 trong 3 nhóm ngành hưởng lợi trực tiếp và mạnh nhất (`[1]` `[2]` `[3]`, `P` tạm dừng, `Enter` sang vòng sau). Hết giờ tính là sai. Câu đúng được 100 điểm nhân hệ số Combo Streak (×1, ×1,5, ×2, ×2,5, ×3 theo số câu đúng liên tiếp) cộng 2 điểm mỗi giây còn lại; sai mất chuỗi. Hạt Mầm: +7 mỗi câu đúng, đúng đủ 5/5 thêm +10 và danh hiệu "Nhà Chiến Lược Vĩ Mô" (tối đa 45). Danh hiệu khác: 3–4 câu đúng "Nhà Phân Tích Vĩ Mô", ít hơn "Người Đọc Tin Tập Sự". Thứ tự 3 nhóm ngành trộn mỗi ván. Kỷ lục điểm ở `mamola.signal.best`, bản tin đã gặp ở `mamola.signal.seen` (ưu tiên bản tin chưa gặp).
+Vì sao đổi: bản đầu có 8 bản tin, mỗi tin ứng với đúng một nhóm ngành và tiêu đề gần như nói luôn đáp án, nên chơi hai ván là thuộc; chuỗi truyền dẫn chỉ để đọc sau khi đã trả lời.
 
-**Bản tin** (`web/lib/games/macroSignalCases.ts`): 8 bản tin minh họa (NHNN hạ lãi suất → Bất động sản; USD/VND tăng → Xuất khẩu & Dệt may; CPI vượt trần → Tiêu dùng thiết yếu; PMI Mỹ, EU vượt 50 → Cảng biển & Logistics; nới hạn mức tín dụng → Ngân hàng; giá dầu Brent tăng → Dầu khí; lãi suất tiết kiệm thấp, nâng hạng → Chứng khoán; đầu tư công tăng → Xây dựng & Vật liệu). Mỗi bản tin có chuỗi truyền dẫn 4 mắt xích, nhãn kiến thức, một dòng bài học và lý do hai nhóm còn lại chưa phải đáp án. Số liệu minh họa, không phải số của một kỳ công bố; không có mã cổ phiếu, không khuyến nghị mua bán.
+### Luật
 
-**Giao diện** (`web/components/games/signal/`), màu chủ đề `--color-game-signal`: Briefing (3 bước chơi, bảng hệ số Combo, luật Hạt Mầm, kỷ lục); Arena gồm thanh trạng thái (điểm, Combo Streak, ví, đồng hồ, 5 ô vòng), bản tin bên trái (khoảng 60%), 3 nút ngành bên phải (điện thoại: thanh 3 nút dính đáy); sau khi chốt, nút đáp án và nút đã chọn có nhãn chữ (không chỉ màu), khung chuỗi truyền dẫn hiện từng mắt xích bên dưới. Debriefing: danh hiệu, điểm, Hạt Mầm, câu đúng, Combo dài nhất, nhật ký 5 bản tin, nút chơi ván mới, về Sảnh.
+- **Bốn thứ đổi giá:** lãi vay, đô la, dầu, đơn hàng. Tin không nói thẳng nó đẩy thứ nào, người chơi tự suy ra.
+- **Tám thuyền ngành**, mỗi chặng có 6. Mỗi thuyền ghi rõ thứ nó **thu** và thứ nó **trả**, hai biểu tượng là nhiều. Thu thứ đang đắt lên thì nổi, trả thứ đang đắt lên thì chìm; nhiều tin cùng chặng thì cộng lại, có khi bù nhau.
+- **Cắm 1 tới 3 cờ** đoán nổi hoặc chìm, rồi thả sóng: từng tin chạy một, mặt biển dâng hạ theo. Đúng hướng được Hạt Mầm bằng độ mạnh của thuyền; sai hướng hoặc thuyền đứng yên mất một trong 3 mạng. Hết mạng thì chuyến đi dừng, Hạt Mầm đã hái vẫn giữ.
+- **Năm chặng** (`STAGES`): một tin; một tin đẩy hai thứ; một tin và một tin nhiễu; hai tin; hai tin và một tin nhiễu. Tin nhiễu (tin đồn không nguồn, báo cũ chia sẻ lại) không đẩy gì.
+- **Thưởng:** về bến nguyên 3 mạng thêm 10, tối đa 45 mỗi ván. Danh hiệu: nguyên mạng và hái từ 85% "Thuyền Trưởng Vĩ Mô", từ 60% "Hoa Tiêu Vững Tay", ít hơn "Thủy Thủ Tập Sự", hết mạng "Đắm giữa dòng tin". Không có đồng hồ.
+- **Hệ thống sẽ cắm gì:** sau mỗi chặng hiện ba thuyền chạy mạnh nhất (`bestFlags`) kèm lý do theo luật cố định (`reasonOf`), không dùng LLM.
 
-Hạt Mầm cộng vào ví chung ở server qua `POST /api/games/plays` (`game = "signal"`, `PLAY_MAX` 45, `DAILY_PLAYS` 10); điểm của bảng xếp hạng là điểm của ván.
+Tin là hư cấu; quan hệ thu, trả giản lược để dạy cơ chế, không phải mô hình của từng doanh nghiệp. Không có mã cổ phiếu, không khuyến nghị mua bán.
+
+Hạt Mầm trung bình mỗi ván (`web/lib/macroSignal.test.mjs` giữ các ngưỡng chính):
+
+| Cách chơi | Hạt Mầm |
+|---|---|
+| Đọc đúng hết | khoảng 36 |
+| Tin cả tin nhiễu | khoảng 26 |
+| Mỗi chặng chỉ cắm một cờ | khoảng 21 |
+| Bấm bừa | dưới 5, gần như luôn đắm |
+
+Hạt Mầm cộng vào ví chung qua `POST /api/games/plays` (`game = "signal"`, `PLAY_MAX` 45, `DAILY_PLAYS` 10), điểm xếp hạng là Hạt Mầm của ván. **Ván của luật cũ** (điểm Combo tới hơn 1.000) giữ nguyên trong database nhưng không vào kỷ lục và Bảng Vàng: `detail.rules = 2` (`SIGNAL_RULES`, `COMPARABLE` ở `wyckoff/arcade.py`). Kỷ lục trên máy ở `mamola.signal.best2`, tin đã gặp ở `mamola.signal.seen2`.
 
 ### File
 
 | File | Vai trò |
 |---|---|
-| `web/lib/games/macroSignalCases.ts` | 8 bản tin, danh mục nhóm ngành `SECTORS`, kiểu `SignalCase`, `Indicator` |
-| `web/lib/games/macroSignal.ts` | Luật, `resolveRound`, hệ số Combo, Hạt Mầm, danh hiệu, chọn bộ, kỷ lục, định dạng chỉ số |
-| `web/components/games/signal/SignalGame.tsx` | Điều phối: briefing, vòng, đồng hồ, tạm dừng, phím tắt, gửi kết quả lên ví |
-| `web/components/games/signal/SignalBriefing.tsx`, `SignalHud.tsx`, `BulletinCard.tsx`, `SectorChoices.tsx`, `TransmissionChain.tsx`, `SignalDebrief.tsx` | Briefing, thanh trạng thái, bản tin, 3 nút ngành, chuỗi truyền dẫn, tổng kết |
+| `web/lib/games/macroSignalCases.ts` | Luật, đội thuyền, tin tức, chọn ván; không import để `node --test` chạy được |
+| `web/lib/games/macroSignal.ts` | Kết quả ván, danh hiệu, thưởng, kỷ lục |
+| `web/lib/macroSignal.test.mjs` | Test luật và độ cân bằng (`npm run test:unit`) |
+| `web/components/games/signal/SignalGame.tsx` | Điều phối các chặng, thả sóng, gửi kết quả lên ví |
+| `web/components/games/signal/SeaRow.tsx` | Mặt biển và thuyền, vẽ bằng requestAnimationFrame (màu `--color-sea-*`) |
+| `web/components/games/signal/NewsStrip.tsx`, `BoatCell.tsx`, `StageResult.tsx`, `icons.tsx` | Tin, ô thuyền và nút cắm cờ, kết quả chặng, biểu tượng |
+| `web/components/games/signal/SignalLobby.tsx`, `SignalSummary.tsx` | Sảnh, tổng kết |
 | `web/app/tro-choi/tin-hieu-vi-mo/page.tsx` | Trang |
 
 ## Thử Thách Bản Lĩnh Vào Lệnh

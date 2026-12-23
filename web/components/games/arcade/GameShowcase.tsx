@@ -73,9 +73,9 @@ const CARDS: Card[] = [
   { id: "governor", name: "Thống Đốc Ngân Hàng", tagline: "Cân Bằng Lãi Suất", skill: "Chính sách tiền tệ 6 quý", duration: "4 phút", level: "Thực tập sinh", cta: "Nhậm chức",
     reward: "Tối đa +50", href: GOVERNOR_GAME_HREF, icon: Landmark, theme: THEME.governor, preview: "governor",
     record: (s) => (s.plays ? `Kỷ lục ${fmtInt(s.best)} · ${fmtInt(s.plays)} nhiệm kỳ` : "Chưa nhậm chức") },
-  { id: "signal", name: "Tín Hiệu Vĩ Mô", tagline: "Sóng Ngành Nào Lên?", skill: "Truyền dẫn vĩ mô tới ngành", duration: "4 phút", level: "Tân thủ", cta: "Đọc bản tin",
+  { id: "signal", name: "Tín Hiệu Vĩ Mô", tagline: "Sóng Ngành Nào Lên?", skill: "Truyền dẫn vĩ mô tới ngành", duration: "4 phút", level: "Tân thủ", cta: "Ra khơi",
     reward: "Tối đa +45", href: SIGNAL_GAME_HREF, icon: Radio, theme: THEME.signal, preview: "signal",
-    record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} ván` : "Chưa chơi") },
+    record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} Hạt Mầm · ${fmtInt(s.plays)} ván` : "Chưa chơi") },
 ];
 
 const STARS_MAX = 5;

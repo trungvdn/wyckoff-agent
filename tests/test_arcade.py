@@ -83,12 +83,15 @@ def test_thong_doc_cong_vao_vi_chung(db):
 def test_tin_hieu_vi_mo_cong_vao_vi_chung(db):
     now = [datetime(2026, 12, 8, 10, 0, tzinfo=TZ)]
     s = _store(db, now)
-    r = s.report("an", "signal", "s1", score=1450, won=True, seeds=999, detail={"hits": 5, "streak": 5})
+    # Ván của luật cũ (điểm Combo) vẫn được tính lượt nhưng không vào kỷ lục, bảng xếp hạng
+    s.report("an", "signal", "cu", score=1450, won=True, seeds=0, detail={"hits": 5, "streak": 5})
+    assert not s.game_board("an", "signal")["rows"]
+    r = s.report("an", "signal", "s1", score=38, won=True, seeds=999, detail={"rules": ar.SIGNAL_RULES, "stages": 5, "lives": 3})
     assert r["seeds"] == ar.PLAY_MAX["signal"] == 45 and r["wallet"]["balance"] == 95
     with db.connect() as c:
         st = s.stats(c, "an")["signal"]
-    assert st["plays"] == 1 and st["best"] == 1450.0 and st["wins"] == 1
-    assert s.game_board("an", "signal")["rows"][0]["best"] == 1450.0
+    assert st["plays"] == 2 and st["best"] == 38.0 and st["wins"] == 2
+    assert s.game_board("an", "signal")["rows"][0]["best"] == 38.0
 
 
 def test_tran_van_co_thuong_moi_ngay(db):

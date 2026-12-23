@@ -365,7 +365,7 @@
   --color-game-cycle: #A78BFA;
   --color-game-valuation: #38BDF8;
   --color-game-governor: #818CF8;  /* Thống Đốc Ngân Hàng: màu chủ đề, viền thẻ biến cố, lãi suất điều hành */
-  --color-game-signal: #FB923C;    /* Tín Hiệu Vĩ Mô: màu chủ đề, dải Bản tin khẩn, Combo Streak, chuỗi truyền dẫn */
+  --color-game-signal: #FB923C;    /* Tín Hiệu Vĩ Mô: màu chủ đề, tin đang thả sóng, nút chính */
   --color-game-order: #34D399;     /* Bản Lĩnh Vào Lệnh: màu chủ đề (xanh ngọc của thẻ Đặt lệnh), khung tình huống, đồng hồ, điểm trụ cột */
   --color-game-pulse: #FBBF24;
   --color-game-locked: #A78BFA;   /* thẻ úp Sắp ra mắt (Locked Deck): viền, ổ khóa */
@@ -412,6 +412,23 @@
     20% { transform: rotate(-9deg); }
     40% { transform: rotate(9deg); opacity: 1; }
     100% { opacity: 0; transform: translateY(150px) rotate(50deg); }
+  }
+  /* Tín Hiệu Vĩ Mô (#103, components/games/signal/): tranh biển và thuyền ngành */
+  --color-sea-sky: #1B2C4A;         /* trời, mép trên */
+  --color-sea-sky-low: #5C5470;     /* trời, chân trời */
+  --color-sea-water: #1F6F92;         /* mặt biển */
+  --color-sea-water-deep: #0D3A55;    /* đáy biển */
+  --color-sea-foam: #A9DCEB;        /* bọt sóng */
+  --color-sea-sun: #F3D9A0;         /* mặt trời, mặt trăng */
+  --color-sea-sail: #FBF6EA;        /* cánh buồm */
+  --color-sea-sail-ink: #21313C;    /* biểu tượng ngành trên buồm */
+  --color-sea-hull: #8A4B2D;        /* thân thuyền */
+  --color-sea-hull-deep: #5F3120;   /* mạn thuyền */
+  --color-sea-mast: #4A3226;        /* cột buồm */
+  --color-on-signal: #221004;       /* chữ trên nút màu chủ đề */
+  --animate-sea-cargo: sea-cargo 600ms ease-out;   /* món hàng vừa đổi giá trên thuyền */
+  @keyframes sea-cargo {
+    40% { transform: scale(1.35); }
   }
   --animate-game-pop: game-pop 360ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
   @keyframes game-pop {
@@ -763,6 +780,13 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-game-valuation: #0369A1;
     --color-game-governor: #4338CA;
     --color-game-signal: #C2410C;
+    --color-sea-sky: #BFE3F2;
+    --color-sea-sky-low: #F6EBD2;
+    --color-sea-water: #3E9DBF;
+    --color-sea-water-deep: #1D6E93;
+    --color-sea-foam: #EAF7FB;
+    --color-sea-sun: #F7C65B;
+    --color-on-signal: #FFFFFF;
     --color-game-order: #047857;
     --color-game-pulse: #B45309;
     --color-game-locked: #7C3AED;
