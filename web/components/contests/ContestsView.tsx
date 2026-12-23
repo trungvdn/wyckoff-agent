@@ -10,7 +10,7 @@ import { Card, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { fmtInt, fmtPct2 } from "@/lib/format";
 import { AVATAR_HREF, contestHref, NARROW_FRAME } from "@/lib/market";
-import type { ContestOverviewItem, ContestsOverview } from "@/lib/types";
+import type { ContestOverviewItem, ContestRace, ContestsOverview } from "@/lib/types";
 import { arenaPanel } from "./arena";
 import { AvatarBadge } from "./AvatarBadge";
 import { CeremonyBanner } from "./CeremonyBanner";
@@ -102,7 +102,8 @@ function PastSeasons({ past }: { past: ContestOverviewItem[] }) {
   );
 }
 
-export function ContestsView({ data }: { data: ContestsOverview }) {
+/** `races`: Đường đua theo mã giải Đang diễn ra; null là tải lỗi */
+export function ContestsView({ data, races }: { data: ContestsOverview; races: Record<string, ContestRace | null> }) {
   const active = data.contests
     .filter((c) => c.status === "running" || c.status === "upcoming")
     .sort((a, b) => (a.status === b.status ? a.start_day.localeCompare(b.start_day) : a.status === "running" ? -1 : 1));
@@ -125,7 +126,7 @@ export function ContestsView({ data }: { data: ContestsOverview }) {
       {active.length === 0 && (
         <Card><p className="m-0 text-sm text-muted">Chưa có giải nào đang mở. Giải tháng sau mở đăng ký 7 ngày trước phiên đầu.</p></Card>
       )}
-      {active.map((c) => <ContestHero key={c.code} c={c} data={data} />)}
+      {active.map((c) => <ContestHero key={c.code} c={c} data={data} race={races[c.code] ?? null} />)}
       {past.length > 0 && <PastSeasons past={past} />}
       <p className="m-0 text-xs text-muted">Tiền ảo, không phải lợi nhuận thực và không phải khuyến nghị mua bán.</p>
     </main>

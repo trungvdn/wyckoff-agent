@@ -814,6 +814,32 @@ class ContestStore:
                  "rank": None if hide and ff is not None and date.fromisoformat(r[0]) >= ff else int(r[3])}
                 for r in rows]
 
+    def race(self, code: str, user: str, index: list[tuple[date, float]]) -> dict[str, Any]:
+        """Đường đua (docs/contests.md#đường-đua): ROI, hạng qua từng phiên của `top_n` người trên bảng đang hiện và của
+        `user`, ba áo, diễn biến; `index` là đóng cửa VN-Index. Bảng của người khác dừng ở `visible_day`."""
+        from wyckoff.contest_race import Mark, build_race, named_users
+        from wyckoff.leagues import index_roi
+
+        ct = self._require(code)
+        boards: dict[date, list[Mark]] = {}
+        with self._connect() as c:
+            for r in c.execute("SELECT day, user_key, rank, roi_pct, max_drawdown_pct, active_sessions "
+                               "FROM contest_standings WHERE contest_id = ? ORDER BY day, rank", (ct.id,)).fetchall():
+                boards.setdefault(date.fromisoformat(r[0]), []).append(
+                    Mark(r[1], int(r[2]), float(r[3]), float(r[4]), int(r[5])))
+        visible = self.visible_day(code)
+        users = sorted(named_users(boards, visible, user, self.cfg.top_n))
+        names, avs = self.displays(users), self.avatars(users)
+        people = {u: {"nickname": names.get(u, "Nhà đầu tư"),
+                      "avatar": {k: avs[u][k] for k in AVATAR_COLORS} if u in avs else None} for u in users}
+        days, ff = session_days(ct.start_day, ct.end_day, self.holidays), self.freeze_from(ct)
+        race = build_race(sessions=days, boards=boards,
+                          visible=visible, me=user, people=people,
+                          index={d: index_roi(index, ct.start_day, d) for d in boards},
+                          top_n=self.cfg.top_n, min_active=self.cfg.min_active_sessions)
+        # Số thứ tự phiên đầu của khoảng đóng băng; đã công bố bảng hoặc tắt đóng băng thì None
+        return {**race, "freeze_from": days.index(ff) + 1 if ff in days else None}
+
     # ------------------------------------------------------------------ đóng băng bảng xếp hạng (#86 bước 7c)
 
     def freeze_from(self, ct: Contest) -> date | None:

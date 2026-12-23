@@ -3785,6 +3785,61 @@ export interface ShareCard {
 /** Thẻ của chính mình: thêm lượt mở link và lượt đăng ký từ link */
 export interface ShareCardOwn extends ShareCard { views: number; signups: number }
 
+/** Đường đua của giải tháng (GET /api/contests/{mã}/race, docs/contests.md#đường-đua). `s`: số thứ tự phiên từ 1. Dữ liệu
+ *  của người khác chỉ tới phiên `public_to`; khi bảng đóng băng, `mine` và `index` đi tiếp tới phiên `last`. */
+export interface RacePerson {
+  nickname: string;
+  avatar: Pick<Avatar, "skin" | "hair" | "cloth"> | null;
+  you: boolean;
+  /** Vị trí trong `runners`; null khi người này ngoài top bảng nên không có đường */
+  runner: number | null;
+}
+export interface RacePoint { s: number; roi_pct: number; rank: number; active: number }
+export interface RaceRunner extends RacePerson { points: RacePoint[] }
+export type RaceNeighbour = RacePerson & { rank: number; gap_pct: number };
+export interface RaceMine {
+  s: number;
+  roi_pct: number;
+  max_drawdown_pct: number;
+  active: number;
+  /** null ở các phiên đang đóng băng */
+  rank: number | null;
+  /** Số bậc tăng (dương) hoặc giảm so với phiên đã xếp trước đó */
+  moved: number | null;
+  above: RaceNeighbour | null;
+  below: RaceNeighbour | null;
+  vs_index_pct: number | null;
+}
+export type RaceEvent = RacePerson & ({ kind: "lead"; from: string; from_you: boolean } | { kind: "climb"; places: number; rank: number });
+export interface RaceHist { from_pct: number; step_pct: number; bins: number[]; mine: number | null }
+export interface RaceFrame {
+  s: number;
+  jerseys: {
+    lead: (RacePerson & { roi_pct: number }) | null;
+    /** `max_drawdown_pct` chỉ có khi mình giữ áo: thể lệ không cho hiện sụt giảm của người khác */
+    steady: (RacePerson & { roi_pct: number; max_drawdown_pct?: number }) | null;
+    climb: (RacePerson & { places: number }) | null;
+  };
+  events: RaceEvent[];
+  /** null khi giải có dưới 10 người */
+  hist: RaceHist | null;
+  in_profit: number;
+  entrants: number;
+}
+export interface ContestRace {
+  sessions: string[];
+  public_to: number;
+  last: number;
+  runners: RaceRunner[];
+  frames: RaceFrame[];
+  mine: RaceMine[];
+  index: { s: number; roi_pct: number }[];
+  min_active_sessions: number;
+  climb_window: number;
+  /** Phiên đầu của khoảng đóng băng; null khi bảng đã công bố */
+  freeze_from: number | null;
+}
+
 export interface ContestRules { title: string; version: number; updated: string; body: string }
 
 // Trao thưởng giải đấu phía admin (#86 bước 7a, docs/contests.md#giải-thưởng)

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ContestDetailView } from "@/components/contests/ContestDetailView";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
-import { ApiError, getContest } from "@/lib/api";
+import { ApiError, getContest, getContestRace } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Bảng xếp hạng giải" };
 
@@ -18,5 +18,6 @@ export default async function ContestPage({ params }: Props) {
     const message = data.status === 404 ? "Không có giải này." : data.message;
     return <ErrorPanel title="Không tải được giải" message={message} />;
   }
-  return <ContestDetailView data={data} />;
+  const race = data.status === "upcoming" ? undefined : await getContestRace(code);
+  return <ContestDetailView data={data} race={race} />;
 }

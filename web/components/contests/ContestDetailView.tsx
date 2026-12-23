@@ -14,13 +14,14 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import { leaveContest } from "@/lib/api";
 import { fmtDate, fmtDateShort, fmtInt, fmtPct2 } from "@/lib/format";
 import { CONTESTS_HREF, CONTEST_RULES_HREF, NARROW_FRAME, PAPER_HREF, paperHref } from "@/lib/market";
-import type { ContestDetail } from "@/lib/types";
+import type { ContestDetail, ContestRace } from "@/lib/types";
 import { ArenaPodium, BigStat, ConditionBadges, PrizeShowcase, arenaPanel } from "./arena";
 import { CeremonyBanner } from "./CeremonyBanner";
 import { ContestConfetti } from "./ContestConfetti";
 import { CeremonyReplayCard } from "./CeremonyReplay";
 import { BoardHead, BoardRow, MedalIcon, StatusPill, ghostLink, prizeText, primaryLink, roiTone } from "./contestUi";
 import { JoinContestButton } from "./JoinContest";
+import { RaceTrackCard } from "./race/RaceView";
 import { ShareCards } from "./ShareCards";
 
 /** Khối "Vị trí của bạn" phía trên bảng xếp hạng (chỉ khi đã tham gia): hạng, ROI, huy hiệu điều kiện, giải dự kiến. */
@@ -110,13 +111,15 @@ function RoiLine({ points }: { points: ContestDetail["history"] }) {
   );
 }
 
-export function ContestDetailView({ data: d }: { data: ContestDetail }) {
+/** `race`: Đường đua; undefined khi giải chưa bắt đầu, null khi tải lỗi */
+export function ContestDetailView({ data: d, race }: { data: ContestDetail; race?: ContestRace | null }) {
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Đóng băng: dòng của mình luôn tách riêng (ROI mới nhất, khác phiên của bảng)
   const meInTop = d.me != null && !d.me.rank_frozen && d.rows.some((r) => r.rank === d.me?.rank && r.nickname === d.me?.nickname);
   const active = d.status === "running" || d.status === "upcoming";
+  const ended = !active;
   // Thanh ROI sau số: tỷ lệ theo |ROI| lớn nhất của bảng đang hiện (kể cả dòng của mình)
   const maxAbs = Math.max(0, ...d.rows.map((r) => Math.abs(r.roi_pct)), d.me ? Math.abs(d.me.roi_pct) : 0);
 
@@ -153,6 +156,7 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
       {d.ceremony && (d.ceremony.status === "scheduled" || d.ceremony.status === "live") && <CeremonyBanner c={d.ceremony} />}
       {d.ceremony?.status === "ended" && <CeremonyReplayCard c={d.ceremony} />}
       {d.joined && <MyPosition d={d} />}
+      {race !== undefined && <RaceTrackCard race={race} />}
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-labelledby="contest-board-h" className={arenaPanel}>
           <span className="flex items-center gap-1">
@@ -165,11 +169,14 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
               kết thúc, chưa xét điều kiện tài khoản và kiểm tra lịch sử lệnh của người vận hành.
             </HelpTip>
           </span>
-          <div className="relative -mx-1 rounded-xl bg-linear-to-b from-transparent via-medal-gold/5 to-pos/5 px-1">
-            <ArenaPodium rows={d.rows} id="contest-podium" />
-            <span className="block h-px bg-linear-to-r from-transparent via-medal-gold/50 to-transparent" aria-hidden="true" />
-          </div>
-          {d.status === "awarded" && d.rows.length > 0 && <ContestConfetti targetId="contest-podium" />}
+          {/* Bục vinh quang chỉ cho giải đã kết thúc và bảng đã công bố; lúc đang đua đã có Đường đua */}
+          {ended && !d.frozen && d.rows.length > 0 && (
+            <div className="relative -mx-1 rounded-xl bg-linear-to-b from-transparent via-medal-gold/5 to-pos/5 px-1">
+              <ArenaPodium rows={d.rows} id="contest-podium" />
+              <span className="block h-px bg-linear-to-r from-transparent via-medal-gold/50 to-transparent" aria-hidden="true" />
+            </div>
+          )}
+          {d.status === "awarded" && !d.frozen && d.rows.length > 0 && <ContestConfetti targetId="contest-podium" />}
           {d.frozen && (
             <p role="note" className="m-0 rounded-lg bg-event-soft px-3 py-2 text-sm text-event">
               Đóng băng từ phiên {fmtDate(d.frozen.from_day)} tới lễ trao giải
