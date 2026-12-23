@@ -3965,8 +3965,13 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/courses")
     def course_list() -> list[dict[str, Any]]:
-        """Các khóa học đã có tài liệu trên máy chủ (thẻ ở trang /khoa-hoc)."""
-        return [s for s in (c.summary() for c in courses.values()) if s["total_lessons"]]
+        """Các khóa học đã có tài liệu trên máy chủ (trang /khoa-hoc); `locked`: gói hiện tại chưa mở chương (#36)."""
+        tier = access.tier(current_user())
+        out = [s for s in (c.summary() for c in courses.values()) if s["total_lessons"]]
+        for s in out:
+            for ch in s["chapter_list"]:
+                ch["locked"] = s["id"] not in FREE_COURSES and not tier.allows(COURSE, ch["number"])
+        return out
 
     @app.get("/api/courses/{course_id}")
     def course_outline(course_id: str) -> dict[str, Any]:

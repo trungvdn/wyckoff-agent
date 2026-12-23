@@ -166,6 +166,13 @@ export function courseHref(courseId: string): string {
   return `${COURSE_HREF}/${courseId}`;
 }
 
+/** Neo của chương ở trang khóa học: `/khoa-hoc/wyckoff#chuong-3` mở sẵn chương 3. */
+export const chapterAnchor = (chapter: number) => `chuong-${chapter}`;
+
+export function chapterHref(courseId: string, chapter: number): string {
+  return `${courseHref(courseId)}#${chapterAnchor(chapter)}`;
+}
+
 export function lessonHref(courseId: string, id: string): string {
   return `${COURSE_HREF}/${courseId}/${id}`;
 }

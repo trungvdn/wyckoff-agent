@@ -1,331 +1,229 @@
 "use client";
 
-import { ArrowRight, BookOpen, ChartCandlestick, ChevronDown, CircleCheck, CirclePlay, Clock, Trophy } from "lucide-react";
+import { ArrowRight, BookOpen, Check, CirclePlay } from "lucide-react";
 import Link from "next/link";
-import { useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useEffect, useRef, useSyncExternalStore, type MouseEvent } from "react";
 import { LockIcon } from "@/components/billing/PlanRequired";
 import { UpgradeLink } from "@/components/billing/UpgradeLink";
 import { SetStatus } from "@/components/layout/StatusContext";
-import { Card, cx } from "@/components/ui/Card";
+import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { courseHasSlides, retryProgress, useCourseProgress, useProgressStatus } from "@/lib/course";
+import { courseHasSlides, DASHBOARD_COURSE, retryProgress, useCourseProgress, useProgressStatus } from "@/lib/course";
 import { fmtDuration, fmtInt } from "@/lib/format";
-import { COURSE_HREF, PAPER_BOARD_HREF, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
+import { COURSE_HREF, PAPER_BOARD_HREF, chapterAnchor, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
 import type { CourseOutline, CourseProgress, QuizResultSummary } from "@/lib/types";
-import { ghostBtn, primaryBtn, ProgressBar, ProgressError, ProgressRing, Tag } from "./parts";
+import { courseState, lessonShort } from "./courseState";
+import { LessonStrip } from "./LessonStrip";
+import { ghostBtn, percent, primaryBtn, ProgressError } from "./parts";
 
 type Chapter = CourseOutline["chapters"][number];
 type Lesson = Chapter["parts"][number]["lessons"][number];
 
-const lessonsOf = (ch: Chapter) => ch.parts.flatMap((p) => p.lessons);
+/** Khóa từ ngần này bài mới có dải bài: ít hơn thì cột to thành khối, danh sách chương đã đủ để nhìn cả khóa. */
+const STRIP_MIN_LESSONS = 40;
 
-const chapterAnchor = (n: number) => `chuong-${n}`;
+const lessonsOf = (ch: Chapter) => ch.parts.flatMap((p) => p.lessons);
 
 function subscribeHash(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
   return () => window.removeEventListener("hashchange", onChange);
 }
 
-/** Trạng thái quiz: "Chưa làm Quiz" hoặc điểm cao nhất. */
-function QuizTag({ result }: { result?: QuizResultSummary }) {
-  if (!result) return <Tag tone="plain">Chưa làm Quiz</Tag>;
+/** Trạng thái quiz: số câu khi chưa làm, điểm cao nhất khi đã làm. */
+function QuizNote({ questions, result }: { questions: number; result?: QuizResultSummary }) {
+  if (!result) return <span>Quiz {fmtInt(questions)} câu</span>;
   return (
-    <Tag tone={result.best === result.total ? "done" : "plain"}>
-      <CircleCheck size={12} aria-hidden="true" />
-      Quiz {result.best}/{result.total}
-      <span className="sr-only"> câu đúng (lần cao nhất)</span>
-    </Tag>
+    <span className={result.best === result.total ? "text-pos-hover" : undefined}>
+      Quiz {fmtInt(result.best)}/{fmtInt(result.total)}<span className="sr-only"> câu đúng (lần cao nhất)</span>
+    </span>
   );
 }
 
 function LessonRow({ courseId, lesson, progress, current, ready }: { courseId: string; lesson: Lesson; progress: CourseProgress; current: boolean; ready: boolean }) {
-  const learned = progress.done.includes(lesson.id);
+  const learned = ready && progress.done.includes(lesson.id);
   const Icon = lesson.video ? CirclePlay : BookOpen;
   return (
-    <li>
+    <li className="border-line not-first:border-t">
       <Link
         href={lessonHref(courseId, lesson.id)}
         aria-current={current ? "step" : undefined}
-        className={cx(
-          "group/row flex min-h-14 items-center gap-3 rounded-lg border px-2 py-2 transition-colors sm:px-3",
-          current ? "border-pos/50 bg-pos/10 hover:bg-pos/15" : "border-transparent hover:border-line-strong hover:bg-raised/60",
-        )}
+        className={cx("-mx-3 grid min-h-14 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-3 py-2.5 transition-colors sm:grid-cols-[1.5rem_2.5rem_minmax(0,1fr)_auto_4.5rem]",
+          current ? "bg-pos-soft" : "hover:bg-raised")}
       >
-        <span
-          aria-hidden="true"
-          className={cx(
-            "grid size-9 flex-none place-items-center rounded-lg border transition-colors",
-            learned ? "border-pos/40 bg-pos/10 text-pos" : current ? "border-pos bg-pos text-on-pos" : "border-line-strong text-muted group-hover/row:text-fg",
-          )}
-        >
-          <Icon size={17} />
+        <span className={cx("grid size-[22px] place-items-center rounded-full border", learned ? "border-pos bg-pos text-on-pos" : current ? "border-[6px] border-event" : "border-field-line")}>
+          {learned && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+          <span className="sr-only">{learned ? "Đã học" : current ? "Bài tiếp theo" : ""}</span>
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className={cx("text-sm leading-snug", current ? "font-semibold text-fg" : "text-fg")}>
-              {lesson.number && <span className="mr-2 font-mono text-[13px] text-muted">{lesson.number}</span>}
-              {lesson.title}
-            </span>
-            <span className="flex items-center gap-1.5 text-xs text-muted">
-              {lesson.video ? "Video" : "Bài đọc"}
-              <Clock size={12} aria-hidden="true" className="ml-1" />~{fmtInt(lesson.minutes)} phút
-              {courseHasSlides(courseId) && <span className="ml-1">{fmtInt(lesson.slides)} thẻ</span>}
-            </span>
-          </span>
-          <span className="flex flex-none flex-wrap items-center gap-1.5">
-            {learned ? <Tag tone="done">Đã học</Tag> : current && <Tag tone="current">Đang học</Tag>}
-            {ready && lesson.quiz > 0 && <QuizTag result={progress.quiz[lesson.id]} />}
-            {progress.practice[lesson.id]?.passed && (
-              <Tag tone="done">
-                <CircleCheck size={12} aria-hidden="true" />
-                Thực hành<span className="sr-only"> đã đạt</span>
-              </Tag>
-            )}
-          </span>
+        <span className="hidden text-sm text-muted sm:block">{lesson.number}</span>
+        <span className={cx("min-w-0 text-[15px] leading-snug text-fg", current && "font-semibold")}>
+          {lesson.number && <span className="mr-2 text-sm font-normal text-muted sm:hidden">{lesson.number}</span>}{lesson.title}
         </span>
-        <ArrowRight size={16} aria-hidden="true" className="flex-none text-faint transition-transform group-hover/row:text-pos motion-safe:group-hover/row:translate-x-0.5 max-sm:hidden" />
+        <span className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[13px] text-muted max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2">
+          <span className="inline-flex items-center gap-1.5"><Icon size={14} aria-hidden="true" />{lesson.video ? "Video" : courseHasSlides(courseId) ? `${fmtInt(lesson.slides)} thẻ` : "Bài đọc"}</span>
+          {lesson.quiz > 0 && <QuizNote questions={lesson.quiz} result={progress.quiz[lesson.id]} />}
+          {progress.practice[lesson.id]?.passed && <span className="text-pos-hover">Đạt thực hành</span>}
+        </span>
+        <span className="text-right text-sm whitespace-nowrap text-muted max-sm:col-start-3 max-sm:row-start-1">{fmtInt(lesson.minutes)} phút</span>
       </Link>
     </li>
   );
 }
 
-/** Một chương trong mục lục: đầu mục đóng mở được, bài chia theo Part, bài kiểm tra cuối chương ở cuối. */
-function ChapterSection({ outline, chapter, progress, currentId, ready, open, onToggle }: {
-  outline: CourseOutline;
-  chapter: Chapter;
-  progress: CourseProgress;
-  currentId?: string;
-  ready: boolean;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const lessons = lessonsOf(chapter);
-  const n = lessons.filter((x) => progress.done.includes(x.id)).length;
-  const minutes = lessons.reduce((sum, x) => sum + x.minutes, 0);
-  const id = chapterAnchor(chapter.number);
-  const quiz = progress.quiz[chapterQuizKey(chapter.number)];
-  return (
-    <section id={id} tabIndex={-1} aria-labelledby={`${id}-ten`} className="scroll-mt-28 overflow-hidden rounded-xl border border-line bg-surface outline-offset-2">
-      <h3 className="m-0">
-        <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={`${id}-bai`} className="flex w-full cursor-pointer items-center gap-3 p-4 text-left transition-colors hover:bg-raised/40 sm:gap-4 sm:px-5">
-          <span className="min-w-0 flex-1">
-            <span id={`${id}-ten`} className="block text-base leading-snug font-semibold text-fg">Chương {chapter.number}: {chapter.title}</span>
-            <span className="mt-0.5 block text-[13px] font-normal text-muted">
-              {ready ? `${fmtInt(n)}/${fmtInt(lessons.length)} bài đã học` : `${fmtInt(lessons.length)} bài`}, {fmtDuration(minutes)}
-            </span>
-          </span>
-          {chapter.locked && <><LockIcon size={16} /><span className="sr-only">Cần gói dịch vụ</span></>}
-          <span className="w-24 flex-none max-sm:hidden"><ProgressBar value={ready ? n : 0} total={lessons.length} /></span>
-          <ChevronDown size={18} aria-hidden="true" className={cx("flex-none text-muted transition-transform duration-200", open && "rotate-180")} />
-        </button>
-      </h3>
-      <div id={`${id}-bai`} hidden={!open} className="border-t border-line px-2 py-2 sm:px-3">
-        {chapter.locked && (
-          // Gói hiện tại chưa mở chương này (#36): mục lục vẫn hiện để xem nội dung, mở bài thì báo cần gói
-          <p className="m-0 mb-2 flex flex-wrap items-center gap-2 px-2 text-sm text-muted">
-            <LockIcon size={14} />
-            Gói hiện tại chưa mở chương này.
-            <UpgradeLink />
-          </p>
-        )}
-        {chapter.parts.map((p) => (
-          <div key={p.number}>
-            {chapter.parts.length > 1 && (
-              <h4 className="m-0 px-2 pt-3 pb-1 text-[13px] font-semibold text-fg-2 sm:px-3">
-                {p.number ? `Part ${p.number}${p.title ? `: ${p.title}` : ""}` : "Các bài trong chương"}
-              </h4>
-            )}
-            <ol className="m-0 flex list-none flex-col gap-1 p-0">
-              {p.lessons.map((x) => <LessonRow key={x.id} courseId={outline.id} lesson={x} progress={progress} current={x.id === currentId} ready={ready} />)}
-            </ol>
-          </div>
-        ))}
-        {chapter.quiz > 0 && (
-          <Link href={chapterQuizHref(outline.id, chapter.number)} className="mt-1 flex min-h-14 items-center gap-3 rounded-lg border border-dashed border-line-strong px-2 py-2 transition-colors hover:border-event/60 hover:bg-event-soft/60 sm:px-3">
-            <span aria-hidden="true" className="grid size-9 flex-none place-items-center rounded-lg border border-event/40 text-event"><Trophy size={17} /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-fg">Kiểm tra cuối chương</span>
-              <span className="block text-xs text-muted">{fmtInt(chapter.quiz)} câu</span>
-            </span>
-            {ready && <QuizTag result={quiz} />}
-          </Link>
-        )}
-      </div>
-    </section>
-  );
-}
+/** Danh mục chương: cột trái dính khi cuộn; màn hẹp là hàng ngang cuộn được, tự đưa chương đang chọn vào giữa. */
+function ChapterRail({ outline, selected, done, ready }: { outline: CourseOutline; selected: number; done: ReadonlySet<string>; ready: boolean }) {
+  const ref = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const list = ref.current;
+    const el = list?.querySelector<HTMLElement>("[aria-current]");
+    if (list && el) list.scrollLeft = el.offsetLeft - (list.clientWidth - el.clientWidth) / 2;
+  }, [selected]);
 
-/** /khoa-hoc/<khóa>: đầu trang hai cột (giới thiệu, bảng tiến độ), lộ trình chương, mục lục đóng mở, cầu nối sang Đầu tư
- * giả lập. Tiến độ đọc từ server (#45). */
-export function CourseOverview({ outline }: { outline: CourseOutline }) {
-  const progress = useCourseProgress(outline.id);
-  const status = useProgressStatus([outline.id]);
-  const ready = status === "ready";
-  const done = new Set(progress.done);
-  const all = outline.chapters.flatMap(lessonsOf);
-  const doneCount = all.filter((x) => done.has(x.id)).length;
-  // Học tiếp: bài mở gần nhất nếu chưa xong, không thì bài chưa học đầu tiên
-  const last = all.find((x) => x.id === progress.last?.id);
-  const resume = last && !done.has(last.id) ? last : (all.find((x) => !done.has(x.id)) ?? all[0]);
-  const started = doneCount > 0 || progress.last !== null;
-  const quizLessons = all.filter((x) => x.quiz > 0);
-  const quizDone = quizLessons.filter((x) => progress.quiz[x.id]).length;
-  const currentChapter = outline.chapters.find((c) => lessonsOf(c).some((x) => x.id === resume?.id))?.number;
-  // Chương người dùng tự đóng mở; chưa đụng tới thì mở chương trong địa chỉ (#chuong-N), không có thì chương đang học
-  // (đợi tiến độ về mới mở, tránh mở chương 1 rồi đổi)
-  const hash = useSyncExternalStore(subscribeHash, () => window.location.hash, () => "");
-  const target = outline.chapters.find((c) => hash === `#${chapterAnchor(c.number)}`)?.number;
-  const [toggled, setToggled] = useState<Record<number, boolean>>({});
-  const isOpen = (n: number) => toggled[n] ?? (target !== undefined ? n === target : status !== "loading" && n === currentChapter);
-  const minutes = all.reduce((sum, x) => sum + x.minutes, 0);
-
-  /** Mở chương rồi cuộn tới; tôn trọng "giảm chuyển động" của hệ điều hành. */
-  function jump(e: MouseEvent<HTMLAnchorElement>, n: number) {
-    const el = document.getElementById(chapterAnchor(n));
-    if (!el) return;
+  /** Chọn chương tại chỗ: đổi địa chỉ để chia sẻ và quay lại được. Đang ở sâu trong chương cũ thì đưa về đầu chương mới. */
+  function choose(e: MouseEvent<HTMLAnchorElement>, n: number) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
-    // Giữ nguyên chương đang học trước khi địa chỉ đổi: có #chuong-N thì mặc định chỉ mở chương đó
-    setToggled((t) => ({ ...t, ...(currentChapter !== undefined && { [currentChapter]: isOpen(currentChapter) }), [n]: true }));
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Đợi một khung hình để chương vừa mở có đủ chiều cao rồi mới cuộn
+    history.replaceState(history.state, "", `#${chapterAnchor(n)}`);
+    window.dispatchEvent(new Event("hashchange"));
     requestAnimationFrame(() => {
-      el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-      history.replaceState(null, "", `#${chapterAnchor(n)}`);
-      // Chuyển focus để bàn phím và trình đọc màn hình theo đúng vị trí mới
-      el.focus({ preventScroll: true });
+      const panel = document.getElementById(chapterAnchor(n));
+      if (panel && panel.getBoundingClientRect().top < 0) panel.scrollIntoView();
     });
   }
 
   return (
+    <nav aria-label="Chương" className="min-w-0 wide:sticky wide:top-28 wide:max-h-[calc(100dvh-8rem)] wide:overflow-y-auto wide:scroll-thin">
+      <ol ref={ref} className="relative m-0 flex list-none gap-2 overflow-x-auto p-0 pb-1.5 scroll-thin wide:flex-col wide:gap-0.5 wide:overflow-visible wide:pb-0">
+        {outline.chapters.map((ch) => {
+          const lessons = lessonsOf(ch);
+          const n = lessons.filter((x) => done.has(x.id)).length;
+          return (
+            <li key={ch.number} className="flex-none">
+              <a href={`#${chapterAnchor(ch.number)}`} onClick={(e) => choose(e, ch.number)} aria-current={ch.number === selected ? "true" : undefined}
+                className={cx("flex min-h-12 items-center gap-2.5 rounded-lg px-3 py-2 text-sm leading-snug whitespace-nowrap text-fg transition-colors max-wide:border max-wide:border-line-strong wide:whitespace-normal",
+                  ch.number === selected ? "bg-pos-soft font-semibold max-wide:border-pos/50" : "hover:bg-raised")}>
+                <span className="w-4 flex-none text-[13px] font-normal text-muted">{fmtInt(ch.number)}</span>
+                <span className="min-w-0 flex-1">{ch.title}</span>
+                {ch.locked && <><LockIcon size={14} className="flex-none" /><span className="sr-only">Cần gói dịch vụ</span></>}
+                <span className="flex-none text-[13px] font-normal text-muted">{ready ? `${fmtInt(n)}/` : ""}{fmtInt(lessons.length)}<span className="sr-only"> bài{ready ? " đã học" : ""}</span></span>
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+function ChapterPanel({ outline, chapter, progress, currentId, ready }: { outline: CourseOutline; chapter: Chapter; progress: CourseProgress; currentId?: string; ready: boolean }) {
+  const lessons = lessonsOf(chapter);
+  const result = progress.quiz[chapterQuizKey(chapter.number)];
+  return (
+    <section id={chapterAnchor(chapter.number)} aria-labelledby="ten-chuong" className="min-w-0 scroll-mt-32">
+      <h2 id="ten-chuong" className="m-0 text-xl leading-tight font-semibold tracking-tight text-balance text-fg sm:text-2xl">
+        <span className="sr-only">Chương {chapter.number}: </span>{chapter.title}
+      </h2>
+      {chapter.summary && <p className="m-0 mt-1.5 max-w-[66ch] text-sm leading-relaxed text-fg-2">{chapter.summary}</p>}
+      <p className="m-0 mt-1 text-sm text-muted">{fmtInt(lessons.length)} bài, {fmtDuration(lessons.reduce((sum, x) => sum + x.minutes, 0))}</p>
+      {chapter.locked && (
+        // Gói hiện tại chưa mở chương này (#36): mục lục vẫn hiện để xem nội dung, mở bài thì báo cần gói
+        <p className="m-0 mt-3 flex flex-wrap items-center gap-2 text-sm text-fg-2">
+          <LockIcon size={14} />Gói hiện tại chưa mở chương này.<UpgradeLink />
+        </p>
+      )}
+      {chapter.parts.map((p) => (
+        <div key={p.number} className="mt-4">
+          {chapter.parts.length > 1 && (
+            <h3 className="m-0 pt-2 pb-1 text-sm font-semibold text-fg-2">
+              {p.number ? `Part ${p.number}${p.title ? `: ${p.title}` : ""}` : "Các bài trong chương"}
+            </h3>
+          )}
+          <ol className="m-0 list-none p-0">
+            {p.lessons.map((x) => <LessonRow key={x.id} courseId={outline.id} lesson={x} progress={progress} current={x.id === currentId} ready={ready} />)}
+          </ol>
+        </div>
+      ))}
+      {chapter.quiz > 0 && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-xl border border-line bg-sunken px-5 py-4">
+          <div>
+            <h3 className="m-0 text-[15px] font-semibold text-fg">Kiểm tra cuối chương</h3>
+            <p className="m-0 text-sm text-muted">{fmtInt(chapter.quiz)} câu{result ? `, cao nhất đúng ${fmtInt(result.best)}/${fmtInt(result.total)}` : ""}</p>
+          </div>
+          <Link href={chapterQuizHref(outline.id, chapter.number)} className={ghostBtn}>{result ? "Làm lại" : "Làm bài kiểm tra"}</Link>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** /khoa-hoc/<khóa>: tiến độ và nút học tiếp, dải bài của khóa, danh mục chương bên trái và các bài của chương đang chọn.
+ * Chương chọn nằm trong địa chỉ (#chuong-N); không có thì mở chương đang học. Tiến độ đọc từ server (#45). */
+export function CourseOverview({ outline }: { outline: CourseOutline }) {
+  const progress = useCourseProgress(outline.id);
+  const status = useProgressStatus([outline.id]);
+  const ready = status === "ready";
+  const inChapters = outline.chapters.flatMap((ch) => lessonsOf(ch).map((x) => ({ ...x, chapter: ch.number, video: x.video === true })));
+  const state = courseState(inChapters, progress);
+  const next = state.next;
+  const hash = useSyncExternalStore(subscribeHash, () => window.location.hash, () => "");
+  const chapter = outline.chapters.find((c) => hash === `#${chapterAnchor(c.number)}`)
+    ?? outline.chapters.find((c) => c.number === next?.chapter) ?? outline.chapters[0];
+
+  // Mở thẳng một chương (từ trang danh sách, trang kiểm tra): chương trong địa chỉ chỉ biết ở trình duyệt nên tự cuộn tới
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!/^chuong-\d+$/.test(id)) return;
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  return (
     <>
       <SetStatus kind="ok" text={`${outline.total_lessons} bài`} />
-      <main className="flex flex-col gap-6 tabular-nums sm:gap-8">
+      <main className="flex flex-col gap-8 tabular-nums sm:gap-10">
         {status === "error" && <ProgressError onRetry={() => retryProgress([outline.id])} />}
-        <header className="grid gap-5 wide:grid-cols-[minmax(0,1fr)_380px] wide:items-stretch wide:gap-8">
-          <div className="flex min-w-0 flex-col justify-center gap-3">
-            <nav aria-label="Vị trí" className="text-[13px] text-muted">
-              <Link href={COURSE_HREF} className="hover:text-fg">Khóa học</Link>
-              {" / "}{outline.provider}
-            </nav>
-            <h1 className="m-0 text-3xl leading-tight font-semibold text-balance text-fg sm:text-4xl">{outline.title}</h1>
-            <p className="m-0 max-w-2xl text-base leading-relaxed text-fg-2">{outline.description}</p>
-            <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-sm text-muted">
-              <li><span className="font-semibold text-fg">{fmtInt(outline.chapters.length)}</span> chương</li>
-              <li><span className="font-semibold text-fg">{fmtInt(outline.total_lessons)}</span> bài học</li>
-              <li><span className="font-semibold text-fg">{fmtDuration(minutes)}</span> đọc</li>
-            </ul>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Link href={exercisesHref(outline.id)} className={ghostBtn}>Bài tập</Link>
+        <header className="grid gap-x-10 gap-y-6 wide:grid-cols-[minmax(0,1fr)_auto] wide:items-end">
+          <div className="min-w-0">
+            <Link href={COURSE_HREF} className="inline-flex min-h-11 items-center text-sm font-semibold text-pos-hover underline-offset-4 hover:underline">Tất cả khóa học</Link>
+            <h1 className="m-0 mt-1 text-3xl leading-tight font-semibold tracking-tight text-balance text-fg sm:text-[42px]">{outline.title}</h1>
+            <p className="m-0 mt-3 max-w-[66ch] text-base leading-relaxed text-fg-2">{outline.description}</p>
+          </div>
+          <div className="flex flex-col items-start gap-3 wide:items-end">
+            <div className="wide:text-right">
+              <p className="m-0 h-11 text-[42px] leading-none font-semibold tracking-tight text-fg">
+                {status === "loading" ? <Skeleton className="h-10 w-24 wide:ml-auto" /> : ready ? `${fmtInt(percent(state.count, outline.total_lessons))}%` : "—"}
+              </p>
+              <p className="m-0 mt-1 text-sm text-muted">
+                {ready ? `${fmtInt(state.count)}/${fmtInt(outline.total_lessons)} bài đã học` : status === "loading" ? "Đang tải tiến độ" : "Chưa tải được tiến độ"}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5 wide:justify-end">
+              {/* Bài tập đánh dấu sự kiện chỉ có ở khóa Wyckoff (exercise_banks trong wyckoff/web/app.py) */}
+              {outline.id === DASHBOARD_COURSE && <Link href={exercisesHref(outline.id)} className={ghostBtn}>Bài tập trên biểu đồ</Link>}
+              {next && (status === "loading" ? <Skeleton className="h-11 w-44 rounded-lg" /> : (
+                <Link href={lessonHref(outline.id, next.id)} className={cx(primaryBtn, "px-5")}>
+                  {!ready ? "Vào học" : state.finished ? "Ôn lại" : state.started ? "Học tiếp" : "Bắt đầu"} {lessonShort(next)}<ArrowRight size={16} aria-hidden="true" />
+                </Link>
+              ))}
             </div>
           </div>
-
-          <section aria-label="Tiến độ của bạn" className="learn-spot flex flex-col gap-4 rounded-2xl p-5 sm:p-6">
-            <div className="flex items-center gap-5">
-              <ProgressRing value={doneCount} total={outline.total_lessons} label="Tiến độ khóa học" pending={!ready} />
-              <dl className="m-0 grid min-w-0 flex-1 gap-3">
-                {[
-                  { term: "Bài đã học", value: doneCount, total: outline.total_lessons },
-                  ...(quizLessons.length ? [{ term: "Quiz đã hoàn thành", value: quizDone, total: quizLessons.length }] : []),
-                ].map((row) => (
-                  <div key={row.term}>
-                    <dt className="text-xs text-muted">{row.term}</dt>
-                    <dd className="m-0 font-mono text-xl font-semibold text-fg">
-                      {status === "loading" ? <Skeleton className="my-1 h-5 w-16" /> : ready ? `${fmtInt(row.value)}/${fmtInt(row.total)}` : "—"}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-            {resume && (status === "loading" ? (
-              <Skeleton className="mt-auto h-11 w-full rounded-lg" />
-            ) : (
-              <Link href={lessonHref(outline.id, resume.id)} className={cx(primaryBtn, "mt-auto w-full")}>
-                <span className="min-w-0 truncate">
-                  {!ready ? "Vào học" : started ? "Học tiếp" : "Bắt đầu"}: {resume.number ? `Bài ${resume.number}` : resume.title} →
-                </span>
-              </Link>
-            ))}
-          </section>
         </header>
 
-        <section aria-labelledby="lo-trinh-chuong" className="flex flex-col gap-3">
-          <h2 id="lo-trinh-chuong" className="m-0 text-lg font-semibold text-fg">Lộ trình chương</h2>
-          <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[480px]:grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(230px,1fr))]">
-            {outline.chapters.map((ch) => {
-              const lessons = lessonsOf(ch);
-              const n = lessons.filter((x) => done.has(x.id)).length;
-              const finished = ready && lessons.length > 0 && n === lessons.length;
-              const current = ready && !finished && ch.number === currentChapter;
-              return (
-                <li key={ch.number} className="min-w-0">
-                  <a
-                    href={`#${chapterAnchor(ch.number)}`}
-                    onClick={(e) => jump(e, ch.number)}
-                    className={cx(
-                      "group relative flex h-full min-h-44 flex-col gap-2 overflow-hidden rounded-xl border bg-surface p-4 transition-[border-color,box-shadow,translate] duration-200 motion-safe:hover:-translate-y-0.5",
-                      current ? "border-pos shadow-lg shadow-pos/15" : finished ? "border-pos/40 bg-pos/5 hover:border-pos" : "border-line hover:border-muted",
-                    )}
-                  >
-                    <span aria-hidden="true" className={cx("pointer-events-none absolute -top-5 -right-1 font-mono text-[96px] leading-none font-semibold select-none", current || finished ? "text-pos/15" : "text-line-strong/50")}>
-                      {ch.number}
-                    </span>
-                    <span className="relative flex min-h-6 items-center gap-2">
-                      {ch.locked ? (
-                        <Tag tone="plain"><LockIcon size={12} />Chưa mở</Tag>
-                      ) : finished ? (
-                        <Tag tone="done"><CircleCheck size={12} aria-hidden="true" />Đã xong</Tag>
-                      ) : current ? (
-                        <Tag tone="current">Đang học</Tag>
-                      ) : (
-                        ready && <Tag tone="plain">{n ? "Dở dang" : "Chưa học"}</Tag>
-                      )}
-                    </span>
-                    <span className="relative text-base leading-snug font-semibold text-fg">
-                      <span className="sr-only">Chương {ch.number}: </span>{ch.title}
-                    </span>
-                    {ch.summary && <span className="relative line-clamp-2 text-[13px] leading-snug text-fg-2">{ch.summary}</span>}
-                    <span className="relative mt-auto flex flex-col gap-1.5 pt-2">
-                      <span className="text-xs text-muted">{ready ? `${fmtInt(n)}/${fmtInt(lessons.length)} bài` : `${fmtInt(lessons.length)} bài`}</span>
-                      <ProgressBar value={ready ? n : 0} total={lessons.length} />
-                    </span>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        {inChapters.length >= STRIP_MIN_LESSONS && <section aria-label="Dải bài của khóa">
+          <LessonStrip courses={[{ id: outline.id, title: outline.title, lessons: inChapters, done: state.done }]} nextKey={next ? `${outline.id}/${next.id}` : null} ready={ready} />
+        </section>}
 
-        <section aria-labelledby="muc-luc" className="flex flex-col gap-3">
-          <h2 id="muc-luc" className="m-0 text-lg font-semibold text-fg">Nội dung khóa học</h2>
-          {outline.chapters.map((ch) => (
-            <ChapterSection
-              key={ch.number}
-              outline={outline}
-              chapter={ch}
-              progress={progress}
-              currentId={ready ? resume?.id : undefined}
-              ready={ready}
-              open={isOpen(ch.number)}
-              onToggle={() => setToggled((t) => ({ ...t, [ch.number]: !isOpen(ch.number) }))}
-            />
-          ))}
-        </section>
+        <div className="grid items-start gap-6 wide:grid-cols-[300px_minmax(0,1fr)] wide:gap-12">
+          <ChapterRail outline={outline} selected={chapter.number} done={state.done} ready={ready} />
+          <ChapterPanel outline={outline} chapter={chapter} progress={progress} currentId={ready ? next?.id : undefined} ready={ready} />
+        </div>
 
-        <Card labelledBy="thuc-hanh" className="gap-4 border-pos/30 bg-linear-to-r from-pos/10 via-surface to-surface sm:flex-row sm:items-center">
-          <span aria-hidden="true" className="flex size-11 flex-none items-center justify-center rounded-xl border border-pos/30 bg-pos/10 text-pos">
-            <ChartCandlestick size={22} />
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h2 id="thuc-hanh" className="m-0 text-base font-semibold text-fg">Thực hành ngay với Đầu tư giả lập</h2>
-            <p className="m-0 text-sm leading-relaxed text-fg-2">
-              Đặt lệnh bằng tiền ảo trên giá thật để quen với phiên giao dịch, lô 100, bước giá và T+2 vừa học, không dùng tiền thật.
-            </p>
+        <section aria-labelledby="thuc-hanh" className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t border-line pt-6">
+          <div className="min-w-0">
+            <h2 id="thuc-hanh" className="m-0 text-lg font-semibold text-fg">Dùng thử bằng vốn ảo</h2>
+            <p className="m-0 mt-1 max-w-[66ch] text-sm leading-relaxed text-fg-2">Đặt lệnh theo giá thị trường thật để quen phiên giao dịch, lô 100, bước giá và T+2. Không dùng tiền thật.</p>
           </div>
-          <Link href={PAPER_BOARD_HREF} className={cx(ghostBtn, "flex-none border-pos/40 text-pos")}>
-            Mở Đầu tư giả lập
-            <ArrowRight size={16} aria-hidden="true" />
-          </Link>
-        </Card>
+          <Link href={PAPER_BOARD_HREF} className={ghostBtn}>Mở Đầu tư giả lập<ArrowRight size={16} aria-hidden="true" /></Link>
+        </section>
       </main>
     </>
   );

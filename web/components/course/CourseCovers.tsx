@@ -1,4 +1,4 @@
-// Ảnh bìa thẻ khóa học ở /khoa-hoc: hình vẽ minh họa, không phải dữ liệu giá. Ẩn với trình đọc màn hình.
+// Hình bìa khóa học, dùng ở đầu trang /khoa-hoc khi bài chưa có video: hình vẽ minh họa, không phải dữ liệu giá. Ẩn với trình đọc màn hình.
 
 // [mở, đóng, cao, thấp] theo tọa độ y của SVG (y nhỏ là giá cao)
 const CANDLES: [number, number, number, number][] = [
@@ -96,80 +96,9 @@ function CycleCover() {
   );
 }
 
-const LINE = [180, 166, 172, 150, 158, 132, 140, 118, 126, 104, 112, 90, 98, 76];
-
-/** Phân tích kỹ thuật: đường giá, đường trung bình và chỉ báo dao động bên dưới. */
-function TechnicalCover() {
-  const pts = (ys: number[], dx: number) => ys.map((y, i) => `${30 + i * dx},${y}`).join(" ");
-  const ma = LINE.map((_, i) => {
-    const w = LINE.slice(Math.max(0, i - 3), i + 1);
-    return w.reduce((a, b) => a + b, 0) / w.length;
-  });
-  const osc = [226, 214, 220, 204, 212, 198, 208, 196, 206, 194, 204, 190, 202, 192];
-  return (
-    <svg viewBox="0 0 520 262" aria-hidden="true" className="h-auto w-full">
-      {[60, 120].map((y) => <line key={y} x1={20} y1={y} x2={500} y2={y} className="stroke-grid" />)}
-      <polyline points={pts(LINE, 35)} fill="none" className="stroke-fg-2" strokeWidth={2} strokeLinejoin="round" />
-      <polyline points={pts(ma, 35)} fill="none" className="stroke-ema-fast" strokeWidth={2} strokeLinejoin="round" />
-      <line x1={20} y1={186} x2={500} y2={186} className="stroke-line" strokeDasharray="4 4" />
-      <line x1={20} y1={230} x2={500} y2={230} className="stroke-line" strokeDasharray="4 4" />
-      <polyline points={pts(osc, 35)} fill="none" className="stroke-ema-slow" strokeWidth={2} strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-const EQUITY = [
-  [30, 200], [90, 200], [90, 176], [160, 176], [160, 152], [230, 150], [230, 124], [300, 122], [300, 96], [370, 94], [370, 70], [440, 68],
-];
-
-/** Quản trị rủi ro: đường vốn dạng bậc thang, ngưỡng sụt giảm tối đa (nét đứt) và vùng Risk:Reward 1:3. */
-function RiskCover() {
-  return (
-    <svg viewBox="0 0 520 262" aria-hidden="true" className="h-auto w-full">
-      {[60, 110, 160].map((y) => <line key={y} x1={20} y1={y} x2={500} y2={y} className="stroke-grid" />)}
-      <polyline points={EQUITY.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" className="stroke-fg-2" strokeWidth={2.5} strokeLinejoin="round" />
-      <line x1={20} y1={226} x2={500} y2={226} className="stroke-neg" strokeWidth={1.5} strokeDasharray="6 5" />
-      <text x={24} y={244} className="fill-muted text-[12px]">Max Drawdown</text>
-      <rect x={450} y={146} width={36} height={24} rx={3} className="fill-neg" opacity={0.35} />
-      <rect x={450} y={74} width={36} height={72} rx={3} className="fill-pos" opacity={0.35} />
-      <text x={434} y={64} className="fill-fg-2 font-mono text-[12px]">R:R 1:3</text>
-    </svg>
-  );
-}
-
-const FLOW_SERIES = [
-  { cls: "stroke-macro", ys: [170, 150, 160, 130, 140, 110, 120] },
-  { cls: "stroke-event", ys: [190, 184, 170, 176, 160, 150, 154] },
-  { cls: "stroke-ema-slow", ys: [200, 196, 202, 190, 196, 184, 190] },
-];
-const FLOW_BARS = [22, 30, 18, 36, 26, 40, 32];
-
-/** Dòng tiền lớn và vĩ mô: cột thanh khoản, các đường dòng tiền theo nhóm nhà đầu tư, đường xu hướng VN-Index. */
-function FlowCover() {
-  const pts = (ys: number[]) => ys.map((y, i) => `${50 + i * 70},${y}`).join(" ");
-  return (
-    <svg viewBox="0 0 520 262" aria-hidden="true" className="h-auto w-full">
-      {[70, 130, 190].map((y) => <line key={y} x1={30} y1={y} x2={490} y2={y} className="stroke-grid" />)}
-      {FLOW_BARS.map((h, i) => (
-        <rect key={i} x={36 + i * 70} y={240 - h} width={28} height={h} rx={3} className="fill-macro" opacity={0.3} />
-      ))}
-      {FLOW_SERIES.map((s) => (
-        <polyline key={s.cls} points={pts(s.ys)} fill="none" className={s.cls} strokeWidth={2} strokeLinejoin="round" />
-      ))}
-      <polyline points={pts([150, 138, 120, 126, 100, 86, 70])} fill="none" className="stroke-fg-2" strokeWidth={2.5} strokeDasharray="6 5" strokeLinejoin="round" />
-      <line x1={30} y1={240} x2={490} y2={240} className="stroke-line-strong" />
-    </svg>
-  );
-}
-
-export type CoverKind = "nhap-mon" | "wyckoff" | "co-ban" | "ky-thuat" | "rui-ro" | "dong-tien";
-
-/** Ảnh bìa theo khóa; khóa chưa có hình riêng dùng đường chu kỳ Wyckoff. */
-export function CourseCover({ kind }: { kind: CoverKind | string }) {
+/** Hình bìa theo khóa; khóa chưa có hình riêng dùng đường chu kỳ Wyckoff. */
+export function CourseCover({ kind }: { kind: string }) {
   if (kind === "nhap-mon") return <IntroCover />;
   if (kind === "co-ban") return <FundamentalCover />;
-  if (kind === "ky-thuat") return <TechnicalCover />;
-  if (kind === "rui-ro") return <RiskCover />;
-  if (kind === "dong-tien") return <FlowCover />;
   return <CycleCover />;
 }

@@ -3,16 +3,19 @@ import { CourseCatalog } from "@/components/course/CourseCatalog";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card } from "@/components/ui/Card";
-import { ApiError, getCourses } from "@/lib/api";
+import { ApiError, getCertificates, getCourses } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Khóa học" };
 
 /** /khoa-hoc: danh sách khóa học. Bấm một thẻ để mở /khoa-hoc/<mã khóa>. */
 export default async function CoursesPage() {
-  const result = await getCourses().catch((err: unknown) => {
-    if (err instanceof ApiError) return err;
-    throw err; // lỗi không lường trước -> error.tsx
-  });
+  const [result, certificates] = await Promise.all([
+    getCourses().catch((err: unknown) => {
+      if (err instanceof ApiError) return err;
+      throw err; // lỗi không lường trước -> error.tsx
+    }),
+    getCertificates().catch(() => null), // phần phụ: lỗi thì trang vẫn mở, mục chứng nhận tự báo
+  ]);
   if (result instanceof ApiError) {
     const title = result.status === 503 ? "Máy chủ phân tích chưa sẵn sàng" : "Không tải được danh sách khóa học";
     return <ErrorPanel title={title} message={result.message} />;
@@ -30,5 +33,5 @@ export default async function CoursesPage() {
       </>
     );
   }
-  return <CourseCatalog courses={result} />;
+  return <CourseCatalog courses={result} certificates={certificates} />;
 }
