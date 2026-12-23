@@ -1,241 +1,239 @@
 "use client";
 
-// Thử Thách Bản Lĩnh Vào Lệnh (Tactical Order Simulator, #103): Giới thiệu -> 3 vòng (ATO, khớp lệnh liên tục, ATC), mỗi
-// vòng đọc Kịch bản (bối cảnh, biểu đồ, sổ lệnh, tài khoản) và tự đặt một lệnh trong 60 giây -> bảng chấm 100 điểm theo 4
-// trụ cột -> Tổng kết. Kịch bản và bảng điểm ở server (`wyckoff/order_drill.py`): trình duyệt chỉ gửi lệnh lên
-// `/api/games/order/score`; thưởng cả ván gửi `/api/games/plays` (`game: "order"`), server chấm lại từ nhật ký lệnh.
+// Thử Thách Bản Lĩnh Vào Lệnh (#103): sảnh -> ba phiên, mỗi phiên 3 hoặc 4 nhịp (chọn một bậc giá để đặt LO, hoặc MP khớp hết
+// ngay) -> kết quả phiên -> tổng kết. Server (wyckoff/order_drill.py) giữ diễn biến, khớp và ghi thưởng; trình duyệt chỉ gửi bậc
+// đã chọn rồi diễn lại kết quả của nhịp (docs/games.md#thử-thách-bản-lĩnh-vào-lệnh).
 import { MotionConfig } from "framer-motion";
-import { Clock3, RotateCcw, Sprout } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { errMessage } from "@/components/portfolio/OrderTicket";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
-import { Skeleton } from "@/components/ui/Skeleton";
-import { ApiError, scoreOrderDrill, startOrderDrill } from "@/lib/api";
-import { fmtInt } from "@/lib/format";
-import { newPlayRef, reportPlay, useSeedWallet } from "@/lib/games/arcade";
-import { ROUNDS, WARN_SECONDS, type DrillBrief, type DrillOrderInput, type DrillRound } from "@/lib/games/order";
-import type { Receipt } from "../arcade/SeedReceipt";
-import { DebriefModal } from "./DebriefModal";
-import { DrillBook } from "./DrillBook";
-import { DrillChart } from "./DrillChart";
-import { DrillTicket } from "./DrillTicket";
-import { OrderLobby } from "./OrderLobby";
-import { OrderSummary } from "./OrderSummary";
-import { AccountPanel, ScenarioBanner } from "./ScenarioBanner";
+import { ApiError, getOrderGame, getSeedWallet, placeOrderStep, startOrderGame } from "@/lib/api";
+import { fmtPrice } from "@/lib/format";
+import { setSeedWallet } from "@/lib/games/arcade";
+import { goalOf, moveStep, moveText, previewOf, priceK, type OrderBeat, type OrderHome, type OrderPlaced, type OrderRun } from "@/lib/games/order";
+import { SeedReceipt, type Receipt } from "../arcade/SeedReceipt";
+import { BellIcon, CARD, Crate, Crowd, PRIMARY, SECOND } from "./art";
+import { Disclaimer, OrderLobby } from "./OrderLobby";
+import { RunSummary, SessionResult } from "./OrderResults";
+import { StairStage } from "./StairStage";
 
-type Phase = "lobby" | "deciding" | "debrief" | "summary";
-const TICK_MS = 200;
-const DANGER_SECONDS = 5;
+// pick: chọn bậc; hit: khớp ngay; move: giá đi, ai tới; bell: chuông reo; result: xong một phiên
+type Phase = "lobby" | "pick" | "hit" | "move" | "bell" | "result" | "summary";
+const HOLD_MS = { hit: 1000, wait: 700, move: 1500, bell: 2300 };
+const CALM_MS = 700;
+
+const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Không kết nối được máy chủ, thử lại sau.");
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function OrderGame() {
   const [phase, setPhase] = useState<Phase>("lobby");
-  const [run, setRun] = useState<DrillBrief[]>([]);
-  const [index, setIndex] = useState(0);
-  const [rounds, setRounds] = useState<DrillRound[]>([]);
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
+  const [home, setHome] = useState<OrderHome | null>(null);
+  const [run, setRun] = useState<OrderRun | null>(null);
+  // Nhịp đang hiển thị: đặt lệnh xong server đã trả nhịp sau, nên giữ riêng tới khi diễn xong
+  const [beat, setBeat] = useState<OrderBeat | null>(null);
+  const [step, setStep] = useState(-1);
+  const [placed, setPlaced] = useState<OrderPlaced | null>(null);
   const [busy, setBusy] = useState(false);
-  const [orderError, setOrderError] = useState<string | null>(null);
-  // Lỗi mạng lúc chấm (khác lệnh không hợp lệ): hiện hộp Thử lại, đồng hồ dừng
-  const [retry, setRetry] = useState<{ input: DrillOrderInput | null; ms: number } | null>(null);
-  const [remainingMs, setRemainingMs] = useState(0);
-  const [pick, setPick] = useState<{ price: number; n: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const remainingRef = useRef(0);
-  const playRef = useRef("");
-  const wallet = useSeedWallet();
-  const brief = run[index] as DrillBrief | undefined;
-  const totalMs = (brief?.seconds ?? 60) * 1000;
 
-  const openRound = (b: DrillBrief | undefined) => {
-    const ms = (b?.seconds ?? 60) * 1000;
-    remainingRef.current = ms;
-    setRemainingMs(ms);
-    setOrderError(null);
-    setRetry(null);
-    setPick(null);
-    setPhase("deciding");
+  const loadHome = useCallback((signal?: AbortSignal) =>
+    getOrderGame(signal).then((h) => {
+      setHome(h);
+      setError(null);
+      return h;
+    }).catch((e) => {
+      if (!signal?.aborted) setError(message(e));
+      return null;
+    }), []);
+
+  useEffect(() => {
+    const ctl = new AbortController();
+    void loadHome(ctl.signal);
+    return () => ctl.abort();
+  }, [loadHome]);
+
+  const enter = (r: OrderRun) => {
+    setRun(r);
+    setBeat(r.beat);
+    setStep(-1);
+    setPlaced(null);
+    setError(null);
+    setPhase("pick");
   };
 
-  const begin = async () => {
-    setStarting(true);
-    setStartError(null);
-    try {
-      const { run: next } = await startOrderDrill();
-      playRef.current = newPlayRef();
-      setReceipt(null);
-      setRun(next);
-      setIndex(0);
-      setRounds([]);
-      openRound(next[0]);
-    } catch (e) {
-      setStartError(errMessage(e, "Không tải được tình huống.").message);
-      setPhase("lobby");
-    } finally {
-      setStarting(false);
-    }
-  };
-
-  const submit = useCallback(async (input: DrillOrderInput | null) => {
-    if (!brief || busy) return;
-    const ms = Math.round(totalMs - remainingRef.current);
+  const start = async () => {
     setBusy(true);
-    setOrderError(null);
+    setError(null);
     try {
-      const score = await scoreOrderDrill(input ?? { scenario: brief.id, timeout: true });
-      setRounds((rs) => [...rs, { brief, input, score, ms }]);
-      setRetry(null);
-      setPhase("debrief");
+      enter(await startOrderGame());
+      setReceipt(null);
+      window.scrollTo({ top: 0 });
     } catch (e) {
-      // Lệnh không hợp lệ (422: bước giá, biên độ, lô, sức mua): báo ngay dưới thẻ, sửa rồi gửi lại;
-      // lỗi mạng hay máy chủ: dừng đồng hồ, hiện Thử lại
-      if (input && e instanceof ApiError && e.status === 422) setOrderError(e.message);
-      else setRetry({ input, ms });
+      setError(message(e));
     } finally {
       setBusy(false);
     }
-  }, [brief, busy, totalMs]);
-  const submitRef = useRef(submit);
-  useEffect(() => {
-    submitRef.current = submit;
-  });
-
-  // Vào tổng kết hay vòng mới: cuộn về đầu trang để thấy danh hiệu, đề bài (vòng trước có thể đã cuộn xuống thẻ Đặt lệnh)
-  useEffect(() => {
-    if (phase === "summary" || phase === "deciding") window.scrollTo({ top: 0 });
-  }, [phase, brief]);
-
-  // Đồng hồ 60 giây theo mốc hết giờ; dừng khi đang chấm hoặc chờ thử lại
-  useEffect(() => {
-    if (phase !== "deciding" || retry || busy) return;
-    const deadline = Date.now() + remainingRef.current;
-    const id = window.setInterval(() => {
-      const left = Math.max(0, deadline - Date.now());
-      remainingRef.current = left;
-      setRemainingMs(left);
-      if (left <= 0) {
-        window.clearInterval(id);
-        void submitRef.current(null);
-      }
-    }, TICK_MS);
-    return () => window.clearInterval(id);
-  }, [phase, index, retry, busy]);
-
-  const next = () => {
-    if (index + 1 >= ROUNDS) {
-      setReceipt("pending");
-      const answers = rounds.map((r) => (r.input ? { ...r.input, ms: r.ms } : { scenario: r.brief.id, timeout: true, ms: r.ms }));
-      // Điểm của ván (kỷ lục, bảng xếp hạng) là điểm trung bình 3 lệnh, thang 100
-      const avg = Math.round(rounds.reduce((s, r) => s + r.score.total, 0) / Math.max(1, rounds.length));
-      void reportPlay({ game: "order", ref: playRef.current, score: avg, won: rounds.some((r) => r.score.passed), seeds: 0, detail: { answers } })
-        .then((r) => setReceipt(r ?? "error"));
-      setPhase("summary");
-      return;
-    }
-    setIndex((i) => i + 1);
-    openRound(run[index + 1]);
   };
 
-  if (phase === "lobby") {
+  const place = useCallback(async (choice: number | null) => {
+    if (phase !== "pick" || busy || !run || !beat) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await placeOrderStep(run.id, run.session, beat.beat, choice);
+      setRun(next);
+      setPlaced(next);
+      setStep(choice ?? Math.max(0, next.result.climbed - 1));
+      setPhase("hit");
+      if (next.finished) {
+        const f = next.finished;
+        setReceipt("pending");
+        void getSeedWallet().then((wallet) => {
+          setSeedWallet(wallet);
+          setReceipt({ seeds: f.seeds, bonus: next.bonus ?? 0, capped: !!next.capped, duplicate: false, daily_plays: next.daily_plays ?? 0, dew: next.dew, dew_note: next.dew_note, wallet });
+        }, () => setReceipt(null));
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        // Nhịp đã đặt ở tab khác: tải lại ván đang dở
+        const h = await loadHome();
+        if (h?.active) enter(h.active);
+        else setPhase("lobby");
+      }
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [phase, busy, run, beat, loadHome]);
+
+  // Diễn lại nhịp vừa đặt: khớp ngay -> giá đi -> (chuông reo) -> nhịp sau hoặc kết quả phiên
+  useEffect(() => {
+    if (!placed || (phase !== "hit" && phase !== "move" && phase !== "bell")) return;
+    const r = placed.result, over = r.rem === 0 || r.bell != null;
+    const ms = phase === "hit" ? (r.now ? HOLD_MS.hit : HOLD_MS.wait) : HOLD_MS[phase];
+    const id = window.setTimeout(() => {
+      if (phase === "hit" && !(r.rem === 0 && !r.wait)) return setPhase("move");
+      if (phase !== "bell" && r.bell) return setPhase("bell");
+      if (over) {
+        window.scrollTo({ top: 0 });
+        return setPhase("result");
+      }
+      setBeat(placed.beat);
+      setStep(-1);
+      setPhase("pick");
+    }, calm() ? CALM_MS : ms);
+    return () => window.clearTimeout(id);
+  }, [phase, placed]);
+
+  // Layout effect: bộ nghe phím đổi cùng lúc bàn chơi mở khóa, phím bấm ngay lúc đó không rơi
+  useLayoutEffect(() => {
+    if (phase !== "pick" || !beat) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.altKey || e.ctrlKey || e.metaKey || el?.closest?.("input, textarea, select, [role=dialog]")) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        setStep((s) => moveStep(beat.mission, s, e.key === "ArrowRight" ? 1 : -1));
+      } else if (e.repeat) return;
+      else if (e.key === "Enter" && !el?.closest?.("button, a")) {
+        e.preventDefault();
+        void place(step);
+      } else if (e.key === "m" || e.key === "M") void place(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phase, beat, step, place]);
+
+  if (phase === "lobby" || !run || !beat) {
     return (
       <MotionConfig reducedMotion="user">
-        <OrderLobby onStart={() => void begin()} busy={starting} error={startError} />
+        <OrderLobby home={home} busy={busy} error={error} onStart={() => void start()} onResume={() => home?.active && enter(home.active)} onRetry={() => void loadHome()} />
       </MotionConfig>
+    );
+  }
+  if (phase === "result") {
+    const review = run.reviews[run.reviews.length - 1];
+    return (
+      <SessionResult key={review.mission.id} review={review} last={!!run.finished} onNext={() => {
+        window.scrollTo({ top: 0 });
+        if (run.finished) setPhase("summary");
+        else enter(run);
+      }} />
     );
   }
   if (phase === "summary") {
-    return (
-      <MotionConfig reducedMotion="user">
-        <OrderSummary rounds={rounds} receipt={receipt} onNewRun={() => void begin()} />
-      </MotionConfig>
-    );
+    return <RunSummary key={run.id} run={run} busy={busy} error={error} onAgain={() => void start()} receipt={<SeedReceipt receipt={receipt} challenge className="sm:items-start" />} />;
   }
-  if (!brief) return <ArenaSkeleton />;
 
-  const secs = Math.ceil(remainingMs / 1000);
-  const timerTone = secs <= DANGER_SECONDS ? "text-neg" : secs <= WARN_SECONDS ? "text-notice-warn" : "text-game-order";
-  const barTone = secs <= DANGER_SECONDS ? "bg-neg" : secs <= WARN_SECONDS ? "bg-notice-warn" : "bg-game-order";
-  const last = phase === "debrief" ? rounds[rounds.length - 1] : undefined;
+  const m = beat.mission, r = placed?.result, buy = m.side === "buy", live = phase === "pick", u = beat.a + step;
+  // Khi giá đi: cầu thang vẽ ở vị trí mới, hàng của nhịp sau nếu còn cùng phiên
+  const moved = phase === "move" || phase === "bell";
+  const stage: OrderBeat = moved && r ? { ...(placed?.beat?.mission.id === m.id ? placed.beat : beat), beat: beat.beat, a: r.a } : beat;
+  const rem = live ? beat.rem : phase === "hit" && r ? beat.rem - r.now : (r?.rem ?? 0);
+  const [come, trend] = r ? moveText(m, r) : [null, ""];
+  const p = previewOf(beat, u);
+
   return (
     <MotionConfig reducedMotion="user">
-      <div className="@container flex flex-col gap-3">
-        {/* HUD: vòng, kết quả các vòng, đồng hồ đếm ngược có thanh năng lượng, ví Hạt Mầm */}
-        <div className="game-card sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-3 py-2.5 sm:px-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-muted">Vòng</span>
-            <span className="font-mono text-sm font-black text-fg tabular-nums">{index + 1}/{ROUNDS}</span>
-            <ol aria-label="Kết quả các vòng" className="m-0 flex list-none gap-1 p-0">
-              {Array.from({ length: ROUNDS }, (_, i) => {
-                const r = rounds[i];
-                return (
-                  <li key={i} aria-label={r ? `Vòng ${i + 1}: ${r.score.total} điểm` : `Vòng ${i + 1}: chưa chơi`}
-                    className={cx("h-2 w-6 rounded-full", r ? (r.score.passed ? "bg-pos" : "bg-neg") : i === index ? "bg-game-order/60" : "bg-raised")} />
-                );
-              })}
-            </ol>
+      <div className="flex flex-col gap-3">
+        <header className={`${CARD} grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-3.5 py-2.5 sm:px-5 lg:grid-cols-[1fr_auto_auto]`}>
+          <h1 className="m-0 text-lg leading-tight font-bold text-fg sm:text-[21px]">{m.name}: {goalOf(m)}</h1>
+          <ol aria-label={`Nhịp ${beat.beat} trên ${m.beats}`} className="m-0 flex list-none gap-1 p-0 sm:gap-1.5">
+            {Array.from({ length: m.beats + 1 }, (_, i) => {
+              const bell = i === m.beats, on = bell ? phase === "bell" : i + 1 === beat.beat && phase !== "bell";
+              return (
+                <li key={i} aria-current={on ? "step" : undefined}
+                  className={cx("grid size-7 place-items-center rounded-lg bg-game-elev-3 text-sm font-bold tabular-nums sm:size-[34px] sm:text-base", on ? "text-fg outline-3 outline-ride-me" : "text-muted", bell && m.forced && "text-neg")}>
+                  {bell ? <BellIcon className="size-5" /> : i + 1}
+                </li>
+              );
+            })}
+          </ol>
+          <div role="img" aria-label={`Còn ${rem} trên ${run.crates} thùng`} className="col-span-2 flex gap-1 lg:col-span-1">
+            {Array.from({ length: run.crates }, (_, i) => (
+              <svg key={i} viewBox="-2 -2 28 28" className={cx("size-6 transition-opacity sm:size-7", (buy ? i >= run.crates - rem : i >= rem) && "opacity-20")}><Crate s={24} /></svg>
+            ))}
           </div>
-          <div className="flex min-w-[180px] flex-1 items-center gap-2" role="timer" aria-label={`Còn ${secs} giây`}>
-            <Clock3 className={cx("size-4 shrink-0", timerTone)} aria-hidden />
-            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-raised">
-              <div className={cx("h-full origin-left rounded-full transition-transform duration-200 ease-linear", barTone)} style={{ transform: `scaleX(${remainingMs / totalMs})` }} />
-            </div>
-            <span className={cx("w-12 text-right font-mono text-lg font-black tabular-nums", timerTone, phase === "deciding" && secs <= WARN_SECONDS && "motion-safe:animate-game-heartbeat")}>{secs}s</span>
-          </div>
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-            <Sprout className="size-4 text-pos" aria-hidden />
-            <b className="font-mono text-sm text-fg tabular-nums">{wallet ? fmtInt(wallet.balance) : "—"}</b> Hạt Mầm
-          </span>
-        </div>
+        </header>
 
-        <div className="grid grid-cols-1 items-start gap-3 @4xl:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] @4xl:gap-4">
-          <div key={brief.id} className="game-card flex min-w-0 animate-game-rise flex-col gap-3 rounded-2xl p-3.5 sm:p-4">
-            <ScenarioBanner brief={brief} />
-            <DrillChart brief={brief} className="hidden @xl:block" />
-            <DrillChart brief={brief} compact className="@xl:hidden" />
-            <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <h3 className="m-0 text-xs font-semibold tracking-wide text-muted uppercase">Sổ lệnh 3 bước giá</h3>
-                <DrillBook brief={brief} disabled={phase !== "deciding"} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))} />
-              </div>
-              <AccountPanel brief={brief} />
+        <section aria-label="Chợ" className={`${CARD} relative overflow-hidden bg-none! p-0`}>
+          <div className="relative bg-linear-to-b from-stair-sky to-stair-sky-low">
+            <div className="pointer-events-none absolute inset-x-3 top-2.5 z-10 flex justify-between sm:inset-x-[18px]">
+              <Crowd side="buy" count={buy ? beat.mine : beat.them} />
+              <Crowd side="sell" count={buy ? beat.them : beat.mine} />
             </div>
+            <StairStage beat={stage} live={live} gone={phase === "hit" ? r?.climbed : 0} move={phase === "move" ? r?.move : 0} man={moved ? null : u} onPick={setStep} />
+            {live && beat.beat === 1 && run.session === 1 && (
+              <p className="pointer-events-none absolute top-[62px] left-3 z-10 m-0 max-w-[54%] rounded-xl border border-line bg-surface px-3 py-2 text-sm leading-snug font-semibold text-fg shadow-lg sm:left-[18px] sm:max-w-[330px] sm:text-base">
+                Chạm một bậc giá. Bậc thấp thì rẻ nhưng phải chờ, bậc cao thì có ngay.
+              </p>
+            )}
+            {!live && r && (
+              <p key={phase} role="status" className="pointer-events-none absolute top-[27%] left-1/2 z-20 m-0 w-max max-w-[92%] -translate-x-1/2 rounded-2xl border-2 border-ride-me bg-surface px-5 py-1 text-center text-2xl leading-snug font-bold text-ride-me tabular-nums sm:text-[32px]">
+                {phase === "hit" ? (r.now ? `${buy ? "Lấy" : "Bán"} ${r.now} thùng` : "Đứng chờ…")
+                  : phase === "bell" && r.bell ? <>Chuông reo, còn {r.bell.qty} thùng<Sub>{m.forced ? "Bị bán giải chấp" : "Khớp giá chung ATC"} ở {fmtPrice(r.bell.price_vnd / 1000)}</Sub></>
+                    : <>{come}{come ? <Sub>{trend}</Sub> : trend}</>}
+              </p>
+            )}
           </div>
-          <div className="min-w-0 @4xl:sticky @4xl:top-20">
-            <DrillTicket key={brief.id} brief={brief} busy={busy} error={orderError} locked={phase !== "deciding" || retry != null || remainingMs <= 0}
-              pick={pick} onSubmit={(o) => void submit(o)} />
-          </div>
-        </div>
-        <p className="m-0 text-center text-xs leading-relaxed text-muted">
-          Tình huống hư cấu dựng để luyện tư duy đặt lệnh; không phải cổ phiếu thật, không phải khuyến nghị mua bán.
-        </p>
+        </section>
 
-        {retry && (
-          <div role="alertdialog" aria-modal="true" aria-labelledby="drill-retry" className="fixed inset-0 z-50 grid place-items-center bg-bg/75 p-4 backdrop-blur-sm">
-            <div className="game-card-hi flex max-w-sm flex-col items-center gap-3 rounded-2xl p-5 text-center">
-              <p id="drill-retry" className="m-0 text-base font-bold text-fg">Chưa gửi được lệnh để chấm</p>
-              <p className="m-0 text-sm text-fg-2">Kết nối tới máy chủ bị gián đoạn. Đồng hồ đã dừng; lệnh của bạn vẫn giữ nguyên.</p>
-              <button type="button" autoFocus onClick={() => void submit(retry.input)} disabled={busy}
-                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg bg-pos px-5 text-sm font-bold text-on-pos hover:brightness-110 disabled:opacity-50">
-                <RotateCcw className="size-4" aria-hidden />Thử lại
-              </button>
-            </div>
-          </div>
-        )}
-        {last && <DebriefModal key={last.brief.id} round={last} index={index} isLast={index + 1 >= ROUNDS} onNext={next} />}
+        <section aria-label="Đặt lệnh" className={`${CARD} grid grid-cols-2 items-center gap-2.5 p-3 sm:grid-cols-[1fr_auto_auto] sm:px-5 sm:py-3.5`}>
+          <p aria-live="polite" className="col-span-2 m-0 min-h-[66px] text-base leading-snug font-semibold text-fg tabular-nums sm:col-span-1 sm:min-h-[50px] sm:text-lg">
+            {p.now
+              ? `${buy ? "Lấy" : "Bán"} ngay ${p.now} thùng${p.take.length > 1 ? `, leo ${p.take.length} bậc` : ""}${p.rest ? `, ${p.rest} thùng còn lại đứng chờ ở ${fmtPrice(priceK(m, u))}` : ""}.`
+              : `${p.rest} thùng đứng chờ ${buy ? "hàng" : "khách"} tới ở ${fmtPrice(priceK(m, u))}.`}
+            {error
+              ? <span role="alert" className="block text-sm font-medium text-neg">{error} Bấm đặt lệnh để thử lại.</span>
+              : <span className="block text-sm font-medium text-muted">{!p.now ? `${buy ? "Rẻ hơn" : "Được giá hơn"}, nhưng có thể không ai tới.` : p.take.length > 1 ? `Bậc càng xa giá càng ${buy ? "đắt" : "rẻ"}.` : "Chắc chắn khớp, trả thêm một bậc."}</span>}
+          </p>
+          <button type="button" onClick={() => void place(step)} disabled={!live || busy} className={PRIMARY}>Đặt LO {fmtPrice(priceK(m, u))}</button>
+          <button type="button" onClick={() => void place(null)} disabled={!live || busy} className={SECOND}>MP: {buy ? "lấy" : "bán"} hết ngay</button>
+        </section>
+        <Disclaimer />
       </div>
     </MotionConfig>
   );
 }
 
-/** Khung chờ đúng bố cục vòng chơi (dùng khi tình huống chưa về). */
-export function ArenaSkeleton() {
-  return (
-    <div className="flex flex-col gap-3" aria-busy="true" aria-label="Đang tải tình huống">
-      <Skeleton className="h-14 w-full rounded-2xl" />
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[58fr_42fr]">
-        <Skeleton className="h-[620px] w-full rounded-2xl" />
-        <Skeleton className="h-[620px] w-full rounded-2xl" />
-      </div>
-    </div>
-  );
-}
+const Sub = ({ children }: { children: React.ReactNode }) => <span className="block text-[0.7em] text-fg-2">{children}</span>;

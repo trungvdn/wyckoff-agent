@@ -100,7 +100,7 @@ export const newPlayRef = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 /** Gửi kết quả một ván lên ví chung; lỗi mạng thì trả null (ván vẫn hiển thị kết quả, không cộng Hạt Mầm). */
-export async function reportPlay(play: { game: "replay" | "redflag" | "duel" | "valuation" | "governor" | "signal" | "order"; ref: string; score: number | null; won: boolean; seeds: number; detail?: Record<string, unknown> }): Promise<PlayResult | null> {
+export async function reportPlay(play: { game: "replay" | "redflag" | "duel" | "valuation" | "governor" | "signal"; ref: string; score: number | null; won: boolean; seeds: number; detail?: Record<string, unknown> }): Promise<PlayResult | null> {
   try {
     const r = await reportGamePlay({ ...play, detail: play.detail ?? {} });
     setSeedWallet(r.wallet);

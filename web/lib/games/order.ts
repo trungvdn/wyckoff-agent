@@ -1,118 +1,70 @@
-// Thử Thách Bản Lĩnh Vào Lệnh (#103, wyckoff/order_drill.py, docs/games.md#thử-thách-bản-lĩnh-vào-lệnh): kiểu dữ liệu
-// của bản tin tình huống và bảng chấm, cùng phần ước tính ở thẻ Đặt lệnh của trò chơi (khối lượng tối đa theo 25/50/75/100%,
-// giá trị lệnh, Rtt dự kiến). Ước tính dùng cùng công thức với server (phí, phong tỏa theo trần cho ATO/ATC/MP, Margin
-// 50%, Rtt = NAV / giá trị ký quỹ × 100) như `components/paper/estimate.ts`; điểm và Rtt chính thức do server trả về.
+// Thử Thách Bản Lĩnh Vào Lệnh (#103, wyckoff/order_drill.py, docs/games.md#thử-thách-bản-lĩnh-vào-lệnh), luật cầu thang giá:
+// kiểu dữ liệu server trả về và phần xem trước lệnh. Server giữ diễn biến, khớp từng nhịp, chấm và ghi thưởng.
+// `u` là số bậc giá tính theo phía người chơi (nhỏ thì có lợi), `a` là bậc đầu tiên có hàng đối ứng.
 
-export type DrillSession = "ato" | "continuous" | "atc";
-export type DrillKind = "LO" | "ATO" | "ATC" | "MP";
-export type DrillSide = "buy" | "sell";
-export type DrillFunding = "cash" | "margin";
+import type { DewNote } from "./arcade";
 
-export type DrillBar = { o: number; h: number; l: number; c: number; v: number; today?: boolean };
-export type DrillLevel = { price: number; qty: number };
-
-export type DrillAccount = {
-  cash: number; debt: number; market_value: number; nav: number; rtt_pct: number | null;
-  holding: { qty: number; avg_price: number } | null;
-  marginable: boolean; margin_ratio_pct: number; margin_limit: number;
-  call_pct: number; force_pct: number; fee_pct: number; tax_pct: number;
+export type OrderSide = "buy" | "sell";
+export type Mission = { id: "dong" | "vang" | "gap"; name: string; side: OrderSide; base_vnd: number; tick_vnd: number; beats: number; forced: boolean };
+/** Nhịp đang chơi: hàng từng bậc kể từ `a`, số người hai phía (`mine` là phía người chơi). */
+export type OrderBeat = { mission: Mission; beat: number; rem: number; a: number; levels: number[]; mine: number; them: number };
+export type Bell = { qty: number; price_vnd: number };
+export type BeatReview = { you: string; system: string; same: boolean; system_note: string; you_note: string };
+export type SessionReview = {
+  mission: Mission; ok: boolean; good: boolean; points: number; avg_vnd: number; system_avg_vnd: number; par: number;
+  fills: [number, number][]; system_fills: [number, number][]; beats: BeatReview[]; bell: Bell | null;
 };
-
-export type DrillBrief = {
-  id: string; session: DrillSession; session_label: string; clock: string; symbol: string; exchange: string;
-  title: string; context: string; ref: number; ceiling: number; floor: number; tick_bands: [number, number][];
-  indicative: number; indicative_label: string; support: number; resistance: number; avg_volume: number;
-  book: { bids: DrillLevel[]; asks: DrillLevel[] }; bars: DrillBar[]; account: DrillAccount;
-  theses: { id: string; text: string }[]; seconds: number;
+export type OrderRun = {
+  id: string; session: number; sessions: number; crates: number; beat: OrderBeat | null; reviews: SessionReview[];
+  finished: null | { passed: number; score: number; seeds: number; habit: string };
 };
-
-export type DrillOrderInput = {
-  scenario: string; side: DrillSide; kind: DrillKind; price: number | null; qty: number; funding: DrillFunding; thesis: string;
+/** Kết quả một nhịp: khớp ngay `now` thùng qua `climbed` bậc, `wait` thùng khớp khi đứng chờ, giá đi `move` bậc (+ là lên). */
+export type PlaceResult = { now: number; climbed: number; wait: number; rem: number; move: number; a: number; bell: Bell | null };
+export type OrderPlaced = OrderRun & {
+  result: PlaceResult; dew: number; dew_note: DewNote | null; bonus?: number; capped?: boolean; daily_plays?: number;
 };
+export type OrderHome = { active: OrderRun | null; missions: Mission[]; crates: number; seeds_pass: number; seeds_fail: number };
 
-export type DrillPillar = { id: "kind" | "price" | "size" | "risk"; title: string; score: number; max: number; note: string; trap: string | null };
+/** Bậc được đặt so với bậc đầu tiên có hàng, khớp `STEP_MIN`, `STEP_MAX` ở server. */
+export const STEP_MIN = -4;
+export const STEP_MAX = 3;
 
-export type DrillScore = {
-  scenario: string; total: number; passed: boolean; timeout: boolean; pass_score: number;
-  pillars: DrillPillar[]; traps: string[]; thesis_ok: boolean; tip: string; lesson: string;
-  order: null | {
-    side: DrillSide; kind: DrillKind; price: number | null; fill: number; qty: number; funding: DrillFunding;
-    value: number; fee: number; tax: number; borrow: number; size_pct: number;
-    rtt_before: number | null; rtt_after: number | null; nav_after: number; debt_after: number;
-  };
-};
+export const signOf = (m: Mission) => (m.side === "buy" ? 1 : -1);
+/** Giá nghìn đồng của bậc `u`. */
+export const priceK = (m: Mission, u: number) => (m.base_vnd + signOf(m) * u * m.tick_vnd) / 1000;
 
-/** Một vòng đã chơi: bản tin, lệnh gửi (để server chấm lại thưởng cả ván), bảng chấm, thời gian dùng. */
-export type DrillRound = { brief: DrillBrief; input: DrillOrderInput | null; score: DrillScore; ms: number };
-
-export const ROUNDS = 3;
-export const PASS_SCORE = 85;
-export const SEEDS_PASS = 30;
-export const SEEDS_FAIL = 10;
-export const WARN_SECONDS = 15;
-export const KINDS: DrillKind[] = ["LO", "ATO", "ATC", "MP"];
-export const KIND_LABEL: Record<DrillKind, string> = { LO: "LO (giới hạn)", ATO: "ATO (mở cửa)", ATC: "ATC (đóng cửa)", MP: "MP (thị trường)" };
-export const QUICK_PCTS = [25, 50, 75, 100] as const;
-const LOT = 100;
-
-/** Hạt Mầm của một vòng theo luật server (`seeds_for`): đạt +30, chưa đạt +10, hết giờ 0. */
-export const seedsOf = (s: DrillScore) => (s.timeout ? 0 : s.passed ? SEEDS_PASS : SEEDS_FAIL);
-
-const toVnd = (k: number) => Math.round(k * 1000);
-const pctOf = (v: number, pct: number) => Math.round((v * pct) / 100);
-
-/** Giá dùng để tính giá trị lệnh và Rtt: LO theo giá đặt, ATO/ATC theo giá dự kiến, MP theo giá tốt nhất bên kia. */
-export function fillPrice(b: DrillBrief, side: DrillSide, kind: DrillKind, price: number | null): number | null {
-  if (kind === "LO") return price;
-  if (kind === "MP") return (side === "buy" ? b.book.asks[0]?.price : b.book.bids[0]?.price) ?? b.indicative;
-  return b.indicative;
-}
-
-/** Khối lượng tối đa: mua theo tiền mặt (Margin 50% thì gấp đôi), phong tỏa theo giá đặt hoặc giá trần; bán theo số
- *  cổ phiếu đang giữ. Làm tròn xuống lô 100. */
-export function maxQty(b: DrillBrief, side: DrillSide, kind: DrillKind, price: number | null, funding: DrillFunding): number {
-  if (side === "sell") return b.account.holding?.qty ?? 0;
-  const lock = kind === "LO" ? price : b.ceiling;
-  if (lock == null || lock <= 0) return 0;
-  const per = toVnd(lock);
-  const own = funding === "margin" ? 1 - b.account.margin_ratio_pct / 100 : 1;
-  const n = b.account.cash / (per * own + (per * b.account.fee_pct) / 100);
-  return Math.max(0, Math.floor(n / LOT) * LOT);
-}
-
-export const quickQty = (max: number, pct: number) => Math.max(0, Math.floor((max * pct) / 100 / LOT) * LOT);
-
-/** Ước tính sau lệnh: giá trị, phần vay, tỷ trọng, Rtt (null khi không có dư nợ). */
-export function previewOrder(b: DrillBrief, o: { side: DrillSide; kind: DrillKind; price: number | null; qty: number; funding: DrillFunding }) {
-  const fill = fillPrice(b, o.side, o.kind, o.price);
-  if (fill == null || !(o.qty > 0)) return null;
-  const a = b.account;
-  const value = toVnd(fill) * o.qty;
-  const fee = pctOf(value, a.fee_pct);
-  let cash = a.cash, debt = a.debt, mv = a.market_value, borrow = 0, sizePct = 0;
-  if (o.side === "buy") {
-    borrow = o.funding === "margin" ? pctOf(value, a.margin_ratio_pct) : 0;
-    cash -= value - borrow + fee;
-    debt += borrow;
-    mv += value;
-    sizePct = a.nav > 0 ? (value / a.nav) * 100 : 0;
-  } else {
-    const held = a.holding?.qty ?? 0;
-    const proceeds = value - fee - pctOf(value, a.tax_pct);
-    const repay = Math.min(debt, proceeds);
-    debt -= repay;
-    cash += proceeds - repay;
-    mv = held > 0 ? Math.round((a.market_value * (held - Math.min(o.qty, held))) / held) : 0;
-    sizePct = held > 0 ? (o.qty / held) * 100 : 0;
+/** Số thùng khớp ngay ở từng bậc nếu đặt tới bậc `u`, và phần còn lại đứng chờ. */
+export function previewOf(b: OrderBeat, u: number): { take: number[]; now: number; rest: number } {
+  const take: number[] = [];
+  let rest = b.rem;
+  for (let k = b.a; k <= u && rest > 0; k++) {
+    const n = Math.min(rest, b.levels[k - b.a] ?? 0);
+    take.push(n);
+    rest -= n;
   }
-  const nav = cash + mv - debt;
-  const rtt = debt > 0 && mv > 0 ? (nav / mv) * 100 : null;
-  return { value, fee, borrow, sizePct, rtt, debt };
+  return { take, now: b.rem - rest, rest };
 }
 
-/** Vùng của Rtt theo ngưỡng server: An toàn, Cảnh báo (Call), Giải chấp. */
-export function rttZone(rtt: number | null, a: DrillAccount): "safe" | "call" | "force" | null {
-  if (rtt == null) return null;
-  if (rtt >= a.call_pct) return "safe";
-  return rtt >= a.force_pct ? "call" : "force";
+/** Bậc nào khớp với phím mũi tên: phải là giá cao hơn, trái là giá thấp hơn, trong phạm vi được đặt. */
+export function moveStep(m: Mission, step: number, dir: 1 | -1): number {
+  return Math.max(STEP_MIN, Math.min(STEP_MAX, step + dir * signOf(m)));
 }
+
+export const goalOf = (m: Mission) => (m.side === "buy" ? "mua đủ 8 thùng" : m.forced ? "bán hết 8 thùng trả nợ" : "bán hết 8 thùng");
+export const GOAL_TEXT: Record<Mission["id"], string> = {
+  dong: "Mua đủ 8 thùng. Người đông, bậc nào cũng có hàng.",
+  vang: "Bán hết 8 thùng. Vắng khách, mỗi bậc chỉ 1 tới 2 người.",
+  gap: "Bán hết 8 thùng trả nợ. Chuông reo mà còn hàng thì bị bán giải chấp giá rất xấu.",
+};
+
+/** Tin hiện giữa sân sau khi giá di chuyển: [ai tới, giá đi thế nào]. */
+export function moveText(m: Mission, r: PlaceResult): [string | null, string] {
+  const come = r.wait ? `${r.wait} thùng ${m.side === "buy" ? "tới tận nơi" : "có khách tới mua"}` : r.rem ? "Không ai tới" : null;
+  return [come, r.move > 0 ? `Giá lên ${r.move} bậc` : r.move < 0 ? `Giá xuống ${-r.move} bậc` : "Giá đứng yên"];
+}
+
+export const titleOfSession = (r: SessionReview) =>
+  r.points >= 80 ? "Vào lệnh rất khéo!" : r.good ? "Đạt, khéo tay đấy" : r.ok ? "Ngày khó, bạn vẫn không thua hệ thống" : r.points >= 40 ? "Gần được rồi" : "Trả giá hơi nhiều";
+export const titleOfRun = (passed: number) => ["Chợ hôm nay khó quá", "Được một phiên khéo", "Hai phiên khéo tay", "Bản lĩnh vào lệnh!"][passed] ?? "Hết phiên";
+/** Nhịp đáng xem nhất: nhịp đầu tiên chọn khác hệ thống. */
+export const worstBeat = (r: SessionReview) => Math.max(0, r.beats.findIndex((b) => !b.same));
