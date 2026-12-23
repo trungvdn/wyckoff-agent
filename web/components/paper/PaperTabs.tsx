@@ -1,6 +1,6 @@
 "use client";
 
-// Năm tab của Đầu tư giả lập (#85): Bảng giá, Đặt lệnh, Sổ lệnh, Tài sản, Lịch sử; chuyển tab bằng menu xổ Đầu tư giả lập
+// Sáu tab của Đầu tư giả lập (#85): Bảng giá, Đặt lệnh, Danh mục, Sổ lệnh, Tài sản, Lịch sử; chuyển tab bằng menu xổ Đầu tư giả lập
 // trên thanh menu (navItems.ts, giữ `?tai-khoan=`), không còn hàng tab con riêng (05/12/2026).
 // Bố cục kiểu Order Ticket của IBKR: Bảng giá không có phần đầu (bảng chiếm tối đa chỗ, nút Hướng dẫn ở thanh công cụ
 // của bảng), Đặt lệnh là bàn giao dịch kín màn hình nên cũng không có. Tab khác: dòng thông báo nhỏ, rồi tên tab và ô tài khoản cùng hàng.
@@ -8,7 +8,7 @@ import { Info, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
-import { PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF } from "@/lib/market";
+import { PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PAPER_PORTFOLIO_HREF } from "@/lib/market";
 import { PaperHeaderControls, usePaperTrial } from "./PaperHeader";
 
 // Thanh thông báo đã ẩn: nhớ trong localStorage; nếu trình duyệt chặn lưu trữ thì nhớ trong bộ nhớ tới khi tải lại trang
@@ -28,6 +28,7 @@ function hideNote(key: string) {
 export const PAPER_TABS = [
   { href: PAPER_BOARD_HREF, label: "Bảng giá" },
   { href: PAPER_HREF, label: "Đặt lệnh" },
+  { href: PAPER_PORTFOLIO_HREF, label: "Danh mục" },
   { href: PAPER_ORDERS_HREF, label: "Sổ lệnh" },
   { href: PAPER_ASSETS_HREF, label: "Tài sản" },
   { href: PAPER_HISTORY_HREF, label: "Lịch sử" },

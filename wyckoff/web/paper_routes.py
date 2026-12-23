@@ -22,6 +22,7 @@ from wyckoff.paper.assets import Closes, analytics
 from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, finish_row, merge_depth
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
+from wyckoff.paper.holdings import portfolio
 from wyckoff.paper.impact import EMA_PERIODS, ema_values, order_impact
 from wyckoff.paper.lists import HELD_ID, MAX_LISTS, MAX_SYMBOLS, NAME_MAX, ListError, ListStore, PaperList
 from wyckoff.paper.live import LiveMark, PaperLive
@@ -31,7 +32,7 @@ from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
 from wyckoff.paper.rules import OrderCheck, price_band, ratio_pct
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import (MAX_RULES, _lock_of, AccountClosed, Balance, FillRow, ModifyError, NeedBars, Order,
-                                 OrderNotFound, OrderRejected, PaperStore, QuoteUnavailable)
+                                 OrderNotFound, OrderRejected, PaperStore, QuoteUnavailable, State)
 from wyckoff.paper.trades import build_trades, review, statement, trade_detail
 from wyckoff.portfolio import NEAR_RULE_PCT, Rule
 
@@ -646,23 +647,31 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                 "liquidity": {"groups": list(LIQUID_GROUPS), "min_value_bn": LIQUID_MIN_VALUE_BN,
                               "sessions": LIQUID_SESSIONS}}
 
-    def assets_of(period: str, account: str | None) -> dict[str, Any]:
+    def book_of(account: str | None) -> tuple[PaperStore, datetime, State, PaperLive | None, dict[str, Any]]:
+        """Tài khoản kèm `summary` theo giá mới nhất, dùng chung cho tab Tài sản và Danh mục để hai tab cùng số."""
         mine, now = my_store(account), clock()
         try:
             st = mine.state(now)
         except AccountClosed as exc:
             raise closed(exc) from None
-        acc, bal, fills = st.account, st.balance, st.fills
-        engine = live() if live_on() and not acc.closed_at else None
+        engine = live() if live_on() and not st.account.closed_at else None
         since = (now.astimezone(TZ).date() - timedelta(days=14)).isoformat()
-        fills_recent = [f for f in fills if f.session_date >= since]
-        held = {s for s, p in bal.positions.items() if p.quantity} | {f.symbol for f in fills_recent}
-        s = summary(bal, acc.capital, last_close, marks=day_marks(mine, engine, held), today_fills=fills_recent,
-                    exchange_of=exchange_of)
+        fills_recent = [f for f in st.fills if f.session_date >= since]
+        held = {s for s, p in st.balance.positions.items() if p.quantity} | {f.symbol for f in fills_recent}
+        s = summary(st.balance, st.account.capital, last_close, marks=day_marks(mine, engine, held),
+                    today_fills=fills_recent, exchange_of=exchange_of)
+        return mine, now, st, engine, s
+
+    def index_series() -> tuple[str | None, Closes]:
         try:
-            idx_symbol, idx = index_closes()
-        except Exception:  # noqa: BLE001 - thiếu chỉ số: không có đường so sánh
-            idx_symbol, idx = None, []
+            return index_closes()
+        except Exception:  # noqa: BLE001 - thiếu chỉ số: không có đường so sánh, độ nhạy
+            return None, []
+
+    def assets_of(period: str, account: str | None) -> dict[str, Any]:
+        mine, now, st, _, s = book_of(account)
+        acc, fills = st.account, st.fills
+        idx_symbol, idx = index_series()
         today = now.astimezone(TZ).date()
         if acc.closed_at:     # tài khoản giải đã kết thúc: dừng ở ngày đóng
             today = min(today, datetime.fromisoformat(acc.closed_at).astimezone(TZ).date())
@@ -677,6 +686,21 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                      account: str | None = None) -> dict[str, Any]:
         """Tab Tài sản: NAV theo phiên (kèm VN-Index quy đổi), cơ cấu, nguồn gốc lãi lỗ, rủi ro, biến động theo phiên."""
         return assets_of(period, account)
+
+    @r.get("/api/paper/portfolio")
+    def paper_portfolio(account: str | None = None) -> dict[str, Any]:
+        """Tab Danh mục: mã đang giữ, khoảng cách tới mức chốt lãi, chốt lỗ tự đặt, việc cần xem lại. Dữ liệu riêng."""
+        mine, now, st, engine, s = book_of(account)
+        bal, held = st.balance, [p["symbol"] for p in s["positions"] if p["quantity"]]
+        if engine is not None:
+            engine.watch(held)      # trang tải lại trong phiên: giữ giá trực tiếp của các mã này
+        rules = mine.rules(now)
+        until = datetime.fromisoformat(st.account.closed_at).astimezone(TZ).date() if st.account.closed_at else None
+        states = {sym: rule_state(sym, bal, [x for x in rules if x.symbol == sym]) for sym in held}
+        return {**portfolio(summary=s, balance=bal, fills=st.fills, states=states, closes=closes, index=index_series()[1],
+                            cfg=cfg, name_of=name_of, until=until),
+                "as_of": now.isoformat(timespec="seconds"), "closed": st.account.closed_at is not None,
+                "max_rules": MAX_RULES, "live_prices": engine is not None and engine.in_session(now)}
 
     @r.get("/api/paper/orders")
     def paper_orders(status: Literal["all", "open", "done"] = "all", account: str | None = None) -> dict[str, Any]:

@@ -17,7 +17,7 @@ import { onMarketTabClick } from "@/lib/marketTabNav";
 import { onPaperTabClick } from "@/components/paper/PaperTabShell";
 import {
   CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, VALUATION_GAME_HREF, GOVERNOR_GAME_HREF, SIGNAL_GAME_HREF, GAMES_HREF, isGamePage, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, fundamentalHref, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
-  JOURNEY_HREF, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, OVERVIEW_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF,
+  JOURNEY_HREF, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, OVERVIEW_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_PORTFOLIO_HREF,
   PAPER_HISTORY_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, readingHref, TODAY_HREF,
   WATCHLIST_HREF,
 } from "@/lib/market";
@@ -119,7 +119,7 @@ export function buildNav(c: NavContext): NavGroup[] {
           id: "paper", label: "Đầu tư giả lập", short: "Giả lập", href: PAPER_BOARD_HREF, icon: Wallet, active: inPaper, status: "open", priority: 1,
           sub: {
             label: "Mục con Đầu tư giả lập",
-            items: [paperTab(PAPER_BOARD_HREF, "Bảng giá"), paperTab(PAPER_HREF, "Đặt lệnh"), paperTab(PAPER_ASSETS_HREF, "Tài sản"), paperTab(PAPER_HISTORY_HREF, "Lịch sử")],
+            items: [paperTab(PAPER_BOARD_HREF, "Bảng giá"), paperTab(PAPER_HREF, "Đặt lệnh"), paperTab(PAPER_PORTFOLIO_HREF, "Danh mục"), paperTab(PAPER_ASSETS_HREF, "Tài sản"), paperTab(PAPER_HISTORY_HREF, "Lịch sử")],
           },
         },
       ],

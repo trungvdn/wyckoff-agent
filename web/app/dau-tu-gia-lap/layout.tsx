@@ -5,7 +5,7 @@ import { PaperRealAccountFooter } from "@/components/referral/RealAccountEntry";
 import { TrialBar } from "@/components/trial/TrialBar";
 import { getPartners, getSession } from "@/lib/api";
 
-/** Đầu tư giả lập (#85): hàng đầu trang (tiêu đề, ô tài khoản, Đặt lại vốn) rồi năm tab Bảng giá, Đặt lệnh, Sổ lệnh, Tài sản, Lịch sử.
+/** Đầu tư giả lập (#85): hàng đầu trang (tiêu đề, ô tài khoản, Đặt lại vốn) rồi sáu tab Bảng giá, Đặt lệnh, Danh mục, Sổ lệnh, Tài sản, Lịch sử.
  *  Người chơi thử (#88): thêm hàng chào và nút Đăng ký ở góc phải phía trên.
  *  Ô chọn tài khoản (#86): Tập luyện hoặc tài khoản giải, chỉ hiện khi đã tham gia giải. */
 export default async function PaperLayout({ children }: { children: React.ReactNode }) {

@@ -113,6 +113,7 @@ def test_hai_phien_choi_thu_khong_thay_lenh_cua_nhau(tmp_path, db_url):
     c.cookies.clear()
     start(c, "Minh")
     assert c.get("/api/paper").json()["orders"] == []
+    assert c.get("/api/paper/portfolio").json()["locked"] == 0
     assert c.delete(f"/api/paper/orders/{o['id']}").status_code == 404
 
 
