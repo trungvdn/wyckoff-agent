@@ -11,7 +11,9 @@ bài chưa có file quiz hợp lệ thì không có tab Quiz.
 """
 from __future__ import annotations
 
+import copy
 import json
+import os
 import math
 import re
 from dataclasses import dataclass, field
@@ -784,6 +786,7 @@ class CourseStore:
         self.meta = {"id": course_id, **COURSES[course_id]}
         self._signature: tuple[Any, ...] | None = None
         self._chapters: list[Chapter] = []
+        self._summary: tuple[Any, dict[str, Any]] | None = None
 
     def chapters(self) -> list[Chapter]:
         files = sorted(self.course_dir.glob("chapter-*.md")) if self.course_dir.is_dir() else []
@@ -824,15 +827,48 @@ class CourseStore:
                              "quiz": len(cq) if cq else 0})
         return {**self.meta, "chapters": chapters, "total_lessons": sum(len(c.lessons) for c in self.chapters())}
 
+    def _files_signature(self) -> tuple[Any, ...]:
+        """Tên, giờ sửa, kích thước của slide, quiz, video: đổi file nào thì `summary` tính lại."""
+        out: list[tuple[str, int, int]] = []
+        for folder in (self.slides_dir, self.slides_dir / "quiz", self.slides_dir / "video"):
+            if folder.is_dir():
+                with os.scandir(folder) as it:
+                    for e in it:
+                        if e.is_file():
+                            st = e.stat()
+                            out.append((f"{folder.name}/{e.name}", st.st_mtime_ns, st.st_size))
+        return tuple(sorted(out))
+
+    def _video_brief(self, lesson: Lesson, chapter: Chapter) -> dict[str, float] | None:
+        """Thời lượng và giây của khung hình minh họa: ngay trước khi hết cảnh giữa bài, lúc hình trong cảnh đã đủ."""
+        slides, source = self._slides(lesson, chapter)
+        video = load_video(self.slides_dir, lesson.id, slides, scenes_only=source != "llm", remote=self.remote_video)
+        if not video:
+            return None
+        starts, duration = video["slides"], float(video["duration"])
+        k = len(starts) // 2 + 1
+        end = float(starts[k]) if k < len(starts) else duration
+        return {"duration": duration, "still": round(max(0.0, end - 0.5), 2)}
+
     def summary(self) -> dict[str, Any]:
-        """Thẻ khóa học ở trang danh sách: thông tin chung, số chương, số bài, tổng phút đọc ước tính và từng bài
-        (mã để tính tiến độ, tên bài và chương để hiện "Tiếp tục học")."""
+        """Một khóa ở trang danh sách: thông tin chung, số chương, số bài, tổng phút đọc ước tính, từng chương và từng
+        bài (mã để tính tiến độ, số câu quiz, video). Giữ trong RAM tới khi tài liệu hoặc file khóa học đổi."""
         chapters = self.chapters()
-        lessons = [(c, x) for c in chapters for x in c.lessons]
-        return {**self.meta, "chapters": len(chapters), "total_lessons": len(lessons),
-                "minutes": sum(reading_minutes(x.markdown) for _, x in lessons),
-                "lessons": [{"id": x.id, "number": x.number, "title": x.title, "chapter": c.number,
-                             "chapter_title": c.title, "minutes": reading_minutes(x.markdown)} for c, x in lessons]}
+        key = (self._signature, self._files_signature())
+        if self._summary is not None and self._summary[0] == key:
+            return copy.deepcopy(self._summary[1])
+        lessons, listing = [], []
+        for c in chapters:
+            for x in c.lessons:
+                lessons.append({"id": x.id, "number": x.number, "title": x.title, "chapter": c.number,
+                                "chapter_title": c.title, "minutes": reading_minutes(x.markdown),
+                                "quiz": len(load_quiz(self.slides_dir, x) or []), "video": self._video_brief(x, c)})
+            listing.append({"number": c.number, "title": c.title, "lessons": len(c.lessons),
+                            "quiz": len(load_chapter_quiz(self.slides_dir, c) or [])})
+        out = {**self.meta, "chapters": len(chapters), "total_lessons": len(lessons),
+               "minutes": sum(x["minutes"] for x in lessons), "chapter_list": listing, "lessons": lessons}
+        self._summary = (key, out)
+        return copy.deepcopy(out)
 
     def lesson_ids(self) -> set[str]:
         return {x.id for c in self.chapters() for x in c.lessons}

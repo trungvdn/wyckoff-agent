@@ -11,6 +11,7 @@ from wyckoff.agent.llm import FakeClient, LLMError
 from wyckoff.course import (COURSES, QUIZ_VERSION, CourseNotFound, CourseStore, chapter_quiz_path, generate_slides, grade_quiz, load_chapters, parse_chapter,
                             quiz_path, quiz_public, save_slides, template_slides, validate_chapter_quiz, validate_quiz, validate_slides, BuildResult,
                             _slide, reading_minutes, lesson_summary, Lesson)
+from wyckoff.course_video import make_scene_manifest
 from wyckoff.web.app import Settings, create_app
 
 CHAPTER = """---
@@ -223,6 +224,8 @@ def test_store_outline_and_lesson(dirs):
     assert summary["lessons"][-1]["chapter"] == 7 and summary["lessons"][-1]["title"] == ch7["parts"][-1]["lessons"][-1]["title"]
     assert summary["minutes"] == sum(x["minutes"] for c in outline["chapters"] for p in c["parts"] for x in p["lessons"])
     assert summary["level"] == "advanced"
+    assert [(c["number"], c["lessons"], c["quiz"]) for c in summary["chapter_list"]] == [(1, 2, 0), (7, 4, 0)]
+    assert all(x["quiz"] == 0 and x["video"] is None for x in summary["lessons"])
     spring = store.lesson("7-3")
     assert spring["course"] == {"id": "wyckoff", "title": "Phương pháp Wyckoff"}
     assert spring["source"] == "template" and spring["prev"]["id"] == "7-2" and spring["next"] is None
@@ -245,6 +248,25 @@ def test_store_uses_saved_slides_only_when_valid(dirs):
     assert store.lesson("7-3")["source"] == "template"
 
 
+def test_summary_video_and_quiz_follow_files(dirs):
+    """Danh sách khóa có số câu quiz, video của từng bài, và tính lại khi file đổi (không giữ bản cũ trong RAM)."""
+    src, out = dirs
+    store = CourseStore(src, out)
+    assert store.summary()["lessons"][0]["video"] is None
+    video = out / "video"
+    video.mkdir(parents=True)
+    (video / "1-1.mp4").write_bytes(b"x")
+    (video / "1-1.vtt").write_text("WEBVTT", encoding="utf-8")
+    doc = make_scene_manifest("1-1", ["A", "B", "C", "D"], [(0, 5), (5, 12), (12, 20), (20, 30)], "giong")
+    (video / "1-1.json").write_text(json.dumps(doc), encoding="utf-8")
+    first = store.summary()["lessons"][0]
+    assert first["video"] == {"duration": 30, "still": 19.5}
+    first["video"] = "đã sửa"                                  # bản trả ra không dính vào bản giữ trong RAM
+    assert store.summary()["lessons"][0]["video"]["still"] == 19.5
+    (video / "1-1.mp4").unlink()
+    assert store.summary()["lessons"][0]["video"] is None
+
+
 def test_store_reloads_when_source_changes(dirs):
     src, out = dirs
     store = CourseStore(src, out)
@@ -260,6 +282,7 @@ def test_api_course(dirs, pg_env):
                                        fundamental_dir=str(out.parent / "none-fund"))))
     listing = c.get("/api/courses").json()
     assert [(x["id"], x["chapters"], x["total_lessons"]) for x in listing] == [("wyckoff", 2, 6)]
+    assert all(isinstance(ch["locked"], bool) for ch in listing[0]["chapter_list"])
     outline = c.get("/api/courses/wyckoff").json()
     assert outline["total_lessons"] == 6
     first = outline["chapters"][1]["parts"][0]["lessons"][0]

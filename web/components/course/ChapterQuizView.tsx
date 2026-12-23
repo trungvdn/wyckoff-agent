@@ -4,7 +4,7 @@ import Link from "next/link";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card } from "@/components/ui/Card";
 import { QuizView } from "@/components/course/QuizView";
-import { COURSE_HREF, courseHref } from "@/lib/market";
+import { COURSE_HREF, chapterHref } from "@/lib/market";
 import type { ChapterQuiz } from "@/lib/types";
 
 /** /khoa-hoc/<khóa>/kiem-tra/<chương>: bài kiểm tra cuối chương, câu hỏi lấy từ nhiều bài trong chương. */
@@ -18,7 +18,7 @@ export function ChapterQuizView({ quiz }: { quiz: ChapterQuiz }) {
           <nav aria-label="Vị trí" className="text-[13px] text-muted">
             <Link href={COURSE_HREF} className="hover:text-fg">Khóa học</Link>
             {" / "}
-            <Link href={`${courseHref(course.id)}#chuong-${chapter.number}`} className="hover:text-fg">{course.title}</Link>
+            <Link href={chapterHref(course.id, chapter.number)} className="hover:text-fg">{course.title}</Link>
             {" / "}Chương {chapter.number}
           </nav>
           <h1 className="m-0 text-2xl font-semibold text-fg">Kiểm tra cuối chương {chapter.number}: {chapter.title}</h1>
@@ -30,7 +30,7 @@ export function ChapterQuizView({ quiz }: { quiz: ChapterQuiz }) {
           courseId={course.id}
           chapter={chapter.number}
           initial={quiz}
-          onward={{ href: `${courseHref(course.id)}#chuong-${chapter.number}`, label: "Về mục lục" }}
+          onward={{ href: chapterHref(course.id, chapter.number), label: "Về mục lục" }}
         />
       </main>
     </>

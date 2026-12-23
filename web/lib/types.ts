@@ -1595,8 +1595,12 @@ export interface CourseSummaryLesson {
   title: string;
   chapter: number;
   chapter_title: string;
-  /** Phút đọc ước tính; bản API cũ không có */
-  minutes?: number;
+  /** Phút đọc ước tính */
+  minutes: number;
+  /** Số câu quiz của bài; 0 khi chưa có */
+  quiz: number;
+  /** Thời lượng video (giây) và giây của khung hình minh họa; null khi bài chưa dựng video */
+  video: { duration: number; still: number } | null;
 }
 
 /** Thẻ khóa học ở trang danh sách (GET /api/courses), theo thứ tự lộ trình: cơ bản trước. */
@@ -1607,6 +1611,8 @@ export interface CourseSummary extends CourseInfo {
   total_lessons: number;
   /** Tổng phút đọc ước tính của mọi bài */
   minutes: number;
+  /** Từng chương: số bài, số câu kiểm tra cuối chương, gói hiện tại chưa mở (#36) */
+  chapter_list: { number: number; title: string; lessons: number; quiz: number; locked: boolean }[];
   lessons: CourseSummaryLesson[];
 }
 
