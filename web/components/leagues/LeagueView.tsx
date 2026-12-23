@@ -2,36 +2,32 @@
 
 // Trang một giải nhóm (#102, docs/private-league.md#luồng). Sảnh chờ trước phiên đầu: đồng hồ đếm ngược kỹ thuật số tới
 // 09:00 phiên đầu, khối Mời bạn bè đặt ưu tiên (chép mã, chép link), thành viên kèm nhân vật và vương miện Chủ phòng, luật.
-// Phòng thi đấu: header (thể thức, Thách đấu 1v1, Giao dịch), bảng xếp hạng có huy chương Top 3, dòng của mình nổi bật,
-// tiến độ phiên có lệnh, và bảng tin bên phải. Bảng chỉ có biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu: không mã, lệnh
+// Phòng thi đấu: header (thể thức, Thách đấu 1v1, Giao dịch), rồi `LeagueArena`: Đường đua phát lại được điều khiển vị trí
+// của mình, bảng xếp hạng, so găng; bảng tin, thành viên, luật bên cạnh. Bảng chỉ có biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu: không mã, lệnh
 // hay tổng tài sản của ai. Thao tác của chủ giải với người khác (mời ra, hủy, kết thúc sớm) và Rời giải cần xác nhận.
 import { MotionConfig, motion } from "framer-motion";
-import { BadgeCheck, CalendarClock, Crown, Link2, LogOut, RefreshCw, ScrollText, Swords, TriangleAlert, UserMinus, Users } from "lucide-react";
+import { CalendarClock, Crown, Link2, LogOut, RefreshCw, Swords, TriangleAlert, UserMinus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AvatarBadge } from "@/components/contests/AvatarBadge";
 import { useCountdown } from "@/components/contests/CeremonyBanner";
 import { ContestTabs } from "@/components/contests/ContestTabs";
-import { roiTone } from "@/components/contests/contestUi";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { acceptLeagueRules, cancelLeague, endLeague, kickLeagueMember, leaveLeague, newLeagueCode } from "@/lib/api";
-import { fmtDate, fmtDec2, fmtInt, fmtPct2, fmtWeekdayDate } from "@/lib/format";
+import { fmtInt, fmtWeekdayDate } from "@/lib/format";
 import { LEAGUES_HREF, NARROW_FRAME, PAPER_HREF, duelLeagueHref, leagueInviteHref, paperHref } from "@/lib/market";
-import type { LeagueBoard, LeagueBoardRow, LeagueDetail, LeagueFeed, LeagueOptions, LeagueSummary } from "@/lib/types";
+import type { LeagueDetail, LeagueFeed, LeagueOptions, LeagueRace, LeagueSummary } from "@/lib/types";
 import { LeagueFeedCard } from "./LeagueFeedCard";
 import { LeagueForm } from "./LeagueForm";
 import { InviteCardButton } from "./LeagueInviteCard";
 import { LeagueSummaryMain, LeagueSummarySide } from "./LeagueSummaryView";
-import { CopyIcon, FORMAT_LABEL, LeagueCrest, LeagueRules, LeagueStatusPill, RankMedal, VIRTUAL_NOTE, progressText, useCopy } from "./leagueUi";
-
-const BADGE_LABEL: Record<string, string> = {
-  composite_man: "Composite Man", steel_shield: "Lá chắn thép", analyst: "Nhà phân tích", on_plan: "Đúng kế hoạch", patient: "Kiên nhẫn",
-};
+import { LeagueArena } from "./race/LeagueArena";
+import { CopyIcon, FORMAT_LABEL, LeagueCrest, LeagueRules, LeagueStatusPill, VIRTUAL_NOTE, progressText, useCopy } from "./leagueUi";
 
 const panel = "game-card relative flex min-w-0 flex-col gap-4 rounded-2xl p-4 sm:p-5";
 const btn = "inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold whitespace-nowrap transition-[background-color,box-shadow,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos";
@@ -179,7 +175,7 @@ function Members({ lg, ask, onChange }: { lg: LeagueDetail; ask: (p: Pending) =>
       }>Thành viên đã gia nhập</PanelTitle>
       <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
         {lg.member_list.map((m, i) => (
-          <motion.li key={m.nickname} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.04 * i }}
+          <motion.li key={m.nickname} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.04 * Math.min(i, 8) }}
             className={cx("flex min-h-14 min-w-0 items-center gap-2.5 rounded-xl border px-2.5 py-2",
               m.you ? "border-pos/45 bg-pos/10" : m.owner ? "border-medal-gold/35 bg-medal-gold/5" : "border-fg/8 bg-game-elev-2")}>
             <span className="relative shrink-0">
@@ -221,134 +217,10 @@ function Members({ lg, ask, onChange }: { lg: LeagueDetail; ask: (p: Pending) =>
   );
 }
 
-/** Thanh tiến độ phiên có lệnh của một dòng: X/N phiên đã qua */
-function SessionBar({ done, total }: { done: number; total: number }) {
-  const pct = Math.min(100, (done / Math.max(1, total)) * 100);
-  return (
-    <span className="flex min-w-[76px] flex-col items-end gap-1">
-      <span className="font-mono text-xs text-fg-2 tabular-nums">{fmtInt(done)}/{fmtInt(total)} phiên</span>
-      <span className="block h-1 w-full overflow-hidden rounded-full bg-fg/10" aria-hidden>
-        <span className="block h-full rounded-full bg-game-accent" style={{ width: `${pct}%` }} />
-      </span>
-    </span>
-  );
-}
-
-const ME_ROW = "bg-pos/10 shadow-[inset_3px_0_0_var(--color-pos)]";
-
-function BoardRowView({ r, score, total }: { r: LeagueBoardRow; score: boolean; total: number }) {
-  const top = r.rank <= 3;
-  return (
-    <tr className={cx("border-t border-fg/8 transition-colors", r.you ? ME_ROW : top ? "bg-game-elev-2/60" : "hover:bg-game-elev-2")} aria-current={r.you ? "true" : undefined}>
-      <td className="py-2.5 pr-2 pl-3"><RankMedal rank={r.rank} /></td>
-      <td className="py-2.5 pr-3">
-        <span className="flex min-w-0 items-center gap-2">
-          {r.frame ? (
-            <span className="inline-grid shrink-0 place-items-center rounded-full bg-linear-to-br from-medal-gold via-event to-medal-gold p-[2px] shadow-[0_0_12px_-2px_var(--color-medal-gold)]" title='Khung "Bò Tót Phố Wall"'>
-              <AvatarBadge avatar={null} seed={r.nickname} size={30} />
-            </span>
-          ) : <AvatarBadge avatar={null} seed={r.nickname} size={30} />}
-          <span className="min-w-0">
-            <span className="flex flex-wrap items-center gap-1.5">
-              <span className={cx("truncate", r.you || top ? "font-semibold text-fg" : "text-fg")}>{r.nickname}</span>
-              {r.founder && (
-                <span title="Huy hiệu Nhà Tạo Lập (Sảnh Gieo Hạt)" className="inline-flex text-medal-gold">
-                  <BadgeCheck className="size-4" aria-hidden /><span className="sr-only">Nhà Tạo Lập</span>
-                </span>
-              )}
-              {r.you && <span className="rounded-full bg-pos px-1.5 py-px text-[10px] font-bold text-on-pos">Bạn</span>}
-            </span>
-            {r.badges.length > 0 && (
-              <span className="mt-0.5 flex flex-wrap gap-1">
-                {r.badges.map((b) => <span key={b} className="rounded-md border border-medal-gold/25 bg-medal-gold/8 px-1.5 text-[10px] text-medal-gold-fg">{BADGE_LABEL[b] ?? b}</span>)}
-              </span>
-            )}
-          </span>
-        </span>
-      </td>
-      {score && <td className="py-2.5 pr-3 text-right font-mono text-[15px] font-bold tabular-nums">{fmtDec2(r.score)}</td>}
-      <td className={cx("py-2.5 pr-3 text-right font-mono font-semibold tabular-nums", roiTone(r.roi_pct))}>{fmtPct2(r.roi_pct)}</td>
-      <td className="py-2.5 pr-3 text-right font-mono text-fg-2 tabular-nums">{fmtPct2(r.max_drawdown_pct === 0 ? 0 : -r.max_drawdown_pct)}</td>
-      <td className="py-2.5 pr-3"><span className="flex justify-end"><SessionBar done={r.active_sessions} total={total} /></span></td>
-    </tr>
-  );
-}
-
-function Board({ lg, board, final }: { lg: LeagueDetail; board: LeagueBoard | null; final: boolean }) {
-  const score = lg.format === "score";
-  const total = Math.max(1, lg.status === "running" ? lg.session_no : lg.sessions);
-  return (
-    <section aria-labelledby="league-board-h" className={panel}>
-      <PanelTitle id="league-board-h" aside={board?.day ? <span className="text-xs text-muted tabular-nums">Sau phiên {fmtDate(board.day)}</span> : undefined}>
-        {final ? "Bảng chung cuộc" : "Bảng xếp hạng nhóm"}
-        <HelpTip term="Bảng xếp hạng">
-          {score
-            ? "Paper2Pro Score thang 100: Hiệu suất 50 điểm (ROI so với VN-Index cùng kỳ), Rủi ro 30 điểm (sụt giảm lớn nhất càng nhỏ càng cao), Kỷ luật 20 điểm (bán trong 2 phiên sau khi quy tắc bán tự đặt đạt; chưa có lần nào thì 10 điểm). Cập nhật sau mỗi phiên."
-            : "Xếp theo ROI, bằng ROI thì sụt giảm thấp hơn đứng trên. Cập nhật sau mỗi phiên."}
-        </HelpTip>
-      </PanelTitle>
-      {!board || board.rows.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-fg/12 px-4 py-8 text-center">
-          <ScrollText className="size-6 text-faint" aria-hidden />
-          <p className="m-0 max-w-sm text-sm text-muted">
-            {lg.status === "upcoming"
-              ? `Bảng xếp hạng có sau phiên đầu ${fmtDate(lg.start_day)}. Đặt lệnh ở tab Giao dịch để có tên trên bảng.`
-              : "Bảng xếp hạng cập nhật sau mỗi phiên, khi lệnh của phiên đã khớp xong."}
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="-mx-4 overflow-x-auto sm:-mx-5">
-            <table className="w-full min-w-[600px] border-collapse text-sm">
-              <thead>
-                <tr className="text-left text-xs text-muted">
-                  <th className="w-14 py-2 pr-2 pl-3 font-medium">Hạng</th>
-                  <th className="py-2 pr-3 font-medium">Biệt danh</th>
-                  {score && <th className="py-2 pr-3 text-right font-medium">Điểm</th>}
-                  <th className="py-2 pr-3 text-right font-medium">ROI</th>
-                  <th className="py-2 pr-3 text-right font-medium">Sụt giảm</th>
-                  <th className="py-2 pr-3 text-right font-medium">Phiên có lệnh</th>
-                </tr>
-              </thead>
-              <tbody>{board.rows.map((r) => <BoardRowView key={r.nickname} r={r} score={score} total={total} />)}</tbody>
-            </table>
-          </div>
-          <p className="m-0 text-[13px] text-muted">
-            VN-Index cùng kỳ: <span className={cx("font-mono tabular-nums", roiTone(board.index_roi_pct))}>{fmtPct2(board.index_roi_pct)}</span>
-          </p>
-        </>
-      )}
-    </section>
-  );
-}
-
 type Panel = "bang" | "tin" | "thong-tin";
 
-/** Ô số của mình dưới header: hạng, điểm, ROI, ba phần của Paper2Pro Score */
-function MyPlace({ board }: { board: LeagueBoard | null }) {
-  const me = board?.rows.find((r) => r.you);
-  if (!board || !me) return null;
-  const cell = "flex min-w-0 flex-col rounded-xl border border-fg/10 bg-game-elev-2/80 px-3 py-2";
-  return (
-    <div className="flex flex-wrap gap-2">
-      <div className={cell}><span className="text-[11px] text-muted">Hạng của bạn</span>
-        <span className="font-mono text-xl font-bold text-fg tabular-nums">{fmtInt(me.rank)}<span className="text-sm text-muted">/{fmtInt(board.rows.length)}</span></span></div>
-      {me.score != null && <div className={cell}><span className="text-[11px] text-muted">Paper2Pro Score</span>
-        <span className="font-mono text-xl font-bold text-fg tabular-nums">{fmtDec2(me.score)}</span></div>}
-      <div className={cell}><span className="text-[11px] text-muted">ROI</span>
-        <span className={cx("font-mono text-xl font-bold tabular-nums", roiTone(me.roi_pct))}>{fmtPct2(me.roi_pct)}</span></div>
-      {me.score_parts && (
-        <div className={cx(cell, "justify-center text-xs text-fg-2 tabular-nums")}>
-          <span>Hiệu suất <b className="font-mono text-fg">{fmtDec2(me.score_parts.return)}</b>/50</span>
-          <span>Rủi ro <b className="font-mono text-fg">{fmtDec2(me.score_parts.risk)}</b>/30 · Kỷ luật <b className="font-mono text-fg">{fmtDec2(me.score_parts.discipline)}</b>/20</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function LeagueView({ data, board, feed, summary, options, nickname }: {
-  data: LeagueDetail; board: LeagueBoard | null; feed: LeagueFeed | null;
+export function LeagueView({ data, race, feed, summary, options, nickname }: {
+  data: LeagueDetail; race: LeagueRace | null; feed: LeagueFeed | null;
   /** Tổng kết (chỉ khi giải đã kết thúc) */
   summary: LeagueSummary | null;
   options: LeagueOptions; nickname: string | null;
@@ -364,8 +236,8 @@ export function LeagueView({ data, board, feed, summary, options, nickname }: {
   const active = lg.status === "upcoming" || lg.status === "running";
   const lobby = lg.status === "upcoming";
   // Dưới 1024px một cột, ba phần thành tab; từ 1024px hiện cả hai cột
-  const [panel, setPanel] = useState<Panel>("bang");
-  const show = (p: Panel) => (panel === p ? "flex" : "hidden lg:flex");
+  const [tab, setTab] = useState<Panel>("bang");
+  const show = (p: Panel) => (tab === p ? "flex" : "hidden lg:flex");
   const canInvite = lg.is_owner && !!lg.invite_code && active;
 
   async function accept() {
@@ -437,7 +309,6 @@ export function LeagueView({ data, board, feed, summary, options, nickname }: {
               </div>
             )}
           </div>
-          <MyPlace board={board} />
         </header>
 
         {!lg.agreed && active && (
@@ -474,24 +345,18 @@ export function LeagueView({ data, board, feed, summary, options, nickname }: {
             </div>
           </div>
         ) : (
-          <>
-            <UnderlineTabs label="Phần của trang giải" className="lg:hidden" tabs={([
-              ["bang", "Bảng xếp hạng"], ["tin", "Bản tin"], ["thong-tin", "Luật, thành viên"],
+          <LeagueArena race={race} ended={lg.status === "ended"} canceled={lg.status === "canceled"} slots={{
+            tabs: <UnderlineTabs label="Phần của trang giải" className="lg:hidden" tabs={([
+              ["bang", "Đường đua"], ["tin", "Bản tin"], ["thong-tin", "Luật, thành viên"],
             ] as [Panel, string][]).map(([key, label]) => ({
-              key, label, active: panel === key, id: `league-tab-${key}`, controls: `league-panel-${key}`, onClick: () => setPanel(key),
-            }))} />
-            <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-              <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-                <div id="league-panel-bang" role="tabpanel" aria-labelledby="league-tab-bang" className={cx("flex-col gap-4 sm:gap-5", show("bang"))}>
-                  {summary && <LeagueSummaryMain s={summary} />}
-                  <Board lg={lg} board={board} final={!!summary} />
-                </div>
-                <div className={cx("flex-col gap-4 sm:gap-5", show("thong-tin"))}>
-                  <Members lg={lg} ask={setPending} onChange={setLg} />
-                </div>
-              </div>
-              <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-                {summary && <div className={cx("flex-col gap-4 sm:gap-5", show("bang"))}><LeagueSummarySide s={summary} /></div>}
+              key, label, active: tab === key, id: `league-tab-${key}`, controls: `league-panel-${key}`, onClick: () => setTab(key),
+            }))} />,
+            boardCls: show("bang"),
+            summaryMain: summary && <LeagueSummaryMain s={summary} />,
+            summarySide: summary && <LeagueSummarySide s={summary} />,
+            members: <div className={cx("flex-col gap-4 sm:gap-5", show("thong-tin"))}><Members lg={lg} ask={setPending} onChange={setLg} /></div>,
+            aside: (
+              <>
                 <div id="league-panel-tin" role="tabpanel" aria-labelledby="league-tab-tin" className={cx("flex-col", show("tin"))}>
                   <LeagueFeedCard code={lg.code} initial={feed} />
                 </div>
@@ -500,9 +365,9 @@ export function LeagueView({ data, board, feed, summary, options, nickname }: {
                   {rulesCard}
                   {dangerZone}
                 </div>
-              </div>
-            </div>
-          </>
+              </>
+            ),
+          }} />
         )}
         <p className="m-0 text-xs text-muted">{VIRTUAL_NOTE}</p>
         {pending && <ConfirmDialog p={pending} onClose={() => setPending(null)} />}

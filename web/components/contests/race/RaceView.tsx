@@ -14,7 +14,7 @@ import { RaceDuel, RaceFeed, RacePack } from "./RaceSide";
 import { RaceTrack } from "./RaceTrack";
 import { useRace } from "./useRace";
 
-function RaceError() {
+export function RaceError() {
   const router = useRouter();
   const [busy, start] = useTransition();
   return (
@@ -26,12 +26,12 @@ function RaceError() {
   );
 }
 
-function RaceEmpty({ frozen }: { frozen: boolean }) {
+export function RaceEmpty({ text }: { text: string }) {
   return (
     <section className={arenaPanel}>
       <h2 className="m-0 text-[17px] font-semibold">Đường đua</h2>
       <p className="m-0 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted">
-        {frozen ? "Bảng xếp hạng công bố ở lễ trao giải." : "Cuộc đua hiện sau phiên đầu tiên được xếp hạng. Đặt lệnh trong giải để có mặt từ vạch xuất phát."}
+        {text}
       </p>
     </section>
   );
@@ -58,7 +58,10 @@ function RaceBody({ race, code, joined }: { race: ContestRace; code: string; joi
 
 export function RaceView({ race, code, joined }: { race: ContestRace | null; code: string; joined: boolean }) {
   if (!race) return <RaceError />;
-  if (race.frames.length === 0) return <RaceEmpty frozen={race.last > 0} />;
+  if (race.frames.length === 0) {
+    return <RaceEmpty text={race.last > 0 ? "Bảng xếp hạng công bố ở lễ trao giải."
+      : "Cuộc đua hiện sau phiên đầu tiên được xếp hạng. Đặt lệnh trong giải để có mặt từ vạch xuất phát."} />;
+  }
   return <RaceBody race={race} code={code} joined={joined} />;
 }
 

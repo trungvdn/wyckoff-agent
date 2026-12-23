@@ -27,7 +27,7 @@ export function Moved({ places }: { places: number | null }) {
   );
 }
 
-function Cell({ label, children, note, className }: { label: string; children: React.ReactNode; note?: React.ReactNode; className?: string }) {
+export function RaceCell({ label, children, note, className }: { label: string; children: React.ReactNode; note?: React.ReactNode; className?: string }) {
   return (
     <div className={cx("min-w-0 border-t border-line px-4 py-3 sm:px-5 sm:py-3.5 wide:border-t-0 wide:border-l", className)}>
       <p className="m-0 truncate text-[13px] text-muted">{label}</p>
@@ -37,7 +37,7 @@ function Cell({ label, children, note, className }: { label: string; children: R
   );
 }
 
-const Unit = ({ children }: { children: React.ReactNode }) => <span className="ml-1 font-sans text-[13px] font-medium text-muted">{children}</span>;
+export const RaceUnit = ({ children }: { children: React.ReactNode }) => <span className="ml-1 font-sans text-[13px] font-medium text-muted">{children}</span>;
 
 export const RaceMe = memo(function RaceMe({ race, session, joined }: { race: ContestRace; session: number; joined: boolean }) {
   const m = latestAt(race.mine, session);
@@ -69,25 +69,25 @@ export const RaceMe = memo(function RaceMe({ race, session, joined }: { race: Co
           </p>
         </div>
       </div>
-      <Cell label="ROI tạm tính" note={`sụt giảm lớn nhất ${fmtDec2(m.max_drawdown_pct)}%`}>
+      <RaceCell label="ROI tạm tính" note={`sụt giảm lớn nhất ${fmtDec2(m.max_drawdown_pct)}%`}>
         <span className={roiTone(m.roi_pct)}>{fmtPct2(m.roi_pct)}</span>
-      </Cell>
-      <Cell label="So với VN-Index" className="border-l" note={m.vs_index_pct == null ? "Chưa có giá VN-Index" : m.vs_index_pct >= 0 ? "đang hơn thị trường" : "đang kém thị trường"}>
-        {m.vs_index_pct == null ? "—" : <><span className={roiTone(m.vs_index_pct)}>{fmtSignedDec2(m.vs_index_pct)}</span><Unit>điểm %</Unit></>}
-      </Cell>
-      <Cell label={hidden ? "Cách người đứng trên" : m.above ? `Cách hạng ${fmtInt(m.above.rank)}, ${m.above.nickname}` : "Vị trí"}
+      </RaceCell>
+      <RaceCell label="So với VN-Index" className="border-l" note={m.vs_index_pct == null ? "Chưa có giá VN-Index" : m.vs_index_pct >= 0 ? "đang hơn thị trường" : "đang kém thị trường"}>
+        {m.vs_index_pct == null ? "—" : <><span className={roiTone(m.vs_index_pct)}>{fmtSignedDec2(m.vs_index_pct)}</span><RaceUnit>điểm %</RaceUnit></>}
+      </RaceCell>
+      <RaceCell label={hidden ? "Cách người đứng trên" : m.above ? `Cách hạng ${fmtInt(m.above.rank)}, ${m.above.nickname}` : "Vị trí"}
         note={hidden ? "công bố ở lễ trao giải" : m.below ? `trên hạng ${fmtInt(m.below.rank)}: ${fmtDec2(m.below.gap_pct)} điểm %` : null}>
-        {hidden ? <span className="font-sans text-lg sm:text-xl">Chờ công bố</span> : m.above ? <>{fmtDec2(m.above.gap_pct)}<Unit>điểm %</Unit></> : <span className="font-sans text-lg sm:text-xl">Đang dẫn đầu</span>}
+        {hidden ? <span className="font-sans text-lg sm:text-xl">Chờ công bố</span> : m.above ? <>{fmtDec2(m.above.gap_pct)}<RaceUnit>điểm %</RaceUnit></> : <span className="font-sans text-lg sm:text-xl">Đang dẫn đầu</span>}
         <span className={cx("my-1 block h-1.5 overflow-hidden rounded-full bg-line", hidden && "invisible")} aria-hidden="true">
           <span className="block h-full rounded-full bg-pos transition-[width] duration-300" style={{ width: `${Math.max(3, fill)}%` }} />
         </span>
-      </Cell>
-      <Cell label="Điều kiện nhận giải" className="border-l" note={m.active >= need ? "Đã đủ số phiên" : `Còn thiếu ${fmtInt(need - m.active)} phiên`}>
-        {fmtInt(Math.min(m.active, need))}/{fmtInt(need)}<Unit>phiên có lệnh</Unit>
+      </RaceCell>
+      <RaceCell label="Điều kiện nhận giải" className="border-l" note={m.active >= need ? "Đã đủ số phiên" : `Còn thiếu ${fmtInt(need - m.active)} phiên`}>
+        {fmtInt(Math.min(m.active, need))}/{fmtInt(need)}<RaceUnit>phiên có lệnh</RaceUnit>
         <span className="my-1 block h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
           <span className="block h-full rounded-full bg-pos" style={{ width: `${Math.min(100, (100 * m.active) / Math.max(1, need))}%` }} />
         </span>
-      </Cell>
+      </RaceCell>
     </section>
   );
 });

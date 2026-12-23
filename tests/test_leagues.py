@@ -321,6 +321,12 @@ def test_xep_hang_giai_nhom_mamola_score_ky_luat_va_dong_giai(contests, leagues)
     assert leagues.standings(lg.code)[0]["entrants"] == 2
     assert leagues.close(lg.code, at(D5, 17)) == 0
     assert leagues.mine("lan", at(D5, 17))[0]["status"] == "ended" and leagues.due(at(D5, 17)) == []
+    race = leagues.race(lg.code, "lan")                                          # Đường đua đọc đúng bản đã lưu
+    lan_run = next(r for r in race["runners"] if r["you"])
+    assert [p["s"] for p in lan_run["points"]] == [1, 2, 3, 4, 5] and race["index"][0] == {"s": 1, "roi_pct": 1.0}
+    assert lan_run["points"][2]["score"] == me["score"] and lan_run["points"][1]["moved"] == -1
+    with pytest.raises(LeagueNotFound):
+        leagues.race(lg.code, "ha")
     lan_rank = next(r["rank"] for r in leagues.standings(lg.code) if r["user_key"] == "lan")
     assert (leagues.mine("lan", at(D5, 17))[0]["my_rank"], leagues.mine("lan", at(D5, 17))[0]["ranked"]) == (lan_rank, 2)
     with pytest.raises(AccountClosed):

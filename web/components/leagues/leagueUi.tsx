@@ -2,7 +2,7 @@
 
 // Phần dùng chung của các trang Giải nhóm (#102): nhãn trạng thái, thể thức, dòng luật, huy hiệu CLB (crest), nút chép.
 // Bề mặt theo bộ "Đấu trường" của Giải tháng (`arenaPanel`, token `game-*`, `medal-*`). Mọi con số do server trả.
-import { Check, Copy, Crown, Medal } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtVnd } from "@/lib/format";
@@ -65,22 +65,6 @@ export function LeagueCrest({ name, status, size = "md" }: { name: string; statu
       <span className="-mt-1">{(name.trim()[0] ?? "G").toUpperCase()}</span>
     </span>
   );
-}
-
-/** Huy chương theo hạng: 1 vàng (vương miện), 2 bạc, 3 đồng; từ hạng 4 là số trong vòng tròn mờ. */
-const MEDAL = ["text-medal-gold border-medal-gold/60 from-medal-gold/35", "text-medal-silver border-medal-silver/60 from-medal-silver/30", "text-medal-bronze border-medal-bronze/60 from-medal-bronze/30"];
-export function RankMedal({ rank, className }: { rank: number; className?: string }) {
-  if (rank >= 1 && rank <= 3) {
-    const Icon = rank === 1 ? Crown : Medal;
-    return (
-      <span className={cx("relative grid size-8 shrink-0 place-items-center rounded-full border bg-linear-to-b to-transparent", MEDAL[rank - 1], className)}>
-        <Icon className="size-4" strokeWidth={1.9} aria-hidden="true" />
-        <span className="sr-only">Hạng {rank}</span>
-        <span aria-hidden="true" className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-game-elev-3 font-mono text-[10px] font-bold text-fg tabular-nums">{rank}</span>
-      </span>
-    );
-  }
-  return <span className={cx("grid size-8 shrink-0 place-items-center rounded-full border border-line-strong font-mono text-sm text-fg-2 tabular-nums", className)}>{fmtInt(rank)}</span>;
 }
 
 /** Chép chữ vào clipboard, trả lại khóa vừa chép trong 2 giây để nút đổi sang "Đã chép". */
