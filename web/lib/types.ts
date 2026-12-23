@@ -4010,6 +4010,8 @@ export interface JourneyMission {
   /** Trang của tính năng để làm nhiệm vụ */
   href: string;
   action: string;
+  /** Một câu vì sao nên làm */
+  why: string;
 }
 
 export interface JourneyStage {
@@ -4017,8 +4019,10 @@ export interface JourneyStage {
   number: number;
   title: string;
   goal: string;
+  /** Phần thưởng của chặng, đã gồm thưởng giữa đường nhận cùng lúc (`bonus_gems`) */
   xp: number;
   gems: number;
+  bonus_gems: number;
   status: JourneyStatus;
   claimed: boolean;
   /** Đã xong mọi nhiệm vụ, chưa bấm Nhận thưởng */
@@ -4028,7 +4032,7 @@ export interface JourneyStage {
   missions: JourneyMission[];
 }
 
-/** Rương kho báu trên đường mòn: mở được khi chặng `after` xong (`status` "done"), thưởng riêng ngoài thưởng chặng */
+/** Thưởng giữa đường: nhận cùng chặng `after`. Chỉ nhận riêng khi chặng đó đã nhận trước 23/12/2026. */
 export interface JourneyChest {
   id: string;
   title: string;
@@ -4041,6 +4045,14 @@ export interface JourneyChest {
   claimed_at: string | null;
 }
 
+/** Lịch Nhịp học: `counts[i]` là số hoạt động học của ngày thứ i kể từ `start` (thứ Hai), phần tử cuối là hôm nay */
+export interface JourneyRhythm {
+  start: string;
+  counts: number[];
+  active_days: number;
+  best_streak: number;
+}
+
 export interface Journey {
   /** Sao kinh nghiệm và Ngọc đã nhận (chỉ hiển thị, không đổi ra gói hay tiền) */
   xp: number;
@@ -4049,6 +4061,7 @@ export interface Journey {
   gems_total: number;
   /** Chuỗi ngày học liên tục (học xong bài hoặc làm quiz), tính tới hôm nay hoặc hôm qua */
   streak: number;
+  rhythm: JourneyRhythm;
   stages: JourneyStage[];
   chests: JourneyChest[];
 }

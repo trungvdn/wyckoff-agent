@@ -112,7 +112,7 @@ Tin Telegram của quy tắc (`paper_rule_alerts`) vẫn như cũ (chỉ Đạt,
 
 ## Hành trình
 
-`JourneyStore.notify` (`wyckoff/journey.py`): chặng đã xong hoặc rương đã tới mà chưa nhận thưởng thì có tin `journey:<chặng>:claimable` (loại `stage_done`, `chest`), nội dung có XP, Ngọc của phần thưởng. Tiến độ tính tất định từ dữ liệu sẵn có, không có sự kiện riêng, nên tin được tính khi hỏi `/api/notifications/summary` (mỗi người tối đa một lần mỗi phút, phiên chơi thử không có). Bấm Nhận thưởng thì tin của chặng đó thành đã đọc.
+`JourneyStore.notify` (`wyckoff/journey.py`): chặng đã xong mà chưa nhận thưởng thì có tin (thưởng giữa đường đi cùng tin của chặng 2, chỉ có tin riêng khi chặng 2 đã nhận trước 23/12/2026) `journey:<chặng>:claimable` (loại `stage_done`, `chest`), nội dung có XP, Ngọc của phần thưởng. Tiến độ tính tất định từ dữ liệu sẵn có, không có sự kiện riêng, nên tin được tính khi hỏi `/api/notifications/summary` (mỗi người tối đa một lần mỗi phút, phiên chơi thử không có). Bấm Nhận thưởng thì tin của chặng đó thành đã đọc.
 
 Chứng nhận (#104, `wyckoff/certificates.py`): đạt bài thi tổng hợp thì có tin `certificate:<cấp>` (loại `certificate`) ghi trong cùng giao dịch cấp mã, nội dung có cấp, mã, điểm; link `/hanh-trinh/chung-nhan` ([certificates.md](certificates.md)).
 
