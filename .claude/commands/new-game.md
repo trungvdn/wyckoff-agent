@@ -20,13 +20,13 @@ Quy tắc chung áp dụng cho mọi giai đoạn (theo `CLAUDE.md` và `.claude
 
 **Lưu ý về skill:** các skill `game-skills`, `game-ui-frontend`, `gamified-app` và `superdesign` hiện không có trong danh sách skill đã bật. Khi tới giai đoạn 3, thử gọi từng cái bằng `Skill`. Nếu không có, dùng thay thế: `ui-ux-pro-max:ui-styling`, `ui-ux-pro-max:ui-ux-pro-max`, `example-skills:frontend-design`, cộng quy tắc trong `.claude/rules/web.md` và mục "Giao diện trò chơi" của `CLAUDE.md`. Ghi rõ trong báo cáo cái nào đã dùng, cái nào không có.
 
-Ghi nhận thuật ngữ: codebase dùng **Hạt Mầm** (đơn vị ví, bảng `game_seeds`), không dùng "Hạt Vàng". Cây vàng là `GoldenTree.tsx`. Khi viết spec, dùng đúng tên trong code; nếu người dùng nói "Hạt Vàng" thì hỏi lại trong giai đoạn 2.
+Ghi nhận thuật ngữ: codebase dùng **Hạt Mầm** (đơn vị ví, bảng `game_seeds`), không dùng "Hạt Vàng". Ruộng ở đầu Sảnh (mỗi Hạt Mầm một cây) là `FieldHero.tsx` và `field/`. Khi viết spec, dùng đúng tên trong code; nếu người dùng nói "Hạt Vàng" thì hỏi lại trong giai đoạn 2.
 
 ## Giai đoạn 1: Khảo sát và đồng bộ kiến trúc
 
 Đọc code, không sửa file:
 
-1. **Sảnh Gieo Hạt:** `web/components/games/arcade/ArcadeLobby.tsx` (bố cục, thẻ úp "Sắp ra mắt"), `GameShowcase.tsx` (danh sách game, kiểu `GameId`), `LockedDeck.tsx`, `levels.tsx` (cấp và XP), `QuestsCard.tsx` (nhiệm vụ và nhãn từng game), `SeedStore.tsx`, `SeedReceipt.tsx`, `ProfileCard.tsx`, `GoldenTree.tsx`.
+1. **Sảnh Gieo Hạt:** `web/components/games/arcade/ArcadeLobby.tsx` (bố cục, thẻ úp "Sắp ra mắt"), `games.ts` (danh sách game), `GameShowcase.tsx`, `art/covers.ts` (tranh từng game), `LockedDeck.tsx`, `levels.tsx` (cấp và XP), `QuestsCard.tsx` (nhiệm vụ và nhãn từng game), `SeedStore.tsx`, `SeedReceipt.tsx`, `FieldHero.tsx`, `field/` (cảnh ruộng three.js).
 2. **Game đã có:** `web/components/games/replay/` (Bắt Nhịp Sóng Wyckoff: `ReplayGame.tsx`, `ReplayLobby.tsx`, `ReplaySummary.tsx`) và `web/components/games/redflag/` (Thám Tử Báo Cáo Tài Chính: `RedFlagGame.tsx`, `RedFlagLobby.tsx`, `RedFlagSummary.tsx`). Ghi lại cấu trúc route trong `web/app/tro-choi/` và layout của chúng.
 3. **Server:** `wyckoff/arcade.py` (sổ `game_seeds`, `game_plays`, cộng thưởng, XP, chuỗi ngày), `wyckoff/web/arcade_routes.py`, `web/lib/games/arcade.ts`. Đọc `docs/games.md` để nắm quy ước đã chốt.
 

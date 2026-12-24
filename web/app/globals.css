@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./arcade.css";
 
 /* Token thiết kế (giữ nguyên giá trị của bản HTML/CSS). Tailwind sinh tiện ích theo tên:
    bg-surface, text-muted, border-line, font-mono, animate-shimmer...
@@ -340,7 +341,6 @@
   --color-game-rim-lo: rgb(255 255 255 / 0.03);  /* mép dưới viền gradient */
   --color-game-shadow: rgb(0 0 0 / 0.5);         /* bóng đổ thẻ, đáy phím bấm */
   --color-game-xp: #4ADE80;       /* thanh kinh nghiệm (tiến độ tới cấp kế tiếp) */
-  --color-game-xp-glow: rgb(255 255 255 / 0.35); /* vệt sáng chạy qua thanh kinh nghiệm */
   /* Màu chủ đề từng trò: viền sáng, minh họa của Game Mode Card */
   --color-game-replay: #2DD4BF;
   --color-game-redflag: #F5C04A;
@@ -356,9 +356,7 @@
   --color-game-signal: #FB923C;    /* Tín Hiệu Vĩ Mô: màu chủ đề, tin đang thả sóng, nút chính */
   --color-game-order: #34D399;     /* Bản Lĩnh Vào Lệnh: màu chủ đề của thẻ ở Sảnh Gieo Hạt */
   --color-game-pulse: #FBBF24;
-  --color-game-locked: #A78BFA;   /* thẻ úp Sắp ra mắt (Locked Deck): viền, ổ khóa */
   --color-game-chest: #FCD34D;    /* pill "Rương thưởng" trên minh họa thẻ trò chơi (trò có nhiệm vụ ngày mở Rương Quà) */
-  --color-game-rank: #6EE7B7;     /* pill "Tính điểm hạng" trên minh họa thẻ trò chơi (trò có bảng xếp hạng) */
   --color-dew: #22D3EE;           /* Giọt Sương (tài nguyên đổi quà, quý hiếm): icon pha lê, số, viền sáng */
   --color-dew-deep: #0891B2;      /* Giọt Sương: đáy gradient pha lê, nền nút đổi quà */
   --color-dew-soft: rgb(34 211 238 / 0.14);  /* Giọt Sương: nền nhạt của chip thưởng, ô ví */
@@ -560,32 +558,16 @@
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(-4px); }
   }
-  /* Sảnh Gieo Hạt (components/games/arcade): viền nhiệm vụ chờ nhận thở nhẹ, hạt bung khi nhận thưởng, ngọn lửa chuỗi ngày */
+  /* Sảnh Gieo Hạt (components/games/arcade): viền chờ nhận thở nhẹ, hạt bung khi nhận thưởng */
   --animate-quest-glow: quest-glow 2.2s ease-in-out infinite;
   @keyframes quest-glow {
     0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-pos) 0%, transparent); }
     50% { box-shadow: 0 0 16px 1px color-mix(in srgb, var(--color-pos) 38%, transparent); }
   }
-  /* Nhiệm vụ hằng ngày (QuestsCard): nút Nhận thưởng thở ánh vàng cam, rương mốc cuối thanh phát sáng khi đủ nhiệm vụ */
-  --animate-quest-claim: quest-claim 1.8s ease-in-out infinite;
-  @keyframes quest-claim {
-    0%, 100% { box-shadow: 0 3px 0 var(--color-event-dim), 0 0 0 0 color-mix(in srgb, var(--color-medal-gold) 0%, transparent); }
-    50% { box-shadow: 0 3px 0 var(--color-event-dim), 0 0 18px 2px color-mix(in srgb, var(--color-medal-gold) 55%, transparent); }
-  }
-  --animate-quest-chest: quest-chest 1.6s ease-in-out infinite;
-  @keyframes quest-chest {
-    0%, 100% { box-shadow: 0 0 10px 0 color-mix(in srgb, var(--color-medal-gold) 45%, transparent); }
-    50% { box-shadow: 0 0 24px 4px color-mix(in srgb, var(--color-medal-gold) 75%, transparent); }
-  }
   --animate-seed-burst: seed-burst 900ms cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
   @keyframes seed-burst {
     0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(1); }
     100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.4); }
-  }
-  --animate-flame: flame-flicker 1.6s ease-in-out infinite;
-  @keyframes flame-flicker {
-    0%, 100% { transform: scale(1) rotate(-2deg); }
-    50% { transform: scale(1.12) rotate(3deg); }
   }
   --animate-store-sheen: store-sheen 2.8s ease-in-out infinite;
   @keyframes store-sheen {
@@ -602,48 +584,14 @@
     from { opacity: 0; transform: scale(2.2) rotate(-16deg); }
     to { opacity: 1; transform: scale(1) rotate(-8deg); }
   }
-  /* Game Hub (#103): vệt sáng chạy qua thanh kinh nghiệm (lặp, chỉ thanh này), rung khi sai, chớp xanh khi đúng, hạt bay
-     theo đường cong về ví (--dx, --dy), nội dung tab trượt vào, nút Tưới cây nảy */
-  --animate-game-shimmer: game-shimmer 2.4s ease-in-out infinite;
-  @keyframes game-shimmer {
-    0% { transform: translateX(-120%); }
-    60%, 100% { transform: translateX(320%); }
-  }
+  /* Game Hub (#103): rung khi sai, chớp xanh khi đúng, hạt bay
+     theo đường cong về ví (--dx, --dy), nội dung tab trượt vào */
   /* Giọt Sương (DewIcon, khung ví): vệt sáng lấp lánh lướt chéo qua khung, nhịp chậm để không rối mắt */
   --animate-dew-glint: dew-glint 3.6s ease-in-out infinite;
   @keyframes dew-glint {
     0%, 55% { transform: translateX(-140%) skewX(-18deg); opacity: 0; }
     65% { opacity: 1; }
     100% { transform: translateX(340%) skewX(-18deg); opacity: 0; }
-  }
-  /* Cây Hạt Mầm (GoldenTree/TreeStage): đom đóm bay lơ lửng (--fx, --fy là độ trôi), tia sáng thở, ụ đất lơ lửng, tán cây đung
-     đưa quanh gốc, giọt sương nhấp nháy, vòng ánh sáng của cây cấp cao thở */
-  --animate-tree-firefly: tree-firefly 7s ease-in-out infinite;
-  @keyframes tree-firefly {
-    0%, 100% { transform: translate(0, 0) scale(0.8); opacity: 0.15; }
-    30% { opacity: 0.95; }
-    50% { transform: translate(var(--fx), var(--fy)) scale(1.1); opacity: 0.35; }
-    75% { opacity: 0.9; }
-  }
-  --animate-tree-ray: tree-ray 6s ease-in-out infinite;
-  @keyframes tree-ray {
-    0%, 100% { opacity: 0.55; }
-    50% { opacity: 1; }
-  }
-  --animate-tree-float: tree-float 4.2s ease-in-out infinite;
-  @keyframes tree-float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-3px); }
-  }
-  --animate-tree-sway: tree-sway 5.5s ease-in-out infinite;
-  @keyframes tree-sway {
-    0%, 100% { transform: rotate(-1.6deg); }
-    50% { transform: rotate(1.6deg); }
-  }
-  --animate-tree-dew: tree-dew 2.4s ease-in-out infinite;
-  @keyframes tree-dew {
-    0%, 100% { opacity: 0.55; transform: scale(0.9); }
-    50% { opacity: 1; transform: scale(1.15); }
   }
   /* Đấu Trường Nến Mù: lật thẻ lựa chọn của hai bên, một lần */
   --animate-duel-flip: duel-flip 400ms ease-out backwards;
@@ -877,7 +825,6 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-game-rim-lo: rgb(15 26 34 / 0.06);
     --color-game-shadow: rgb(15 26 34 / 0.14);
     --color-game-xp: #15803D;
-    --color-game-xp-glow: rgb(255 255 255 / 0.6);
     --color-game-replay: #0E7F74;
     --color-game-redflag: #A86F06;
     --color-game-duel: #1D6FB8;
@@ -927,10 +874,8 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-plot-volume-2: #5B8DC0;
     --color-plot-volume-3: #35709F;
     --color-plot-volume-4: #174F86;
-    --color-game-locked: #7C3AED;
     --color-game-chest: #B45309;
-    --color-game-rank: #047857;
-    --color-dew: #0891B2;
+    --color-dew: #0E7490;
     --color-dew-deep: #0E7490;
     --color-dew-soft: rgb(8 145 178 / 0.12);
     --color-dew-rim: #B45309;

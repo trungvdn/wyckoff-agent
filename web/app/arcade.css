@@ -1,0 +1,136 @@
+/* Sảnh Gieo Hạt (#103): màu của cảnh ruộng bậc thang, tranh trò chơi và chuyển động của tranh khi rê vào thẻ.
+   Nạp từ globals.css. docs/games.md#ruộng-bậc-thang */
+
+@theme static {
+  --shadow-field-mark: 0 2px 10px rgb(0 0 0 / 0.2);      /* nhãn cây mốc nổi trên cảnh */
+  --shadow-field-emblem: 0 3px 5px rgb(0 0 0 / 0.35);     /* huy hiệu cây mốc (drop-shadow) */
+  --shadow-art-control: 0 1px 3px rgb(0 0 0 / 0.18);      /* nút lọc thời lượng đang chọn */
+  /* Cảnh ruộng, đổi theo bộ màu (bộ Tối: đêm trăng; bộ Sáng ở cuối file: ban ngày) */
+  --color-field-zenith: #071426;    /* trời: đỉnh, giữa, chân trời, quầng mặt trời hoặc trăng */
+  --color-field-mid: #12405A;
+  --color-field-horizon: #35767F;
+  --color-field-sun: #E9F4FF;
+  --color-field-fog: #1F4B57;       /* sương xa */
+  --color-field-mist: #8FC3CC;      /* dải sương thung lũng */
+  --color-field-mud: #0B2027;       /* đáy nước */
+  --color-field-wall: #1F4A37;      /* vách bậc: cỏ, đất, mặt bờ */
+  --color-field-earth: #33362F;
+  --color-field-bund: #38684A;
+  --color-field-key: #D3E0F5;       /* nguồn sáng chính, sáng nền trên, dưới */
+  --color-field-ambient: #5AA3B8;
+  --color-field-ground: #1D443C;
+  --color-field-young: #86CF62;     /* lúa non, lúa chín */
+  --color-field-ripe: #FFB83A;
+  --color-field-hill-1: #123A48;    /* ba lớp núi, gần tới xa */
+  --color-field-hill-2: #1B4D5A;
+  --color-field-hill-3: #2A626C;
+  --color-field-leaf-far: #2C7A60;  /* cây nền ở rìa ruộng */
+  --color-field-window: #FFD27A;    /* cửa sổ chòi canh: bộ Tối sáng đèn */
+  --color-field-ink: #FFFFFF;       /* chữ trên cảnh và quầng nền phía sau chữ */
+  --color-field-halo: rgb(7 24 34 / 0.72);
+
+  /* Vật trong cảnh, cùng giá trị ở mọi bộ màu */
+  --color-field-star: #DFF1FF;
+  --color-field-bark: #6B4A2E;
+  --color-field-seed: #E0A04A;      /* mốc cấp 1: hạt giống nứt vỏ, vết nứt, mầm */
+  --color-field-seed-crack: #8A5424;
+  --color-field-shoot: #A8E05A;
+  --color-field-sprout-1: #A6EC5C;  /* mốc cấp 2: hai lá mầm */
+  --color-field-sprout-2: #6CC93C;
+  --color-field-peach: #FF9DBF;     /* mốc cấp 3: tán đào, cánh hoa */
+  --color-field-petal: #FFF2F6;
+  --color-field-flame: #F4452C;     /* mốc cấp 4: tán phượng, nhụy */
+  --color-field-stamen: #FFD25E;
+  --color-field-banyan: #FFC02E;    /* mốc cấp 5: tán đa, đèn lồng */
+  --color-field-lantern: #FF4A30;
+  --color-field-halo-ring: #FFD45E; /* vòng sáng dưới mốc hiện tại, đèn rọi */
+  --color-field-spot: #FFE2A0;
+  --color-field-wood: #8A5F3A;      /* chòi canh ruộng: gỗ, vách, mái rơm, ánh đèn */
+  --color-field-hut: #B98A55;
+  --color-field-thatch: #C89B56;
+  --color-field-lamp: #FFB14D;
+  --color-field-cloth: #8B2F2A;     /* người gieo hạt: áo, da, nón lá */
+  --color-field-skin: #E0A980;
+  --color-field-hat: #F3DFAE;
+  --color-field-rain: #D8F3FF;      /* mưa khi tưới */
+
+  /* Bảng màu tranh trò chơi và huy hiệu cấp bậc (components/games/arcade/art/): tên là sắc màu và độ sáng, cùng giá trị ở mọi bộ màu */
+  --color-art-blue-16: #14203D; --color-art-blue-20: #103655; --color-art-blue-21: #1C2B4F; --color-art-blue-23: #1A285C; --color-art-blue-26: #17496F; --color-art-blue-31: #1E4680; --color-art-blue-32: #26397E; --color-art-blue-32b: #1E5B86; --color-art-blue-41: #2B5FA8; --color-art-blue-59: #4E8FE0;
+  --color-art-clay-19: #4A2A18; --color-art-clay-24: #5B3420; --color-art-clay-26: #6C2917; --color-art-clay-30: #7A3320; --color-art-clay-31: #7A4726; --color-art-clay-34: #8C3A22; --color-art-clay-34b: #8A4B25; --color-art-clay-35: #8F5626; --color-art-clay-45: #B06B34; --color-art-clay-51: #CC5838; --color-art-clay-52: #B9774F; --color-art-clay-55: #C97F4E; --color-art-clay-55b: #D8623F; --color-art-clay-59: #D98E54; --color-art-clay-62: #FF8A3D; --color-art-clay-62b: #FF7A3C; --color-art-clay-64: #F28E54; --color-art-clay-65: #FF7A4D; --color-art-clay-66: #F59A5B; --color-art-clay-68: #FFA45E; --color-art-clay-71: #F59A73; --color-art-clay-73: #E8B48A; --color-art-clay-75: #F2A98F; --color-art-clay-81: #F7C0A6;
+  --color-art-gold-62: #FFC93D; --color-art-gold-68: #FFD65C; --color-art-gold-70: #FFD866; --color-art-gold-74: #FFE27A; --color-art-gold-81: #FFE3A0; --color-art-gold-83: #F7E3B0; --color-art-gold-86: #F4E5C2; --color-art-gold-86b: #FFF0B8; --color-art-gold-88: #FFF0C2; --color-art-gold-95: #FFF8E6;
+  --color-art-grey-0: #000000; --color-art-grey-100: #FFFFFF; --color-art-grey-58: #8C9A8F;
+  --color-art-jade-14: #17302E; --color-art-jade-17: #0F4A3C; --color-art-jade-19: #243B38; --color-art-jade-24: #2E4A46; --color-art-jade-26: #1B6B4C; --color-art-jade-43: #35A6A0; --color-art-jade-44: #2FB38A; --color-art-jade-49: #35C79A; --color-art-jade-55: #5FB7B0; --color-art-jade-83: #BDE8E4;
+  --color-art-leaf-34: #2F7D3B; --color-art-leaf-41: #4FA32F; --color-art-leaf-47: #4FA64A; --color-art-leaf-50: #6CC23C; --color-art-leaf-58: #7DBE6A; --color-art-leaf-58b: #8EDB4C; --color-art-leaf-60: #9BD65A; --color-art-leaf-64: #A6EC5C; --color-art-leaf-69: #7FE0A6; --color-art-leaf-70: #BDEB7C; --color-art-leaf-72: #B5BFB2; --color-art-leaf-78: #D0F894; --color-art-leaf-83: #B7F2CC;
+  --color-art-pink-24: #5A2150; --color-art-pink-35: #7A3B4F; --color-art-pink-45: #A93A6D; --color-art-pink-73: #F77FA8; --color-art-pink-83: #FFA9C5; --color-art-pink-85: #FFB3CE; --color-art-pink-91: #FFD3E2;
+  --color-art-red-19: #4D1420; --color-art-red-32: #8E1F14; --color-art-red-41: #A9432A; --color-art-red-45: #B5382E; --color-art-red-47: #C93B27; --color-art-red-56: #F2402B; --color-art-red-57: #E5533D; --color-art-red-65: #F06A5B; --color-art-red-86: #F9C9BE;
+  --color-art-teal-28: #0F7C80; --color-art-teal-30: #1F6F78; --color-art-teal-54: #3FA7D6; --color-art-teal-80: #A9DDF0;
+  --color-art-violet-18: #241248; --color-art-violet-28: #3A2867; --color-art-violet-29: #3B2272; --color-art-violet-35: #4B3580; --color-art-violet-43: #5A3AA0; --color-art-violet-44: #5C449A; --color-art-violet-53: #7259B4;
+  --color-art-wood-20: #5C350A; --color-art-wood-27: #7A4A12; --color-art-wood-31: #8A4B12; --color-art-wood-35: #A8690C; --color-art-wood-39: #B97A10; --color-art-wood-44: #C98B16; --color-art-wood-48: #B9773A; --color-art-wood-49: #C9822F; --color-art-wood-50: #E0A021; --color-art-wood-53: #F2A81D; --color-art-wood-55: #D9A441; --color-art-wood-57: #F2B632; --color-art-wood-60: #F5B83D; --color-art-wood-63: #C9AE78; --color-art-wood-64: #D9B76E; --color-art-wood-65: #F0B65A; --color-art-wood-66: #F6C65C; --color-art-wood-69: #F6B46B; --color-art-wood-70: #D8C08C; --color-art-wood-70b: #EDB07A; --color-art-wood-77: #FFD98A; --color-art-wood-80: #F2D9A8; --color-art-wood-93: #FFF3D9;
+}
+
+@layer base {
+  :root[data-theme="light"] {
+    --color-field-zenith: #4F9FD0;
+    --color-field-mid: #A9D8E8;
+    --color-field-horizon: #FFE9C4;
+    --color-field-sun: #FFF3CF;
+    --color-field-fog: #E6ECDD;
+    --color-field-mist: #FFFFFF;
+    --color-field-mud: #4B6B55;
+    --color-field-wall: #5D8A35;
+    --color-field-earth: #8A6A3C;
+    --color-field-bund: #86B344;
+    --color-field-key: #FFF0CF;
+    --color-field-ambient: #BFE0EE;
+    --color-field-ground: #7D8A4A;
+    --color-field-young: #77C232;
+    --color-field-ripe: #F0B429;
+    --color-field-hill-1: #8FB9B5;
+    --color-field-hill-2: #ABCDC9;
+    --color-field-hill-3: #CBDFD8;
+    --color-field-leaf-far: #6BA34A;
+    --color-field-window: #5A4030;
+    --color-field-ink: #0B2A2C;
+    --color-field-halo: rgb(250 249 236 / 0.86);
+  }
+}
+
+/* Tranh trò chơi (GameCover): mỗi tranh có một chi tiết cử động khi rê vào thẻ `.art-card` hoặc focus vào link trong thẻ */
+.game-art svg { display: block; width: 100%; height: 100%; }
+.game-art g[class] { transition: transform 0.7s cubic-bezier(0.3, 1.2, 0.4, 1); transform-box: view-box; }
+.game-art :is(.m-step, .m-bob, .m-b1, .m-b2) { transform-box: fill-box; }
+.game-art .m-grow { transform: scaleY(0.72); }
+.game-art .m-tilt { transform: rotate(-7deg); }
+.game-art .m-hang { transform: rotate(7deg); }
+.game-art .m-dial { transform: rotate(-48deg); }
+.art-card:is(:hover, :focus-within) {
+  & .m-step { transform: translate(57px, -24.5px); }
+  & .m-veil { transform: translateX(150px); }
+  & .m-spin { transform: rotate(90deg); }
+  & .m-bob { transform: translateY(-9px); }
+  & .m-grow { transform: none; }
+  & .m-fly { transform: translate(-38px, -16px); }
+  & .m-surf { transform: translate(28px, -19px); }
+  & .m-lens { transform: translate(-96px, 16px); }
+  & .m-tilt { transform: rotate(8deg); }
+  & .m-hang { transform: rotate(-8deg); }
+  & .m-dial { transform: rotate(18deg); }
+  & .m-b1 { transform: translateY(-16px) rotate(-3deg); }
+  & .m-b2 { transform: translateY(18px) rotate(5deg); }
+}
+
+/* Đầu trang Sảnh chơi (FieldHero): trời chờ trong lúc nạp cảnh, ảnh ruộng khi máy không chạy được WebGL, quầng nền sau chữ */
+.field-sky { background: linear-gradient(var(--color-field-zenith), var(--color-field-horizon) 45%, var(--color-field-bund)); }
+.field-still { background-image: url("/images/games/ruong-toi.webp"); }
+:root[data-theme="light"] .field-still { background-image: url("/images/games/ruong-sang.webp"); }
+.field-say::before {
+  content: "";
+  position: absolute;
+  inset: -24px -16px -70px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(var(--color-field-halo) 60%, transparent);
+}
+@media (min-width: 40rem) {
+  .field-say::before { inset: -60px -260px -700px -1000px; background: linear-gradient(90deg, var(--color-field-halo) 65%, transparent); }
+}
