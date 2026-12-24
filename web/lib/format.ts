@@ -169,6 +169,11 @@ export function fmtPctInt(x: Num): string {
   return x == null ? "—" : `${P0.format(x)}%`;
 }
 
+/** % nguyên có dấu cho nhãn trục và đầu đường: 50 -> "+50%", -19.36 -> "-19%", -0.3 -> "0%". */
+export function fmtSignedPctInt(x: Num): string {
+  return x == null ? "—" : `${fmtSignedInt(Math.round(x) + 0)}%`;
+}
+
 /** Giá thay đổi kiểu bảng điện, có dấu: 1.85 -> "+1.85"; 0 -> "0.00". */
 export function fmtBoardChange(x: Num): string {
   return x == null ? "—" : `${x > 0 ? "+" : ""}${fmtBoardPrice(x)}`;

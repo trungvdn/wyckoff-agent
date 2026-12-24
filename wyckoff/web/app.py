@@ -51,6 +51,7 @@ from wyckoff.fin_periods import build_detail
 from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
 from wyckoff.fin_practice import valuation as practice_valuation
 from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, demo_fundamental, financial_view
+from wyckoff.holding_test import HORIZONS, holding_view
 from wyckoff.implied_growth import growth_view
 from wyckoff.macro import MacroStore
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
@@ -67,7 +68,7 @@ from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavail
                              load_ohlcv, run_analysis)
 from wyckoff.symbols import load_symbols, symbol_rows
 from wyckoff.theses import CONDITION_MAX, NOTE_MAX_CHARS as THESIS_NOTE_MAX, THESIS_MAX, ThesisLimit, ThesisStore, metrics_view
-from wyckoff.synthetic import make_wyckoff_distribution
+from wyckoff.synthetic import make_market_index, make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
 from wyckoff.web.auth import (valid_email, ACTIVATE_TTL, COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES,
@@ -3857,6 +3858,27 @@ def create_app(settings: Settings | None = None,
         return {**overview(latest, prev, index, None if viewed is None else set(viewed),
                            lambda s: symbol_names[s].name or None if s in symbol_names else None),
                 "plans": {"locked": locked, "count": len(mine), "rows": [] if locked else [p.view() for p in mine]}}
+
+    @app.get("/api/stocks/{symbol}/holding")
+    def stock_holding(symbol: str, sessions: int = Query(120)) -> dict[str, Any]:
+        """Thử nắm giữ (wyckoff/holding_test.py): mua vào từng phiên trong lịch sử rồi giữ `sessions` phiên thì lãi lỗ ra sao. Chỉ
+        đọc giá đã đóng cửa trong cache, không phân tích Wyckoff nên không tính lượt xem mã; số tiền không gửi lên đây."""
+        s = _symbol(symbol)
+        require_demo([s])
+        if sessions not in HORIZONS:
+            raise HTTPException(422, f"Thời gian giữ tính bằng phiên, chọn {', '.join(map(str, HORIZONS))}.")
+        if s == DEMO_SYMBOL:
+            bars = load_ohlcv(s, "1D", store.cfg)
+            index = make_market_index(bars.index)
+        else:
+            raw = None if is_index(s, store.cfg) else load_cache(cache_path(settings.cache_dir, s))
+            if raw is None or raw.empty:
+                raise HTTPException(404, f"Chưa có dữ liệu giá của mã {s}.")
+            bars, index = drop_incomplete_today(raw), load_cache(cache_path(settings.cache_dir, "VNINDEX"))
+            index = None if index is None or index.empty else drop_incomplete_today(index)
+        info = symbol_names.get(s)
+        return holding_view(s, bars, index, sessions, name=info.name if info else "", exchange=info.exchange if info else "",
+                            fee_pct=paper_cfg.fee_pct, sell_tax_pct=paper_cfg.sell_tax_pct, liquidity_pct=paper_cfg.liquidity_pct)
 
     # Trang Hôm nay (wyckoff/today.py, wyckoff/web/today_routes.py): gom số các route trên thành một phản hồi. Quyền theo gói
     # của từng phần kiểm ở đây vì middleware chỉ thấy đường dẫn /api/today

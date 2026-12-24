@@ -6,7 +6,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { TradeButtons } from "@/components/portfolio/TradeButtons";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
-import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, GEM_SHOP_HREF, isFundamentalPage, isReadingPage, readingHref, JOURNEY_HREF, MARKET_HREF, NOTIFICATIONS_HREF, OVERVIEW_HREF, isBarePage, isGamePage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
+import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, GEM_SHOP_HREF, isFundamentalPage, isReadingPage, readingHref, JOURNEY_HREF, MARKET_HREF, NOTIFICATIONS_HREF, OVERVIEW_HREF, HOLDING_HREF, isBarePage, isGamePage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
 import { beginWorkspaceNav } from "@/lib/workspaceNav";
 import { useStatus } from "./StatusContext";
@@ -157,7 +157,7 @@ export function Header() {
   // Trang khóa học không dùng ô mã: tiêu đề và đường dẫn vị trí nằm trong trang
   // Trang Hôm nay: pill trạng thái nằm ở hàng chào của trang (TodayView)
   // Trang Thị trường: pill trạng thái trang Vĩ mô tự vẽ ở đầu trang (macro/story/MacroHeader)
-  if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || pathname === OVERVIEW_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isGamePage(pathname) || pathname.startsWith(JOURNEY_HREF) || pathname === GEM_SHOP_HREF || pathname === NOTIFICATIONS_HREF) return null;
+  if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || pathname === OVERVIEW_HREF || pathname === HOLDING_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isGamePage(pathname) || pathname.startsWith(JOURNEY_HREF) || pathname === GEM_SHOP_HREF || pathname === NOTIFICATIONS_HREF) return null;
   // Trang cổ phiếu có mã (cả Phân tích cơ bản, Phương pháp Wyckoff và trang lỗi của chúng): ô mã nằm trên hàng tiêu đề
   // trang (StockBar trong PageTitle), khung thời gian trong StockHeader; không có hàng Header
   if (params.symbol !== undefined) return null;
