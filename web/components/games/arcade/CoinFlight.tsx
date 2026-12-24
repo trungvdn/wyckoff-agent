@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "@/components/ui/Card";
 
-/** `id` của ô ví Hạt Mầm trong ProfileCard: điểm đến của hạt bay. */
+/** `id` của ô ví Hạt Mầm ở hàng tab (GameSubNav): điểm đến của hạt bay. */
 export const WALLET_TARGET_ID = "arcade-wallet-target";
 const COINS = 10;
 const DURATION_MS = 750;
