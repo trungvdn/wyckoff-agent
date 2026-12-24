@@ -7,6 +7,7 @@ import { shareInflight } from "./shareInflight";
 import type { MyReadingPlan, PositionSize, WyckoffReading } from "./reading";
 import type { FundamentalQuick, WyckoffQuick } from "./quick";
 import type { WyckoffOverview } from "./overview";
+import type { HoldingView } from "./holding";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelRoom, DuelRoundResponse } from "./games/duel";
@@ -243,6 +244,11 @@ export function getFundamentalQuick(symbol: string, signal?: AbortSignal) {
 /** Toàn cảnh Wyckoff: mã theo vùng của chu kỳ, từ lượt quét gần nhất */
 export function getWyckoffOverview() {
   return request<WyckoffOverview>(`${base()}/api/wyckoff/overview`, { cache: "no-store" });
+}
+
+/** Thử nắm giữ: mua vào từng phiên trong lịch sử rồi giữ `sessions` phiên. Số tiền đang nhập không gửi đi */
+export function getHolding(symbol: string, sessions: number, signal?: AbortSignal) {
+  return request<HoldingView>(`${base()}/api/stocks/${enc(symbol)}/holding?sessions=${sessions}`, { cache: "no-store", signal });
 }
 
 /** Khối lượng theo mức lỗ chịu được: vốn gửi bằng thân JSON, máy chủ không lưu */

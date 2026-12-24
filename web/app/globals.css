@@ -33,7 +33,7 @@
   --color-market-ema-slow: #F472B6;  /* EMA dài trên biểu đồ thị trường */
   --color-market-median: #D28E05;    /* trang VN-Index: đường, mốc cổ phiếu trung vị (VN-Index vẽ bằng --color-fg) */
   --color-market-median-fg: #F5B841; /* chữ nhãn cổ phiếu trung vị */
-  --color-market-rest: #338CED;      /* đường rổ HOSE bỏ mã lớn nhất; chấm ngành trên bản đồ sức mạnh ngành */
+  --color-market-rest: #338CED;      /* đường rổ HOSE bỏ mã lớn nhất; chấm ngành trên bản đồ sức mạnh ngành; đường của mã ở Thử nắm giữ */
   --color-market-osc: #A78BFA;       /* đường RSI trên biểu đồ VN-Index */
   --color-market-rest-fg: #5AB4F0;   /* chữ nhãn rổ bỏ mã lớn nhất, đường đi của ngành */
   --color-ema-fast: #5AB4F0;     /* EMA ngắn */

@@ -137,6 +137,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 | 85 | Làm lại trang Tài sản | Hiệu suất và sụt giảm so với VN-Index, dấu lệnh khớp, danh mục dạng tròn, khoản sắp về, bảng nắm giữ, lịch lãi lỗ từng phiên, mức độ rủi ro, xuất CSV ([chi tiết](paper-trading.md#tài-sản)) | 22/12/2026 | [#340](https://github.com/trungvdn/wyckoff-agent/pull/340) |
 | 85 | Làm lại trang Lịch sử | Xem lại từng thương vụ từ lúc mua tới lúc bán: đường đi của giá, so sánh khi lãi và khi lỗ, kết quả theo lý do và thời gian giữ, sao kê có số dư, ghi chú riêng, xuất CSV ([chi tiết](paper-trading.md#lịch-sử)) | 22/12/2026 | [#347](https://github.com/trungvdn/wyckoff-agent/pull/347) |
 | 85 | Trang Danh mục giả lập | Từng mã đang giữ trên một thước từ mức chốt lỗ tới mức chốt lãi, dải tỷ trọng, việc cần xem lại theo quy tắc tự đặt, chi tiết từng vị thế; bảng cổ phiếu chuyển từ tab Tài sản sang; cân tỷ trọng thành lệnh lô 100 để tự xác nhận; thử kịch bản VN-Index và mức đi cùng nhau của các mã ([chi tiết](paper-trading.md#danh-mục)) | 22/12/2026 | [#348](https://github.com/trungvdn/wyckoff-agent/pull/348), [#349](https://github.com/trungvdn/wyckoff-agent/pull/349) |
+| 108 | Thử nắm giữ | Trang `/thu-nam-giu` ở menu Công cụ: mua một mã vào từng phiên trong lịch sử rồi giữ 1 tháng tới 2 năm thì có lúc lỗ tới đâu, bao nhiêu lần quá mức chịu được, so với VN-Index, lúc muốn bán có bán được không; số tiền nhập chỉ ở trình duyệt ([chi tiết](holding-test.md)) | 24/12/2026 | [#371](https://github.com/trungvdn/wyckoff-agent/pull/371) |
 
 ## Tiếp theo
 
