@@ -170,7 +170,7 @@ def test_the_chia_se_chup_so_lieu_cong_khai_va_thu_hoi(tmp_path, db_url):
 
 def test_nhan_vat_luu_lua_chon_rieng_tung_nguoi(tmp_path, db_url):
     c, mailer = client(tmp_path, db_url)
-    assert c.get("/api/contests/avatar").json() == {"avatar": None, "profile": None, "medals": [], "locked": False,
+    assert c.get("/api/contests/avatar").json() == {"avatar": None, "gown": False, "profile": None, "medals": [], "locked": False,
                                                     "nickname_locked": False}
     av = {"skin": 1, "hair": 3, "cloth": 7, "style": "pony", "outfit": "aodai", "acc": "crown"}
     r = c.put("/api/contests/avatar", json=av)

@@ -3,7 +3,9 @@
 // token `--color-field-*` (app/arcade.css) lúc dựng và mỗi lần đổi Sáng, Tối. Khung ngoài màn hình hoặc tab ẩn thì ngừng vẽ.
 import * as T from "three";
 import type { Theme } from "@/lib/theme";
+import type { DecorId } from "../giftInfo";
 import { createFlora, MILESTONES } from "./flora";
+import { createProps } from "./props";
 import { edge, FIRST_STEP, hash, noise, plantSpots, randomFrom, RISE, STEP_COUNT, topOf } from "./terrain";
 
 export interface FieldOptions {
@@ -21,6 +23,10 @@ export interface Field {
   /** Đặt số cây; `sweep` thì cả ruộng mọc lại từ đầu */
   plant: (total: number, sweep?: boolean) => void;
   setTheme: (theme: Theme) => void;
+  /** Bày hoặc cất một món trang trí */
+  show: (id: DecorId, on: boolean) => void;
+  /** Đưa máy quay tới một món; null thì về toàn cảnh */
+  focus: (id: DecorId | null) => void;
   /** Mưa 2,4 giây khi tưới */
   rain: () => void;
   dispose: () => void;
@@ -220,6 +226,11 @@ export function createField(host: HTMLElement, { floors, theme, reduced, onFrame
   stand(hut.group, 8, -3.4, 0.55);
   scene.add(man);
 
+  // ---- Món trang trí và máy quay xem gần: `near` 0 là toàn cảnh, 1 là đứng trước món `held`
+  const props = createProps(color, scene, moundMat, () => host.clientWidth < NARROW);
+  let eye: DecorId | null = null, held: DecorId | null = null, near = 0;
+  const eyeAt = new T.Vector3(), eyeCam = new T.Vector3();
+
   // ---- Sương thung lũng, mưa khi tưới
   const puff = document.createElement("canvas");
   puff.width = puff.height = 128;
@@ -255,7 +266,16 @@ export function createField(host: HTMLElement, { floors, theme, reduced, onFrame
     // Cấp 1, 2: máy quay lùi lại để thấy bậc đầu
     const n = host.clientWidth < NARROW, back = 3.5 * Math.max(0, 2 - U.uTier.value) + Math.max(0, 1 - U.uTier.value), x = n ? 4.7 : 0.5;
     cam.position.set(x + cx * 0.9, (n ? 15.5 : 14) - cy * 0.5, (n ? 26 : 22.5) + back);
-    cam.lookAt(look.set(x + cx * 0.2, n ? 6.6 : 5.5, back - 10));
+    look.set(x + cx * 0.2, n ? 6.6 : 5.5, back - 10);
+    if (held && near > 0.001) {
+      const p = props.get(held), w = near * near * (3 - 2 * near), d = p.far * (n ? 1.25 : 1);
+      eyeAt.copy(p.look);
+      if (n) eyeAt.y += d * 0.13; else eyeAt.x -= d * 0.2;   // chừa chỗ cho khối chữ: phía trên hoặc bên trái
+      eyeCam.set(eyeAt.x + cx * 2 + d * 0.1, eyeAt.y + d * 0.24 - cy, eyeAt.z + d);
+      cam.position.lerp(eyeCam, w);
+      look.lerp(eyeAt, w);
+    }
+    cam.lookAt(look);
   };
   const draw = () => {
     if (!alive || !host.clientWidth) return;
@@ -269,6 +289,11 @@ export function createField(host: HTMLElement, { floors, theme, reduced, onFrame
       v.project(cam);
       return [(v.x * 0.5 + 0.5) * host.clientWidth, (-v.y * 0.5 + 0.5) * host.clientHeight];
     }));
+  };
+
+  /** Giảm chuyển động: gộp các thay đổi liền nhau vào một lần vẽ */
+  const later = () => {
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); });
   };
 
   function plant(count: number, sweep = false) {
@@ -304,6 +329,7 @@ export function createField(host: HTMLElement, { floors, theme, reduced, onFrame
     key.color.copy(color("key"));
     key.intensity = L.key;
     ambient.color.copy(color("ambient"));
+    props.setNight(L.night === 1);
     ambient.groundColor.copy(color("ground"));
     stars.visible = L.night === 1;
     hills.forEach((h, i) => h.material.color.copy(color(`hill-${i + 1}`)));
@@ -358,6 +384,8 @@ export function createField(host: HTMLElement, { floors, theme, reduced, onFrame
       g.scale.setScalar(MILESTONES[i].scale * (on ? 1 + 0.1 * Math.sin(q * 9.4) * (1 - q) : 1));
       g.rotation.z = on ? Math.sin(t * 0.9) * 0.008 : 0;
     });
+    near += ((eye ? 1 : 0) - near) * 0.045;
+    props.tick(t);
     halo.material.opacity = 0.7 + 0.25 * Math.sin(t * 2);
     mist.forEach((m, i) => { m.s.position.x = m.x + Math.sin(t * 0.05 + i) * 5; });
     const left = rainEnd - t;
@@ -389,6 +417,19 @@ export function createField(host: HTMLElement, { floors, theme, reduced, onFrame
 
   return {
     plant, setTheme,
+    show: (id, on) => {
+      if (!props.show(id, on, t)) return;
+      renderer.shadowMap.needsUpdate = true;
+      if (reduced) later();
+    },
+    focus: (id) => {
+      eye = id;
+      if (id) held = id;
+      if (reduced) {
+        near = id ? 1 : 0;
+        later();
+      }
+    },
     rain: () => { if (!reduced) rainEnd = t + RAIN_S; },
     dispose: () => {
       alive = false;
@@ -403,6 +444,7 @@ export function createField(host: HTMLElement, { floors, theme, reduced, onFrame
         for (const mat of m.material ? [m.material].flat() : []) mat.dispose();
         if (o instanceof T.InstancedMesh) o.dispose();
       });
+      props.dispose();
       mistMat.map?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

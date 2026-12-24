@@ -185,6 +185,26 @@ def test_huy_chuong_tren_nhan_vat(tmp_path, db_url):
     assert TestClient(lan.app).get(f"/api/share/{token}").json()["medal"] == "cup"
 
 
+def test_ao_dai_trao_giai(tmp_path, db_url):
+    """Áo dài đổi ở Sảnh Gieo Hạt hiện ở nhân vật, hàng ghế và lúc nhận giải; cất đi thì thôi; không lộ mã tài khoản."""
+    admin, lan, minh = ready(tmp_path, db_url)
+    arcade = lan.app.state.arcade
+    key = lan.app.state.ceremonies.contests.standings("2026-12", lan.app.state.ceremonies.contests.require("2026-12").end_day)[0].user_key
+    assert lan.get("/api/contests/avatar").json()["gown"] is False
+    arcade.wallet(key)
+    with arcade.db.connect() as c:
+        c.execute("INSERT INTO game_dew (user_key, source, ref, amount, created) VALUES (?, 'test', 'g', 7, '2026-12-06T10:00:00')", (key,))
+    arcade.buy(key, "ao_dai")
+    assert lan.get("/api/contests/avatar").json()["gown"] is False
+    arcade.equip(key, "ao_dai", True)
+    assert lan.get("/api/contests/avatar").json()["gown"] is True and minh.get("/api/contests/avatar").json()["gown"] is False
+    T["now"] = at(TOTAL - 1)
+    body = lan.get(URL).json()
+    assert body["gown"] is True
+    prizes = {s["data"]["nickname"]: s["data"]["gown"] for s in body["show"]["timeline"] if s["kind"] in ("prize", "speech")}
+    assert sorted(prizes.values()) == [False, True] and key not in json.dumps(body)
+
+
 def test_thuyet_minh_va_nhac(tmp_path, db_url):
     media = tmp_path / "ceremony"
     (media / "music").mkdir(parents=True)

@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { AVATAR_PALETTE, type Avatar } from "@/lib/avatar";
 import { MEDAL_STYLE } from "@/lib/ceremony";
 import type { MedalKind } from "@/lib/types";
+import { addAoDai } from "./aoDai";
 
 export type Pose = "idle" | "wave" | "clap" | "cup";
 
@@ -110,7 +111,7 @@ function trophy(): THREE.Group {
   return g;
 }
 
-export function buildAvatar(a: Avatar, name?: string, opts: { win?: boolean } = {}): AvatarRig {
+export function buildAvatar(a: Avatar, name?: string, { win, gown = false }: { win?: boolean; /** Mặc Áo Dài Trao Giải: thay trang phục, khăn đóng thay mũ và nơ */ gown?: boolean } = {}): AvatarRig {
   const g = new THREE.Group();
   const skin = std(AVATAR_PALETTE.skin[a.skin] ?? AVATAR_PALETTE.skin[0], { roughness: 0.6 });
   const hair = std(AVATAR_PALETTE.hair[a.hair] ?? AVATAR_PALETTE.hair[0], { roughness: 0.45 });
@@ -123,21 +124,23 @@ export function buildAvatar(a: Avatar, name?: string, opts: { win?: boolean } = 
   };
 
   // Thân, chân, trang phục
-  const torso = add(g, new THREE.SphereGeometry(0.5, 28, 20), cloth, 0, 0.52, 0);
-  torso.scale.set(0.82, a.outfit === "aodai" ? 1.15 : 0.95, 0.72);
-  const legMat = std(0x3a2a40);
-  for (const s of [-1, 1]) add(g, new THREE.CapsuleGeometry(0.11, 0.2, 6, 10), legMat, s * 0.16, 0.1, 0);
-  if (a.outfit === "aodai") {
-    add(g, new THREE.ConeGeometry(0.5, 0.62, 28), cloth, 0, 0.26, 0);
-    add(g, new THREE.CylinderGeometry(0.13, 0.15, 0.1, 16), cloth, 0, 0.98, 0);
-  } else if (a.outfit === "vest") {
-    const shirt = add(g, new THREE.SphereGeometry(0.2, 12, 10), std(0xffffff), 0, 0.64, 0.29);
-    shirt.scale.set(0.8, 1.3, 0.5);
-    add(g, new THREE.BoxGeometry(0.07, 0.28, 0.05), std(0xd32f2f), 0, 0.6, 0.37);
-  } else if (a.outfit === "hoodie") {
-    const hood = add(g, new THREE.TorusGeometry(0.3, 0.08, 10, 24), cloth, 0, 0.95, 0);
-    hood.rotation.x = Math.PI / 2;
-    add(g, new THREE.BoxGeometry(0.4, 0.14, 0.05), std(AVATAR_PALETTE.cloth[a.cloth] ?? 0x888888, { roughness: 0.85 }), 0, 0.38, 0.36);
+  if (!gown) {
+    const torso = add(g, new THREE.SphereGeometry(0.5, 28, 20), cloth, 0, 0.52, 0);
+    torso.scale.set(0.82, a.outfit === "aodai" ? 1.15 : 0.95, 0.72);
+    const legMat = std(0x3a2a40);
+    for (const s of [-1, 1]) add(g, new THREE.CapsuleGeometry(0.11, 0.2, 6, 10), legMat, s * 0.16, 0.1, 0);
+    if (a.outfit === "aodai") {
+      add(g, new THREE.ConeGeometry(0.5, 0.62, 28), cloth, 0, 0.26, 0);
+      add(g, new THREE.CylinderGeometry(0.13, 0.15, 0.1, 16), cloth, 0, 0.98, 0);
+    } else if (a.outfit === "vest") {
+      const shirt = add(g, new THREE.SphereGeometry(0.2, 12, 10), std(0xffffff), 0, 0.64, 0.29);
+      shirt.scale.set(0.8, 1.3, 0.5);
+      add(g, new THREE.BoxGeometry(0.07, 0.28, 0.05), std(0xd32f2f), 0, 0.6, 0.37);
+    } else if (a.outfit === "hoodie") {
+      const hood = add(g, new THREE.TorusGeometry(0.3, 0.08, 10, 24), cloth, 0, 0.95, 0);
+      hood.rotation.x = Math.PI / 2;
+      add(g, new THREE.BoxGeometry(0.4, 0.14, 0.05), std(AVATAR_PALETTE.cloth[a.cloth] ?? 0x888888, { roughness: 0.85 }), 0, 0.38, 0.36);
+    }
   }
 
   // Đầu, mặt
@@ -162,10 +165,10 @@ export function buildAvatar(a: Avatar, name?: string, opts: { win?: boolean } = 
   // Tóc
   const cap = add(head, new THREE.SphereGeometry(0.53, 36, 28, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, 0, 0.03, 0);
   cap.rotation.x = -0.35;
-  if (a.style === "bun") add(head, new THREE.SphereGeometry(0.2, 16, 12), hair, 0, 0.5, -0.18);
+  if (a.style === "bun" && !gown) add(head, new THREE.SphereGeometry(0.2, 16, 12), hair, 0, 0.5, -0.18);
   if (a.style === "long") add(head, new THREE.SphereGeometry(0.48, 20, 14), hair, 0, -0.25, -0.25).scale.set(1, 1.1, 0.55);
   if (a.style === "pony") add(head, new THREE.ConeGeometry(0.14, 0.55, 14), hair, 0, 0, -0.55).rotation.x = -2.6;
-  if (a.style === "spiky") {
+  if (a.style === "spiky" && !gown) {
     for (let i = 0; i < 6; i++) {
       const ang = -0.9 + i * 0.36;
       add(head, new THREE.ConeGeometry(0.09, 0.26, 8), hair, Math.sin(ang) * 0.3, 0.48, Math.cos(ang) * 0.1 - 0.05).rotation.z = -ang * 0.6;
@@ -176,6 +179,8 @@ export function buildAvatar(a: Avatar, name?: string, opts: { win?: boolean } = 
   if (a.acc === "glasses") {
     const frame = std(0x222222);
     for (const s of [-1, 1]) add(head, new THREE.TorusGeometry(0.13, 0.02, 6, 18), frame, s * 0.17, 0.05, 0.5);
+  } else if (gown) {
+    // khăn đóng đã che đầu: không đội thêm mũ, vương miện, nơ
   } else if (a.acc === "bow") {
     const bow = std(0xff4f8b);
     for (const s of [-1, 1]) add(head, new THREE.ConeGeometry(0.1, 0.18, 10), bow, 0.3 + s * 0.09, 0.4, 0.15).rotation.z = (s * Math.PI) / 2;
@@ -197,12 +202,16 @@ export function buildAvatar(a: Avatar, name?: string, opts: { win?: boolean } = 
   const arms = [-1, 1].map((s) => {
     const pivot = new THREE.Group();
     pivot.position.set(s * 0.38, 0.78, 0);
-    add(pivot, new THREE.CylinderGeometry(0.07, 0.07, 0.32, 10), cloth, 0, -0.16, 0);
-    add(pivot, new THREE.SphereGeometry(0.11, 12, 10), skin, 0, -0.34, 0);
+    if (!gown) {
+      add(pivot, new THREE.CylinderGeometry(0.07, 0.07, 0.32, 10), cloth, 0, -0.16, 0);
+      add(pivot, new THREE.SphereGeometry(0.11, 12, 10), skin, 0, -0.34, 0);
+    }
     pivot.rotation.z = s * 0.35;
     g.add(pivot);
     return pivot;
   }) as [THREE.Group, THREE.Group];
+
+  if (gown) addAoDai(g, arms, head, skin);
 
   const cup = trophy();
   cup.visible = false;
@@ -215,7 +224,7 @@ export function buildAvatar(a: Avatar, name?: string, opts: { win?: boolean } = 
   g.add(medal);
 
   if (name) {
-    const tag = nameTag(name, opts.win);
+    const tag = nameTag(name, win);
     tag.position.y = 2.05;
     g.add(tag);
   }

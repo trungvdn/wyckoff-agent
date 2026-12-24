@@ -152,7 +152,7 @@ def contest_router(*, store: ContestStore, shares: ShareStore, ceremonies: Cerem
     @r.get("/api/contests/avatar")
     def contests_avatar() -> dict[str, Any]:
         user = current_user()
-        return {"avatar": store.avatar(user), "profile": store.profile(user), "medals": store.medals(user),
+        return {"avatar": store.avatar(user), "gown": user in store.gowns([user]), "profile": store.profile(user), "medals": store.medals(user),
                 "locked": bool(ceremonies.live_now(clock())),
                 "nickname_locked": store.nickname_locked(user, clock())}   # đã đổi biệt danh trong giải này
 
@@ -206,7 +206,7 @@ def contest_router(*, store: ContestStore, shares: ShareStore, ceremonies: Cerem
         user, now = current_user(), clock()
         ct = settle(require(code), now)
         return {"contest": store.contest_view(ct, now), **hall_state(ct.code, user, now),
-                "avatar": store.avatar(user), "profile": store.profile(user), "is_admin": is_admin(user),
+                "avatar": store.avatar(user), "gown": user in store.gowns([user]), "profile": store.profile(user), "is_admin": is_admin(user),
                 "speech": ceremonies.speech(ct.code, user), "reactions": list(REACTIONS)}
 
     # Thuyết minh: khóa file chỉ có trong kịch bản đã gửi (đoạn chưa tới không có khóa)

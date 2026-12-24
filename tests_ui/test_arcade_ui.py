@@ -187,7 +187,7 @@ def test_doi_qua(browser, web_url, api_url, free_state, gift_user, size, scheme)
         _no_overflow(page)
         # Món sắp mở chỉ để xem, không có nút
         soon = panel.locator("section[aria-labelledby=gift-soon]")
-        expect(soon.get_by_role("listitem")).to_have_count(9)
+        expect(soon.get_by_role("listitem")).to_have_count(3)
         expect(soon.get_by_role("button")).to_have_count(0)
         # Chưa đủ giọt: đặt mục tiêu
         panel.get_by_role("button", name="Đặt mục tiêu: Khung Bò Tót Phố Wall").click()
@@ -217,6 +217,87 @@ def test_doi_qua(browser, web_url, api_url, free_state, gift_user, size, scheme)
         book = panel.locator("section[aria-labelledby=dew-book]").get_by_role("listitem")
         expect(book).to_have_count(2)
         expect(book.first).to_contain_text("Câu Cổ Vũ Nhà Nông")
+
+
+@SIZES
+def test_trang_tri_ruong(gl_browser, web_url, api_url, free_state, gift_user, size, scheme):
+    """Xem thử món chưa có, về toàn cảnh, đổi thì bày luôn, cất rồi bày lại; tải lại trang vẫn giữ."""
+    gift_user(9)
+    with _lobby(gl_browser, web_url, api_url, free_state, size, scheme) as page:
+        expect(_field(page)).to_have_attribute("aria-busy", "false", timeout=60_000)
+        decor = page.locator("section[aria-labelledby=arcade-decor]")
+        expect(decor.get_by_role("listitem")).to_have_count(5)
+        _no_overflow(page)
+        hero, levels = page.locator("#arcade-hero"), page.get_by_role("list", name="Năm cấp bậc")
+        # Trâu 8 giọt: xem thử rồi thoát bằng Escape, không mất giọt, con trỏ về đúng nút
+        see = decor.get_by_role("button", name="Xem thử: Trâu Về Đồng")
+        see.click()
+        expect(hero.get_by_role("heading", name="Trâu Về Đồng")).to_be_focused()
+        expect(hero.get_by_role("status").filter(has_text="Đang xem thử")).to_contain_text("còn 1 giọt")
+        expect(levels).to_be_hidden()
+        page.keyboard.press("Escape")
+        expect(levels).to_be_visible()
+        expect(see).to_be_focused()
+        # Đèn lồng 3 giọt: đổi xong bày luôn
+        decor.get_by_role("button", name="Xem thử: Dây Đèn Lồng").click()
+        hero.get_by_role("button", name="Đổi 3 giọt").click()
+        expect(hero.get_by_text("Đang bày trên ruộng của bạn.")).to_be_visible()
+        # Còn 6 giọt: trâu thiếu 2
+        hero.get_by_role("button", name="Về toàn cảnh").click()
+        see.click()
+        expect(hero.get_by_text("còn thiếu 2")).to_be_visible()
+        expect(hero.get_by_role("button", name=re.compile("^Đổi"))).to_have_count(0)
+        hero.get_by_role("button", name="Về toàn cảnh").click()
+        sw = decor.get_by_role("switch", name="Bày Dây Đèn Lồng")
+        expect(sw).to_have_attribute("aria-checked", "true")
+        with page.expect_response("**/api/games/items/lantern/equip"):
+            sw.click()
+        expect(sw).to_have_attribute("aria-checked", "false")
+        page.reload()
+        expect(sw).to_have_attribute("aria-checked", "false", timeout=30_000)
+
+
+def test_xem_tren_ruong_tu_hop_doi(gl_browser, web_url, api_url, free_state, gift_user):
+    """Hộp đổi của món trên ruộng dẫn sang xem thử ở Sảnh chơi; áo dài thì đổi rồi mặc ở Túi đồ."""
+    gift_user(9)
+    with _lobby(gl_browser, web_url, api_url, free_state) as page:
+        page.goto("/tro-choi?muc=doi-qua")
+        panel = page.get_by_role("tabpanel", name="Đổi quà")
+        panel.get_by_role("button", name="Đổi quà: Cầu Tre").click(timeout=30_000)
+        page.get_by_role("dialog").get_by_role("button", name="Xem trên ruộng của bạn").click()
+        expect(page.locator("#arcade-hero").get_by_role("heading", name="Cầu Tre")).to_be_visible()
+        page.get_by_role("tab", name="Đổi quà").click()   # xem lại đúng món đó vẫn đưa về ruộng
+        panel.get_by_role("button", name="Đổi quà: Cầu Tre").click()
+        page.get_by_role("dialog").get_by_role("button", name="Xem trên ruộng của bạn").click()
+        expect(page.locator("#arcade-hero").get_by_role("heading", name="Cầu Tre")).to_be_focused()
+        page.get_by_role("tab", name="Đổi quà").click()
+        panel.get_by_role("button", name="Đổi quà: Áo Dài Trao Giải").click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("button", name="Đổi 7 giọt").click()
+        dialog.get_by_role("button", name="Mặc ngay").click()
+        expect(page.get_by_role("tabpanel", name="Túi đồ").get_by_role("listitem").filter(has_text="Áo Dài Trao Giải")).to_contain_text("Đang mặc")
+        page.goto("/giai-dau/nhan-vat")
+        expect(page.get_by_role("button", name="Áo Dài Trao Giải")).to_have_attribute("aria-pressed", "true", timeout=30_000)
+        page.get_by_role("button", name="Hoodie").click()
+        expect(page.get_by_role("button", name="Trang phục thường")).to_have_attribute("aria-pressed", "true")
+
+
+@pytest.mark.parametrize("size", [(390, 844), (820, 1180)])
+def test_nhan_cap_5_khong_de_chu(gl_browser, web_url, api_url, free_state, size):
+    """Cấp cao nhất: cây ở bậc trên cùng nên nhãn dễ đè khối chữ và nút Tưới ruộng; nhãn nào còn hiện thì không chạm vào chữ."""
+    def top(data):
+        lv = data["wallet"]["levels"][-1]
+        data["wallet"].update(total=7000, level=5, title=lv["title"], next_title=None, missing=0, watered_today=False)
+    with _lobby(gl_browser, web_url, api_url, free_state, size, edit=top) as page:
+        expect(_field(page)).to_have_attribute("aria-busy", "false", timeout=60_000)
+        hit = page.evaluate("""() => {
+          const boxes = [...document.querySelectorAll('[data-field-say] p, [data-field-say] button')].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
+          return [...document.querySelectorAll('ol[aria-label="Năm cấp bậc"] > li')].filter((l) => l.offsetWidth && getComputedStyle(l).visibility === 'visible').filter((l) => {
+            const a = l.getBoundingClientRect();
+            return boxes.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom);
+          }).map((l) => l.innerText);
+        }""")
+        assert hit == []
 
 
 def test_doi_qua_loi_va_tui_trong(browser, web_url, api_url, free_state, gift_user):

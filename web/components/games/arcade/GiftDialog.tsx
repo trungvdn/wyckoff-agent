@@ -13,8 +13,8 @@ import { REDFLAG_GAME_HREF } from "@/lib/market";
 import { GiftArt } from "./art/GiftArt";
 import { giftTint } from "./art/gifts";
 import { DewDrops } from "./DewPips";
-import { GiftPreview, isFullPreview } from "./GiftPreview";
-import { giftInfo, isOwned } from "./giftInfo";
+import { GiftPreview, hasPreview, isFullPreview } from "./GiftPreview";
+import { giftInfo, isDecor, isOwned, wearWords, type DecorId } from "./giftInfo";
 
 const FALL_MS = 620;
 const MAIN = "inline-flex min-h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-pos px-4 text-[17px] font-semibold text-on-pos no-underline transition-colors hover:bg-pos-hover disabled:cursor-progress disabled:opacity-70 sm:min-h-13.5";
@@ -23,11 +23,13 @@ const QUIET = "min-h-11 cursor-pointer rounded-lg text-sm font-semibold text-fg-
 type Props = {
   item: StoreItem; wallet: SeedWallet; goal: string | null;
   onClose: () => void; onEarn: () => void; onBag: () => void; onGoal: (id: string) => void;
+  /** Xem món trang trí ngay trên ruộng ở Sảnh chơi */
+  onField: (id: DecorId) => void;
   /** Đổi xong: tải lại sảnh (sổ giọt, kho, mục tiêu) */
   onBought: () => void;
 };
 
-export function GiftDialog({ item, wallet, goal, onClose, onEarn, onBag, onGoal, onBought }: Props) {
+export function GiftDialog({ item, wallet, goal, onClose, onEarn, onBag, onGoal, onField, onBought }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const nextRef = useRef<HTMLButtonElement & HTMLAnchorElement>(null);
   const titleId = useId();
@@ -42,7 +44,7 @@ export function GiftDialog({ item, wallet, goal, onClose, onEarn, onBag, onGoal,
   const need = it.price - dew;
   const done = step === "done";
   const owned = isOwned(it);
-  const full = isFullPreview(it.slot);
+  const full = isFullPreview(it.slot), compare = hasPreview(it.id);
 
   useEffect(() => {
     const d = ref.current;
@@ -54,6 +56,11 @@ export function GiftDialog({ item, wallet, goal, onClose, onEarn, onBag, onGoal,
 
   const fail = (e: unknown, text: string) => setError(e instanceof Error ? e.message : text);
   const close = () => ref.current?.close();
+  /** Rời hộp tới chỗ dùng món: món trang trí thì ra ruộng, còn lại vào Túi đồ */
+  function leave() {
+    close();
+    if (isDecor(it.id)) onField(it.id); else onBag();
+  }
 
   async function buy() {
     setStep("paying");
@@ -79,8 +86,7 @@ export function GiftDialog({ item, wallet, goal, onClose, onEarn, onBag, onGoal,
       const r = await fn();
       if (r.wallet) setSeedWallet(r.wallet);
       onBought();
-      close();
-      onBag();
+      leave();
     } catch (e) {
       fail(e, "Chưa thực hiện được, thử lại ở Túi đồ.");
     } finally {
@@ -89,7 +95,7 @@ export function GiftDialog({ item, wallet, goal, onClose, onEarn, onBag, onGoal,
   }
 
   const next = it.slot
-    ? <button ref={nextRef} type="button" className={MAIN} disabled={busy} onClick={() => use(() => equipItem(it.id, true))}>Trang bị ngay</button>
+    ? <button ref={nextRef} type="button" className={MAIN} disabled={busy} onClick={() => use(() => equipItem(it.id, true))}>{wearWords(it.id).now}</button>
     : it.id === "double_seeds"
       ? <button ref={nextRef} type="button" className={MAIN} disabled={busy} onClick={() => use(() => activateItem(it.id))}>Kích hoạt ngay, hiệu lực 24 giờ</button>
       : it.id === "magnifier"
@@ -106,9 +112,9 @@ export function GiftDialog({ item, wallet, goal, onClose, onEarn, onBag, onGoal,
       </button>
       <div className="grid min-h-0 md:min-h-[500px] md:grid-cols-[1.12fr_1fr]">
         <div className={cx("relative flex min-w-0 flex-col text-sm", full && "min-h-[290px]")} style={{ background: info.tint ?? giftTint(it.id) }}>
-          {!full && <GiftArt id={it.id} className={cx("shrink-0", it.once ? "aspect-[2.4] md:aspect-[2.2]" : "aspect-[2.4] md:aspect-[1.25]")} />}
-          {full ? <GiftPreview id={it.id} slot={it.slot} on={on} /> : <div className="mx-3.5 mt-auto mb-4 pt-2.5 md:mx-5"><GiftPreview id={it.id} slot={it.slot} on={on} /></div>}
-          {it.once && (
+          {!full && <GiftArt id={it.id} className={cx("shrink-0", !compare ? "aspect-[1.6] md:aspect-auto md:grow" : it.once ? "aspect-[2.4] md:aspect-[2.2]" : "aspect-[2.4] md:aspect-[1.25]")} />}
+          {full ? <GiftPreview id={it.id} slot={it.slot} on={on} /> : compare && <div className="mx-3.5 mt-auto mb-4 pt-2.5 md:mx-5"><GiftPreview id={it.id} slot={it.slot} on={on} /></div>}
+          {it.once && compare && (
             <div className={cx("flex items-center justify-between gap-3 px-3.5 pb-3.5 md:px-5 md:pb-5", full && "absolute inset-x-0 bottom-0")}>
               <span className={cx("rounded-full px-3 py-1.5 font-semibold text-art-grey-100", full && "bg-art-blue-9/72")}>{full && "Thẻ chia sẻ của bạn"}</span>
               <div role="group" aria-label="So sánh" className="flex rounded-full bg-art-blue-9/72 p-1">
@@ -137,6 +143,7 @@ export function GiftDialog({ item, wallet, goal, onClose, onEarn, onBag, onGoal,
             </div>
           )}
           <div className={cx("grid gap-1", owned && !done && "mt-auto")}>
+            {isDecor(it.id) && !done && <button type="button" className={cx(QUIET, "text-pos")} disabled={step === "paying"} onClick={leave}>Xem trên ruộng của bạn</button>}
             {done ? <>{next}<button type="button" className={QUIET} onClick={close}>Để sau, món này ở trong Túi đồ</button></>
               : owned ? <button type="button" className={MAIN} onClick={() => { close(); onBag(); }}>Mở Túi đồ</button>
                 : need > 0 ? (

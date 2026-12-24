@@ -13,7 +13,22 @@ export type GiftInfo = {
 };
 
 const WEAR: GiftInfo = { when: "Bật hoặc tắt trong Túi đồ", life: "Giữ mãi" };
+/** Năm món bày trên ruộng ở Sảnh chơi, mỗi món một ô trang bị nên bày cùng lúc được */
+export const DECOR_IDS = ["neu", "lantern", "storks", "bridge", "buffalo"] as const;
+export type DecorId = (typeof DECOR_IDS)[number];
+export const isDecor = (id: string): id is DecorId => (DECOR_IDS as readonly string[]).includes(id);
+
+/** Chữ trên nút và trạng thái theo kiểu món: đồ trang trí thì bày và cất, áo thì mặc và cởi, còn lại trang bị và tháo ra */
+export function wearWords(id: string) {
+  if (isDecor(id)) return { now: "Bày lên ruộng", on: "Bày lên ruộng", off: "Cất đi", isOn: "Đang bày trên ruộng", isOff: "Đang cất" };
+  if (id === "ao_dai") return { now: "Mặc ngay", on: "Mặc", off: "Cởi ra", isOn: "Đang mặc", isOff: "Chưa mặc" };
+  return { now: "Trang bị ngay", on: "Trang bị", off: "Tháo ra", isOn: "Đang trang bị", isOff: "Chưa trang bị" };
+}
+
+const DECOR: GiftInfo = { when: "Bày hoặc cất ở Sảnh chơi, Túi đồ", life: "Giữ mãi" };
 const INFO: Record<string, GiftInfo> = {
+  neu: { ...DECOR, life: "Giữ mãi, mùa nào cũng dùng được" }, lantern: DECOR, storks: DECOR, bridge: DECOR, buffalo: DECOR,
+  ao_dai: { when: "Mặc hoặc cởi trong Túi đồ", life: "Giữ mãi", note: "Áo và khăn đóng thay cho trang phục, mũ, nơ của nhân vật; tóc búi, tóc dựng nằm trong khăn; màu da và huy chương giữ nguyên." },
   magnifier: { when: "Tự dùng khi bấm kính lúp trong vụ án", life: "Không hết hạn", unit: "lượt", tint: "var(--color-art-red-41)" },
   streak_freeze: { when: "Tự kích hoạt khi bạn lỡ đúng một ngày", life: "Không hết hạn, mỗi khiên giữ một ngày", unit: "khiên", tint: "var(--color-art-clay-19)" },
   double_seeds: { when: "Bạn tự chọn lúc kích hoạt", life: "24 giờ từ lúc kích hoạt", unit: "thẻ", tint: "var(--color-art-clay-31)",
@@ -27,7 +42,7 @@ export const GROUPS: { id: GroupId; chip: string; title: string; lead: string }[
   { id: "use", chip: "Tiện ích", title: "Tiện ích", lead: "Dùng trong trò chơi, đổi được nhiều lần." },
   { id: "tet", chip: "Tết 2027", title: "Quà Tết Đinh Mùi", lead: "" },
   { id: "me", chip: "Hồ sơ", title: "Hồ sơ của bạn", lead: "Người khác thấy trên bảng xếp hạng. Mỗi lúc dùng một khung và một danh hiệu." },
-  { id: "land", chip: "Ruộng", title: "Trang trí ruộng", lead: "Đặt lên ruộng của bạn ở Sảnh chơi." },
+  { id: "land", chip: "Ruộng", title: "Trang trí ruộng", lead: "Bày lên ruộng của bạn ở Sảnh chơi. Xem thử được ngay trên ruộng trước khi đổi." },
   { id: "team", chip: "Giải đấu", title: "Giải đấu và chia sẻ", lead: "Dùng ở giải nhóm và thẻ chia sẻ kết quả." },
   { id: "soon", chip: "Sắp mở", title: "Sắp mở", lead: "Chưa đổi được, giá có thể xem trước." },
 ];
