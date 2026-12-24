@@ -3598,6 +3598,8 @@ export interface ShowWinner {
   /** Mã ghế: trùng `HallSeat.id` khi người thắng đang ngồi trong hội trường */
   seat: string;
   avatar: Avatar | null;
+  /** Đang mặc Áo Dài Trao Giải (đổi ở Sảnh Gieo Hạt) */
+  gown?: boolean;
   roi_pct: number | null;
   prize: string;
 }
@@ -3609,7 +3611,7 @@ export interface ShowPrize extends ShowWinner {
   host: HostLine[];
 }
 /** Phần phát biểu của 3 hạng đầu: `text` null khi không có lời đã duyệt (người dẫn nói thay) */
-export interface ShowSpeech { label: string; medal: MedalKind; nickname: string; seat: string; avatar: Avatar | null; text: string | null; host: HostLine[] }
+export interface ShowSpeech { label: string; medal: MedalKind; nickname: string; seat: string; avatar: Avatar | null; gown?: boolean; text: string | null; host: HostLine[] }
 /** Các giải thấp gộp chung một đoạn khi lễ sẽ quá 10 phút */
 export interface ShowGroup { rows: ShowWinner[]; announce_s: number; host: HostLine[] }
 export interface ShowBoard { rows: { rank: number; nickname: string; roi_pct: number }[]; entrants: number; host: HostLine[] }
@@ -3642,6 +3644,7 @@ export interface HallSeat {
   id: string;
   nickname: string;
   avatar: Avatar | null;
+  gown?: boolean;
   clap_ms: number | null;
   /** Icon cảm xúc vừa gửi và cách đây bao lâu (ms); null khi đã quá 4 giây */
   reaction: CeremonyReaction | null;

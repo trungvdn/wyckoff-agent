@@ -12,7 +12,7 @@ import { fmtCountdown, fmtInt } from "@/lib/format";
 import { setSeedWallet, type InventoryItem, type SeedWallet } from "@/lib/games/arcade";
 import { REDFLAG_GAME_HREF } from "@/lib/market";
 import { GiftArt } from "./art/GiftArt";
-import { giftInfo } from "./giftInfo";
+import { giftInfo, wearWords } from "./giftInfo";
 import { ACTION, ACTION_MAIN, HEADING } from "./styles";
 
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -72,7 +72,7 @@ export function InventoryTab({ items, onChanged, onShop }: { items: InventoryIte
                 {msg?.bad && msg.id === it.id && <p role="alert" className="m-0 text-sm text-neg">{msg.text}</p>}
               </div>
               <Action it={it} asking={asking === it.id} busy={busy === it.id} disabled={busy !== null} onActivate={() => activate(it)} onShop={onShop}
-                onEquip={() => void run(it, () => equipItem(it.id, !it.equipped), it.equipped ? "Đã tháo." : "Đã trang bị.")} />
+                onEquip={() => void run(it, () => equipItem(it.id, !it.equipped), it.equipped ? `${it.title}: ${wearWords(it.id).isOff.toLowerCase()}.` : `${it.title}: ${wearWords(it.id).isOn.toLowerCase()}.`)} />
             </li>
           ))}
         </ul>
@@ -83,7 +83,7 @@ export function InventoryTab({ items, onChanged, onShop }: { items: InventoryIte
 
 function Status({ it, onExpired }: { it: InventoryItem; onExpired: () => void }) {
   const b = (t: string) => <b className="font-semibold text-fg">{t}</b>;
-  if (it.kind === "equip") return it.equipped ? b("Đang trang bị") : "Chưa trang bị";
+  if (it.kind === "equip") return it.equipped ? b(wearWords(it.id).isOn) : wearWords(it.id).isOff;
   if (it.active_until) return <>{b("Đang hiệu lực")}, còn <Countdown until={it.active_until} onDone={onExpired} />{it.owned > 0 && `, chờ dùng ${fmtInt(it.owned)} ${giftInfo(it).unit}`}</>;
   if (it.owned <= 0) return `Đã dùng hết ${fmtInt(it.used)} ${giftInfo(it).unit ?? "món"}`;
   return <>{b(`Còn ${fmtInt(it.owned)} ${giftInfo(it).unit ?? "món"}`)}, {lower(giftInfo(it).when)}</>;
@@ -92,6 +92,7 @@ function Status({ it, onExpired }: { it: InventoryItem; onExpired: () => void })
 function Action({ it, asking, busy, disabled, onActivate, onEquip, onShop }: {
   it: InventoryItem; asking: boolean; busy: boolean; disabled: boolean; onActivate: () => void; onEquip: () => void; onShop: () => void;
 }) {
+  const words = wearWords(it.id);
   const cls = cx(ACTION, "gap-2 no-underline max-sm:col-span-2");
   if (it.kind !== "equip" && it.owned <= 0 && !it.active_until) return <button type="button" onClick={onShop} className={cls}>Đổi thêm</button>;
   if (it.id === "magnifier") return <Link href={REDFLAG_GAME_HREF} className={cls}>Vào phá án</Link>;
@@ -99,9 +100,9 @@ function Action({ it, asking, busy, disabled, onActivate, onEquip, onShop }: {
     const equip = it.kind === "equip";
     return (
       <button type="button" onClick={equip ? onEquip : onActivate} disabled={disabled} className={cx(cls, asking && ACTION_MAIN)}
-        aria-label={equip ? `${it.equipped ? "Tháo ra" : "Trang bị"}: ${it.title}` : undefined}>
+        aria-label={equip ? `${it.equipped ? words.off : words.on}: ${it.title}` : undefined}>
         {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-        {equip ? (it.equipped ? "Tháo ra" : "Trang bị") : asking ? `Xác nhận, hiệu lực ${fmtInt(it.hours)} giờ` : "Kích hoạt"}
+        {equip ? (it.equipped ? words.off : words.on) : asking ? `Xác nhận, hiệu lực ${fmtInt(it.hours)} giờ` : "Kích hoạt"}
       </button>
     );
   }

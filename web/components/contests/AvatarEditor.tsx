@@ -15,11 +15,11 @@ import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { saveContestAvatar, setContestNickname } from "@/lib/api";
 import {
-  ACCS, AVATAR_PALETTE, CLOTH_LABELS, HAIR_LABELS, OUTFITS, SKIN_LABELS, STYLES,
+  ACCS, AVATAR_PALETTE, CLOTH_LABELS, GOWN_ACCENT, HAIR_LABELS, OUTFITS, SKIN_LABELS, STYLES,
   avatarBody, defaultAvatar, randomAvatar, sameAvatar, type Avatar, type AvatarMedal,
 } from "@/lib/avatar";
 import { MEDAL_STYLE } from "@/lib/ceremony";
-import { CONTESTS_HREF } from "@/lib/market";
+import { CONTESTS_HREF, GAMES_HREF } from "@/lib/market";
 import type { ContestProfile } from "@/lib/types";
 
 /** Nhóm tùy chỉnh: tên nhóm bên trái, lựa chọn đang chọn bên phải, lựa chọn bên dưới */
@@ -119,7 +119,9 @@ function SavedToast({ text, shareHref, onClose }: { text: string; shareHref: str
   );
 }
 
-export function AvatarEditor({ saved, profile, seed, locked = false, medals = [], nicknameLocked = false, shareHref = null }: {
+export function AvatarEditor({ saved, gown = false, profile, seed, locked = false, medals = [], nicknameLocked = false, shareHref = null }: {
+  /** Đang mặc Áo Dài Trao Giải đổi ở Sảnh Gieo Hạt: áo thay trang phục khi ra lễ */
+  gown?: boolean;
   saved: Avatar | null; profile: ContestProfile | null; seed: string;
   /** Liên kết tới thẻ chia sẻ ở giải mình đang tham gia (toast sau khi lưu); null thì không có liên kết */
   shareHref?: string | null;
@@ -139,6 +141,7 @@ export function AvatarEditor({ saved, profile, seed, locked = false, medals = []
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(saved ? null : "Đây là nhân vật mặc định. Chỉnh rồi bấm Lưu để dùng ở lễ trao giải.");
   const [toast, setToast] = useState<string | null>(null);
+  const [plain, setPlain] = useState(false);   // có áo dài nhưng đang xem trang phục thường
   const [dice, setDice] = useState(0);
   const [posing, setPosing] = useState<Pose | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
@@ -152,6 +155,7 @@ export function AvatarEditor({ saved, profile, seed, locked = false, medals = []
 
   function set<K extends keyof Avatar>(k: K, v: Avatar[K]) {
     setA((x) => ({ ...x, [k]: v }));
+    if (k === "outfit" || k === "cloth") setPlain(true);
     setNotice(null);
     setError(null);
   }
@@ -193,6 +197,7 @@ export function AvatarEditor({ saved, profile, seed, locked = false, medals = []
 
   function roll() {
     setA({ ...randomAvatar(), medal: a.medal, medal_kind: a.medal_kind });
+    setPlain(true);
     setDice((n) => n + 1);
     setNotice(null);
     setError(null);
@@ -210,7 +215,8 @@ export function AvatarEditor({ saved, profile, seed, locked = false, medals = []
     return () => clearTimeout(t);
   }, [posing, pose]);
 
-  const accent = AVATAR_PALETTE.cloth[a.cloth] ?? AVATAR_PALETTE.cloth[0];
+  const wearing = gown && !plain;
+  const accent = wearing ? GOWN_ACCENT : AVATAR_PALETTE.cloth[a.cloth] ?? AVATAR_PALETTE.cloth[0];
 
   return (
     <MotionConfig reducedMotion="user">
@@ -225,7 +231,7 @@ export function AvatarEditor({ saved, profile, seed, locked = false, medals = []
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         {/* Sân khấu trình diễn: đèn chiếu, bục phát sáng theo màu trang phục, phím động tác */}
         <section aria-label="Sân khấu" className="game-card flex min-w-0 flex-col gap-3 self-start rounded-2xl p-3 sm:p-4 lg:sticky lg:top-4">
-          <AvatarStage avatar={a} name={name} pose={pose} accent={accent} height={400} />
+          <AvatarStage avatar={a} name={name} pose={pose} accent={accent} gown={wearing} height={400} />
           <PoseKeys active={posing} onPose={playPose} />
           {profile?.hidden && (
             <p className="m-0 text-[13px] text-muted">Biệt danh đang bị ẩn: bảng tên hiện <b className="font-semibold text-fg">{profile.display}</b>.</p>
@@ -262,6 +268,12 @@ export function AvatarEditor({ saved, profile, seed, locked = false, medals = []
             <Swatches label="Màu tóc" colors={AVATAR_PALETTE.hair} names={HAIR_LABELS} value={a.hair} onChange={(v) => set("hair", v)} />
           </div>
           <div className="grid gap-5 border-t border-fg/10 pt-5">
+            {gown && (
+              <div className="grid gap-2">
+                <Choices label="Đang xem" value={plain ? "plain" : "gown"} options={[["gown", "Áo Dài Trao Giải"], ["plain", "Trang phục thường"]]} onChange={(v) => setPlain(v === "plain")} />
+                <p className="m-0 text-[13px] text-muted">Ra lễ, nhân vật mặc Áo Dài Trao Giải; khăn đóng thay mũ, nơ và che tóc búi, tóc dựng. Muốn mặc trang phục thường thì cởi áo trong <Link href={`${GAMES_HREF}?muc=tui-do`} className="font-semibold text-pos hover:underline">Túi đồ</Link>.</p>
+              </div>
+            )}
             <Choices label="Trang phục" options={OUTFITS} value={a.outfit} onChange={(v) => set("outfit", v)} />
             <Swatches label="Màu trang phục" colors={AVATAR_PALETTE.cloth} names={CLOTH_LABELS} value={a.cloth} onChange={(v) => set("cloth", v)} />
           </div>

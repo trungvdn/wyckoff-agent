@@ -3704,7 +3704,7 @@ def create_app(settings: Settings | None = None,
     app.state.arcade = ArcadeStore(db, lambda: datetime.now(tz), names=contests.displays, duel_bank=app.state.duel_bank,
                                    duel_rules=lambda: DuelRules.from_paper(paper_cfg), replay_bank=app.state.replay_bank)
     app.state.contest_shares = shares
-    leagues.worn = shares.worn = app.state.arcade.worn      # khung, danh hiệu, câu cổ vũ, nền thẻ đang trang bị
+    leagues.worn = shares.worn = contests.worn = app.state.arcade.worn      # khung, danh hiệu, câu cổ vũ, nền thẻ, áo dài đang trang bị
     app.include_router(arcade_router(store=app.state.arcade, current_user=current_user, throttle=throttle))
     app.include_router(feedback_router(store=app.state.feedback, current_user=current_user,
                                        notifier=lambda: app.state.feedback_notifier, throttle=throttle,

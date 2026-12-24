@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { AvatarFrame, HonorTag } from "./AvatarFrame";
 import { cardArt, farmerFace } from "./art/gifts";
+import { isDecor } from "./giftInfo";
 
 const PANEL = "rounded-xl bg-surface px-4 py-3.5 text-fg";
 const Face = () => <span aria-hidden className="block size-11.5 overflow-hidden rounded-full" dangerouslySetInnerHTML={{ __html: farmerFace }} />;
@@ -53,6 +54,8 @@ const FARM_SAYS = ["Được mùa!", "Chắc tay cày", "Nước tới chân r�
 
 /** `slot` là nền thẻ thì xem thử chiếm trọn khung, không cần tranh */
 export const isFullPreview = (slot: string | null) => slot === "card";
+/** Món trang trí ruộng, áo dài: không có khung so sánh, hộp đổi hiện tranh lớn (món trên ruộng xem thử ngay ở Sảnh chơi) */
+export const hasPreview = (id: string) => !isDecor(id) && id !== "ao_dai";
 
 export function GiftPreview({ id, slot, on }: { id: string; slot: string | null; on: boolean }) {
   const titled = (title: string, body: ReactNode) => <><p className="m-0 mb-2 font-semibold text-art-grey-100">{title}</p>{body}</>;

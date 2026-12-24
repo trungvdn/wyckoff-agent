@@ -22,7 +22,7 @@ export default async function CeremonyPage({ params }: Props) {
     return <ErrorPanel title="Không tải được lễ trao giải" message={message} />;
   }
   return (
-    <CeremonyView code={data.contest.code} name={data.contest.name} avatar={data.avatar} profile={data.profile}
+    <CeremonyView code={data.contest.code} name={data.contest.name} avatar={data.avatar} gown={data.gown === true} profile={data.profile}
       state={{ ceremony: data.ceremony, show: data.show, hall: data.hall }} seed={session?.username ?? ""} isAdmin={data.is_admin}
       speech={data.speech} />
   );

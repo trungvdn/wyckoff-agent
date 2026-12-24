@@ -162,7 +162,7 @@ export function HallStage({ palette, state, height = 520 }: {
       let ledKey = "";
 
       function avatarKey(s: HallSeat) {
-        return `${s.nickname}|${JSON.stringify(s.avatar)}`;
+        return `${s.nickname}|${s.gown ? 1 : 0}|${JSON.stringify(s.avatar)}`;
       }
 
       function syncAudience(seats: HallSeat[], hidden: Set<string>) {
@@ -182,7 +182,7 @@ export function HallStage({ palette, state, height = 520 }: {
               scene.remove(a.rig.group);
               a.rig.dispose();
             }
-            const rig = B.buildAvatar(s.avatar ?? defaultAvatar(s.nickname), s.you ? `${s.nickname} (bạn)` : s.nickname, { win: s.you });
+            const rig = B.buildAvatar(s.avatar ?? defaultAvatar(s.nickname), s.you ? `${s.nickname} (bạn)` : s.nickname, { win: s.you, gown: s.gown });
             rig.group.scale.setScalar(AUD_SCALE);
             rig.group.rotation.y = Math.PI;
             scene.add(rig.group);
@@ -195,10 +195,10 @@ export function HallStage({ palette, state, height = 520 }: {
         });
       }
 
-      function walkerFor(d: { seat: string; nickname: string; avatar: Avatar | null }, seats: HallSeat[]): Walker {
+      function walkerFor(d: { seat: string; nickname: string; avatar: Avatar | null; gown?: boolean }, seats: HallSeat[]): Walker {
         let w = winners.get(d.seat);
         if (w) return w;
-        const rig = B.buildAvatar(d.avatar ?? defaultAvatar(d.nickname), d.nickname, { win: true });
+        const rig = B.buildAvatar(d.avatar ?? defaultAvatar(d.nickname), d.nickname, { win: true, gown: d.gown });
         scene.add(rig.group);
         const idx = seats.findIndex((s) => s.id === d.seat);
         const path: V3[] = [];

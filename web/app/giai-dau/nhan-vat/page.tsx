@@ -21,6 +21,6 @@ export default async function AvatarPage() {
   // Thẻ chia sẻ ở trang chi tiết giải mình tham gia: ưu tiên giải đang diễn ra, rồi giải đã qua gần nhất
   const joined = (contests?.contests ?? []).filter((c) => c.joined && c.status !== "upcoming");
   const share = joined.find((c) => c.status === "running") ?? joined[0];
-  return <AvatarEditor saved={data.avatar} profile={data.profile} seed={session?.username ?? ""} locked={data.locked} medals={data.medals}
+  return <AvatarEditor saved={data.avatar} gown={data.gown === true} profile={data.profile} seed={session?.username ?? ""} locked={data.locked} medals={data.medals}
     nicknameLocked={data.nickname_locked} shareHref={share ? `${contestHref(share.code)}#contest-share-h` : null} />;
 }

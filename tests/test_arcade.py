@@ -307,7 +307,7 @@ def test_muc_tieu(db):
     assert s.set_goal("an", "bull_frame") == {"goal": "bull_frame"} and s.set_goal("an", "lotus_frame") == {"goal": "lotus_frame"}
     assert s.lobby("an")["goal"] == "lotus_frame" and s.lobby("binh")["goal"] is None
     with pytest.raises(ar.ArcadeConflict):
-        s.set_goal("an", "neu")                                  # sắp mở
+        s.set_goal("an", "case_study")                           # sắp mở
     with pytest.raises(ar.ArcadeError):
         s.set_goal("an", "khong-co")
     _give_dew(db, "an", 10)
@@ -319,6 +319,22 @@ def test_muc_tieu(db):
     s.buy("an", "magnifier")
     s.set_goal("an", "magnifier")                                # món đổi nhiều lần thì đặt lại được
     assert s.set_goal("an", None) == {"goal": None} and s.lobby("an")["goal"] is None
+
+
+def test_mon_tren_ruong_va_ao_dai(db):
+    """Năm món trên ruộng mỗi món một ô nên bày cùng lúc được; áo dài ở ô `outfit`; mới đổi thì chưa bày."""
+    s = _store(db, [datetime(2026, 12, 24, 10, 0, tzinfo=TZ)])
+    land = ["neu", "lantern", "storks", "bridge", "buffalo"]
+    _give_dew(db, "an", 33)
+    for item in (*land, "ao_dai"):
+        s.buy("an", item)
+        assert not next(x for x in s.lobby("an")["inventory"] if x["id"] == item)["equipped"]
+        s.equip("an", item, True)
+    assert s.wallet("an")["dew"] == 0
+    assert {x["id"] for x in s.lobby("an")["inventory"] if x["equipped"]} == {*land, "ao_dai"}
+    s.equip("an", "bridge", False)
+    assert {x["id"] for x in s.lobby("an")["inventory"] if not x["equipped"]} == {"bridge"}
+    assert s.worn("outfit", ["an", "binh"]) == {"an": "ao_dai"}
 
 
 def test_so_giot_suong(db):
@@ -453,7 +469,7 @@ def test_api(tmp_path, db_url):
     assert c.get("/api/games/lobby").json()["inventory"] == []
     assert c.post("/api/games/goal", json={"item": "drum_frame"}).json() == {"goal": "drum_frame"}
     assert c.get("/api/games/lobby").json()["goal"] == "drum_frame"
-    assert c.post("/api/games/goal", json={"item": "neu"}).status_code == 409
+    assert c.post("/api/games/goal", json={"item": "case_study"}).status_code == 409
     assert c.post("/api/games/goal", json={"item": None}).json() == {"goal": None}
 
 

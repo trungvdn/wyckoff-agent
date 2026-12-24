@@ -466,6 +466,7 @@ class CeremonyStore:
         seated = rows[:SEATS]
         users = [r[0] for r in seated]
         names, avatars = self.contests.displays(users), self.contests.avatars(users)
+        gowns = self.contests.gowns(users)
 
         def ago_ms(at: str | None, window: int) -> int | None:
             if not at:
@@ -476,7 +477,7 @@ class CeremonyStore:
         seats = []
         for u, clap_at, reaction, reaction_at in seated:
             r_ms = ago_ms(reaction_at, REACTION_SHOW_MS)
-            seats.append({"id": seat_id(ct.id, u), "nickname": names.get(u, "Khách"), "avatar": avatars.get(u),
+            seats.append({"id": seat_id(ct.id, u), "nickname": names.get(u, "Khách"), "avatar": avatars.get(u), "gown": u in gowns,
                           "clap_ms": ago_ms(clap_at, CLAP_SHOW_MS),
                           "reaction": reaction if r_ms is not None else None, "reaction_ms": r_ms,
                           "you": u == user})

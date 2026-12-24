@@ -126,6 +126,7 @@ def build_timeline(ct: Contest, cer: Ceremony, store: CeremonyStore) -> list[dic
     final = contests.standings(ct.code, ct.end_day)
     users = [a.user_key for a in awards] + [s.user_key for s in final[:BOARD_TOP]]
     names, avatars = contests.displays(users), contests.avatars(users)
+    gowns = contests.gowns(users)
     roi = {s.user_key: s.roi_pct for s in final}
     entrants = final[0].entrants if final else 0
     speeches = store.approved_speeches(ct.code)
@@ -135,7 +136,7 @@ def build_timeline(ct: Contest, cer: Ceremony, store: CeremonyStore) -> list[dic
     def winner(a: Award) -> dict[str, Any]:
         label = labels.get(a.user_key, "Giải thưởng")
         return {"label": label, "medal": medal_kind(label), "nickname": names.get(a.user_key, "Nhà đầu tư"),
-                "seat": seat_id(ct.id, a.user_key), "avatar": avatars.get(a.user_key), "roi_pct": roi.get(a.user_key),
+                "seat": seat_id(ct.id, a.user_key), "avatar": avatars.get(a.user_key), "gown": a.user_key in gowns, "roi_pct": roi.get(a.user_key),
                 "prize": prize_text(a)}
 
     segs: list[dict[str, Any]] = []
@@ -172,7 +173,7 @@ def build_timeline(ct: Contest, cer: Ceremony, store: CeremonyStore) -> list[dic
             host.append(_line(3, said, "guest") if said
                         else _line(3, f"{w['nickname']} gửi lời cảm ơn tới mọi người đã cổ vũ suốt giải."))
             data = {"label": w["label"], "medal": w["medal"], "nickname": w["nickname"], "seat": w["seat"],
-                    "avatar": w["avatar"], "text": said, "host": host}
+                    "avatar": w["avatar"], "gown": w["gown"], "text": said, "host": host}
         elif kind == "board":
             data = {"rows": [{"rank": s.rank, "nickname": names.get(s.user_key, "Nhà đầu tư"), "roi_pct": s.roi_pct}
                              for s in final[:BOARD_TOP]],

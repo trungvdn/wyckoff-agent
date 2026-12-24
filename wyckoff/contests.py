@@ -472,6 +472,8 @@ class ContestStore:
         self.holidays = frozenset(holidays)
         # giá đóng cửa gần nhất (nghìn đồng) cho giới hạn tỷ trọng một mã của giải nhóm (#102); app gán đọc từ cache/
         self.last_close: Callable[[str], float | None] | None = None
+        # Món đang trang bị ở Sảnh Gieo Hạt (#103, `ArcadeStore.worn`): (ô, tài khoản) -> mã món; app gắn khi dựng
+        self.worn: Callable[[str, list[str]], dict[str, str]] = lambda slot, users: {}
 
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
@@ -1087,6 +1089,11 @@ class ContestStore:
             rows = c.execute("SELECT user_key, id, nickname, hidden FROM contest_profiles WHERE user_key IN "
                              f"({', '.join('?' * len(users))})", tuple(users)).fetchall()
         return {r[0]: (f"Nhà đầu tư #{int(r[1])}" if r[3] else r[2]) for r in rows}
+
+    def gowns(self, users: list[str]) -> set[str]:
+        """Ai trong `users` đang mặc Áo Dài Trao Giải (đổi ở Sảnh Gieo Hạt): áo thay `outfit` khi dựng nhân vật ở lễ, kể cả
+        người chưa tạo nhân vật."""
+        return set(self.worn("outfit", users))
 
     def avatars(self, users: list[str]) -> dict[str, dict[str, Any]]:
         """Nhân vật đã lưu của các người dùng (người chưa tạo không có trong kết quả). Huy chương đang đeo thêm

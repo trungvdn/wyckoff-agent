@@ -17,9 +17,10 @@ import { getArcadeLobby, getPulseSummary } from "@/lib/api";
 import { setSeedWallet, useSeedWallet, type ArcadeLobby as Lobby, type InventoryItem } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
 import { BoardsTab } from "./BoardsTab";
-import { FieldHero } from "./FieldHero";
+import { FieldArea } from "./FieldArea";
 import { GameSubNav } from "./GameSubNav";
 import { GameShowcase } from "./GameShowcase";
+import type { DecorId } from "./giftInfo";
 import { GiftStore } from "./GiftStore";
 import { InventoryTab } from "./InventoryTab";
 import { LockedDeck } from "./LockedDeck";
@@ -52,6 +53,7 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
   }
   const [data, setData] = useState<Lobby | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [look, setLook] = useState<DecorId | null>(null);   // món trang trí đang xem gần trên ruộng
   const [pulse, setPulse] = useState<PulseSummary | null>(null);
   const [reminders, setReminders] = useState<string[] | null>(null);
   const shared = useSeedWallet();
@@ -77,6 +79,7 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
   /** Đổi tab, ghi `?muc=` (Sảnh thì bỏ) để tải lại hay chia sẻ link vẫn mở đúng tab. */
   function choose(t: LobbyTab) {
     setTab(t);
+    if (t !== "sanh") setLook(null);
     const q = new URLSearchParams(window.location.search);
     if (t === "sanh") q.delete("muc"); else q.set("muc", t);
     window.history.replaceState(window.history.state, "", q.size ? `${window.location.pathname}?${q}` : window.location.pathname);
@@ -111,7 +114,8 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
       {tab !== "sanh" && <h1 className="sr-only">Sảnh Gieo Hạt: {LOBBY_TABS.find((t) => t.key === tab)?.label}</h1>}
 
       <div {...pane("sanh")}>
-        <div className="-mx-4 sm:-mx-6"><FieldHero wallet={wallet} failed={failed} /></div>
+        <FieldArea data={data} wallet={wallet} failed={failed} look={look} onLook={setLook} onChanged={() => load()}
+          onEarn={() => { setLook(null); choose("doi-qua"); setTimeout(() => { const h = document.getElementById("dew-earn"); h?.scrollIntoView({ block: "start" }); h?.focus({ preventScroll: true }); }); }} />
         <div className="mx-auto flex w-full max-w-[1392px] flex-col gap-10 pt-7 sm:gap-13">
           <QuestsCard quests={data?.quests ?? null} chest={data?.chest ?? null} failed={failed} onChanged={() => void load()} />
           <GameShowcase stats={data?.stats ?? null} pulse={pulse} failed={failed} />
@@ -131,6 +135,7 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
 
       <div {...pane("doi-qua")}>
         {data && wallet ? <GiftStore data={data} wallet={wallet} onChanged={() => void load()} onGoalChanged={(goal) => setData((d) => d && { ...d, goal })}
+          onField={(id) => { choose("sanh"); setLook(id); }}
           onBag={() => { choose("tui-do"); window.scrollTo({ top: 0 }); setTimeout(() => document.getElementById("arcade-bag")?.focus({ preventScroll: true })); }} />
           : failed ? <p className="m-0 py-8 text-fg-2">Chưa tải được quà. Bấm Thử lại ở trên.</p> : <TabSkeleton />}
       </div>

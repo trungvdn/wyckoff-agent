@@ -1502,12 +1502,12 @@ export function getContestRules(signal?: AbortSignal) {
 
 /** Nhân vật ở lễ trao giải (#86 bước 7b): `avatar` null là chưa tạo. */
 export function getContestAvatar(signal?: AbortSignal) {
-  return request<{ avatar: Avatar | null; profile: ContestProfile | null; locked: boolean; medals: AvatarMedal[]; nickname_locked: boolean }>(`${base()}/api/contests/avatar`, { cache: "no-store", signal });
+  return request<{ avatar: Avatar | null; gown?: boolean; profile: ContestProfile | null; locked: boolean; medals: AvatarMedal[]; nickname_locked: boolean }>(`${base()}/api/contests/avatar`, { cache: "no-store", signal });
 }
 
 /** Trang lễ trao giải (#86 bước 7c): lịch, nhân vật của mình. `ceremony` null là chưa có lịch. */
 export function getContestCeremony(code: string, signal?: AbortSignal) {
-  return request<CeremonyState & { contest: Omit<ContestInfo, "joined" | "left" | "entrants">; avatar: Avatar | null;
+  return request<CeremonyState & { contest: Omit<ContestInfo, "joined" | "left" | "entrants">; avatar: Avatar | null; gown?: boolean;
     profile: ContestProfile | null; is_admin: boolean; speech: CeremonySpeech | null; reactions: CeremonyReaction[] }>(
     `${base()}/api/contests/${enc(code)}/ceremony`, { cache: "no-store", signal });
 }

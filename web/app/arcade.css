@@ -53,6 +53,22 @@
   --color-field-skin: #E0A980;
   --color-field-hat: #F3DFAE;
   --color-field-rain: #D8F3FF;      /* mưa khi tưới */
+  --color-field-bamboo: #B9A24B;    /* món trang trí: thân tre, đốt tre, lá tre, dây buộc, viền vàng */
+  --color-field-bamboo-knot: #8C7431;
+  --color-field-bamboo-leaf: #6FAE3C;
+  --color-field-rope: #6B5434;
+  --color-field-trim: #F2BE45;
+  --color-field-silk-red: #D8262C;  /* lụa đèn lồng bốn màu, cờ phướn, cá chép */
+  --color-field-silk-gold: #FFB52E;
+  --color-field-silk-jade: #1FA98C;
+  --color-field-silk-violet: #9A4FC9;
+  --color-field-clay-3d: #C8794A;   /* khánh đất nung; mắt, móng, chân cò */
+  --color-field-ink-3d: #23262B;
+  --color-field-feather: #FFFFFF;   /* cò: lông, mỏ */
+  --color-field-beak: #F2A93B;
+  --color-field-hide: #5F5A5E;      /* trâu: da, bụng và mõm, sừng */
+  --color-field-hide-pale: #8E8482;
+  --color-field-horn: #CDBE9E;
 
   /* Bảng màu tranh trò chơi và huy hiệu cấp bậc (components/games/arcade/art/): tên là sắc màu và độ sáng, cùng giá trị ở mọi bộ màu */
   --color-art-blue-16: #14203D; --color-art-blue-20: #103655; --color-art-blue-21: #1C2B4F; --color-art-blue-23: #1A285C; --color-art-blue-26: #17496F; --color-art-blue-31: #1E4680; --color-art-blue-32: #26397E; --color-art-blue-32b: #1E5B86; --color-art-blue-41: #2B5FA8; --color-art-blue-59: #4E8FE0;
@@ -159,6 +175,8 @@
   pointer-events: none;
   background: linear-gradient(var(--color-field-halo) 60%, transparent);
 }
+.field-near::before { background: linear-gradient(var(--color-field-halo) 78%, transparent); }   /* xem gần một món: cảnh sau chữ rối hơn nên quầng đậm hơn */
 @media (min-width: 40rem) {
   .field-say::before { inset: -60px -260px -700px -1000px; background: linear-gradient(90deg, var(--color-field-halo) 65%, transparent); }
+  .field-near::before { background: linear-gradient(90deg, var(--color-field-halo) 80%, transparent); }
 }

@@ -16,14 +16,14 @@ import { DewEarn, DewLedger } from "./DewEarn";
 import { DewPips } from "./DewPips";
 import { GiftCard, SoonGift } from "./GiftCard";
 import { GiftDialog } from "./GiftDialog";
-import { GROUPS, canRedeem, earliest, groupOf, isOwned, type GroupId } from "./giftInfo";
+import { GROUPS, canRedeem, earliest, groupOf, isOwned, type DecorId, type GroupId } from "./giftInfo";
 import { ACTION, ACTION_MAIN, HEAD, HEADING } from "./styles";
 
 type Filter = "all" | "ready" | GroupId;
 const COLS = { 2: "sm:grid-cols-1 lg:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" };
 
-export function GiftStore({ data, wallet, onGoalChanged, onChanged, onBag }: {
-  data: ArcadeLobby; wallet: SeedWallet; onGoalChanged: (goal: string | null) => void; onChanged: () => void; onBag: () => void;
+export function GiftStore({ data, wallet, onGoalChanged, onChanged, onBag, onField }: {
+  data: ArcadeLobby; wallet: SeedWallet; onGoalChanged: (goal: string | null) => void; onChanged: () => void; onBag: () => void; onField: (id: DecorId) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<StoreItem | null>(null);
@@ -143,7 +143,7 @@ export function GiftStore({ data, wallet, onGoalChanged, onChanged, onBag }: {
       </div>
       <p className="m-0 mt-10 border-t border-line pt-4.5 text-sm text-muted">Giọt Sương không đổi ra tiền hay gói dịch vụ. Đổi quà không trừ Hạt Mầm nên cấp bậc giữ nguyên.</p>
 
-      {open && <GiftDialog key={open.id} item={open} wallet={wallet} goal={data.goal} onClose={() => setOpen(null)} onEarn={toEarn} onBag={onBag}
+      {open && <GiftDialog key={open.id} item={open} wallet={wallet} goal={data.goal} onClose={() => setOpen(null)} onEarn={toEarn} onBag={onBag} onField={onField}
         onGoal={() => void changeGoal(open)} onBought={onChanged} />}
       <Toast toast={toast} />
     </div>

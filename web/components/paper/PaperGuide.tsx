@@ -236,7 +236,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
       },
       {
         title: "Đổi quà",
-        body: "Đổi Giọt Sương lấy món tiện ích, khung ảnh đại diện, danh hiệu, nền thẻ chia sẻ; bấm vào món để xem thử trước. Đặt một món làm mục tiêu để biết còn thiếu mấy giọt. Món đã đổi nằm trong Túi đồ. Đổi quà không trừ Hạt Mầm. Vật phẩm chỉ dùng trong trò chơi và giải đấu, không đổi ra gói hay tiền.",
+        body: "Đổi Giọt Sương lấy món tiện ích, khung ảnh đại diện, danh hiệu, nền thẻ chia sẻ, đồ trang trí ruộng, áo dài cho nhân vật; bấm vào món để xem thử trước. Đặt một món làm mục tiêu để biết còn thiếu mấy giọt. Món đã đổi nằm trong Túi đồ. Đổi quà không trừ Hạt Mầm. Vật phẩm chỉ dùng trong trò chơi và giải đấu, không đổi ra gói hay tiền.",
       },
       {
         title: "Thi đấu",

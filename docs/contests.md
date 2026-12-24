@@ -198,7 +198,7 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 | `POST /api/contests/{mã}/join` | `{accept_rules: true, rules_version}`; 409 thể lệ đã đổi, 422 chưa có biệt danh, ngoài thời gian đăng ký, tài khoản chưa đủ điều kiện |
 | `POST /api/contests/{mã}/leave` | `{confirm: true}`: rời giải, giữ tài khoản và lệnh |
 | `PUT /api/contests/profile` | Đặt, đổi biệt danh (422 kèm lý do) |
-| `GET /api/contests/avatar`, `PUT /api/contests/avatar` | Nhân vật của mình (`avatar` null là chưa tạo, kèm `profile`, `medals`); lưu `{skin, hair, cloth, style, outfit, acc, medal?}` (`medal`: mã giải mình nhận giải), 422 lựa chọn sai hoặc không có huy chương đó, 409 lễ đang diễn ra (`locked`). `GET /api/contests` cũng có `avatar` |
+| `GET /api/contests/avatar`, `PUT /api/contests/avatar` | Nhân vật của mình (`avatar` null là chưa tạo, kèm `profile`, `medals`, `gown`); lưu `{skin, hair, cloth, style, outfit, acc, medal?}` (`medal`: mã giải mình nhận giải), 422 lựa chọn sai hoặc không có huy chương đó, 409 lễ đang diễn ra (`locked`). `GET /api/contests` cũng có `avatar` |
 | `GET /api/paper/accounts` | Tài khoản giải của mình cho ô chọn tài khoản |
 | `/api/paper*?account=<mã>` | Mọi route Đầu tư giả lập nhận `account`: tài khoản của giải đó; 404 chưa tham gia, 409 đặt lại vốn hoặc đặt lệnh ngoài thời gian giải |
 | `POST /api/contests/{mã}/share` | Tạo thẻ chia sẻ `{confirm: true}` (201); 422 chưa có hạng, chưa có biệt danh, đã rời hoặc bị loại, quá 20 thẻ. `GET /api/contests/{mã}` có `shares` (thẻ của mình, kèm `views`, `signups`) |
@@ -294,6 +294,10 @@ Xong ngày 24/11/2026 (bước 7b). Trang `/giai-dau/nhan-vat` (nút "Tạo nhâ
 - Chưa tạo thì trang hiện nhân vật mặc định chọn theo biệt danh (hoặc tài khoản), không phụ kiện; hội trường (7d) cũng dùng nhân vật mặc định này cho người chưa tạo.
 - Bảng tên là biệt danh giải đấu (biệt danh bị ẩn thì "Nhà đầu tư #<số>"), chưa có thì "Bạn". Ô "Biệt danh giải đấu" ở đầu cột tùy chỉnh (27/11/2026): bảng tên đổi ngay khi gõ, nút Lưu nhân vật lưu biệt danh (`PUT /api/contests/profile`, trùng hay sai luật thì báo lỗi và chưa lưu ngoại hình) rồi ngoại hình. Đã đổi biệt danh trong giải hiện hành thì ô chỉ xem (`nickname_locked` của `GET /api/contests/avatar`, `ContestStore.nickname_locked`). Nút Lưu chỉ bật khi biệt danh hoặc ngoại hình khác bản đã lưu (chưa lưu nhân vật lần nào thì luôn bật). Sân khấu 3D nền gradient tối (token `stage-top`, `stage-mid`, `stage-bottom`), bệ xanh ngọc.
 - Cảnh 3D dựng bằng three.js (gói `three` 0.170, nạp bằng `import()` chỉ ở trang có 3D): `web/components/avatar/buildAvatar.ts` (`buildAvatar`, `applyPose`, `nameTag`, dùng lại ở hội trường) và `AvatarStage.tsx` (xem trước). Người dùng chọn giảm chuyển động thì nhân vật không tự xoay, không nhún. Máy không có WebGL thì hiện thông báo, lựa chọn vẫn lưu được.
+- **Áo Dài Trao Giải** (đổi ở Sảnh Gieo Hạt, `docs/games.md#đổi-quà`; 24/12/2026): đang mặc thì áo gấm đỏ, quần lụa, khăn đóng thay trang phục, mũ, nơ
+  ở trang nhân vật, hàng ghế và trên sân khấu, kể cả người chưa tạo nhân vật; tóc búi, tóc dựng nằm trong khăn. Không lưu vào `contest_avatars`: server
+  trả cờ `gown` riêng (`ContestStore.gowns`, đọc `ArcadeStore.worn("outfit", ...)`), dựng ở `web/components/avatar/aoDai.ts`. Mặc, cởi ở Túi đồ, kể cả
+  lúc lễ đang diễn ra.
 - Trong lúc có lễ đang diễn ra thì không lưu được nhân vật (409, trang hiện lý do), xem [Lịch lễ](#lịch-lễ).
 
 ### Lịch lễ

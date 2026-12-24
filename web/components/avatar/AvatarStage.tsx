@@ -21,12 +21,14 @@ interface Engine {
   ring: InstanceType<Three["MeshBasicMaterial"]>;
 }
 
-export function AvatarStage({ avatar, name, pose, height = 380, accent, className }: {
+export function AvatarStage({ avatar, name, pose, height = 380, accent, className, gown = false }: {
   avatar: Avatar;
   name: string;
   /** Màu chủ đạo (màu trang phục): bục 3D phát sáng và quầng sáng dưới chân theo màu này; không có thì xanh ngọc, vàng */
   accent?: string;
   className?: string;
+  /** Mặc Áo Dài Trao Giải thay trang phục đã chọn */
+  gown?: boolean;
   /** Động tác thử; `at` đổi mỗi lần bấm để chạy lại */
   pose: { kind: Pose; at: number } | null;
   height?: number;
@@ -175,10 +177,10 @@ export function AvatarStage({ avatar, name, pose, height = 380, accent, classNam
       e.scene.remove(e.rig.group);
       e.rig.dispose();
     }
-    e.rig = e.B.buildAvatar(avatar, name);
+    e.rig = e.B.buildAvatar(avatar, name, { gown });
     e.rig.group.rotation.y = rot;
     e.scene.add(e.rig.group);
-  }, [avatar, name, ready]);
+  }, [avatar, name, ready, gown]);
 
   return (
     <div

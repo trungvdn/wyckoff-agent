@@ -7,11 +7,14 @@ import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 import type { SeedWallet } from "@/lib/games/arcade";
 import { useTheme } from "@/lib/useTheme";
+import { DECOR_IDS, type DecorId } from "../giftInfo";
 import { LevelEmblem } from "../LevelEmblem";
 import type { Field } from "./scene";
 
-/** `rainKey` tăng một lần là một trận mưa (bấm Tưới ruộng) */
-export function RiceField({ wallet, rainKey }: { wallet: SeedWallet; rainKey: number }) {
+/** `rainKey` tăng một lần là một trận mưa (bấm Tưới ruộng); `shown` là các món đang bày, `look` là món đang xem gần (nhãn cấp bậc tạm ẩn) */
+export function RiceField({ wallet, rainKey, shown, look, onFailed }: {
+  wallet: SeedWallet; rainKey: number; shown: readonly DecorId[]; look: DecorId | null; onFailed: () => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const marks = useRef<(HTMLElement | null)[]>([]);
   const [field, setField] = useState<Field | null>(null);
@@ -19,35 +22,49 @@ export function RiceField({ wallet, rainKey }: { wallet: SeedWallet; rainKey: nu
   const theme = useTheme();
   const floors = wallet.levels.map((l) => l.floor).join(",");
   const start = useRef({ theme, total: wallet.total });
+  const fail = useRef(onFailed);
+  useEffect(() => { fail.current = onFailed; }, [onFailed]);
   useEffect(() => { start.current = { theme, total: wallet.total }; }, [theme, wallet.total]);
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     let live = true, made: Field | null = null;
+    const lost = () => { setFailed(true); fail.current(); };
     import("./scene").then(({ createField }) => {
       if (!live) return;
       made = createField(el, {
         floors: floors.split(",").map(Number), theme: start.current.theme,
         reduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-        onLost: () => setFailed(true),
-        onFrame: (posts) => posts.forEach(([x, y], i) => {
-          const m = marks.current[i];
-          if (!m) return;
-          // Nhãn đứng bên trái cây, không ra ngoài khung; cây nằm dưới mép khung thì ẩn nhãn
-          const w = m.offsetWidth, left = Math.min(el.clientWidth - w - 12, Math.max(12, x - w - 6));
-          m.style.visibility = y > el.clientHeight - 24 ? "hidden" : "visible";
-          m.style.transform = `translate(${left.toFixed(1)}px,${(y - m.offsetHeight / 2).toFixed(1)}px)`;
-        }),
+        onLost: lost,
+        onFrame: (posts) => {
+          const say = el.parentElement?.querySelector<HTMLElement>("[data-field-say]");
+          const sayRight = say ? say.offsetLeft + say.offsetWidth * 0.8 : 0, sayBottom = say ? say.offsetTop + say.offsetHeight : 0;
+          posts.forEach(([x, y], i) => {
+            const m = marks.current[i];
+            if (!m) return;
+            // Nhãn đứng bên trái cây, không ra ngoài khung. Đè lên khối chữ, nút Tưới ruộng thì dời xuống dưới khối chữ; phải dời xa quá
+            // (nhãn không còn cạnh cây) hoặc cây nằm dưới mép khung thì ẩn nhãn
+            const w = m.offsetWidth, left = Math.min(el.clientWidth - w - 12, Math.max(12, x - w - 6)), at = y - m.offsetHeight / 2;
+            const top = left < sayRight ? Math.max(at, sayBottom + 6) : at;
+            m.style.visibility = y > el.clientHeight - 24 || top - at > m.offsetHeight ? "hidden" : "visible";
+            m.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`;
+          });
+        },
       });
       made.plant(start.current.total, true);
       setField(made);
-    }).catch(() => { if (live) setFailed(true); });
+    }).catch(() => { if (live) lost(); });
     return () => { live = false; made?.dispose(); setField(null); };
   }, [floors]);
 
   useEffect(() => { field?.setTheme(theme); }, [field, theme]);
   useEffect(() => { field?.plant(wallet.total); }, [field, wallet.total]);
+  const on = shown.join(",");
+  useEffect(() => {
+    if (field) for (const id of DECOR_IDS) field.show(id, id === look || on.split(",").includes(id));
+  }, [field, on, look]);
+  useEffect(() => { field?.focus(look); }, [field, look]);
   useEffect(() => { if (rainKey) field?.rain(); }, [field, rainKey]);
 
   const max = wallet.levels[wallet.levels.length - 1].floor;
@@ -57,7 +74,7 @@ export function RiceField({ wallet, rainKey }: { wallet: SeedWallet; rainKey: nu
         aria-label={`Ruộng bậc thang có ${fmtInt(Math.min(wallet.total, max))} trên ${fmtInt(max)} cây, đang ở cấp ${wallet.level}, ${wallet.title}`}
         className={cx("absolute inset-0 transition-opacity duration-700", field && !failed ? "opacity-100" : "opacity-0")} />
       {failed && <div aria-hidden className="field-still absolute inset-0 bg-cover bg-center" />}
-      <ol aria-label="Năm cấp bậc" className={cx("pointer-events-none m-0 list-none p-0",
+      <ol aria-label="Năm cấp bậc" className={cx("pointer-events-none m-0 list-none p-0 transition-opacity duration-300 motion-reduce:transition-none", look && "invisible opacity-0",
         failed ? "absolute inset-x-4 bottom-5 z-2 flex flex-wrap justify-end gap-x-4 gap-y-2 sm:inset-x-6" : "absolute inset-0 z-2", !field && !failed && "invisible")}>
         {wallet.levels.map((lv, i) => {
           const now = lv.level === wallet.level, next = lv.level === wallet.level + 1;
