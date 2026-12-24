@@ -3478,7 +3478,7 @@ export interface LeagueRace {
   public_to: number;
   last: number;
   freeze_from: null;
-  runners: (RacePerson & { founder: boolean; frame: boolean; points: LeagueRacePoint[] })[];
+  runners: (RacePerson & { /** Danh hiệu, khung đang trang bị (mã món ở wyckoff/arcade.py) */ honor: string | null; frame: string | null; points: LeagueRacePoint[] })[];
   /** Các phiên đã xếp hạng */
   frames: { s: number; entrants: number }[];
   mine: {
@@ -3797,6 +3797,8 @@ export interface ShareCard {
   medal?: MedalKind | null;
   /** monthly: giải tháng (#86); league: giải nhóm (#102) */
   kind?: "monthly" | "league";
+  /** Nền thẻ chủ thẻ đang trang bị (mã món ở wyckoff/arcade.py); null là nền mặc định */
+  background?: string | null;
 }
 
 /** Thẻ của chính mình: thêm lượt mở link và lượt đăng ký từ link */

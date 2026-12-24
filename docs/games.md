@@ -629,9 +629,9 @@ Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. **Chỉ 
 - **Bậc thưởng 1 tới 3**, server chấm lại, không tin điểm trình duyệt tự báo: Đấu Trường thắng bot Tập sự, Kỷ luật, Composite Man (`DEW_BOT_TIER`; `detail` có `scenarioId`, `bot`, `picks`, chấm lại bằng `duel_net.judge`, cả Hạt Mầm); Vòng Quay danh hiệu Người Sống Sót, Nhà Quản Lý Quỹ, Bậc Thầy (`DEW_CYCLE_TIER`, hạng Bài Học không có); Bản Lĩnh Vào Lệnh mỗi phiên đạt một Giọt Sương. Chơi lại bộ đã biết đáp án (`practice`) không có.
 - **Trần**: mỗi trò một lần có thưởng mỗi ngày, tối đa `DEW_DAILY_CAP` = 3 Giọt Sương mỗi ngày (giờ Việt Nam), `grant_dew` ghi trong giao dịch. Kết quả trả `dew_note`: `not_met`, `game_done`, `day_cap`, `duplicate`.
 - **Giới hạn đã biết**: đáp án Thám Tử nằm trong bản build của trình duyệt, nên server chỉ chặn kết quả khai khống, không chặn người đọc mã nguồn; trần mỗi ngày là lớp bảo vệ còn lại. Muốn chặt hơn thì chuyển hồ sơ về server (như Vòng Quay).
-- **Cửa hàng** trừ Giọt Sương (`STORE`: Kính lúp ×5 giá 2, Vé VIP 5, Huy hiệu Nhà Tạo Lập 10, Case Study 15, Khiên Bảo Vệ Chuỗi 3, Thẻ Nhân Đôi Hạt Mầm 6, Radar Dòng Tiền Cá Mập 8, Khung Avatar "Bò Tót Phố Wall" 12). Đổi quà không trừ Hạt Mầm nên không tụt cấp.
+- **Cửa hàng** trừ Giọt Sương, danh mục và giá ở `STORE`, xem [Đổi quà](#đổi-quà). Đổi quà không trừ Hạt Mầm nên không tụt cấp.
 - **Quà chuyển đổi**: migration 3 tặng `LEGACY_DEW` = 3 Giọt Sương một lần cho người đã có Hạt Mầm ngoài quà khởi nghiệp (không tính vào trần ngày). Vật phẩm đã mua bằng Hạt Mầm giữ nguyên.
-- Giao diện: icon pha lê `DewIcon.tsx` (token `--color-dew`, `-deep`, `-soft`, `-rim`, `-on-dew`; khung viền `dew-frame`, vệt sáng `animate-dew-glint`); bảng tài khoản ở thanh trên cùng có hai ví `SeedWalletRow` (Hạt Mầm bên trái, Giọt Sương bên phải, rê chuột hiện giải thích); thẻ Thử thách Thực chiến có huy hiệu CƠ HỘI NHẬN GIỌT SƯƠNG, độ khó theo sao, "+1 đến +3 Giọt Sương" và cách đạt; `SeedReceipt` có dòng Giọt Sương cho trò thử thách.
+- Giao diện: icon pha lê `DewIcon.tsx` (token `--color-dew`, `-deep`, `-soft`, `-rim`, `-on-dew`); bảng tài khoản ở thanh trên cùng có hai ví `SeedWalletRow` (Hạt Mầm bên trái, Giọt Sương bên phải, rê chuột hiện giải thích); thẻ Thử thách Thực chiến có huy hiệu CƠ HỘI NHẬN GIỌT SƯƠNG, độ khó theo sao, "+1 đến +3 Giọt Sương" và cách đạt; `SeedReceipt` có dòng Giọt Sương cho trò thử thách.
 
 ### Bố cục
 
@@ -641,14 +641,45 @@ Trang tràn ngang màn hình (`isWideFramePage`), nội dung trong khung 1.440px
 - **Việc hôm nay** (`QuestsCard`, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15, và Rương Quà, trên một hàng 4 cột. Chưa làm có link Làm ngay; làm xong có nút Nhận thưởng (một lần mỗi ngày, bảng `game_quest_claims`), bấm thì 10 hạt bay về ví ở hàng tab (`CoinFlight.tsx`, `animate-game-fly`), số dư và ruộng cập nhật lúc hạt tới. Mỗi ô giữ chỗ cho nút nên đổi trạng thái không nhảy layout.
 - **Chơi gì bây giờ?** (`GameShowcase`, danh sách ở `games.ts`): lọc theo thời lượng (Tất cả, 1–2, 3, 4–5 phút). Ba **Thử thách Thực chiến** ở thẻ lớn (độ khó, 1–3 Giọt Sương và cách đạt), sáu trò luyện nhanh ở hàng nhỏ. Mỗi trò một tranh (`art/covers.ts`) có một chi tiết cử động khi rê, thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân từ `stats`; Dự Đoán Phiên Mai hiện giờ chốt hoặc giờ mở phiếu.
 - **Bảng Vàng tuần này** (`WeeklyTop.tsx`): top 5 từ `board` của `/api/games/lobby`, nút Xem mọi bảng mở tab Bảng xếp hạng.
-- **Đổi quà bằng Giọt Sương** (`SeedStore`, tab Đổi quà, 8 vật phẩm trên lưới 4 cột x 2 hàng từ màn `lg`, `STORE`, bảng `game_items`): số dư "Giọt Sương khả dụng" nổi bật ở đầu tab. Dưới tiêu đề là thanh lọc nhanh: Tất cả, Có thể đổi ngay (chưa "Sắp có", chưa sở hữu món một lần, đủ Giọt Sương), Tiện ích, Epic & Huyền thoại, mỗi nút kèm số món tính từ số dư hiện tại. Gói 5 Kính Lúp Thám Tử (2), Huy Hiệu "Nhà Tạo Lập" (10, một lần, hiện cạnh biệt danh ở bảng giải nhóm qua `LeagueStore.founders`), Khung Avatar "Bò Tót Phố Wall" (12, một lần, viền vàng phát sáng quanh ảnh đại diện ở Bảng Vàng tuần, bảng từng trò và bảng giải nhóm: cờ `frame` của `/api/games/lobby`, `/api/games/boards/{trò}`, `LeagueStore.frames` qua `ArcadeStore.framed`). Khiên Bảo Vệ Chuỗi (3) và Thẻ Nhân Đôi Hạt Mầm 24h (6) mở bán từ 10/12/2026. Vé Tạo Giải Đấu VIP (5), Bộ Case Study Wyckoff Chuyên Sâu (15) và Radar Dòng Tiền Cá Mập 7 ngày (8) hiện "Sắp có"; Radar chỉ được mô tả trạng thái dòng tiền, không gợi ý mua bán. Chưa có Giọt Sương thì có dòng nói cách kiếm. Bấm Đổi lần đầu hỏi lại, lần hai gửi `{confirm: true}`; đổi ghi dòng âm vào `game_dew`, không đụng Hạt Mầm. Vật phẩm chỉ dùng trong trò chơi, không đổi ra gói hay tiền (docs/journey.md).
-- **Túi đồ** (`InventoryTab`, tab Túi đồ, `inventory` của `/api/games/lobby`, `ArcadeStore.inventory`): mọi món đã từng đổi, lưới 4 cột từ màn `lg`. Hai hàng lọc: trạng thái (Tất cả, Sẵn sàng dùng, Đang kích hoạt, Đã dùng hết, kèm số món) và nhóm công năng (`ITEM_GROUP`: Trợ giúp trò chơi, Tăng cường & Phân tích, Huy hiệu & Khung). Mỗi thẻ có số còn lại (`x5 lượt`), số đã dùng, nhãn trạng thái và nút theo loại (`ITEM_KIND`): Kính lúp "Vào phá án" mở Thám Tử; Thẻ Nhân Đôi "Kích hoạt" (bấm hai lần, `POST /api/games/items/{món}/activate` với `{confirm: true}`), đang hiệu lực thì viền xanh ngọc và đồng hồ đếm ngược tới `active_until`; Khiên là món bị động, nhãn "Tự động kích hoạt khi lỡ ngày"; Huy hiệu, Khung có nút "Trang bị" / "Đang trang bị" (`POST /api/games/items/{món}/equip`, bảng `game_equips`; tháo thì không hiện trên bảng xếp hạng). Bộ lọc không còn món thì có câu nói rõ và nút "Sang cửa hàng Đổi quà". Luật ở server:
+- **Đổi quà** (`GiftStore`), **Túi đồ** (`InventoryTab`): xem [Đổi quà](#đổi-quà) và [Túi đồ](#túi-đồ). Luật của hai món tiện ích ở server:
   - **Khiên Bảo Vệ Chuỗi**: hôm qua không chơi, hôm kia có chơi (hoặc đã được khiên giữ) thì lần mở ví kế tiếp tự trừ một khiên (`game_items`, `ref = 'freeze:<ngày lỡ>'`), ngày đó tính như có chơi trong chuỗi. Lỡ từ hai ngày liên tiếp thì khiên không cứu và không bị trừ. Chuỗi của người khác trên Bảng Vàng chỉ được giữ sau khi chính họ mở ví.
   - **Thẻ Nhân Đôi Hạt Mầm**: kích hoạt trừ một thẻ, hiệu lực 24 giờ (`TIMED_HOURS`), không kích hoạt chồng. Trong thời gian đó, mỗi lần cộng Hạt Mầm từ trò chơi, Vòng Quay, Dự Đoán Phiên Mai, nhiệm vụ, Rương Quà có thêm một dòng bằng số đó (`seed_bonus`, `source = 'double'`, trường `bonus` trong kết quả ván và nhận thưởng). Phần thêm tính vào cấp bậc nhưng không vào Bảng Vàng tuần; tưới cây và quà khởi nghiệp không nhân. Giọt Sương không nhân.
 - **Bảng Vàng Gieo Hạt tuần này** (`WeeklyBoard`, tab Bảng xếp hạng): top 5 Hạt Mầm nhận từ thứ Hai, không tính quà khởi nghiệp và tưới cây; biệt danh mục Giải đấu (chưa có thì "Nhà đầu tư"), cấp, chuỗi ngày chơi; dòng của mình tô `pos`. Từ màn `lg`: Bảng Vàng 7/12 cột kèm ô "Còn trống" tới hạng 5, bên phải thẻ **Vị trí của bạn** (`BoardStanding`, 5/12 cột): hạng của mình nếu có trong top 5 và số Hạt Mầm cần để vượt hạng trên (hạng 1 thì hơn hạng 2 bao nhiêu), chưa có tên thì số chỗ trống hoặc Hạt Mầm của hạng 5 (API chỉ trả top 5 nên không đoán hạng thật), cấp, chuỗi ngày, nhiệm vụ hôm nay và nút sang tab Trò chơi, ngày bảng mới (thứ Hai tuần sau). Màn hẹp chỉ có Bảng Vàng.
 - Thi đấu: thẻ Đấu trí bảng điện (giải đấu). Từ màn `lg` có thêm khung **Khu Giải đấu ở trang riêng** (`ContestGateway` trong `GamesHub.tsx`): nói rõ thi đấu diễn ra ở trang `/giai-dau` bằng tài khoản giải riêng, không dùng Hạt Mầm, liên kết Giải tháng, Giải nhóm của bạn, Tạo giải nhóm, Thể lệ (icon mũi tên ra ngoài) và nút Đi tới khu Giải đấu.
 - **Sắp ra mắt** (`LockedDeck.tsx`, cuối tab Sảnh chơi): Thám tử Composite Man, Đọc vị dòng tiền, Giữ vững tay chèo. Nút **Nhắc tôi** ghi vào danh sách chờ ở server (xem [Nhắc tôi](#nhắc-tôi)); bấm lần nữa để bỏ.
 - Mọi trang `/tro-choi/*` có nút **Quay lại Sảnh Gieo Hạt** ở góc trên bên trái (`BackToLobby` trong `web/app/tro-choi/layout.tsx`).
+
+### Đổi quà
+
+Mockup duyệt ngày 24/12/2026, nhánh `improve/103-doi-qua`; giá, tác dụng của món cũ và cách kiếm Giọt Sương giữ nguyên. Danh mục là `STORE` ở
+`wyckoff/arcade.py`: 22 món, 13 món đổi được, 9 món "Sắp mở" (`soon`, chỉ xem giá). Thêm món thì thêm một dòng `Gift`, tranh cùng mã ở
+`art/gifts.ts`; món mới có cách dùng riêng thì thêm câu ở `giftInfo.ts`.
+
+| Nhóm | Đổi được | Sắp mở |
+|---|---|---|
+| Tiện ích | Gói 5 Kính Lúp 2, Khiên Bảo Vệ Chuỗi 3, Thẻ Nhân Đôi 6 | Radar Dòng Tiền 8, Case Study 15 |
+| Tết 2027 (tới hết 21/02/2027, `TET_UNTIL`) | Nền Thẻ Lì Xì 3, Khung Hoa Đào 5 | Cây Nêu 6 |
+| Hồ sơ | Khung Sen Hồng 4, Khung Trống Đồng 9, Khung Bò Tót 12; danh hiệu Thợ Săn Spring 6, Tay Lái Vững 6, Nhà Tạo Lập 10 | |
+| Ruộng | | Đèn Lồng 3, Đàn Cò 4, Cầu Tre 5, Trâu 8 |
+| Giải đấu và chia sẻ | Câu Cổ Vũ Nhà Nông 1, Nền Thẻ Đêm Sao 4 | Vé VIP 5, Áo Dài Trao Giải 7 |
+
+- **Trang** (`GiftStore.tsx`): số dư, mục tiêu, bộ lọc kèm số món, các nhóm, ba Thử thách cho giọt kèm số đã nhận hôm nay (`DewEarn`), Sổ Giọt Sương
+  (`DewLedger`: ngày, nội dung, số giọt, số còn lại; server gửi tối đa 200 dòng gần nhất).
+- **Mục tiêu**: mỗi người một món (`game_goals`), tự bỏ khi đổi được món đó. "Sớm nhất là" tính theo trần 3 giọt mỗi ngày.
+- **Hộp đổi** (`GiftDialog`, `GiftPreview`): xem thử món trên hồ sơ, bảng giải, thẻ chia sẻ với nút Hiện tại / Khi dùng; bấm Đổi một lần là gửi
+  `{confirm: true}`, vì hộp đã nói rõ số giọt dùng, số còn lại và không hoàn lại. Đổi xong có nút Trang bị ngay hoặc Kích hoạt ngay.
+- **Quà theo mùa** quá `until`: server từ chối đổi và chỉ trả món cho người đã có; món đã đổi dùng mãi.
+- **Món trang bị** có ô (`slot`): `frame`, `title`, `card`, `phrases`, mỗi ô một món một lúc. Nơi khác đọc qua `ArcadeStore.worn(ô, người dùng)`:
+  khung ở Bảng Vàng, bảng từng trò, bảng giải nhóm; danh hiệu cạnh biệt danh ở bảng giải nhóm (`AvatarFrame.tsx`: `AvatarFrame`, `HonorTag`);
+  câu cổ vũ ở bảng tin giải nhóm; nền thẻ ở thẻ chia sẻ (`docs/contests.md#thẻ-chia-sẻ`).
+- Vật phẩm chỉ dùng trong trò chơi và giải đấu, không đổi ra gói hay tiền (docs/journey.md). Radar chỉ được mô tả trạng thái, không gợi ý mua bán.
+- Tranh dùng chung token `--color-art-*` với tranh trò chơi, một chi tiết cử động khi rê, không có 3D.
+
+### Túi đồ
+
+Mỗi món đã đổi một hàng (`inventory` của `/api/games/lobby`, `ArcadeStore.inventory`): trạng thái và một nút. Kính lúp mở Thám Tử; Thẻ Nhân Đôi hỏi
+lại rồi kích hoạt và đếm ngược; Khiên tự dùng nên không có nút; món trang bị thì Trang bị / Tháo ra (server tháo món cùng ô); hết món thì Đổi thêm.
+Món trang bị mới đổi mặc định chưa trang bị.
 
 ### Nhắc tôi
 
@@ -709,10 +740,12 @@ Cả hai tắt khi người dùng bật giảm chuyển động (`MotionConfig r
 | Route | Việc |
 |---|---|
 | `GET /api/games/wallet` | Ví: `balance` (= `total`, Hạt Mầm chỉ tăng), `dew`, `dew_total`, `dew_today`, `dew_cap`, cấp (`level`, `title`, `icon`, `next_title`, `missing`, `progress_pct`), `streak`, `played_today`, `items`, `levels` |
-| `GET /api/games/lobby` | `wallet`, `quests`, `stats` (mỗi trò: `plays`, `best`, `wins`, `seeds`), `store`, `board`, `reminders` (trò sắp ra mắt đã bấm Nhắc tôi) |
+| `GET /api/games/lobby` | `wallet`, `quests`, `stats` (mỗi trò: `plays`, `best`, `wins`, `seeds`), `store` (`group`, `slot`, `until`, `ended`), `inventory`, `goal`, `dew_book` (`count`, `rows`), `dew_games_today`, `board`, `reminders` (trò sắp ra mắt đã bấm Nhắc tôi) |
 | `POST /api/games/plays` | `{game, ref, score, won, seeds, detail}`; trả `seeds` thực cộng, `dew` (Giọt Sương, chỉ Thử thách), `dew_note`, `capped`, `duplicate`, `wallet`. 120 lần mỗi giờ |
 | `POST /api/games/quests/{mã}/claim` | Nhận thưởng nhiệm vụ; 409 khi chưa làm hoặc đã nhận |
-| `POST /api/games/store/buy` | `{item, confirm: true}`; 409 khi không đủ Giọt Sương, đã có, món sắp có; 400 khi thiếu `confirm` |
+| `POST /api/games/store/buy` | `{item, confirm: true}`; 409 khi không đủ Giọt Sương, đã có, món sắp mở, quà hết mùa; 400 khi thiếu `confirm` |
+| `POST /api/games/goal` | `{item}`: đặt món làm mục tiêu, `null` để bỏ; trả `goal`; 409 khi món đã có hoặc chưa mở. 60 lần mỗi giờ |
+| `POST /api/games/items/{món}/activate`, `/equip` | Kích hoạt món có thời hạn (`{confirm: true}`); trang bị hoặc tháo (`{equipped}`), trả `inventory` |
 | `POST /api/games/items/magnifier/use` | Dùng một kính lúp trong kho; 409 khi hết |
 | `POST /api/games/water` | Tưới ruộng: +5 Hạt Mầm một lần mỗi ngày, trả `seeds`, `wallet`; 409 khi đã tưới. Ví có `watered_today`, `water_seeds` |
 | `POST /api/games/soon/{trò}/remind` | `{on: true|false}` bật / tắt Nhắc tôi; trả `reminders`. 422 khi mã trò không có trong `SOON_GAMES`. 60 lần mỗi giờ |
@@ -723,10 +756,10 @@ Cả hai tắt khi người dùng bật giảm chuyển động (`MotionConfig r
 
 | File | Vai trò |
 |---|---|
-| `wyckoff/arcade.py` | Ví Hạt Mầm và Giọt Sương, cấp bậc, chuỗi ngày, lượt chơi có trần, nhiệm vụ, cửa hàng, kính lúp, Bảng Vàng, bảng `game_plays`, `game_quest_claims`, `game_items`, `game_dew`; `grant_dew` |
+| `wyckoff/arcade.py` | Ví Hạt Mầm và Giọt Sương, cấp bậc, chuỗi ngày, lượt chơi có trần, nhiệm vụ, cửa hàng, kính lúp, Bảng Vàng, bảng `game_plays`, `game_quest_claims`, `game_items`, `game_equips`, `game_goals`, `game_dew`; `grant_dew` |
 | `wyckoff/web/arcade_routes.py` | Route `/api/games/wallet`, `lobby`, `plays`, `quests`, `store`, `items`, `soon` |
 | `scripts/game_waitlist.py` | Số người chờ theo trò, báo trò ra mắt cho người bấm Nhắc tôi |
 | `web/lib/games/arcade.ts` | Kiểu dữ liệu, kho ví `useSeedWallet`, `reportPlay` |
-| `web/components/games/arcade/` | `ArcadeLobby`, `GameSubNav`, `FieldHero`, `field/` (cảnh three.js: `terrain.ts` hình ruộng và chỗ từng cây, `flora.ts` cây mốc, `scene.ts` dựng và vẽ, `RiceField.tsx` nhãn mốc và ảnh dự phòng), `art/` (tranh trò chơi, huy hiệu), `games.ts`, `WeeklyTop`, `QuestsCard`, `CoinFlight`, `GameShowcase`, `LockedDeck`, `SeedStore`, `BoardsTab`, `SeedReceipt`, `BackToLobby`, `levels.tsx`, `DewIcon`, `SeedWalletRow` |
+| `web/components/games/arcade/` | `ArcadeLobby`, `GameSubNav`, `FieldHero`, `field/` (cảnh three.js: `terrain.ts` hình ruộng và chỗ từng cây, `flora.ts` cây mốc, `scene.ts` dựng và vẽ, `RiceField.tsx` nhãn mốc và ảnh dự phòng), `art/` (tranh trò chơi, món quà, huy hiệu), `games.ts`, `WeeklyTop`, `QuestsCard`, `CoinFlight`, `GameShowcase`, `LockedDeck`, `GiftStore`, `GiftCard`, `GiftDialog`, `GiftPreview`, `DewPips`, `DewEarn`, `giftInfo.ts`, `InventoryTab`, `AvatarFrame`, `BoardsTab`, `SeedReceipt`, `BackToLobby`, `levels.tsx`, `DewIcon`, `SeedWalletRow` |
 | `tests/test_arcade.py` | Cấp bậc, chuỗi ngày, quà khởi nghiệp, lượt chơi trùng, trần mỗi ngày, nhiệm vụ, cửa hàng, kính lúp, huy hiệu, Bảng Vàng, API; Giọt Sương (chỉ Thử thách, Thám Tử không có, chấm lại Đấu Trường, trần ngày, quà chuyển đổi) |
-| `tests_ui/test_arcade_ui.py` | Sảnh chơi: ruộng ở ba cỡ màn hình và hai bộ màu, tưới, nhận thưởng, bộ lọc, máy không có WebGL, API lỗi |
+| `tests_ui/test_arcade_ui.py` | Sảnh chơi: ruộng ở ba cỡ màn hình và hai bộ màu, tưới, nhận thưởng, bộ lọc, máy không có WebGL, API lỗi; Đổi quà: mục tiêu, xem thử, đổi, trang bị, sổ giọt, lỗi từ server |

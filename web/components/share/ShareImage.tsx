@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { ApiError, getShareCard } from "@/lib/api";
-import { SHARE_COLORS as C, SHARE_DISCLAIMER, shareAsOf, shareContest, shareStanding } from "@/lib/share";
+import { SHARE_COLORS as PLAIN, SHARE_DISCLAIMER, shareAsOf, shareContest, shareLook, shareStanding } from "@/lib/share";
 import { fmtPct } from "@/lib/format";
 import type { ShareCard } from "@/lib/types";
 
@@ -24,12 +24,16 @@ async function fonts() {
 
 function Card({ c, vertical, mark }: { c: ShareCard; vertical: boolean; mark: string }) {
   const s = vertical ? 1.5 : 1;   // ảnh dọc rộng 1080: chữ lớn hơn
+  const C = shareLook(c);
   const roiColor = c.roi_pct > 0 ? C.pos : c.roi_pct < 0 ? C.neg : C.fg;
   return (
     <div style={{
-      width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between",
+      width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", position: "relative",
       background: C.bg, color: C.fg, fontFamily: "Plex", padding: vertical ? "160px 90px" : "64px 72px",
     }}>
+      {/* Hình của nền thẻ đang trang bị, góc trên phải, dưới phần chữ */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- next/og (satori) chỉ nhận thẻ img thường */}
+      {C.art && <img src={C.art} alt="" width={vertical ? 480 : 312} height={vertical ? 400 : 260} style={{ position: "absolute", top: vertical ? 90 : 10, right: 20 }} />}
       <div style={{ display: "flex", alignItems: "center", gap: 16 * s, fontSize: 30 * s, fontWeight: 700 }}>
         {/* Hình mầm của logo Paper2Pro (public/images/logo-paper2pro-mark.png, 395×389) nhúng dạng data URI vì satori không đọc đường dẫn tương đối */}
         {/* eslint-disable-next-line @next/next/no-img-element -- next/og (satori) chỉ nhận thẻ img thường */}
@@ -37,7 +41,7 @@ function Card({ c, vertical, mark }: { c: ShareCard; vertical: boolean; mark: st
         Paper2Pro
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 18 * s }}>
-        <div style={{ display: "flex", fontSize: 34 * s, color: C.muted }}>{shareContest(c)}</div>
+        <div style={{ display: "flex", fontSize: 34 * s, color: C.muted, maxWidth: C.art && !vertical ? 780 : "100%" }}>{shareContest(c)}</div>
         <div style={{ display: "flex", fontSize: 56 * s, fontWeight: 700, wordBreak: "break-all" }}>{c.nickname}</div>
         <div style={{ display: "flex", flexDirection: vertical ? "column" : "row", gap: vertical ? 24 : 64, marginTop: 12 * s }}>
           <div style={{ display: "flex", flexDirection: "column" }}>
@@ -60,7 +64,7 @@ function Card({ c, vertical, mark }: { c: ShareCard; vertical: boolean; mark: st
 
 function Missing() {
   return (
-    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: C.bg, color: C.muted, fontFamily: "Plex", fontSize: 40 }}>
+    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: PLAIN.bg, color: PLAIN.muted, fontFamily: "Plex", fontSize: 40 }}>
       Thẻ không còn hoặc đã bị thu hồi
     </div>
   );

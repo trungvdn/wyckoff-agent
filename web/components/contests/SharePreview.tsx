@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtPct } from "@/lib/format";
 import { shareHref } from "@/lib/market";
-import { SHARE_COLORS as C, SHARE_DISCLAIMER, shareContest, shareStanding } from "@/lib/share";
+import { SHARE_COLORS, SHARE_DISCLAIMER, shareContest, shareLook, shareStanding } from "@/lib/share";
 import type { ShareCard } from "@/lib/types";
 
 export type ShareRatio = "1-1" | "9-16";
@@ -61,7 +61,7 @@ function CandleWatermark() {
       {CANDLES.map(([o, c, h, l], i) => {
         const x = i * w + w / 2;
         const up = c < o;   // thang ngược: số nhỏ ở trên
-        const color = up ? C.pos : C.neg;
+        const color = up ? SHARE_COLORS.pos : SHARE_COLORS.neg;
         return (
           <g key={i}>
             <line x1={x} x2={x} y1={h} y2={l} stroke={color} strokeWidth={0.8} />
@@ -76,6 +76,7 @@ function CandleWatermark() {
 /** Tấm thẻ thành tích: cỡ chữ, khoảng cách theo `cqw` (phần trăm bề rộng thẻ) nên thẻ to nhỏ hay vuông dọc đều cân đối,
  *  ảnh tải về chỉ là thẻ này phóng tới 1080 px. */
 function ShareArt({ c, ratio, flat, nodeRef }: { c: ShareCard; ratio: ShareRatio; flat: boolean; nodeRef: React.Ref<HTMLDivElement> }) {
+  const C = shareLook(c);
   const roiColor = c.roi_pct > 0 ? C.pos : c.roi_pct < 0 ? C.neg : C.fg;
   const story = ratio === "9-16";
   const k = story ? 1.3 : 1;   // thẻ dọc cao gấp 1,78 lần: chữ thân thẻ lớn hơn cho cân
@@ -89,14 +90,15 @@ function ShareArt({ c, ratio, flat, nodeRef }: { c: ShareCard; ratio: ShareRatio
       style={{
         // Lúc xuất ảnh: góc vuông, không bóng ngoài (`flat`)
         borderRadius: flat ? 0 : "3.5cqw",
-        border: "1px solid rgba(45, 212, 191, 0.35)",
+        border: `1px solid ${C.border}`,
         color: C.fg,
         fontFamily: "var(--font-sans)",
-        background: `radial-gradient(120% 70% at 100% 0%, rgba(45, 212, 191, 0.22), transparent 60%), linear-gradient(165deg, ${C.surface} 0%, ${C.bg} 70%)`,
-        boxShadow: flat ? "inset 0 0 8cqw rgba(45, 212, 191, 0.10)" : "inset 0 0 8cqw rgba(45, 212, 191, 0.10), 0 0 40px -12px rgba(45, 212, 191, 0.55)",
+        background: `radial-gradient(120% 70% at 100% 0%, ${C.glow}, transparent 60%), linear-gradient(165deg, ${C.surface} 0%, ${C.bg} 70%)`,
+        boxShadow: flat ? `inset 0 0 8cqw ${C.glow}` : `inset 0 0 8cqw ${C.glow}, 0 0 40px -12px ${C.border}`,
         padding: "7cqw",
       }}>
-      <CandleWatermark />
+      {/* eslint-disable-next-line @next/next/no-img-element -- ảnh thường để html-to-image chụp được */}
+      {C.art ? <img src={C.art} alt="" style={{ position: "absolute", top: "1cqw", right: "1cqw", width: story ? "46cqw" : "33cqw", height: "auto" }} /> : <CandleWatermark />}
       {/* Đầu thẻ: logo */}
       <div className="relative flex items-center" style={{ gap: "2cqw" }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- ảnh thường để html-to-image chụp được */}

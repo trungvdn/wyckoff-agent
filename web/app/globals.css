@@ -552,12 +552,6 @@
     20% { opacity: 1; }
     to { opacity: 0; transform: translateY(-22px); }
   }
-  /* Đổi quà Hạt Mầm (components/games/arcade/SeedStore.tsx): vật phẩm lơ lửng 4px, vệt sáng lướt qua nút Đổi quà */
-  --animate-store-float: store-float 4s ease-in-out infinite;
-  @keyframes store-float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-4px); }
-  }
   /* Sảnh Gieo Hạt (components/games/arcade): viền chờ nhận thở nhẹ, hạt bung khi nhận thưởng */
   --animate-quest-glow: quest-glow 2.2s ease-in-out infinite;
   @keyframes quest-glow {
@@ -568,11 +562,6 @@
   @keyframes seed-burst {
     0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(1); }
     100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.4); }
-  }
-  --animate-store-sheen: store-sheen 2.8s ease-in-out infinite;
-  @keyframes store-sheen {
-    0%, 35% { transform: translateX(-120%) skewX(-20deg); }
-    75%, 100% { transform: translateX(260%) skewX(-20deg); }
   }
   --animate-game-bump: game-bump 420ms ease-out;
   @keyframes game-bump {
@@ -586,13 +575,6 @@
   }
   /* Game Hub (#103): rung khi sai, chớp xanh khi đúng, hạt bay
      theo đường cong về ví (--dx, --dy), nội dung tab trượt vào */
-  /* Giọt Sương (DewIcon, khung ví): vệt sáng lấp lánh lướt chéo qua khung, nhịp chậm để không rối mắt */
-  --animate-dew-glint: dew-glint 3.6s ease-in-out infinite;
-  @keyframes dew-glint {
-    0%, 55% { transform: translateX(-140%) skewX(-18deg); opacity: 0; }
-    65% { opacity: 1; }
-    100% { transform: translateX(340%) skewX(-18deg); opacity: 0; }
-  }
   /* Đấu Trường Nến Mù: lật thẻ lựa chọn của hai bên, một lần */
   --animate-duel-flip: duel-flip 400ms ease-out backwards;
   @keyframes duel-flip {
@@ -639,14 +621,6 @@
 }
 
 /* Dock menu trái thu gọn (lib/dock.ts): `<html data-dock="collapsed">`, dùng kèm `xl:` vì chỉ cột trái từ 1280px có dock */
-/* Khung Giọt Sương: nền tầng 2, viền gradient cyan sang vàng nhạt (sang hơn `game-card`), quầng sáng cyan quanh khung */
-@utility dew-frame {
-  border: 1px solid transparent;
-  background:
-    linear-gradient(var(--color-game-elev-2), var(--color-game-elev-2)) padding-box,
-    linear-gradient(135deg, var(--color-dew), var(--color-dew-rim) 55%, var(--color-dew)) border-box;
-  box-shadow: 0 0 18px -6px var(--color-dew), 0 6px 14px -8px var(--color-game-shadow);
-}
 /* Bề mặt Game Hub (#103): nền tầng 1, viền gradient sáng ở mép trên tối dần xuống dưới, bóng đổ sâu. `game-card-hi`
    là tầng 2 (thẻ đang rê, ô HUD). Màu viền theo trò thì đặt thêm border-color hoặc ring ở component. */
 @utility game-card {

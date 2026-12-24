@@ -173,7 +173,9 @@ def test_cua_hang_va_kinh_lup(db):
     s.report("an", "duel", "d1", score=5, won=True, seeds=20, detail={})
     _give_dew(db, "an", 5, "more")
     assert s.buy("an", "founder_badge")["wallet"]["dew"] == 4
-    assert s.founders(["an", "binh"]) == {"an"}
+    assert s.worn("title", ["an", "binh"]) == {}            # mới đổi thì chưa trang bị
+    s.equip("an", "founder_badge", True)
+    assert s.worn("title", ["an", "binh"]) == {"an": "founder_badge"}
     with pytest.raises(ar.ArcadeConflict):
         s.buy("an", "founder_badge")
     w = s.wallet("an")
@@ -182,7 +184,7 @@ def test_cua_hang_va_kinh_lup(db):
 
 
 def test_khung_avatar_bo_tot_hien_tren_bang_vang(db):
-    """Khung Avatar đổi một lần bằng 12 Giọt Sương, gắn cờ `frame` trên Bảng Vàng và bảng từng trò; món mới khác sắp có."""
+    """Khung Avatar đổi một lần bằng 12 Giọt Sương, trang bị thì mã khung ở `frame` trên Bảng Vàng và bảng từng trò; món mới khác sắp có."""
     now = [datetime(2026, 12, 9, 10, 0, tzinfo=TZ)]
     s = _store(db, now)
     for item in ("streak_freeze", "double_seeds", "whale_radar"):
@@ -197,10 +199,11 @@ def test_khung_avatar_bo_tot_hien_tren_bang_vang(db):
     assert s.buy("an", "bull_frame")["wallet"]["dew"] == 0
     with pytest.raises(ar.ArcadeConflict):
         s.buy("an", "bull_frame")                          # chỉ đổi một lần
-    assert s.framed(["an", "binh"]) == {"an"}
+    s.equip("an", "bull_frame", True)
+    assert s.worn("frame", ["an", "binh"]) == {"an": "bull_frame"}
     rows = s.lobby("an")["board"]["rows"]
-    assert sorted((r["me"], r["frame"]) for r in rows) == [(False, False), (True, True)]
-    assert [r["frame"] for r in s.game_board("binh", "duel")["rows"] if not r["me"]] == [True]
+    assert sorted((r["me"], r["frame"]) for r in rows) == [(False, None), (True, "bull_frame")]
+    assert [r["frame"] for r in s.game_board("binh", "duel")["rows"] if not r["me"]] == ["bull_frame"]
 
 
 def test_khien_bao_ve_chuoi_giu_mot_ngay_lo(db):
@@ -254,14 +257,91 @@ def test_trang_bi_khung_avatar(db):
     with pytest.raises(ar.ArcadeConflict):
         s.equip("an", "bull_frame", False)
     s.buy("an", "bull_frame")
-    assert s.framed(["an"]) == {"an"}
+    with db.connect() as c:                                      # khung đổi trước 24/12/2026: không có dòng trang bị, vẫn đang hiện
+        c.execute("DELETE FROM game_equips")
+    assert s.worn("frame", ["an"]) == {"an": "bull_frame"}
     r = s.equip("an", "bull_frame", False)
     assert r["inventory"][0]["status"] == "ready" and r["inventory"][0]["equipped"] is False
-    assert s.framed(["an"]) == set()
+    assert s.worn("frame", ["an"]) == {}
     assert s.equip("an", "bull_frame", True)["inventory"][0]["status"] == "active"
-    assert s.framed(["an"]) == {"an"}
+    assert s.worn("frame", ["an"]) == {"an": "bull_frame"}
     with pytest.raises(ar.ArcadeError):
         s.equip("an", "magnifier", True)
+
+
+def test_moi_o_chi_trang_bi_mot_mon(db):
+    """Một khung, một danh hiệu, một nền thẻ một lúc: trang bị món mới thì món cùng ô được tháo, ô khác giữ nguyên."""
+    now = [datetime(2026, 12, 24, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    _give_dew(db, "an", 40)
+    for item in ("lotus_frame", "drum_frame", "title_spring", "night_card"):
+        assert all(not b["equipped"] for b in s.buy("an", item)["inventory"] if b["id"] == item)
+    s.equip("an", "title_spring", True)
+    s.equip("an", "lotus_frame", True)
+    bag = {b["id"]: b["equipped"] for b in s.equip("an", "drum_frame", True)["inventory"]}
+    assert bag == {"lotus_frame": False, "drum_frame": True, "title_spring": True, "night_card": False}
+    assert [s.worn(slot, ["an", "binh"]) for slot in ("frame", "title", "card")] == [{"an": "drum_frame"}, {"an": "title_spring"}, {}]
+
+
+def test_qua_tet_chi_doi_trong_mua(db):
+    """Quà Tết đổi được tới hết 21/02/2027; sau đó người chưa có không thấy, người đã có vẫn dùng được."""
+    now = [datetime(2027, 2, 21, 23, 59, tzinfo=TZ)]
+    s = _store(db, now)
+    _give_dew(db, "an", 20)
+    _give_dew(db, "binh", 20)
+    s.buy("an", "peach_frame")
+    s.set_goal("binh", "peach_frame")
+    now[0] = datetime(2027, 2, 22, 0, 1, tzinfo=TZ)
+    for call in (s.buy, s.set_goal):
+        with pytest.raises(ar.ArcadeConflict, match="21/02/2027"):
+            call("binh", "peach_frame")
+    tet = {u: [(g["id"], g["ended"]) for g in s.lobby(u)["store"] if g["group"] == "tet"] for u in ("an", "binh")}
+    assert tet == {"an": [("peach_frame", True)], "binh": []}
+    assert s.lobby("binh")["goal"] is None
+    assert s.equip("an", "peach_frame", True)["equipped"]
+
+
+def test_muc_tieu(db):
+    now = [datetime(2026, 12, 24, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    assert s.set_goal("an", "bull_frame") == {"goal": "bull_frame"} and s.set_goal("an", "lotus_frame") == {"goal": "lotus_frame"}
+    assert s.lobby("an")["goal"] == "lotus_frame" and s.lobby("binh")["goal"] is None
+    with pytest.raises(ar.ArcadeConflict):
+        s.set_goal("an", "neu")                                  # sắp mở
+    with pytest.raises(ar.ArcadeError):
+        s.set_goal("an", "khong-co")
+    _give_dew(db, "an", 10)
+    s.buy("an", "lotus_frame")
+    assert s.lobby("an")["goal"] is None                         # đổi xong thì hết mục tiêu
+    with pytest.raises(ar.ArcadeConflict):
+        s.set_goal("an", "lotus_frame")
+    s.set_goal("an", "magnifier")
+    s.buy("an", "magnifier")
+    s.set_goal("an", "magnifier")                                # món đổi nhiều lần thì đặt lại được
+    assert s.set_goal("an", None) == {"goal": None} and s.lobby("an")["goal"] is None
+
+
+def test_so_giot_suong(db):
+    """Sổ có mọi lần nhận, đổi, kèm số còn lại sau từng dòng; mới nhất trước, chỉ của chính mình."""
+    now = [datetime(2026, 12, 23, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    ar.ensure(db)
+    with db.connect() as c:
+        ar.record_play(c, "an", "cycle", "cycle:r1", score=9, won=True, seeds=0, detail={"title": "manager"}, now=now[0].isoformat())
+        ar.grant_dew(c, "an", "cycle", "cycle:r1", 2, now=now[0])
+        ar.grant_dew(c, "binh", "cycle", "cycle:r2", 3, now=now[0])
+    now[0] = datetime(2026, 12, 24, 10, 0, tzinfo=TZ)
+    with db.connect() as c:
+        ar.record_play(c, "an", "order", "order:o1", score=9, won=True, seeds=0, detail={"passed": 3}, now=now[0].isoformat())
+        ar.grant_dew(c, "an", "order", "order:o1", 3, now=now[0])
+    now[0] = datetime(2026, 12, 24, 11, 0, tzinfo=TZ)
+    s.buy("an", "lotus_frame")
+    lobby = s.lobby("an")
+    assert [(r["day"], r["text"], r["amount"], r["left"]) for r in lobby["dew_book"]["rows"]] == [
+        ("2026-12-24", "Đổi Khung Sen Hồng", -4, 1), ("2026-12-24", "Bản Lĩnh Vào Lệnh, đạt cả ba phiên", 3, 5),
+        ("2026-12-23", "Vòng Quay, Nhà Quản Lý Quỹ Bản Lĩnh", 2, 2)]
+    assert lobby["dew_book"]["count"] == 3 and lobby["wallet"]["dew"] == 1
+    assert lobby["dew_games_today"] == {"order": 3}
 
 
 def test_bang_vang_tuan(db):
@@ -347,7 +427,8 @@ def test_api(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     new_user(c, mailer, "an@example.com")
     lobby = c.get("/api/games/lobby").json()
-    assert lobby["wallet"]["balance"] == 50 and len(lobby["quests"]) == 3 and len(lobby["store"]) == 8
+    assert lobby["wallet"]["balance"] == 50 and len(lobby["quests"]) == 3 and len(lobby["store"]) == 22
+    assert lobby["goal"] is None and lobby["dew_book"] == {"count": 0, "rows": []} and lobby["dew_games_today"] == {}
     r = c.post("/api/games/plays", json={"game": "replay", "ref": "abc", "score": 20, "won": True, "seeds": 20})
     assert r.status_code == 200 and r.json()["seeds"] == 20
     assert c.post("/api/games/quests/replay/claim").json()["seeds"] == 15
@@ -370,6 +451,10 @@ def test_api(tmp_path, db_url):
     assert c.post("/api/games/items/double_seeds/activate", json={"confirm": True}).status_code == 409   # chưa có thẻ
     assert c.post("/api/games/items/magnifier/equip", json={"on": True}).status_code == 422
     assert c.get("/api/games/lobby").json()["inventory"] == []
+    assert c.post("/api/games/goal", json={"item": "drum_frame"}).json() == {"goal": "drum_frame"}
+    assert c.get("/api/games/lobby").json()["goal"] == "drum_frame"
+    assert c.post("/api/games/goal", json={"item": "neu"}).status_code == 409
+    assert c.post("/api/games/goal", json={"item": None}).json() == {"goal": None}
 
 
 def test_chi_thu_thach_moi_cho_giot_suong(db):

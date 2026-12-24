@@ -12,7 +12,8 @@ Tin sinh tất định từ dữ liệu sẵn có, không có bảng tin riêng 
 
 Khóa tin dùng mã tài khoản giải (`paper_accounts.id`), không dùng tài khoản đăng nhập. Chỉ thành viên đang ở giải
 đọc được; tin của người đã rời không hiện. Cảm xúc (`REACTIONS`) bật tắt từng loại; câu chọn sẵn (`PHRASES`) mỗi người
-một câu cho mỗi tin, chọn câu khác thì thay câu cũ.
+một câu cho mỗi tin, chọn câu khác thì thay câu cũ. Người đang trang bị Bộ Câu Cổ Vũ Nhà Nông (đổi ở Sảnh Gieo Hạt, #103) có thêm
+sáu câu `FARM_PHRASES`; câu đã thả thì ai trong giải cũng đọc được.
 """
 from __future__ import annotations
 
@@ -27,7 +28,9 @@ from wyckoff.leagues import BADGES, LeagueStore
 
 REACTIONS = {"clap": "Vỗ tay", "fire": "Lửa", "laugh": "Cười", "wow": "Ngạc nhiên"}
 PHRASES = ("Chúc mừng!", "Bình tĩnh nhé", "Phiên mai gỡ", "Quá đỉnh!", "Kỷ luật tốt", "Giữ vững phong độ")
-PHRASE_KINDS = {f"p{i}": text for i, text in enumerate(PHRASES, start=1)}
+FARM_PHRASES = ("Được mùa!", "Chắc tay cày", "Nước tới chân rồi", "Gieo gì gặt nấy", "Mưa thuận gió hòa", "Lúa trổ bông rồi")
+PHRASE_KINDS = {f"p{i}": text for i, text in enumerate(PHRASES + FARM_PHRASES, start=1)}
+FARM_KINDS = frozenset(f"p{i}" for i in range(len(PHRASES) + 1, len(PHRASE_KINDS) + 1))
 FEED_MAX = 50
 SIDES = {"buy": "mua", "sell": "bán"}
 
@@ -112,8 +115,13 @@ class LeagueFeed:
         đăng nhập của ai."""
         lg = self.leagues._member(code, user)
         items = self._items(lg)[:limit]
+        farm = self._farm(user)
         return {"items": self._decorate(lg, items, user), "reactions": REACTIONS,
-                "phrases": [{"kind": k, "text": t} for k, t in PHRASE_KINDS.items()]}
+                "phrases": [{"kind": k, "text": t} for k, t in PHRASE_KINDS.items() if k not in FARM_KINDS or farm]}
+
+    def _farm(self, user: str) -> bool:
+        """Người dùng đang trang bị Bộ Câu Cổ Vũ Nhà Nông."""
+        return user in self.leagues.worn("phrases", [user])
 
     def _decorate(self, lg: Any, items: list[dict[str, Any]], user: str) -> list[dict[str, Any]]:
         keys = [x["key"] for x in items]
@@ -144,10 +152,13 @@ class LeagueFeed:
         item = next((x for x in self._items(lg) if x["key"] == key), None)
         if item is None:
             raise FeedItemNotFound(key)
+        farm = kind in FARM_KINDS and self._farm(user)
         with self.contests._connect(write=True) as c:
             c.lock(f"league-react:{lg.id}:{user}")
             had = c.execute("SELECT 1 FROM league_reactions WHERE contest_id = ? AND item_key = ? AND user_key = ? "
                             "AND kind = ?", (lg.id, key, user, kind)).fetchone() is not None
+            if kind in FARM_KINDS and not had and not farm:     # đã thả rồi thì vẫn gỡ được sau khi tháo bộ câu
+                raise ContestError("Câu này có trong Bộ Câu Cổ Vũ Nhà Nông ở tab Đổi quà.")
             if kind in PHRASE_KINDS:     # mỗi người một câu cho mỗi tin
                 c.execute(f"DELETE FROM league_reactions WHERE contest_id = ? AND item_key = ? AND user_key = ? "
                           f"AND kind IN ({', '.join('?' * len(PHRASE_KINDS))})", (lg.id, key, user, *PHRASE_KINDS))

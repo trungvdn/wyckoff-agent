@@ -19,6 +19,7 @@ import { getGameBoard } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
 import type { BoardRow, GameBoard, GameBoardInfo, GameId } from "@/lib/games/arcade";
 import { CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF, ORDER_GAME_HREF } from "@/lib/market";
+import { AvatarFrame } from "./AvatarFrame";
 import { LevelEmblem } from "./LevelEmblem";
 
 const WEEKLY = "tuan";
@@ -41,7 +42,7 @@ const WEEKLY_UI = { icon: Crown, color: "var(--color-medal-gold)", href: PULSE_G
 const MEDAL = ["var(--color-medal-gold)", "var(--color-medal-silver)", "var(--color-medal-bronze)"];
 
 /** Một dòng đã chuẩn hóa: bảng tuần và bảng từng trò dùng chung giao diện. `plays` null khi bảng không có cột Số ván. */
-type Row = { rank: number; name: string; me: boolean; level: number; title: string; streak: number; plays: number | null; value: number; frame: boolean };
+type Row = { rank: number; name: string; me: boolean; level: number; title: string; streak: number; plays: number | null; value: number; frame: string | null };
 type View = {
   id: BoardId; name: string; icon: LucideIcon; color: string; href: string; players: number; rows: Row[] | null; error: boolean;
   valueHead: string; fmt: (v: number) => string; unitWord: string; note: string;
@@ -171,22 +172,14 @@ function Countdown({ from }: { from: string }) {
   return <span className="font-mono tabular-nums">{days > 0 ? `${days} ngày ${hours} giờ` : `${hours} giờ ${mins} phút`}</span>;
 }
 
-function Avatar({ level, size, ring, frame }: { level: number; size: string; ring?: string; frame?: boolean }) {
+function Avatar({ level, size, ring, frame }: { level: number; size: string; ring?: string; frame: string | null }) {
   const inner = (
     <span className={cx("grid shrink-0 place-items-center rounded-full bg-sunken text-pos", size)} aria-hidden
       style={ring && !frame ? { color: ring, boxShadow: `0 0 0 2px ${ring}, 0 0 18px -4px ${ring}` } : undefined}>
       <LevelEmblem level={level} className="size-[85%]" />
     </span>
   );
-  if (!frame) return inner;
-  // Khung Avatar "Bò Tót Phố Wall" (cửa hàng Đổi quà): viền vàng kim chuyển sắc phát sáng, có tên cho trình đọc màn hình
-  return (
-    <span className="relative inline-grid shrink-0 place-items-center rounded-full bg-linear-to-br from-medal-gold via-event to-medal-gold p-[3px] shadow-[0_0_16px_-2px_var(--color-medal-gold)]"
-      title='Khung "Bò Tót Phố Wall"'>
-      {inner}
-      <span className="sr-only">Khung Bò Tót Phố Wall</span>
-    </span>
-  );
+  return frame ? <AvatarFrame frame={frame} className={ring ? "my-3.5 sm:my-4.5" : "mx-1.5 my-2"}>{inner}</AvatarFrame> : inner;
 }
 
 function Arena({ v, from }: { v: View; from: string }) {

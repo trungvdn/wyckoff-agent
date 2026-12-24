@@ -3703,8 +3703,8 @@ def create_app(settings: Settings | None = None,
     # Sảnh Gieo Hạt (#103, wyckoff/arcade.py): ví Hạt Mầm dùng chung, nhiệm vụ hôm nay, cửa hàng, Bảng Vàng tuần
     app.state.arcade = ArcadeStore(db, lambda: datetime.now(tz), names=contests.displays, duel_bank=app.state.duel_bank,
                                    duel_rules=lambda: DuelRules.from_paper(paper_cfg), replay_bank=app.state.replay_bank)
-    leagues.founders = app.state.arcade.founders
-    leagues.frames = app.state.arcade.framed
+    app.state.contest_shares = shares
+    leagues.worn = shares.worn = app.state.arcade.worn      # khung, danh hiệu, câu cổ vũ, nền thẻ đang trang bị
     app.include_router(arcade_router(store=app.state.arcade, current_user=current_user, throttle=throttle))
     app.include_router(feedback_router(store=app.state.feedback, current_user=current_user,
                                        notifier=lambda: app.state.feedback_notifier, throttle=throttle,

@@ -205,9 +205,8 @@ class LeagueStore:
         self.contests = contests
         self.cfg = contests.cfg
         self.holidays = contests.holidays
-        # Người có Huy hiệu Nhà Tạo Lập đổi ở Sảnh Gieo Hạt (#103, `ArcadeStore.founders`); app gắn khi dựng
-        self.founders: Callable[[list[str]], set[str]] = lambda users: set()
-        self.frames: Callable[[list[str]], set[str]] = lambda users: set()     # Khung Avatar "Bò Tót Phố Wall"
+        # Món đang trang bị đổi ở Sảnh Gieo Hạt (#103, `ArcadeStore.worn`): (ô, tài khoản) -> mã món; app gắn khi dựng
+        self.worn: Callable[[str, list[str]], dict[str, str]] = lambda slot, users: {}
 
     # ------------------------------------------------------------------ đọc
 
@@ -321,8 +320,7 @@ class LeagueStore:
         lg = self._member(code, user)
         rows = self.standings(code)
         names = self.contests.displays([r["user_key"] for r in rows])
-        founders = self.founders([r["user_key"] for r in rows])
-        frames = self.frames([r["user_key"] for r in rows])
+        honors, frames = (self.worn(slot, [r["user_key"] for r in rows]) for slot in ("title", "frame"))
         with self.contests._connect() as c:
             r = c.execute("SELECT MAX(day) FROM contest_standings WHERE contest_id = ?", (lg.id,)).fetchone()
         return {"day": r[0], "format": lg.format, "index_roi_pct": rows[0]["index_roi_pct"] if rows else None,
@@ -330,7 +328,7 @@ class LeagueStore:
                           "you": x["user_key"] == user, "roi_pct": x["roi_pct"],
                           "max_drawdown_pct": x["max_drawdown_pct"], "active_sessions": x["active_sessions"],
                           "score": x["score"], "score_parts": x["score_parts"], "badges": x["badges"],
-                          "founder": x["user_key"] in founders, "frame": x["user_key"] in frames} for x in rows]}
+                          "honor": honors.get(x["user_key"]), "frame": frames.get(x["user_key"])} for x in rows]}
 
     def race(self, code: str, user: str) -> dict[str, Any]:
         """Đường đua cho thành viên (docs/private-league.md#đường-đua): điểm, ROI, hạng của mọi người trên bảng qua từng
@@ -346,10 +344,10 @@ class LeagueStore:
                 boards.setdefault(date.fromisoformat(r[12]), []).append(_league_standing(r))
         users = [r["user_key"] for r in boards[max(boards)]] if boards else []
         names, avs = self.contests.displays(users), self.contests.avatars(users)
-        founders, frames = self.founders(users), self.frames(users)
+        honors, frames = self.worn("title", users), self.worn("frame", users)
         people = {u: {"nickname": names.get(u, "Nhà đầu tư"),
                       "avatar": {k: avs[u][k] for k in AVATAR_COLORS} if u in avs else None,
-                      "founder": u in founders, "frame": u in frames} for u in users}
+                      "honor": honors.get(u), "frame": frames.get(u)} for u in users}
         return build_league_race(sessions=league_days(lg, self.holidays), boards=boards, me=user, fmt=lg.format,
                                  people=people)
 

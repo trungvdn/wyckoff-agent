@@ -764,7 +764,12 @@ export function remindSoonGame(game: string, on: boolean) {
   return request<{ reminders: string[] }>(`${base()}/api/games/soon/${enc(game)}/remind`, jsonBody("POST", { on }));
 }
 
-/** Đổi Hạt Mầm lấy vật phẩm trong trò chơi. */
+/** Đặt món làm mục tiêu tích Giọt Sương, null để bỏ (409 khi món đã có hoặc chưa mở). */
+export function setGiftGoal(item: string | null) {
+  return request<{ goal: string | null }>(`${base()}/api/games/goal`, jsonBody("POST", { item }));
+}
+
+/** Đổi Giọt Sương lấy vật phẩm trong trò chơi. */
 export function buyStoreItem(item: string) {
   return request<{ item: string; wallet: SeedWallet }>(`${base()}/api/games/store/buy`, jsonBody("POST", { item, confirm: true }));
 }
