@@ -4,6 +4,7 @@
   số liệu của phiên mới nhất đã xếp hạng lúc tạo: không đổi theo hạng về sau. Thu hồi thì link trả 404.
 - Thẻ chỉ có biệt danh, tên giải, ngày tính, ROI, hạng hoặc phân vị, số phiên: không mã, số lượng, giá vốn, tổng tài sản
   (bất biến 4). Biệt danh bị admin ẩn sau khi tạo thì thẻ cũng hiện "Nhà đầu tư #<số>".
+- Nền thẻ (Nền Thẻ Lì Xì, Đêm Sao đổi ở Sảnh Gieo Hạt, #103) lấy theo món chủ thẻ đang trang bị lúc xem, chỉ trả mã nền.
 - Đếm lượt mở link (trang gọi `opened` từ trình duyệt, không lưu IP) và lượt đăng ký đến từ link (`signed_up`).
 """
 from __future__ import annotations
@@ -11,9 +12,9 @@ from __future__ import annotations
 import re
 import secrets
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from wyckoff.contests import ContestError, ContestStore, sessions_between
 from wyckoff.db import Conn, Database, add_column_step, sql_step
@@ -67,12 +68,14 @@ class ShareCard:
     created: str
     revoked_at: str | None
     kind: str = "monthly"    # monthly (giải tháng #86), league (giải nhóm #102)
+    background: str | None = None     # nền thẻ đang trang bị (mã món ở wyckoff/arcade.py), không lưu trong bảng
 
     def public(self) -> dict[str, Any]:
         """Số liệu hiện trên thẻ và trang công khai: không có người dùng, lượt mở hay lượt đăng ký."""
         return {"token": self.token, "nickname": self.nickname, "contest": self.contest_name,
                 "day": self.day.isoformat(), "roi_pct": self.roi_pct, "rank": self.rank, "entrants": self.entrants,
-                "top_pct": self.top_pct, "sessions": self.sessions, "created": self.created, "kind": self.kind}
+                "top_pct": self.top_pct, "sessions": self.sessions, "created": self.created, "kind": self.kind,
+                "background": self.background}
 
     def own(self) -> dict[str, Any]:
         """Cho chính người tạo: thêm lượt mở, lượt đăng ký."""
@@ -99,6 +102,13 @@ class ShareStore:
     def __init__(self, db: Database, contests: ContestStore) -> None:
         self.db = db
         self.contests = contests
+        # Món đang trang bị (`ArcadeStore.worn`): (ô, tài khoản) -> mã món; app gắn khi dựng
+        self.worn: Callable[[str, list[str]], dict[str, str]] = lambda slot, users: {}
+
+    def _dress(self, cards: list[ShareCard]) -> list[ShareCard]:
+        """Gắn nền thẻ mà chủ thẻ đang trang bị."""
+        bg = self.worn("card", list({x.user_key for x in cards}))
+        return [replace(x, background=bg.get(x.user_key)) for x in cards]
 
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
@@ -111,6 +121,9 @@ class ShareStore:
         return _card(r) if r else None
 
     def create(self, code: str, user: str, now: datetime) -> ShareCard:
+        return self._dress([self._create(code, user, now)])[0]
+
+    def _create(self, code: str, user: str, now: datetime) -> ShareCard:
         """Chụp số liệu phiên mới nhất đã xếp hạng của người dùng. Cùng phiên đã có thẻ chưa thu hồi thì trả thẻ đó."""
         ct = self.contests.get(code)
         if ct is None:
@@ -160,11 +173,14 @@ class ShareStore:
         with self._connect() as c:
             rows = c.execute(f"SELECT {COLS} FROM share_cards WHERE user_key = ? AND contest_id = ? "
                              "AND revoked_at IS NULL ORDER BY created DESC", (user, contest_id)).fetchall()
-        return [_card(r) for r in rows]
+        return self._dress([_card(r) for r in rows])
 
     # ------------------------------------------------------------------ giải nhóm (#102 bước 5)
 
     def create_league(self, leagues: Any, code: str, user: str, now: datetime) -> ShareCard:
+        return self._dress([self._create_league(leagues, code, user, now)])[0]
+
+    def _create_league(self, leagues: Any, code: str, user: str, now: datetime) -> ShareCard:
         """Thẻ của thành viên giải nhóm: chụp hạng, ROI phiên mới nhất đã xếp (đang diễn ra hay đã kết thúc). Không
         có phân vị (giải nhỏ), không mã hay lệnh. Cùng phiên đã có thẻ chưa thu hồi thì trả thẻ đó."""
         lg = leagues.get(code, user)                       # không phải thành viên: LeagueNotFound
@@ -224,7 +240,7 @@ class ShareStore:
                 return None
             r = c.execute("SELECT hidden FROM contest_profiles WHERE id = ?", (card.profile_id,)).fetchone()
             code = c.execute("SELECT code FROM contests WHERE id = ?", (card.contest_id,)).fetchone()
-        out = card.public()
+        out = self._dress([card])[0].public()
         if r is not None and r[0]:
             out["nickname"] = f"Nhà đầu tư #{card.profile_id}"
         # Huy chương nhận ở giải này (tính lúc xem: thẻ tạo trong giải vẫn hiện huy chương sau lễ)

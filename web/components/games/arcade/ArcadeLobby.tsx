@@ -4,7 +4,7 @@
 // Chia 5 tab (`GameSubNav`: vạch chân trượt bằng layoutId, ví, badge quà chưa nhận; ghi `?muc=`):
 // - Sảnh chơi: ruộng bậc thang (`FieldHero`), Việc hôm nay, 9 trò chơi, Bảng Vàng tuần, Sắp ra mắt.
 // - Bảng xếp hạng: danh sách loại bảng, bấm vào thì hiện một bảng (`BoardsTab`). Thi đấu: thẻ giải đấu (`contest`).
-//   Đổi quà: cửa hàng Giọt Sương. Túi đồ: món đã đổi, kích hoạt, trang bị (`InventoryTab`), badge số món đang có.
+//   Đổi quà: quà bằng Giọt Sương, mục tiêu, sổ giọt (`GiftStore`). Túi đồ: món đã đổi, kích hoạt, trang bị (`InventoryTab`), badge số món đang có.
 // Mọi tab giữ trong DOM (ẩn bằng `hidden`) nên đổi tab không tải lại hay mất trạng thái xác nhận đổi quà; tab vừa hiện
 // trượt vào nhẹ (`animate-game-tab-in`). Dữ liệu từ `/api/games/lobby`; ví đặt vào kho dùng chung để các trò chơi đọc
 // cùng số dư (lib/games/arcade.ts). docs/games.md#sảnh-gieo-hạt.
@@ -20,15 +20,25 @@ import { BoardsTab } from "./BoardsTab";
 import { FieldHero } from "./FieldHero";
 import { GameSubNav } from "./GameSubNav";
 import { GameShowcase } from "./GameShowcase";
+import { GiftStore } from "./GiftStore";
 import { InventoryTab } from "./InventoryTab";
 import { LockedDeck } from "./LockedDeck";
 import { LOBBY_TABS, lobbyTabOf, type LobbyTab } from "./tabs";
 import { QuestsCard } from "./QuestsCard";
-import { SeedStore } from "./SeedStore";
 import { WeeklyTop } from "./WeeklyTop";
 
 /** Lobby của API cũ chưa có `inventory`: mảng cố định để Túi đồ không dựng lại liên tục */
 const NO_ITEMS: InventoryItem[] = [];
+
+/** Khung chờ của tab Đổi quà, Túi đồ: đầu mục rồi bốn món */
+function TabSkeleton() {
+  return (
+    <div className="flex flex-col gap-6 pt-3">
+      <Skeleton className="h-24 w-full max-w-[640px]" />
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[300px] rounded-[14px]" />)}</div>
+    </div>
+  );
+}
 
 export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: LobbyTab; contest: ReactNode }) {
   const [tab, setTab] = useState<LobbyTab>(initialTab);
@@ -120,13 +130,14 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
       <div {...pane("thi-dau")}>{contest}</div>
 
       <div {...pane("doi-qua")}>
-        <div className="w-full">
-          {data && wallet ? <SeedStore items={data.store} dew={wallet.dew} dewTotal={wallet.dew_total} onChanged={() => void load()} /> : <Skeleton className="h-[360px] rounded-2xl" />}
-        </div>
+        {data && wallet ? <GiftStore data={data} wallet={wallet} onChanged={() => void load()} onGoalChanged={(goal) => setData((d) => d && { ...d, goal })}
+          onBag={() => { choose("tui-do"); window.scrollTo({ top: 0 }); setTimeout(() => document.getElementById("arcade-bag")?.focus({ preventScroll: true })); }} />
+          : failed ? <p className="m-0 py-8 text-fg-2">Chưa tải được quà. Bấm Thử lại ở trên.</p> : <TabSkeleton />}
       </div>
 
       <div {...pane("tui-do")}>
-        {data ? <InventoryTab items={data.inventory ?? NO_ITEMS} onChanged={() => void load()} onShop={() => choose("doi-qua")} /> : <Skeleton className="h-[360px] rounded-2xl" />}
+        {data ? <InventoryTab items={data.inventory ?? NO_ITEMS} onChanged={() => void load()} onShop={() => { choose("doi-qua"); window.scrollTo({ top: 0 }); }} />
+          : failed ? <p className="m-0 py-8 text-fg-2">Chưa tải được túi đồ. Bấm Thử lại ở trên.</p> : <TabSkeleton />}
       </div>
     </div>
     </MotionConfig>

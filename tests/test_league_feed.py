@@ -69,6 +69,28 @@ def test_cam_xuc_va_cau_chon_san(contests, leagues, played):
     assert next(x for x in items if x["key"] == key)["reactions"]["clap"]["count"] == 1
 
 
+def test_bo_cau_nha_nong_chi_cho_nguoi_dang_trang_bi(contests, leagues, played):
+    feed = LeagueFeed(leagues)
+    key = feed.feed(played.code, "minh")["items"][0]["key"]
+    with pytest.raises(ContestError, match="Nhà Nông"):
+        feed.react(played.code, "minh", key, "p7", at(D2, 18))
+    leagues.worn = lambda slot, users: {"minh": "phrases"} if slot == "phrases" and "minh" in users else {}
+    assert [p["text"] for p in feed.feed(played.code, "minh")["phrases"]][6:] == [
+        "Được mùa!", "Chắc tay cày", "Nước tới chân rồi", "Gieo gì gặt nấy", "Mưa thuận gió hòa", "Lúa trổ bông rồi"]
+    assert len(feed.feed(played.code, "lan")["phrases"]) == 6
+    feed.react(played.code, "minh", key, "p7", at(D2, 18))
+    assert feed.feed(played.code, "lan")["items"][0]["replies"][0]["text"] == "Được mùa!"      # ai trong giải cũng đọc được
+    leagues.worn = lambda slot, users: {}
+    assert feed.react(played.code, "minh", key, "p7", at(D2, 19))["replies"] == []             # tháo bộ câu rồi vẫn gỡ được
+
+
+def test_khung_danh_hieu_tren_bang_giai(contests, leagues, played):
+    leagues.worn = lambda slot, users: {"lan": {"title": "title_spring", "frame": "lotus_frame"}[slot]}
+    want = {"Lua_mua": ("title_spring", "lotus_frame"), "Minh_A": (None, None)}
+    for rows in (leagues.board(played.code, "minh")["rows"], leagues.race(played.code, "minh")["runners"]):
+        assert {r["nickname"]: (r["honor"], r["frame"]) for r in rows} == want
+
+
 def test_thong_bao_vao_giai_doi_luat_moi_ra_huy(db, contests, leagues):
     lg = _league(leagues)
     leagues.join(lg.invite_code, "minh", NOW, rules_version=1)

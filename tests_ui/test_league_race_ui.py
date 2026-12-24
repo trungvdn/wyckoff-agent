@@ -175,3 +175,43 @@ def test_dien_thoai_chuyen_tab(page: Page, league) -> None:
     page.get_by_role("tab", name="Đường đua").click()
     expect(region(page, "So găng")).to_be_visible()
     expect(region(page, "Bảng xếp hạng nhóm").get_by_role("img", name=re.compile("^Hiệu suất")).first).to_be_visible()
+
+
+@pytest.fixture
+def wear(server_env: dict[str, str]) -> Iterator[Callable[[str, str], None]]:
+    """Cho một người đang trang bị món quà của Sảnh Gieo Hạt (khung, danh hiệu, nền thẻ)."""
+    from wyckoff.db import open_database
+
+    db, worn = open_database(server_env["WYCKOFF_DATABASE_URL"]), set()
+
+    def put(user: str, item: str) -> None:
+        worn.add(user)
+        with db.connect(write=True) as c:
+            c.execute("INSERT INTO game_items (user_key, item, qty, ref, created) VALUES (?, ?, 1, 'ui-test', '2026-12-20')", (user, item))
+            c.execute("INSERT INTO game_equips (user_key, item, equipped, updated) VALUES (?, ?, 1, '2026-12-20') "
+                      "ON CONFLICT (user_key, item) DO UPDATE SET equipped = 1", (user, item))
+
+    yield put
+    with db.connect(write=True) as c:
+        for user in worn:
+            c.execute("DELETE FROM game_items WHERE user_key = ?", (user,))
+            c.execute("DELETE FROM game_equips WHERE user_key = ?", (user,))
+
+
+def test_khung_danh_hieu_va_nen_the(page: Page, league, wear, api_url: str) -> None:
+    """Món trang bị hiện ở bảng giải nhóm; nền thẻ hiện ở trang chia sẻ và ảnh PNG vẫn dựng được."""
+    url = league(9, n=8)
+    wear(ME, "peach_frame"), wear(ME, "title_helm"), wear(ME, "lixi_card"), wear("n3@example.test", "founder_badge")
+    page.goto(url)
+    board = region(page, "Bảng xếp hạng nhóm")
+    expect(board.get_by_text("Khung Hoa Đào")).to_have_count(1)
+    expect(board.get_by_text("Tay Lái Vững")).to_be_visible()
+    expect(board.get_by_text("Nhà Tạo Lập")).to_be_visible()
+    card = page.evaluate("""code => fetch(`/api/leagues/${code}/share`, {method: 'POST', headers: {'content-type': 'application/json'},
+        body: JSON.stringify({confirm: true})}).then(r => r.json())""", CODE)
+    assert card["background"] == "lixi_card"
+    page.goto(f"/chia-se/{card['token']}")
+    expect(page.locator("main img[src^='data:image/svg']")).to_be_visible()
+    for path in ("opengraph-image", "anh-doc"):
+        r = page.request.get(f"/chia-se/{card['token']}/{path}")
+        assert r.ok and len(r.body()) > 20_000

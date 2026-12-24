@@ -8,7 +8,8 @@
 - `POST /api/games/store/buy`: đổi Giọt Sương lấy vật phẩm, cần `{confirm: true}`.
 - `POST /api/games/items/magnifier/use`: dùng một kính lúp đã đổi.
 - `POST /api/games/items/{món}/activate`: kích hoạt món có thời hạn ở Túi đồ (Thẻ Nhân Đôi 24 giờ), cần `{confirm: true}`.
-- `POST /api/games/items/{món}/equip`: trang bị / tháo huy hiệu, khung avatar (`{on: true|false}`), trả `inventory`.
+- `POST /api/games/items/{món}/equip`: trang bị / tháo khung, danh hiệu, nền thẻ... (`{on: true|false}`), mỗi ô một món, trả `inventory`.
+- `POST /api/games/goal`: đặt món làm mục tiêu tích Giọt Sương, hoặc bỏ (`{item: null}`), trả `goal`.
 - `POST /api/games/water`: Tưới Cây Hạt Vàng, +5 Hạt Mầm một lần mỗi ngày (409 khi đã tưới).
 - `POST /api/games/soon/{trò}/remind`: bật / tắt Nhắc tôi cho trò sắp ra mắt (`{on: true|false}`), trả `reminders`.
 """
@@ -37,6 +38,10 @@ class RemindBody(BaseModel):
 
 class ConfirmBody(BaseModel):
     confirm: bool = False
+
+
+class GoalBody(BaseModel):
+    item: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class BuyBody(BaseModel):
@@ -90,6 +95,13 @@ def arcade_router(*, store: ArcadeStore, current_user: Callable[[], str],
         if throttle:
             throttle(f"arcade-buy:{user}", 30, 3600, "Đổi quà quá nhiều lần, thử lại sau.")
         return guard(lambda: store.buy(user, body.item))
+
+    @r.post("/api/games/goal")
+    def arcade_goal(body: GoalBody) -> dict[str, Any]:
+        user = current_user()
+        if throttle:
+            throttle(f"arcade-goal:{user}", 60, 3600, "Đổi mục tiêu quá nhiều lần, thử lại sau.")
+        return guard(lambda: store.set_goal(user, body.item))
 
     @r.post("/api/games/items/magnifier/use")
     def arcade_magnifier() -> dict[str, Any]:

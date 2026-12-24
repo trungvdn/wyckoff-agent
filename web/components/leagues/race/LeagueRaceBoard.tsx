@@ -3,13 +3,13 @@
 // Bảng xếp hạng nhóm ở phiên đang xem trên Đường đua: mọi thành viên, dòng trượt khi đổi hạng. Thể thức Kỷ luật có thanh
 // chia điểm thành ba phần. Bấm một người để so găng. Không có mã, lệnh, danh mục hay tổng tài sản.
 import { motion } from "framer-motion";
-import { BadgeCheck } from "lucide-react";
 import { memo } from "react";
 import { AvatarBadge } from "@/components/contests/AvatarBadge";
 import { arenaPanel } from "@/components/contests/arena";
 import { roiTone } from "@/components/contests/contestUi";
 import { RANK_TONE, Spark } from "@/components/contests/race/RaceBoard";
 import { Moved } from "@/components/contests/race/RaceMe";
+import { AvatarFrame, HonorTag } from "@/components/games/arcade/AvatarFrame";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { fmtDec2, fmtInt, fmtPct2 } from "@/lib/format";
@@ -68,20 +68,17 @@ export const LeagueRaceBoard = memo(function LeagueRaceBoard({ race, session, ri
             <motion.li key={r.nickname} layout={long && r.you ? false : "position"} transition={{ duration: 0.35, ease: [0.3, 0.8, 0.3, 1] }}
               className={cx("flex-none", long && r.you && "sticky top-0 bottom-0 z-10 rounded-lg bg-game-elev-1")}>
               <button type="button" disabled={r.you} aria-pressed={r.you ? undefined : rival === i} onClick={() => pick(i)}
-                className={cx(COLS, "h-14 w-full content-center gap-y-1.5 rounded-lg text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos",
+                className={cx(COLS, "min-h-14 w-full content-center py-1.5 sm:h-14 sm:py-0 gap-y-1.5 rounded-lg text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos",
                   r.you ? "bg-pos-soft" : rival === i ? "bg-jersey-climb/10 shadow-[inset_0_0_0_1.5px_var(--color-jersey-climb)]" : "hover:bg-game-elev-2")}>
                 <span className={cx("text-center font-mono font-semibold tabular-nums", score && "max-sm:row-span-2", RANK_TONE[p.rank - 1])}><span className="sr-only">Hạng </span>{fmtInt(p.rank)}</span>
                 <span className={cx(score && "max-sm:row-span-2")}><Moved places={p.moved} /></span>
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span className={cx("grid flex-none place-items-center rounded-full max-sm:hidden", r.frame && "bg-linear-to-br from-medal-gold via-event to-medal-gold p-[2px]")} title={r.frame ? 'Khung "Bò Tót Phố Wall"' : undefined}>
-                    <AvatarBadge avatar={r.avatar} seed={r.nickname} size={32} />
-                  </span>
-                  <span className="min-w-0 leading-tight">
-                    <span className="flex items-center gap-1">
-                      <span className="truncate text-[15px] font-semibold">{r.you ? "Bạn" : r.nickname}</span>
-                      {r.founder && <BadgeCheck className="size-4 flex-none text-medal-gold" role="img" aria-label="Nhà Tạo Lập" />}
-                    </span>
-                    {p.badges.length > 0 && <span className="block truncate text-xs text-medal-gold-fg max-sm:hidden" title={badgeText(p.badges)}>{badgeText(p.badges)}</span>}
+                <span className="flex min-w-0 items-center gap-3">
+                  <AvatarFrame frame={r.frame} className="max-sm:hidden"><AvatarBadge avatar={r.avatar} seed={r.nickname} size={32} /></AvatarFrame>
+                  {/* Danh hiệu và huy hiệu xuống dòng dưới tên để biệt danh không bị cắt */}
+                  <span className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-0.5 leading-tight flex-wrap">
+                    <span className="truncate text-[15px] font-semibold basis-full">{r.you ? "Bạn" : r.nickname}</span>
+                    <HonorTag honor={r.honor} />
+                    {p.badges.length > 0 && <span className="max-w-full truncate text-xs text-medal-gold-fg max-sm:hidden" title={badgeText(p.badges)}>{badgeText(p.badges)}</span>}
                   </span>
                 </span>
                 {score ? p.parts && <PartsBar parts={p.parts} /> : <Spark values={recent} />}

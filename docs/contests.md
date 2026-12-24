@@ -104,6 +104,7 @@ Cơ cấu Top 5 áp dụng từ 27/11/2026 (thể lệ phiên bản 2; trước 
 ## Thẻ chia sẻ
 
 - Người dùng bấm "Tạo thẻ chia sẻ" ở trang giải thì mới có link công khai `/chia-se/<token>` (token ngẫu nhiên). Thẻ chụp lại số liệu lúc tạo, không đổi theo hạng về sau. Thu hồi được.
+- **Nền thẻ** (`background`): nền chủ thẻ đang trang bị ở Sảnh Gieo Hạt lúc người khác mở (`lixi_card`, `night_card`; `docs/games.md#đổi-quà`), không lưu theo thẻ. Màu và hình của từng nền ở `shareLook` (`web/lib/share.ts`), dùng chung cho trang công khai, ảnh PNG và cửa sổ tải ảnh.
 - Nội dung: biệt danh, tên giải, ngày tính, ROI, hạng hoặc phân vị, dòng "Tiền ảo, không phải lợi nhuận thực". Không có mã, số lượng, giá vốn, tổng tài sản (bất biến 4).
 - Câu chữ ví dụ: "Top 5% Giải tháng 12/2026 · ROI +18,5% sau 15 phiên". Không dùng "nhà đầu tư xuất sắc" hay lời mời mua bán. Phân vị chỉ hiện khi giải có từ 50 người trở lên; ít hơn thì hiện hạng ("Hạng 3/42").
 - Ảnh xem trước cho Facebook, Threads, Zalo tạo bằng `next/og` (`ImageResponse`), kích thước 1200 × 630; thêm nút tải ảnh dọc 1080 × 1920 cho TikTok, story.

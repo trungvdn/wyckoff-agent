@@ -74,8 +74,8 @@ def build_league_race(*, sessions: Sequence[date], boards: dict[date, list[dict[
     last = number[ranked[-1]] if ranked else 0
     return {"format": fmt, "sessions": [d.isoformat() for d in sessions], "public_to": last, "last": last,
             "freeze_from": None,         # giải nhóm không đóng băng bảng
-            "runners": [{**person(u), "founder": bool((people.get(u) or {}).get("founder")),
-                         "frame": bool((people.get(u) or {}).get("frame")), "points": points[u]} for u in slot],
+            "runners": [{**person(u), "honor": (people.get(u) or {}).get("honor"),
+                         "frame": (people.get(u) or {}).get("frame"), "points": points[u]} for u in slot],
             "frames": [{"s": number[d], "entrants": len(boards[d])} for d in ranked],
             "mine": mine,
             "index": [{"s": number[d], "roi_pct": boards[d][0]["index_roi_pct"]} for d in ranked

@@ -278,6 +278,16 @@ export function fmtWeekdayDate(iso: string | null | undefined): string {
   return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${fmtDate(iso)}`;
 }
 
+/** Sau `days` ngày tính từ hôm nay theo giờ Việt Nam: 0 -> "hôm nay", 1 -> "ngày mai", 2 -> "thứ Bảy 26/12". */
+export function fmtDaysAhead(days: number, now: Date = new Date()): string {
+  if (days <= 0) return "hôm nay";
+  if (days === 1) return "ngày mai";
+  const [y, m, d] = VN_DAY.format(now).split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  const wd = WEEKDAYS[t.getUTCDay()];
+  return `${wd.charAt(0).toLowerCase() + wd.slice(1)} ${fmtDateShort(t.toISOString()).slice(0, 5)}`;
+}
+
 /** Đếm ngược: 183_000_000 ms -> "2 ngày 02:50:00"; dưới một ngày -> "02:50:00"; âm -> "00:00:00". */
 export function fmtCountdown(ms: Num): string {
   if (ms == null) return "—";

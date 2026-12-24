@@ -1,4 +1,4 @@
-/* Sảnh Gieo Hạt (#103): màu của cảnh ruộng bậc thang, tranh trò chơi và chuyển động của tranh khi rê vào thẻ.
+/* Sảnh Gieo Hạt (#103): màu của cảnh ruộng bậc thang, tranh trò chơi, tranh món quà và chuyển động của tranh khi rê vào thẻ.
    Nạp từ globals.css. docs/games.md#ruộng-bậc-thang */
 
 @theme static {
@@ -66,6 +66,16 @@
   --color-art-teal-28: #0F7C80; --color-art-teal-30: #1F6F78; --color-art-teal-54: #3FA7D6; --color-art-teal-80: #A9DDF0;
   --color-art-violet-18: #241248; --color-art-violet-28: #3A2867; --color-art-violet-29: #3B2272; --color-art-violet-35: #4B3580; --color-art-violet-43: #5A3AA0; --color-art-violet-44: #5C449A; --color-art-violet-53: #7259B4;
   --color-art-wood-20: #5C350A; --color-art-wood-27: #7A4A12; --color-art-wood-31: #8A4B12; --color-art-wood-35: #A8690C; --color-art-wood-39: #B97A10; --color-art-wood-44: #C98B16; --color-art-wood-48: #B9773A; --color-art-wood-49: #C9822F; --color-art-wood-50: #E0A021; --color-art-wood-53: #F2A81D; --color-art-wood-55: #D9A441; --color-art-wood-57: #F2B632; --color-art-wood-60: #F5B83D; --color-art-wood-63: #C9AE78; --color-art-wood-64: #D9B76E; --color-art-wood-65: #F0B65A; --color-art-wood-66: #F6C65C; --color-art-wood-69: #F6B46B; --color-art-wood-70: #D8C08C; --color-art-wood-70b: #EDB07A; --color-art-wood-77: #FFD98A; --color-art-wood-80: #F2D9A8; --color-art-wood-93: #FFF3D9;
+  /* thêm cho tranh món quà (art/gifts.ts) */
+  --color-art-blue-23b: #24324F; --color-art-blue-25: #24305E; --color-art-blue-26b: #3A3F4A; --color-art-blue-27: #2C3D60; --color-art-blue-31b: #454B58; --color-art-blue-32c: #35496F; --color-art-blue-43: #2B6CB0; --color-art-blue-49: #3A7CC0; --color-art-blue-51: #5B6FA8; --color-art-blue-57: #6C80B8; --color-art-blue-73: #A9BCC9; --color-art-blue-74: #8FC3E8; --color-art-blue-9: #0B1A22; --color-art-blue-93: #E6EDF3;
+  --color-art-clay-18: #3B2A20; --color-art-clay-23: #4B372A; --color-art-clay-29: #6B4027; --color-art-clay-41: #96613A; --color-art-clay-63: #D39A6E; --color-art-clay-63b: #E9785A; --color-art-clay-69: #F08D6F; --color-art-clay-92: #FFE9D6;
+  --color-art-grey-40: #5B6271; --color-art-grey-58b: #8A91A0;
+  --color-art-jade-18: #0D4F4A; --color-art-jade-33: #2B7F47; --color-art-jade-34: #1F8F6D; --color-art-jade-35: #456B58; --color-art-jade-37: #2F8F83; --color-art-jade-46: #5E8C74; --color-art-jade-64: #5EEAD4; --color-art-jade-92: #D9FBF3;
+  --color-art-leaf-29: #2F6A2A; --color-art-leaf-42: #4F9440; --color-art-leaf-45: #3FA45A; --color-art-leaf-49: #6DAE4C; --color-art-leaf-52: #5FA876; --color-art-leaf-53: #6DBB55; --color-art-leaf-57: #8CC35F; --color-art-leaf-68: #A9E07A; --color-art-leaf-72b: #C6E588; --color-art-leaf-78b: #D8EFA0;
+  --color-art-pink-68: #E27A9C; --color-art-pink-76: #F48FB1; --color-art-pink-88: #FFC4D4;
+  --color-art-red-31: #7A2436; --color-art-red-37: #8E3146; --color-art-red-38: #9C2836; --color-art-red-45b: #B3324A; --color-art-red-50: #C04058; --color-art-red-51: #D23B32; --color-art-red-51b: #C93A48; --color-art-red-95: #FFE3EA;
+  --color-art-teal-21: #0F4C5C; --color-art-teal-23: #17565D; --color-art-teal-31: #1B6F82; --color-art-teal-38: #2D8194; --color-art-teal-53: #4FB3BF; --color-art-teal-88: #CFF1F4;
+  --color-art-wood-34: #8C5A20; --color-art-wood-41: #A9742A; --color-art-wood-48b: #C48A33; --color-art-wood-60b: #E0B050; --color-art-wood-62: #F0B94A; --color-art-wood-70c: #F6CB6E;
 }
 
 @layer base {
@@ -117,6 +127,24 @@
   & .m-dial { transform: rotate(18deg); }
   & .m-b1 { transform: translateY(-16px) rotate(-3deg); }
   & .m-b2 { transform: translateY(18px) rotate(5deg); }
+  & .m-sway { transform: rotate(7deg); }
+  & .m-lift { transform: scale(1.06); }
+  & .m-rain { transform: translate(-14px, 38px); }
+  & .m-two { transform: none; }
+}
+
+/* Tranh món quà (GiftArt), cùng cách cử động với tranh trò chơi */
+.game-art .m-lift { transform-box: fill-box; transform-origin: 50% 100%; }
+.game-art .m-two { transform-origin: 262px 220px; }
+.art-card:not(:hover, :focus-within) .m-two { transform: scale(0.55); }
+
+/* Hộp đổi quà: giọt dùng để đổi rơi xuống lúc bấm, giọt còn lại sáng lên */
+.dew-drops svg { transition: transform 0.45s cubic-bezier(0.5, 0, 0.9, 0.5), opacity 0.3s; }
+.dew-rest svg { opacity: 0.4; }
+[data-falling] .dew-out svg { transform: translateY(74px) scale(0.6); opacity: 0; }
+[data-falling] .dew-rest svg { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .dew-drops svg { transition: none; }
 }
 
 /* Đầu trang Sảnh chơi (FieldHero): trời chờ trong lúc nạp cảnh, ảnh ruộng khi máy không chạy được WebGL, quầng nền sau chữ */

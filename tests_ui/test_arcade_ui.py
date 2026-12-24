@@ -155,3 +155,85 @@ def test_dien_thoai_thay_tab_dang_chon(gl_browser, web_url, api_url, free_state)
         page.goto("/tro-choi?muc=tui-do")
         expect(page.get_by_role("tab", name="Túi đồ")).to_be_in_viewport(ratio=1)
         _no_overflow(page)
+
+
+@pytest.fixture
+def gift_user(server_env, accounts):
+    """Đưa tài khoản miễn phí về chưa đổi món nào, có đúng số giọt cho trước."""
+    from wyckoff.db import open_database
+
+    db = open_database(server_env["WYCKOFF_DATABASE_URL"])
+    key = accounts["free"]["email"]
+
+    def give(dew: int) -> None:
+        with db.connect() as c:
+            for table in ("game_dew", "game_items", "game_equips", "game_goals"):
+                c.execute(f"DELETE FROM {table} WHERE user_key = ?", (key,))
+            if dew:
+                c.execute("INSERT INTO game_dew (user_key, source, ref, amount, created) VALUES (?, 'duel', 'ui-test', ?, '2026-12-20T09:00:00+07:00')", (key, dew))
+
+    yield give
+    give(0)
+
+
+@SIZES
+def test_doi_qua(browser, web_url, api_url, free_state, gift_user, size, scheme):
+    """Đặt mục tiêu, xem thử, đổi, trang bị, tháo: đi hết trên server thật."""
+    gift_user(9)
+    with _lobby(browser, web_url, api_url, free_state, size, scheme) as page:
+        page.goto("/tro-choi?muc=doi-qua")
+        panel = page.get_by_role("tabpanel", name="Đổi quà")
+        expect(panel.get_by_text("9 Giọt Sương khả dụng")).to_be_attached(timeout=30_000)
+        _no_overflow(page)
+        # Món sắp mở chỉ để xem, không có nút
+        soon = panel.locator("section[aria-labelledby=gift-soon]")
+        expect(soon.get_by_role("listitem")).to_have_count(9)
+        expect(soon.get_by_role("button")).to_have_count(0)
+        # Chưa đủ giọt: đặt mục tiêu
+        panel.get_by_role("button", name="Đặt mục tiêu: Khung Bò Tót Phố Wall").click()
+        expect(panel.get_by_text("Mục tiêu:")).to_contain_text("sớm nhất là")
+        # Lọc món đổi được ngay
+        panel.get_by_role("button", name=re.compile("^Đổi được ngay")).click()
+        ready = panel.get_by_role("button", name=re.compile("^Đổi quà:"))
+        assert ready.count() >= 3
+        panel.get_by_role("button", name="Đổi quà: Bộ Câu Cổ Vũ Nhà Nông").click()
+        dialog = page.get_by_role("dialog", name="Bộ Câu Cổ Vũ Nhà Nông")
+        expect(dialog.get_by_text("Gieo gì gặt nấy")).to_be_visible()
+        dialog.get_by_role("button", name="Hiện tại").click()
+        expect(dialog.get_by_text("Gieo gì gặt nấy")).to_have_count(0)
+        box = dialog.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= size[0] and box["y"] >= 0 and box["y"] + box["height"] <= size[1]
+        dialog.get_by_role("button", name=re.compile(r"^Đổi \d+ giọt")).click()
+        expect(dialog.get_by_text("Đã đổi xong")).to_be_visible()
+        dialog.get_by_role("button", name="Trang bị ngay").click()
+        bag = page.get_by_role("tabpanel", name="Túi đồ")
+        row = bag.get_by_role("listitem").filter(has_text="Câu Cổ Vũ Nhà Nông")
+        expect(row).to_contain_text("Đang trang bị")
+        _no_overflow(page)
+        row.get_by_role("button", name=re.compile("^Tháo ra")).click()
+        expect(row).to_contain_text("Chưa trang bị")
+        # Sổ giọt có đủ hai dòng, dòng đổi quà trừ đúng
+        page.get_by_role("tab", name="Đổi quà").click()
+        book = panel.locator("section[aria-labelledby=dew-book]").get_by_role("listitem")
+        expect(book).to_have_count(2)
+        expect(book.first).to_contain_text("Câu Cổ Vũ Nhà Nông")
+
+
+def test_doi_qua_loi_va_tui_trong(browser, web_url, api_url, free_state, gift_user):
+    """Server từ chối thì câu lỗi hiện trong hộp và bấm lại được; túi trống chỉ đường sang Đổi quà."""
+    gift_user(9)
+    with _lobby(browser, web_url, api_url, free_state) as page:
+        page.goto("/tro-choi?muc=doi-qua")
+        panel = page.get_by_role("tabpanel", name="Đổi quà")
+        panel.get_by_role("button", name="Đổi quà: Bộ Câu Cổ Vũ Nhà Nông").click(timeout=30_000)
+        gift_user(0)   # giọt đã dùng ở máy khác
+        dialog = page.get_by_role("dialog")
+        buy = dialog.get_by_role("button", name=re.compile(r"^Đổi \d+ giọt"))
+        buy.click()
+        expect(dialog.get_by_role("alert")).not_to_be_empty()
+        expect(buy).to_be_enabled()
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        page.get_by_role("tab", name="Túi đồ").click()
+        page.get_by_role("button", name="Xem quà").click()
+        expect(page).to_have_url(re.compile("muc=doi-qua"))

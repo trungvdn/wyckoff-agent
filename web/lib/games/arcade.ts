@@ -23,21 +23,28 @@ export type GameStat = { plays: number; best: number | null; wins: number; seeds
 /** Một món trong Túi đồ (`inventory` của lobby): `kind` quyết định nút hành động, `status` cho bộ lọc trạng thái. */
 export type InventoryItem = {
   id: string; title: string; body: string;
-  kind: "consumable" | "passive" | "timed" | "equip"; group: "game" | "boost" | "cosmetic";
+  kind: "consumable" | "passive" | "timed" | "equip"; slot: string | null;
   owned: number; used: number; status: "ready" | "active" | "depleted";
-  /** Huy hiệu, khung: đang trang bị hay không (null với món khác) */
+  /** Món trang bị (khung, danh hiệu, nền thẻ...): đang trang bị hay không; null với món khác */
   equipped: boolean | null;
   /** Món có thời hạn đang hiệu lực: hết hạn lúc nào (ISO có múi giờ); `hours` là thời hạn mỗi lần kích hoạt */
   active_until: string | null; hours: number | null;
 };
 
-export type StoreItem = { id: string; title: string; body: string; price: number; qty: number; once: boolean; soon: boolean; owned: number };
-/** `frame`: người chơi có Khung Avatar "Bò Tót Phố Wall" đổi ở cửa hàng */
-export type BoardRow = { rank: number; name: string; me: boolean; seeds: number; level: number; title: string; streak: number; frame: boolean };
+export type StoreGroup = "use" | "tet" | "me" | "land" | "team";
+/** `slot`: ô trang bị (mỗi ô một món một lúc); `until`: ngày cuối còn đổi được của quà theo mùa, `ended` khi đã quá */
+export type StoreItem = {
+  id: string; title: string; body: string; price: number; qty: number; once: boolean; soon: boolean; owned: number;
+  group: StoreGroup; slot: string | null; until: string | null; ended: boolean;
+};
+/** Sổ Giọt Sương, mới nhất trước: `left` là số còn lại sau dòng đó; `count` là tổng số dòng (`rows` có thể ít hơn) */
+export type DewBook = { count: number; rows: { day: string; text: string; amount: number; left: number }[] };
+/** `frame`: khung ảnh đại diện đang trang bị (mã món), null khi không có */
+export type BoardRow = { rank: number; name: string; me: boolean; seeds: number; level: number; title: string; streak: number; frame: string | null };
 
 /** Một dòng của danh sách loại bảng theo trò chơi (`unit`: "điểm", "%" hoặc "phiếu đúng"). */
 export type GameBoardInfo = { game: GameId; name: string; unit: string; players: number };
-export type GameBoardRow = { rank: number; name: string; me: boolean; best: number; plays: number; wins: number; level: number; title: string; streak: number; frame: boolean };
+export type GameBoardRow = { rank: number; name: string; me: boolean; best: number; plays: number; wins: number; level: number; title: string; streak: number; frame: string | null };
 export type GameBoard = { game: GameId; name: string; unit: string; players: number; rows: GameBoardRow[] };
 
 /** Rương Quà hôm nay: mở được (`ready`) khi đã nhận thưởng mọi nhiệm vụ, nhận một lần mỗi ngày */
@@ -45,6 +52,8 @@ export type Chest = { seeds: number; ready: boolean; claimed: boolean };
 
 export type ArcadeLobby = {
   wallet: SeedWallet; quests: Quest[]; chest: Chest; stats: Record<GameId, GameStat>; store: StoreItem[]; inventory: InventoryItem[];
+  /** Món đang đặt làm mục tiêu; sổ giọt; số giọt mỗi Thử thách đã cho hôm nay */
+  goal: string | null; dew_book: DewBook; dew_games_today: Record<string, number>;
   board: { from: string; rows: BoardRow[] }; game_boards: GameBoardInfo[];
   /** Trò sắp ra mắt người dùng đã bấm Nhắc tôi (mã trong SOON_GAMES của wyckoff/arcade.py) */
   reminders: string[];

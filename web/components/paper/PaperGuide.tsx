@@ -221,10 +221,10 @@ function buildSections(n: GuideNumbers | null): Section[] {
     icon: Gamepad2,
     intro: "Mục Thử thách trên thanh menu mở Sảnh Gieo Hạt: nơi chơi trò chơi chứng khoán, đọc mẫu hình Wyckoff và tích Hạt Mầm. Trò chơi chỉ để luyện đọc thị trường, không phải khuyến nghị mua bán.",
     steps: [
-      { title: "Bốn tab", body: "Sảnh chơi (hồ sơ, nhiệm vụ, danh sách trò chơi), Bảng xếp hạng, Thi đấu, Đổi quà." },
+      { title: "Năm tab", body: "Sảnh chơi (ruộng, nhiệm vụ, danh sách trò chơi), Bảng xếp hạng, Thi đấu, Đổi quà, Túi đồ." },
       {
         title: "Hạt Mầm",
-        body: "Hạt Mầm là điểm kinh nghiệm dùng chung cho mọi trò, người mới nhận 50 hạt. Hạt chỉ tăng, được cộng khi chơi, làm nhiệm vụ, tưới cây và chốt phiếu dự đoán; cấp bậc tính theo tổng Hạt Mầm, từ Hạt Giống Mới Gieo tới Cổ Thụ Thị Trường. Giọt Sương là tài nguyên quý hiếm để đổi quà, chỉ nhận khi vượt Thử thách Thực chiến (Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng), tối đa 3 mỗi ngày.",
+        body: "Hạt Mầm là điểm kinh nghiệm dùng chung cho mọi trò, người mới nhận 50 hạt. Hạt chỉ tăng, được cộng khi chơi, làm nhiệm vụ, tưới cây và chốt phiếu dự đoán; cấp bậc tính theo tổng Hạt Mầm, từ Hạt Giống Mới Gieo tới Cổ Thụ Thị Trường. Giọt Sương là tài nguyên quý hiếm để đổi quà, chỉ nhận khi vượt Thử thách Thực chiến (Thử Thách Bản Lĩnh Vào Lệnh, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng), tối đa 3 mỗi ngày.",
       },
       {
         title: "Nhiệm vụ hằng ngày",
@@ -236,7 +236,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
       },
       {
         title: "Đổi quà",
-        body: "Đổi Giọt Sương lấy Gói 5 Kính Lúp Thám Tử (2 giọt) hoặc Huy Hiệu Nhà Tạo Lập (10 giọt, một lần); đổi quà không trừ Hạt Mầm. Vật phẩm chỉ dùng trong trò chơi, không đổi ra gói hay tiền.",
+        body: "Đổi Giọt Sương lấy món tiện ích, khung ảnh đại diện, danh hiệu, nền thẻ chia sẻ; bấm vào món để xem thử trước. Đặt một món làm mục tiêu để biết còn thiếu mấy giọt. Món đã đổi nằm trong Túi đồ. Đổi quà không trừ Hạt Mầm. Vật phẩm chỉ dùng trong trò chơi và giải đấu, không đổi ra gói hay tiền.",
       },
       {
         title: "Thi đấu",
