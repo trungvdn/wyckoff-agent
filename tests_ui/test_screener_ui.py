@@ -1,8 +1,12 @@
 """Lọc cổ phiếu `/loc-co-phieu` (docs/screener.md): phễu (kéo, gõ, phím), thêm điều kiện, bộ có sẵn, hoàn tác, bộ lọc đã lưu kiểu cũ,
-link chia sẻ, bộ cột, hết mã khớp, điện thoại. Lượt quét là 40 dòng tổng hợp ghi thẳng vào database của phiên test."""
+link chia sẻ, bộ cột, hết mã khớp, điện thoại; lịch sử bộ lọc, xem phiên cũ, xem nhanh, bản đồ, lưới biểu đồ. Ba lượt quét, mỗi lượt 40
+dòng tổng hợp, ghi thẳng vào database của phiên test; nến của ba mã ghi vào thư mục cache tạm."""
 from __future__ import annotations
 
 import re
+import time
+from datetime import date, timedelta
+from pathlib import Path
 from typing import Iterator
 
 import pytest
@@ -10,28 +14,40 @@ from playwright.sync_api import Browser, Page, expect
 
 PATH = "/loc-co-phieu"
 AS_OF = "2026-12-24"
+BEFORE, OLD_RULES = "2026-12-23", "2026-12-22"      # phiên trước cùng bộ quy tắc, phiên trước nữa quét bằng bộ quy tắc cũ
+CANDLES = ("M39", "M38", "M37")
 STAGES = ("Markup", "Accumulation", "Distribution", "Markdown")
 
 
-def _row(i: int) -> dict:
+def _row(i: int, as_of: str = AS_OF, **changed) -> dict:
     """Mã M00 tới M39: GTGD 1 tới 40 tỷ, RS60 từ -20 tới 19, giai đoạn xoay vòng bốn loại; mã chẵn có Spring cách đây i phiên."""
     stage = STAGES[i % 4]
-    return {"symbol": f"M{i:02d}", "as_of": AS_OF, "close": 10.0 + i, "day_pct": (i % 5) - 2.0, "stage": stage, "stage_group": stage,
+    return {"symbol": f"M{i:02d}", "as_of": as_of, "close": 10.0 + i, "day_pct": (i % 5) - 2.0, "stage": stage, "stage_group": stage,
             "stage_status": "confirmed", "phase": "E", "phase_title": "Pha E", "phase_since": "2026-12-01", "phase_age": i,
             "confidence": "trung bình", "confidence_rank": 2, "confirm_pct": None, "invalidate_pct": -5.0, "invalidate_breached": False,
             "events": [{"kind": "Spring", "date": AS_OF, "status": "confirmed", "ago": i}] if i % 2 == 0 else [],
             "range_pos": 50.0, "target_pct": None, "sma_fast_pct": i - 20.0, "sma_slow_pct": i - 20.0, "ema_up": True, "value20": i + 1.0,
-            "vol20": 1e6, "vol_ratio": 1.0, "ret20": 1.0, "ret60": 2.0, "rs20": 0.0, "rs60": i - 20.0, "high52_pct": -10.0}
+            "vol20": 1e6, "vol_ratio": 1.0, "ret20": 1.0, "ret60": 2.0, "rs20": 0.0, "rs60": i - 20.0, "high52_pct": -10.0, **changed}
 
 
 @pytest.fixture(autouse=True)
 def scan(server_env: dict[str, str], accounts) -> Iterator[dict[str, int]]:
     from scripts.seed_demo import PAID_EMAIL
+    from wyckoff.data.cache import cache_path
     from wyckoff.db import open_database
     from wyckoff.scanner import ScanStore
 
     store = ScanStore(open_database(server_env["WYCKOFF_DATABASE_URL"]), PAID_EMAIL, "admin")
-    store.save_scan([_row(i) for i in range(40)], [], started=f"{AS_OF}T15:15:00", finished=f"{AS_OF}T15:16:00", universe=40)
+    # Phiên trước: M09 giao dịch 15 tỷ, M10 5 tỷ. Phiên sau M09 còn 10 tỷ, M10 lên 11 tỷ nên GTGD từ 11 tỷ có M10 mới khớp, M09 không còn.
+    moved = {9: 15.0, 10: 5.0}
+    days = {OLD_RULES: ([_row(i, OLD_RULES) for i in range(35)], "cu"), BEFORE: ([_row(i, BEFORE, value20=moved.get(i, i + 1.0)) for i in range(40)], "moi"),
+            AS_OF: ([_row(i) for i in range(40)], "moi")}
+    for day, (rows, engine) in days.items():
+        store.save_scan(rows, [], started=f"{day}T15:15:00", finished=f"{day}T15:16:00", universe=40, engine=engine)
+    files = [Path(cache_path(server_env["WYCKOFF_CACHE_DIR"], sym)) for sym in CANDLES]
+    for f in files:
+        f.write_text("date,open,high,low,close,volume\n" + "".join(
+            f"{date.fromisoformat(AS_OF) - timedelta(days=n)},{40 - n * .1:.2f},{41 - n * .1:.2f},{39 - n * .1:.2f},{40.5 - n * .1:.2f},{1000 + n}\n" for n in range(30, -1, -1)), encoding="utf-8")
     # Bộ lọc lưu bằng bản trước (mỗi nhóm một trường, điều kiện số một phía)
     old = store.add_filter("Bộ cũ", {"stages": ["Markup"], "statuses": [], "phases": [], "minConfidence": 0, "event": None, "eventWithin": 10,
                                      "phaseChangedWithin": None, "num": {"value20": {"op": ">=", "value": 10}}, "excludeHeld": False})
@@ -39,8 +55,16 @@ def scan(server_env: dict[str, str], accounts) -> Iterator[dict[str, int]]:
     for f in store.filters():
         store.delete_filter(f.id)
     with store._connect(write=True) as c:
-        c.execute("DELETE FROM scan_rows WHERE as_of = ?", (AS_OF,))
-        c.execute("DELETE FROM scans WHERE as_of = ?", (AS_OF,))
+        for day in days:
+            c.execute("DELETE FROM scan_rows WHERE as_of = ?", (day,))
+            c.execute("DELETE FROM scans WHERE as_of = ?", (day,))
+    for f in files:                                         # Windows: server có thể còn đang đọc file của lần gọi cuối
+        for _ in range(40):
+            try:
+                f.unlink()
+                break
+            except PermissionError:
+                time.sleep(.1)
 
 
 def _open(page: Page, query: str = "?dk=value20:11..") -> None:
@@ -141,7 +165,7 @@ def test_them_dieu_kien_va_bo_cot(page: Page) -> None:
     table.get_by_role("button", name=re.compile("^Giá")).click()
     expect(table.locator("tbody tr").first).to_contain_text("M14")
     expect(table.locator("tbody tr").first.locator("td").last).to_have_text("5,0%")                    # cách vô hiệu cùng dấu với bộ lọc
-    expect(page.locator("#results-title")).to_contain_text("xếp theo Giá, cao trước")
+    expect(page.locator("#results-order")).to_have_text("Xếp theo Giá, cao trước")
     page.reload()
     expect(sets.get_by_role("button", name="Wyckoff")).to_have_attribute("aria-pressed", "true")
 
@@ -244,14 +268,175 @@ def test_vuot_doc_tren_bieu_do_khong_doi_bo_loc(browser: Browser, web_url: str, 
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
         for k in range(1, 9):
             cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + dx * k / 8, "y": y + dy * k / 8}]})
+        phone.wait_for_timeout(120)                         # giữ ngón tay rồi mới nhấc: khung không trôi tiếp theo quán tính
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + dx, "y": y + dy}]})
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
     scroller = sheet.locator(".scroll-thin").first
     swipe(0, -150)
     phone.wait_for_function("e => e.scrollTop > 40", arg=scroller.element_handle())
     expect(low).to_have_attribute("aria-valuenow", "-5")
-    scroller.evaluate("e => { e.scrollTop = 0 }")
-    phone.wait_for_timeout(300)
+    # Về đầu và đứng yên 20 khung hình liền, rồi mới vuốt ngang
+    scroller.evaluate("""e => new Promise(done => {
+        let still = 0;
+        const step = () => { if (e.scrollTop) { e.scrollTop = 0; still = 0 } else still += 1; still > 20 ? done() : requestAnimationFrame(step) };
+        step();
+    })""")
     swipe(-40, 0)
     expect(sheet.locator('[data-cond="rs60"]')).not_to_contain_text("còn 25 mã")
     ctx.close()
+
+
+def _view(page: Page, name: str) -> None:
+    page.get_by_role("group", name="Cách xem").get_by_role("button", name=name).click()
+
+
+def test_lich_su_ma_moi_khop_va_xem_phien_cu(page: Page) -> None:
+    _open(page)
+    bars = page.get_by_role("group", name=re.compile("^Số mã khớp bộ lọc qua")).get_by_role("button")
+    expect(bars).to_have_count(3)
+    expect(bars.nth(0)).to_have_accessible_name("Phiên 22/12/2026: 25 mã")                       # điều kiện giá: khác bộ quy tắc vẫn so được
+    expect(bars.nth(1)).to_have_accessible_name("Phiên 23/12/2026: 30 mã")
+    expect(bars.nth(2)).to_have_attribute("aria-pressed", "true")
+    entered, left = (page.get_by_role("list", name=f"Mã {label} so với phiên trước") for label in ("mới khớp", "không còn khớp"))
+    expect(entered).to_have_text("M10")
+    expect(left).to_have_text("M09")
+    page.locator("#screener-table").evaluate("e => e.scrollTo(0, 1e6)")
+    expect(page.locator('#screener-table [data-symbol="M10"]')).to_contain_text("mới")
+
+    # Mã không còn khớp vẫn xem được, ghi rõ điều kiện nào không đạt
+    chip = left.get_by_role("button", name="M09")
+    chip.focus()
+    page.keyboard.press("Enter")
+    quick = page.locator("#quick-view")
+    expect(quick).to_contain_text("Không đạt:")
+    expect(page.locator("#quick-title")).to_be_focused()
+    page.keyboard.press("ArrowDown")                        # mã ngoài danh sách: không nhảy sang mã đầu
+    expect(page.locator("#quick-title")).to_contain_text("M09")
+    page.keyboard.press("Escape")
+    expect(quick).to_have_count(0)
+    expect(chip).to_be_focused()
+
+    # Phiên cũ: danh sách, số mã, giá trị đều của phiên đó
+    bars.nth(1).click()
+    expect(page.get_by_text("Đang xem danh sách của phiên 23/12/2026.")).to_be_visible()
+    _count(page, 30)
+    expect(page.locator('#screener-table [data-symbol="M10"]')).to_have_count(0)
+    expect(page.locator('#screener-table [data-symbol="M09"]')).to_have_count(1)
+    bars.nth(0).click()
+    _count(page, 25)
+    expect(page.get_by_text("Chưa có phiên quét trước đó để so mã mới khớp.")).to_be_visible()
+    page.get_by_role("button", name="Về phiên mới nhất").click()
+    _count(page, 30)
+
+    # Điều kiện Wyckoff: không so qua hai bộ quy tắc, cột cũ ghi rõ
+    _open(page, "?dk=stage_group:Markup")
+    expect(bars.nth(0)).to_have_accessible_name(re.compile("quy tắc Wyckoff cũ$"))
+    expect(bars.nth(1)).not_to_have_accessible_name(re.compile("quy tắc"))
+    bars.nth(1).click()
+    expect(page.get_by_text("quét bằng hai bộ quy tắc Wyckoff khác nhau")).to_be_visible()
+
+
+def test_loi_tai_lich_su_va_phien_cu_co_thu_lai(page: Page) -> None:
+    broken = {"on": True}
+    page.route(re.compile(r"/api/scan(/history|\?as_of=.*)$"), lambda route: route.fulfill(status=500, json={}) if broken["on"] else route.fallback())
+    _open(page)
+    _count(page, 30)
+    expect(page.get_by_text("Không tải được số mã khớp của các phiên trước.")).to_be_visible()
+    broken["on"] = False
+    page.get_by_role("button", name="Thử lại").click()
+    bars = page.get_by_role("group", name=re.compile("^Số mã khớp bộ lọc qua")).get_by_role("button")
+    expect(bars).to_have_count(3)
+    broken["on"] = True
+    bars.nth(0).click()
+    expect(page.get_by_text("Không tải được danh sách phiên 22/12/2026.")).to_be_visible()
+    _count(page, 30)                                                                                   # giữ danh sách đang xem
+    broken["on"] = False
+    page.get_by_role("button", name="Thử lại").click()
+    _count(page, 25)
+
+
+def test_xem_nhanh_chuot_va_phim(page: Page) -> None:
+    _open(page)
+    table, quick, title = page.locator("#screener-table"), page.locator("#quick-view"), page.locator("#quick-title")
+    table.locator("tbody tr").nth(0).click(position={"x": 420, "y": 20})
+    expect(title).to_contain_text("M39")
+    expect(quick.get_by_role("img", name="Nến ngày M39, 31 phiên tới 24/12/2026")).to_be_visible()
+    page.keyboard.press("ArrowDown")
+    expect(title).to_contain_text("M38")
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowUp")                          # đang ở mã đầu
+    expect(title).to_contain_text("M39")
+    page.keyboard.press("Escape")
+    expect(quick).to_have_count(0)
+
+    # Bàn phím: Enter ở tên mã đưa focus vào khung, đóng thì focus về hàng của mã đang xem
+    table.get_by_role("link", name=re.compile("^M38")).focus()
+    page.keyboard.press("Enter")
+    expect(title).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(title).to_contain_text("M37")
+    page.keyboard.press("Escape")
+    expect(table.get_by_role("link", name=re.compile("^M37"))).to_be_focused()
+    table.get_by_role("link", name=re.compile("^M37")).click()
+    quick.get_by_role("link", name="Hồ sơ Wyckoff").click()
+    page.wait_for_url(re.compile("/co-phieu/M37/ho-so"))
+
+
+def test_ban_do_khoanh_vung_va_luoi(page: Page) -> None:
+    _open(page)
+    _view(page, "Bản đồ")
+    chart = page.get_by_role("img", name=re.compile("^Bản đồ 30 mã khớp trên 40 mã"))
+    expect(chart).to_be_visible()
+    expect(page.locator("[data-dot]")).to_have_count(30)
+    # Khoanh quanh M35 (RS60 15%) tới M39 (19%): lọc theo đúng hai trục, một bước hoàn tác
+    a, b = (page.locator(f'[data-dot="M{n}"]').bounding_box() for n in (35, 39))
+    page.mouse.move(a["x"] - 1, a["y"] + a["height"] + 1)
+    page.mouse.down()
+    page.mouse.move(b["x"], b["y"])
+    page.mouse.move(b["x"] + b["width"] + 1, b["y"] - 1)
+    page.mouse.up()
+    region = page.get_by_role("group", name="Vùng đã khoanh")
+    n = int(re.match(r"\d+", region.inner_text())[0])
+    assert 4 <= n <= 7
+    expect(region).to_contain_text(re.compile("RS 60 từ"))
+    page.keyboard.press("Escape")
+    expect(region).to_have_count(0)
+    _count(page, 30)
+    page.mouse.move(a["x"] - 1, a["y"] + a["height"] + 1)
+    page.mouse.down()
+    page.mouse.move(b["x"] + b["width"] + 1, b["y"] - 1)
+    page.mouse.up()
+    region.get_by_role("button", name="Lọc theo vùng này").click()
+    _count(page, n)
+    expect(_card(page, "rs60")).to_have_count(1)
+    expect(_card(page, "sma_fast_pct")).to_have_count(1)
+    page.get_by_role("button", name="Hoàn tác").click()
+    _count(page, 30)
+    dot = page.locator('[data-dot="M30"]').bounding_box()
+    page.mouse.click(dot["x"] + dot["width"] / 2, dot["y"] + dot["height"] / 2)
+    expect(page.locator("#quick-title")).to_contain_text("M30")
+    page.keyboard.press("Escape")
+
+    _view(page, "Biểu đồ")
+    cells = page.locator("[data-results] [data-symbol]")
+    expect(cells).to_have_count(30)
+    expect(cells.first.locator("svg")).to_have_count(1)
+    cells.nth(1).get_by_role("button").click()
+    expect(page.locator("#quick-title")).to_contain_text("M38")
+    page.reload()                                           # cách xem được nhớ
+    expect(cells).to_have_count(30)
+
+
+def test_dien_thoai_xem_nhanh_va_ba_cach_xem(page: Page) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    _open(page)
+    page.locator('li[data-symbol="M38"]').get_by_role("link").click()
+    quick = page.get_by_role("dialog", name=re.compile("^M38"))
+    expect(quick).to_be_visible()
+    quick.get_by_role("button", name="Mã sau trong danh sách").click()
+    page.get_by_role("dialog", name=re.compile("^M37")).get_by_role("button", name="Đóng xem nhanh").click()
+    expect(page.locator("#quick-view")).to_have_count(0)
+    for name in ("Bản đồ", "Biểu đồ", "Bảng"):
+        _view(page, name)
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), name

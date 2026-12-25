@@ -1640,6 +1640,37 @@ export interface ScanData {
   sectors: { id: string; label: string }[];
 }
 
+/** GET /api/scan/history (wyckoff/scan_history.py): số dùng để lọc của các lượt quét gần nhất, dạng cột; giải nén ở lib/screenerHistory.ts */
+export interface ScanHistoryData {
+  symbols: string[];
+  /** Theo thứ tự `symbols` */
+  exchange: (string | null)[];
+  sector: string[];
+  /** Chữ của các cột chữ và loại sự kiện: trong `sessions` chỉ có số thứ tự */
+  words: string[];
+  /** Cũ trước mới sau */
+  sessions: {
+    as_of: string;
+    /** Số thứ tự bộ quy tắc Wyckoff của lượt quét; null là lượt cũ không ghi lại */
+    rules: number | null;
+    /** Mã thứ i của phiên là `symbols[at[i]]` */
+    at: number[];
+    cols: Record<string, (number | null)[]>;
+    /** Mỗi sự kiện: [loại trong `words`, số phiên trước, 1 là đã xác nhận] */
+    events: [number, number, number][][];
+  }[];
+}
+
+/** Nến ngày dạng cột của một mã (GET /api/scan/candles), cũ trước mới sau; giá nghìn đồng */
+export interface ScanCandles {
+  t: string[];
+  o: number[];
+  h: number[];
+  l: number[];
+  c: number[];
+  v: number[];
+}
+
 // Khóa học (wyckoff/course.py)
 export type SlideKind = "title" | "bullets" | "flow" | "compare" | "quote" | "schematic" | "summary";
 export type SlideSource = "llm" | "template";

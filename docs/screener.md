@@ -109,6 +109,19 @@ Sáu bộ để bắt đầu nhanh (`PRESETS` trong `web/lib/screener.ts`), đ�
 - Bộ lọc lưu dạng `{"v": 2, "conds": [...]}`. Bộ lưu trước 25/12/2026 (mỗi nhóm một trường, điều kiện số một phía) được đổi lúc đọc bằng `normalizeFilters` và cho đúng danh sách mã như trước; database chỉ đổi khi người dùng bấm Cập nhật.
 - Link chia sẻ có dạng `/loc-co-phieu?dk=value20:5..;stage_group:Markup;event:Spring@5!`. Dấu `!` là chỉ sự kiện đã xác nhận. Link chỉ chứa điều kiện, không có danh sách theo dõi hay mã đang giữ của người gửi. Phần không hợp lệ bị bỏ qua.
 
+## Lịch sử bộ lọc
+
+Trang chạy bộ lọc đang mở trên tối đa 30 phiên quét gần nhất để trả lời ba câu: mỗi phiên có bao nhiêu mã khớp, mã nào mới khớp, mã nào không còn khớp so với phiên quét liền trước.
+
+- **Số liệu của từng phiên:** `/api/scan/history` trả các trường mà điều kiện lọc cần, lấy từ lượt quét đã lưu của phiên đó. Vốn hóa và GTGD trên vốn hóa dùng số cổ phiếu lưu hành hiện nay nhân giá của phiên đó.
+- **Danh sách riêng:** điều kiện Chỉ mã đang theo dõi, Bỏ mã đang giữ dùng danh sách hiện tại của tài khoản cho mọi phiên.
+- **Hai bộ quy tắc:** lượt quét ghi `engine_id` của bộ quy tắc Wyckoff. Bộ lọc có điều kiện Wyckoff hoặc sự kiện mà hai phiên quét bằng hai bộ quy tắc khác nhau thì trang không so mã mới khớp, và cột của phiên cũ vẽ nét đứt. Điều kiện giá, thanh khoản, quy mô vẫn so được. Lượt quét trước 23/12/2026 không có `engine_id` nên tính là bộ quy tắc cũ.
+- **Phiên không quét:** không có cột. "Phiên trước" là phiên quét liền trước, không nhất thiết là phiên giao dịch liền trước.
+- **Phiên cũ có ít mã hơn:** trước 30/11/2026 mỗi lượt chỉ quét khoảng 316 mã, nên số mã khớp thấp hơn một phần vì vậy.
+- **Xem phiên cũ:** bấm một cột thì danh sách, phễu, bộ lọc có sẵn, bản đồ và biểu đồ đều chuyển sang phiên đó. Biểu đồ nến cắt tới phiên đó, không thấy giá về sau.
+
+Server đệm phản hồi trong RAM và chỉ dựng lại khi có lượt quét mới hoặc file tên, ngành, số cổ phiếu đổi. Đo ngày 24/12/2026 với 26 phiên: 1,19 MB (nén 0,43 MB), 0,31 giây lần đầu, 8 ms các lần sau. Trình duyệt tải phần này sau khi danh sách đã hiện.
+
 ## Giao diện
 
 | Thành phần | Hành vi |
@@ -118,7 +131,12 @@ Sáu bộ để bắt đầu nhanh (`PRESETS` trong `web/lib/screener.ts`), đ�
 | Thêm điều kiện | Hộp chọn theo nhóm hoặc tìm theo tên, không cần dấu. Điều kiện chỉ có số ở một phần các mã thì ghi số mã có dữ liệu |
 | Hoàn tác | 30 bước, nút Hoàn tác hoặc Ctrl+Z, gồm cả lúc đổi sang bộ lọc khác. Một lần kéo là một bước |
 | Lưu bộ lọc | Đặt tên (tối đa 60 ký tự, không trùng). Đang chọn một bộ lọc thì có hai nút: Cập nhật (ghi đè) và Lưu mới |
-| Kết quả | Bốn bộ cột: Tổng quan, Wyckoff, Xu hướng, Thanh khoản (nhớ trên máy). Mặc định xếp theo GTGD giảm dần, cách xếp ghi cạnh số mã khớp; bấm tiêu đề cột để đổi. Từ 5 mã trở xuống thì gợi ý bỏ điều kiện nào để có thêm bao nhiêu mã |
+| Kết quả | Bốn bộ cột: Tổng quan, Wyckoff, Xu hướng, Thanh khoản (nhớ trên máy). Mặc định xếp theo GTGD giảm dần, cách xếp ghi ở thanh cách xem; bấm tiêu đề cột để đổi. Từ 5 mã trở xuống thì gợi ý bỏ điều kiện nào để có thêm bao nhiêu mã |
+| Lịch sử bộ lọc | Mỗi cột là số mã khớp ở một phiên quét, bấm để xem danh sách phiên đó, phím ← → để qua phiên khác. Bên cạnh là mã Mới khớp và Không còn khớp; mã mới có nhãn "mới" trong bảng. Khung hẹp hiện các phiên gần nhất, hai nút ở hai đầu và phím Home, End tới các phiên còn lại ([cách tính](#lịch-sử-bộ-lọc)) |
+| Cách xem | Bảng, Bản đồ, Biểu đồ; nhớ trên máy |
+| Xem nhanh | Bấm một dòng, một chấm hoặc một ô để mở; Ctrl+bấm vẫn mở trang của mã. Có nến 90 phiên kèm sự kiện, mức xác nhận, mức vô hiệu; từng điều kiện của bộ lọc đạt hay không; link sang Hồ sơ Wyckoff, Cơ bản, Thử nắm giữ, Đặt lệnh. Phím ↑ ↓ qua mã khác, Esc đóng. Từ 1081px là ngăn bên phải, hẹp hơn là hộp thoại. Không có vùng mua hay cắt lỗ của hệ thống |
+| Bản đồ | Mỗi chấm là một mã theo hai điều kiện số chọn ở hai trục. Mã khớp có màu giai đoạn, cỡ theo GTGD; mã không khớp là chấm mờ. Kéo chuột để khoanh vùng rồi lọc theo vùng đó, hoàn tác được. Trên cảm ứng, vuốt là cuộn trang nên chỉ chạm để chọn mã. Mã vượt thang của trục nằm ở mép |
+| Biểu đồ | Lưới nến 70 phiên gần nhất của các mã trong trang kết quả |
 | Dữ liệu cũ | Mã có phiên cuối cũ hơn phiên quét ghi "đến dd/mm" cạnh mã, đầu trang ghi tổng số mã như vậy |
 | Màn hình hẹp hơn 1081px | Phễu mở dạng hộp thoại (toàn màn hình trên điện thoại), nút "Xem N mã" ở đáy; điều kiện đang dùng thành một hàng vuốt ngang. Điện thoại: danh sách mỗi mã hai dòng, chọn cách xếp bằng ô chọn |
 
@@ -128,6 +146,8 @@ Sáu bộ để bắt đầu nhanh (`PRESETS` trong `web/lib/screener.ts`), đ�
 |---|---|---|
 | GET | `/api/scan?as_of=` | Lượt quét (mặc định mới nhất): `rows` có cờ `held` và phần mô tả (dưới), `sectors`, `failed`, `sessions`, `held`, `job`, `notices` |
 | POST | `/api/scan` | `{confirm: true}`: bắt đầu quét nền; 409 nếu đang có lượt chạy |
+| GET | `/api/scan/history` | Tối đa 30 phiên quét gần nhất, dạng cột: các trường mà bộ lọc cần, `rules` là `engine_id` của từng phiên |
+| GET | `/api/scan/candles?symbols=HPG,FPT&as_of=` | 90 nến ngày tới hết phiên `as_of` của tối đa 100 mã, dạng cột `t`, `o`, `h`, `l`, `c`, `v` |
 | GET | `/api/scan/status` | Tiến độ: `running`, `done`, `total`, `current`, `waiting`, `eta_s`, `failed`, `stopped`, `error` |
 | POST | `/api/scan/stop` | Dừng lượt đang chạy; 409 nếu không có |
 | GET, POST | `/api/filters` | Danh sách bộ lọc; thêm `{name, filters}` (409 nếu trùng tên) |
@@ -135,11 +155,10 @@ Sáu bộ để bắt đầu nhanh (`PRESETS` trong `web/lib/screener.ts`), đ�
 
 `rows` được ghép thêm lúc trả API (`wyckoff/scan_listing.py`), không lưu trong lượt quét và không cần quét lại: `name`, `exchange`, `sector`, `cap` (tỷ đồng), `turnover_pct`, `low52`, `high52`, `spark` (đóng cửa 60 phiên quy về mức 0–100). Giá chỉ đọc tới phiên của dòng đó, nên xem lại lượt quét cũ không thấy giá về sau. Phần này nằm ngoài `scanner.py` vì sửa file đó làm đổi `engine_id` và hai lượt quét không so được với nhau.
 
-Mã nguồn: `wyckoff/scanner.py` (dòng quét, lưu trữ, job), `scan_runner` trong `wyckoff/web/store.py`, `web/lib/screener.ts` (danh mục điều kiện, phễu, link, sắp xếp), `web/lib/screenerText.ts` (chữ hiển thị), `web/components/screener/`. Test: `tests/test_scanner.py`, `tests/test_scan_listing.py`, `web/lib/screener.test.mjs`, `tests_ui/test_screener_ui.py`.
+Mã nguồn: `wyckoff/scanner.py` (dòng quét, lưu trữ, job), `scan_runner` trong `wyckoff/web/store.py`, `wyckoff/scan_history.py` (lịch sử lượt quét, nến), `web/lib/screener.ts` (danh mục điều kiện, phễu, link, sắp xếp), `web/lib/screenerHistory.ts` (đếm từng phiên, mã mới khớp, đặt nhãn bản đồ), `web/lib/screenerText.ts` (chữ hiển thị), `web/components/screener/`. Test: `tests/test_scanner.py`, `tests/test_scan_listing.py`, `tests/test_scan_history.py`, `web/lib/screener.test.mjs`, `web/lib/screenerHistory.test.mjs`, `tests_ui/test_screener_ui.py`.
 
 ## Chưa làm
 
 - Kiểm thử bộ lọc: kết quả lịch sử của mỗi bộ lọc so với nền (#15).
-- Giai đoạn 2 của #109: số mã khớp qua từng phiên quét, mã mới khớp và không còn khớp, xem lại danh sách phiên cũ, xem nhanh một mã, bản đồ điểm, lưới biểu đồ.
 - Giai đoạn 3 của #109: báo chuông khi bộ lọc đã lưu có mã mới khớp, xuất CSV.
 - Lịch quét trên VPS (cần server tự có dữ liệu giá).

@@ -1,6 +1,6 @@
 // Chữ hiển thị của điều kiện lọc: thẻ điều kiện, hộp lưu, gợi ý. Luật lọc ở `screener.ts` (module thuần).
 import { fmtNum2 } from "./format";
-import { FIELDS, isEvent, isRange, isSet, scaleOf, type Cond, type CondId, type RangeField, type RangeId, type Sort } from "./screener";
+import { FIELDS, isEvent, isRange, isSet, numValue, passes, scaleOf, setValue, type Cond, type CondId, type FilterContext, type FilterRow, type RangeField, type RangeId, type Sort } from "./screener";
 
 /** Phần đổi theo dữ liệu: số phiên của hai đường SMA trong cấu hình, tên ngành theo id. */
 export interface TextContext {
@@ -21,6 +21,9 @@ export const fieldValue = (id: RangeId, v: number) => `${fmtNum2(v)}${FIELDS[id]
 const EVENT_LABELS = new Map(FIELDS.event.sides.flatMap((s) => s.options.map((o) => [o.id, o.id.endsWith("(d)") ? `${o.label} phân phối` : o.label] as const)));
 export const eventLabel = (kind: string) => EVENT_LABELS.get(kind) ?? kind;
 
+/** Số của một mã: điều kiện có mốc 0 (so với chỉ số, đường trung bình, thay đổi giá) ghi kèm dấu, "+19,9%". */
+export const signedValue = (id: RangeId, v: number) => `${FIELDS[id].zero && v > 0 ? "+" : ""}${fieldValue(id, v)}`;
+
 /** Một câu ngắn cho một điều kiện: "GTGD TB20 từ 5 tỷ", "Giai đoạn: Markup", "Spring trong 5 phiên". */
 export function condText(c: Cond, t: TextContext): string {
   const name = shortLabel(c.id, t);
@@ -36,6 +39,33 @@ export function condText(c: Cond, t: TextContext): string {
   }
   return name;
 }
+
+/** Giá trị của một mã ở điều kiện đó, cho mục So với bộ lọc: "121,8 tỷ", "Markup", "Spring, 3 phiên trước". */
+export function condValue(r: FilterRow, c: Cond, t: TextContext, ctx: FilterContext): string {
+  if (isRange(c)) {
+    const v = numValue(r, c.id);
+    return v == null ? "không có số" : signedValue(c.id, v);
+  }
+  if (isEvent(c)) {
+    const e = r.events.find((x) => (!c.in.length || c.in.includes(x.kind)) && (!c.confirmed || x.status === "confirmed"));
+    return e ? `${eventLabel(e.kind)}, ${e.ago ? `${e.ago} phiên trước` : "phiên này"}` : "không có trong 60 phiên";
+  }
+  if (isSet(c)) {
+    const id = setValue(r, c.id);
+    return id == null ? "không có" : (c.id === "sector" ? t.sectors.get(id) : FIELDS[c.id].options.find((o) => o.id === id)?.label) ?? "Khác";
+  }
+  if (c.id === "watched") return ctx.watched == null ? "đang tải" : passes(r, c, ctx) ? "đang theo dõi" : "chưa theo dõi";
+  return r.held ? "đang giữ" : "không giữ";
+}
+
+/** Chữ cạnh vạch 0 của bản đồ. */
+const ZERO_TEXT: Partial<Record<RangeId, string>> = {
+  rs20: "ngang VN-Index", rs60: "ngang VN-Index", sma_fast_pct: "đúng SMA50", sma_slow_pct: "đúng SMA200", day_pct: "đứng giá",
+  ret20: "không đổi", ret60: "không đổi", invalidate_gap: "chạm mức vô hiệu",
+};
+export const zeroText = (id: RangeId, t: TextContext) => smaText(ZERO_TEXT[id] ?? "", t.sma);
+/** Nhãn vạch chia trục: 20%, 100 */
+export const tickText = (id: RangeId, v: number) => `${fmtNum2(v)}${FIELDS[id].unit === "%" ? "%" : ""}`;
 
 /** Cách xếp danh sách, luôn ghi rõ vì cột đang xếp có thể không nằm trong bộ cột đang xem: xếp theo ["GTGD TB20", "cao"] trước. */
 export function sortText({ key, dir }: Sort, t: TextContext): [by: string, dir: string | null] {

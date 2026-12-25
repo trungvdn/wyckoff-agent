@@ -62,6 +62,7 @@ from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, 
                                rule_label, validate_rule)
 from wyckoff.export_csv import closed_csv, forward_csv, holdings_csv
 from wyckoff.reading_plans import PLAN_MAX, PlanLimit, ReadingPlanStore, plan_state
+from wyckoff.scan_history import MAX_CANDLE_SYMBOLS, HistoryCache, candles
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore, engine_id
 from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
@@ -3848,6 +3849,25 @@ def create_app(settings: Settings | None = None,
         rows = describe_rows(({**r, "held": r["symbol"] in held_symbols} for r in data["rows"]), settings.cache_dir, symbol_names,
                              sectors, fundamentals.load_cache(settings.cache_dir))
         return {**base, **{k: v for k, v in data.items() if k != "engine"}, "rows": rows, "sectors": sector_options(rows, sectors)}
+
+    scan_histories = HistoryCache(scans)
+
+    @app.get("/api/scan/history")
+    def scan_history() -> Response:
+        """Số liệu dùng để lọc của các lượt quét gần nhất (wyckoff/scan_history.py): trình duyệt tự đếm số mã khớp từng phiên, tìm mã
+        mới khớp. Dùng chung cho mọi người dùng, không có dữ liệu riêng."""
+        from wyckoff.market_breadth import load_sectors
+
+        return Response(scan_histories.json(symbol_names, load_sectors(), fundamentals.load_cache(settings.cache_dir)), media_type="application/json")
+
+    @app.get("/api/scan/candles")
+    def scan_candles(symbols: str = Query(max_length=1200), as_of: date | None = None) -> dict[str, Any]:
+        """Nến ngày cho khung xem nhanh và lưới biểu đồ, tới hết phiên `as_of` (mặc định phiên quét mới nhất). `symbols` ngăn bằng dấu phẩy."""
+        wanted = list(dict.fromkeys(_symbol(s) for s in symbols.split(",") if s.strip()))
+        if not 0 < len(wanted) <= MAX_CANDLE_SYMBOLS:
+            raise HTTPException(422, f"Mỗi lần tải nến cho 1 tới {MAX_CANDLE_SYMBOLS} mã.")
+        day = as_of.isoformat() if as_of else next(iter(scans.sessions()), None)
+        return {"as_of": day, "candles": candles(settings.cache_dir, wanted, day) if day else {}}
 
     @app.get("/api/wyckoff/overview")
     def wyckoff_overview() -> dict[str, Any]:

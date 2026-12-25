@@ -15,7 +15,7 @@ import type { ScanRow } from "@/lib/types";
 import { STAGE_DOT } from "./stageDot";
 
 const NONE = <span className="text-faint">—</span>;
-const tone = (x: number | null) => (x == null ? "text-faint" : x >= 0.05 ? "text-pos" : x <= -0.05 ? "text-neg" : "text-ref");
+export const tone = (x: number | null) => (x == null ? "text-faint" : x >= 0.05 ? "text-pos" : x <= -0.05 ? "text-neg" : "text-ref");
 const Pct = ({ x }: { x: number | null }) => <span className={tone(x)}>{fmtPct(x)}</span>;
 
 /** % tô nền đậm dần theo độ lớn (tới `cap` là đậm nhất); chữ giữ màu thường để đọc được trên mọi nền. */
@@ -85,9 +85,34 @@ function Bar({ share, max, children }: { share: number; max: number; children: R
 const TWO = "leading-[1.32]";
 const SUB = "block text-xs text-muted";
 
-function phaseLine(r: ScanRow) {
+export function phaseLine(r: ScanRow) {
   return r.phase_since && r.phase && "ABCDE".includes(r.phase) ? `${r.phase_title}, từ ${fmtDateShort(r.phase_since)}` : r.phase_title;
 }
+/** Mã khớp ở phiên này, không khớp ở phiên trước */
+export const FreshTag = () => <span className="rounded border border-attn/35 bg-attn-soft px-1 text-2xs leading-[14px] font-medium text-attn">mới</span>;
+
+interface OpenProps {
+  /** Mã mới khớp so với phiên trước */
+  fresh: ReadonlySet<string>;
+  /** Mã đang mở khung xem nhanh */
+  selected: string | null;
+  /** `keyboard`: mở bằng bàn phím thì khung nhận focus */
+  onOpen: (symbol: string, keyboard: boolean) => void;
+}
+/** Bấm thường mở khung xem nhanh; Ctrl, Shift hay nút giữa vẫn mở trang của mã như liên kết. */
+function OpenLink({ symbol, selected, onOpen, className, children }: { symbol: string; selected: boolean; onOpen: OpenProps["onOpen"]; className: string; children: ReactNode }) {
+  return (
+    <Link href={symbolHref(symbol)} aria-expanded={selected} aria-controls="quick-view" className={className}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        onOpen(symbol, e.detail === 0);
+      }}>
+      {children}
+    </Link>
+  );
+}
+
 function StageName({ r }: { r: ScanRow }) {
   return (
     <span className="flex items-center gap-[7px]">
@@ -181,7 +206,7 @@ function HeadTip({ label, tip, end }: { label: string; tip: string; end: boolean
 }
 
 /** `star`: nút Theo dõi (#43) của một mã. `className`: kích thước khung cuộn (bảng tự cuộn trong khung). */
-export function ResultsTable({ rows, asOf, set, sort, onSort, text, star, className }: {
+export function ResultsTable({ rows, asOf, set, sort, onSort, text, star, fresh, selected, onOpen, className }: OpenProps & {
   rows: ScanRow[];
   asOf: string;
   set: ColumnSet;
@@ -193,10 +218,10 @@ export function ResultsTable({ rows, asOf, set, sort, onSort, text, star, classN
 }) {
   const cols: Col[] = [{ key: "symbol", label: "Mã", cell: () => null }, ...(COLUMN_SETS.find((s) => s.id === set) ?? COLUMN_SETS[0]).cols];
   const TD = "h-[46px] border-b border-line px-[9px] align-middle whitespace-nowrap wide:max-[1479px]:px-[7px]";
-  // Ô ghim trái cần nền riêng (cùng màu hàng khi rê chuột) để chữ cột khác không lộ qua khi cuộn ngang
-  const STICKY = "sticky left-0 z-[1] bg-surface group-hover:bg-raised";
+  // Ô ghim trái cần nền riêng (cùng màu hàng) để chữ cột khác không lộ qua khi cuộn ngang
+  const STICKY = "sticky left-0 z-[1]";
   return (
-    <div id="screener-table" className={cx("relative overflow-auto overscroll-contain scroll-thin max-sm:hidden", className)}>
+    <div id="screener-table" data-results className={cx("relative overflow-auto overscroll-contain scroll-thin max-sm:hidden", className)}>
       <table className="w-full border-separate border-spacing-0 text-[13px] tabular-nums">
         <thead className="sticky top-0 z-[2]">
           <tr className="text-left">
@@ -227,18 +252,22 @@ export function ResultsTable({ rows, asOf, set, sort, onSort, text, star, classN
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.symbol} className="group transition-colors hover:bg-raised">
-              <th scope="row" className={cx(TD, STICKY, "pl-2! text-left font-normal")}>
+            // Bấm chỗ nào trên hàng cũng mở xem nhanh; bàn phím dùng liên kết ở cột Mã
+            <tr key={r.symbol} data-symbol={r.symbol} onClick={(e) => { if (!(e.target as Element).closest("a, button")) onOpen(r.symbol, false); }}
+              className={cx("group scroll-mt-9 cursor-pointer transition-colors", r.symbol === selected ? "bg-attn-row" : "hover:bg-raised")}>
+              <th scope="row" className={cx(TD, STICKY, r.symbol === selected ? "bg-attn-row" : "bg-surface group-hover:bg-raised", "pl-2! text-left font-normal")}>
+                {r.symbol === selected && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-attn" />}
                 <div className="flex items-center gap-1">
                   {star(r.symbol, true)}
-                  <Link href={symbolHref(r.symbol)} className={cx("group/s block min-w-0 rounded focus-visible:outline-2 focus-visible:outline-attn", TWO)}>
+                  <OpenLink symbol={r.symbol} selected={r.symbol === selected} onOpen={onOpen} className={cx("group/s block min-w-0 rounded focus-visible:outline-2 focus-visible:outline-attn", TWO)}>
                     <span className="flex items-center gap-1.5">
                       <b className="text-sm font-semibold text-fg group-hover/s:underline group-hover/s:underline-offset-[3px]">{r.symbol}</b>
+                      {fresh.has(r.symbol) && <FreshTag />}
                       {r.held && <span className="rounded bg-raised px-1 text-2xs leading-4 text-fg-2 group-hover:bg-surface">đang giữ</span>}
                       {r.as_of < asOf && <span className="text-2xs text-event" title={`Giá của mã này mới có tới phiên ${fmtDate(r.as_of)}`}>đến {fmtDateShort(r.as_of)}</span>}
                     </span>
                     <span className="block w-[142px] truncate text-xs text-muted wide:max-[1479px]:w-[128px] wide:max-[1359px]:w-[112px]" title={r.name ?? undefined}>{shortName(r.name) || "Chưa có tên công ty"}</span>
-                  </Link>
+                  </OpenLink>
                 </div>
               </th>
               {cols.slice(1).map((c, i) => <td key={c.label} className={cx(TD, c.right && "text-right", i === cols.length - 2 && "pr-4!")}>{c.cell(r, text)}</td>)}
@@ -262,16 +291,17 @@ export function ResultsTableSkeleton({ rows = 12 }: { rows?: number }) {
   );
 }
 
-/** Điện thoại: mỗi mã hai dòng, bấm cả dòng để mở trang mã; nút Theo dõi là vùng chạm riêng. */
-export function ResultList({ rows, asOf, star }: { rows: ScanRow[]; asOf: string; star: (symbol: string) => ReactNode }) {
+/** Điện thoại: mỗi mã hai dòng, bấm cả dòng để xem nhanh; nút Theo dõi là vùng chạm riêng. */
+export function ResultList({ rows, asOf, star, fresh, selected, onOpen }: OpenProps & { rows: ScanRow[]; asOf: string; star: (symbol: string) => ReactNode }) {
   return (
     <ul className="m-0 list-none p-0 sm:hidden">
       {rows.map((r) => (
-        <li key={r.symbol} className="flex items-center border-b border-line last:border-b-0">
-          <Link href={symbolHref(r.symbol)} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-x-2.5 gap-y-1 py-2.5 pl-3.5 text-[13px] text-fg tabular-nums">
+        <li key={r.symbol} data-symbol={r.symbol} className="flex items-center border-b border-line last:border-b-0">
+          <OpenLink symbol={r.symbol} selected={r.symbol === selected} onOpen={onOpen} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-x-2.5 gap-y-1 py-2.5 pl-3.5 text-[13px] text-fg tabular-nums">
             <span className={cx("min-w-0", TWO)}>
               <span className="flex items-center gap-1.5">
                 <b className="text-[15px] font-semibold">{r.symbol}</b>
+                {fresh.has(r.symbol) && <FreshTag />}
                 {r.held && <span className="rounded bg-raised px-1 text-2xs leading-4 text-fg-2">đang giữ</span>}
                 {r.as_of < asOf && <span className="text-2xs whitespace-nowrap text-event">đến {fmtDateShort(r.as_of)}</span>}
               </span>
@@ -283,7 +313,7 @@ export function ResultList({ rows, asOf, star }: { rows: ScanRow[]; asOf: string
               <span className="min-w-0"><StageName r={r} /></span>
               <span className="flex-none">GTGD {fmtDec1(r.value20)} tỷ</span>
             </span>
-          </Link>
+          </OpenLink>
           {star(r.symbol)}
         </li>
       ))}
