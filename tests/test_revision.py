@@ -604,6 +604,116 @@ def test_spring_test_xuyen_ho_tro_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
+# --------------------------------------------------------- Spring theo quy tắc chặt (`spring_strict`, #107, docs/h10-preregistration.md)
+
+def _strict_cfg(on: bool = True) -> Config:
+    cfg = _spring_cfg(True)
+    return replace(cfg, revision=replace(cfg.revision, spring_strict=on, spring_new_low_restart=True))
+
+
+def _strict(after: list[float], on: bool = True, volumes: dict[int, float] | None = None, bars: dict[int, dict[str, float]] | None = None,
+            prior_wick: float | None = None):
+    """Range 20–22 rồi cú xuyên `after`. `volumes`, `bars`: vị trí trong `after` -> bội số volume, giá trị nến ghi đè.
+    `prior_wick`: low của một phiên lúc range hình thành. Trả về (frame, kết quả, mốc phiên đầu của `after`, các Spring)."""
+    b = len(_RANGE_HEAD)
+    df = _frame(_RANGE_HEAD + after, overrides={b + i: m for i, m in (volumes or {}).items()})
+    for i, cols in (bars or {}).items():
+        for k, v in cols.items():
+            df.loc[df.index[b + i], k] = v
+    if prior_wick is not None:
+        df.loc[df.index[28], "low"] = prior_wick
+    res = analyze(df, _strict_cfg(on))
+    found = sorted((e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SPRING and e.idx >= b), key=lambda e: e.idx)
+    return df, res, b, found
+
+
+def test_spring_strict_mac_dinh_tat_va_h10_la_v3_cong_khoa_nay() -> None:
+    assert not Config().revision.spring_strict and not load_config("config/default.yaml").revision.spring_strict
+    assert load_config("config/h10.yaml").revision.spring_strict
+
+
+def test_spring_strict_khong_xac_nhan_ngay_phien_lay_lai_ho_tro() -> None:
+    """Phiên lấy lại hỗ trợ là phiên cầu mạnh: quy tắc cũ xác nhận ngay; quy tắc chặt chờ phiên sau close vượt high phiên đó."""
+    after = [19.7, 19.7, 19.7, 20.4, 20.4, 20.7]
+    _, _, b, (old,) = _strict(after, on=False, volumes={3: 3.0})
+    assert old.confirmed_idx == b + 3
+    _, res, b, (sp,) = _strict(after, volumes={3: 3.0})
+    assert sp.confirmed_idx == b + 5 and "close vượt high 20,45" in sp.details["confirmation"]
+    assert sp.history[0].status == EventStatus.CANDIDATE and res.revision.status_of(sp) == CONFIRMED
+    assert sp.details["recovery_date"] == f"{res.df.index[b + 3]:%Y-%m-%d}"
+    # Dừng ở phiên lấy lại hỗ trợ: còn là ứng viên
+    _, res, _, (sp,) = _strict(after[:4], volumes={3: 3.0})
+    assert res.revision.status_of(sp) == POTENTIAL
+
+
+def test_spring_strict_xac_nhan_bang_phien_cau_sau_phien_lay_lai() -> None:
+    _, _, b, (sp,) = _strict([19.7, 19.7, 20.3, 20.15, 20.32], volumes={4: 3.0})
+    assert sp.confirmed_idx == b + 4 and sp.details["confirmation"] == "phiên demand trên hỗ trợ"
+
+
+def test_spring_strict_can_thung_day_cu_cua_range() -> None:
+    """Hỗ trợ theo close là 20 nhưng range từng có râu tới 19,3: cú xuyên tới 19,65 chưa thủng đáy cũ nên không phải Spring."""
+    after = [19.7, 19.7, 19.7, 20.4, 20.7, 20.8]
+    _, _, _, old = _strict(after, on=False, prior_wick=19.3)
+    assert len(old) == 1
+    _, _, _, found = _strict(after, prior_wick=19.3)
+    assert not found
+    # Cùng cú xuyên, một phiên xuống 19,0: đã thủng đáy cũ
+    _, _, b, (sp,) = _strict(after, prior_wick=19.3, bars={1: {"low": 19.0}})
+    assert sp.idx == b + 1 and sp.details["prior_low"] == 19.3 and sp.details["undercut_atr"] > 0
+
+
+def test_spring_strict_phien_cung_manh_chi_xac_nhan_bang_test() -> None:
+    """Phiên xuyên volume 3 lần, biên độ rộng, đóng cửa sát đáy: phiên cầu và close vượt high không đủ, cần Test."""
+    supply = {0: {"open": 20.6, "high": 20.6}}
+    no_test = [19.3, 19.4, 20.3, 20.5, 20.8, 21.0]
+    _, res, _, (sp,) = _strict(no_test, volumes={0: 3.0, 4: 3.0}, bars=supply)
+    assert sp.details["supply_bar"] and res.revision.status_of(sp) == POTENTIAL
+    _, _, b, (calm,) = _strict(no_test, volumes={4: 3.0}, bars=supply)      # cùng giá, volume thường: không phải phiên cung mạnh
+    assert not calm.details["supply_bar"] and calm.confirmed_idx == b + 3
+    _, res, b, (sp,) = _strict(no_test + [20.6, 20.1, 20.05], volumes={0: 3.0, 4: 3.0}, bars=supply)
+    assert sp.details["confirmation"].startswith("Test") and res.revision.status_of(sp) == CONFIRMED and sp.confirmed_idx > b + 5
+
+
+def test_spring_strict_dong_cua_lai_duoi_ho_tro_thi_phai_lay_lai_lan_nua() -> None:
+    """Lấy lại hỗ trợ ở phiên 3, phiên 4 đóng cửa lại dưới hỗ trợ (chưa đáy mới), phiên 5 lấy lại, phiên 6 vượt high phiên 5."""
+    df, _, b, (sp,) = _strict([19.4, 19.6, 20.2, 19.8, 20.3, 20.6])
+    assert sp.details["recovery_date"] == f"{df.index[b + 4]:%Y-%m-%d}" and sp.details["recovery_bars"] == 5
+    assert sp.confirmed_idx == b + 5
+    _, _, b, (sp,) = _strict([19.4, 19.6, 20.2] + [19.8] * 14)
+    assert sp.history[-1].status == EventStatus.INVALIDATED and sp.history[-1].idx == b + 14
+    assert "đóng cửa lại dưới hỗ trợ" in sp.history[-1].reason
+
+
+@pytest.mark.parametrize("after, kw", [
+    ([19.7, 19.7, 19.7, 20.4, 20.4, 20.7, 20.8], {"volumes": {3: 3.0}}),
+    ([19.4, 19.6, 20.2, 19.8, 20.3, 20.6, 20.2, 20.1], {}),
+    ([19.3, 19.4, 20.3, 20.5, 20.8, 21.0, 20.6, 20.1, 20.05], {"volumes": {0: 3.0, 4: 3.0}, "bars": {0: {"open": 20.6, "high": 20.6}}}),
+    ([19.7, 19.7, 20.2, 20.2, 19.0, 19.2, 20.3, 20.6], {}),
+])
+def test_spring_strict_khong_look_ahead(after: list[float], kw: dict) -> None:
+    """Sự kiện và trạng thái tại từng phiên khớp lần chạy cắt dữ liệu ở phiên đó. Chỉ so sự kiện theo định nghĩa mới: ứng viên của nhật ký
+    (`detect_spring`) giữ nhãn riêng tới khi nhật ký xác nhận, như trước #107."""
+    df, res, b, _ = _strict(after, **kw)
+    full = res.revision
+    own = {e.event_id for e in full.events + full.candidates}
+    for t in range(b - 1, len(df)):
+        cut = analyze(df.iloc[:t + 1], _strict_cfg()).revision
+        assert {e.event_id for e in cut.events} == {e.event_id for e in full.events if e.confirmed_idx <= t}, t
+        for eid, hist in cut.assessments.items():
+            if eid in own:
+                now = next((v.status for v in reversed(full.assessments[eid]) if v.idx <= t), None)
+                assert now == hist[-1].status, (t, eid)
+
+
+def test_spring_strict_khong_doi_nhat_ky() -> None:
+    """Lớp chỉ ghi nhận: sự kiện, pha và điểm tin cậy của nhật ký giống nhau khi bật và khi tắt."""
+    for df in (make_wyckoff_accumulation(), _strict([19.7, 19.7, 20.3, 20.6])[0]):
+        on, off = analyze(df, _strict_cfg()), analyze(df, _strict_cfg(False))
+        assert [(e.kind, e.idx, e.confirmed_idx) for e in on.events] == [(e.kind, e.idx, e.confirmed_idx) for e in off.events]
+        pd.testing.assert_frame_equal(on.phases.series, off.phases.series)
+
+
 def test_plain_breakdown_is_not_spring() -> None:
     _, found = _dip([19.6, 19.2, 18.8, 18.4, 18.0, 17.6, 17.2])    # đóng cửa gần đáy liên tục, không từ chối giá thấp
     assert not found
