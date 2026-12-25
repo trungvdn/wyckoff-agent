@@ -3831,6 +3831,9 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/scan")
     def scan(as_of: date | None = None) -> dict[str, Any]:
         """Kết quả quét (mặc định phiên mới nhất). Lọc làm ở giao diện; `held` đánh dấu mã đang giữ."""
+        from wyckoff.market_breadth import load_sectors
+        from wyckoff.scan_listing import describe_rows, sector_options
+
         data = scans.scan(as_of.isoformat() if as_of else None)
         if data is None and as_of is not None:
             raise HTTPException(404, f"Không có lượt quét phiên {as_of:%d/%m/%Y}.")
@@ -3839,9 +3842,12 @@ def create_app(settings: Settings | None = None,
         base = {"sessions": scans.sessions(), "held": sorted(held_symbols), "job": scan_job.progress.as_dict(),
                 "notices": notices, "sma_periods": [cfg.market.sma_fast, cfg.market.sma_slow]}
         if data is None:
-            return {**base, "as_of": None, "rows": [], "failed": [], "universe": 0, "finished": None}
-        rows = [{**r, "held": r["symbol"] in held_symbols} for r in data["rows"]]
-        return {**base, **{k: v for k, v in data.items() if k != "engine"}, "rows": rows}
+            return {**base, "as_of": None, "rows": [], "failed": [], "universe": 0, "finished": None, "sectors": []}
+        # Tên, sàn, ngành, vốn hóa, đường giá nhỏ ghép ở đây, không lưu trong lượt quét (wyckoff/scan_listing.py)
+        sectors = load_sectors()
+        rows = describe_rows(({**r, "held": r["symbol"] in held_symbols} for r in data["rows"]), settings.cache_dir, symbol_names,
+                             sectors, fundamentals.load_cache(settings.cache_dir))
+        return {**base, **{k: v for k, v in data.items() if k != "engine"}, "rows": rows, "sectors": sector_options(rows, sectors)}
 
     @app.get("/api/wyckoff/overview")
     def wyckoff_overview() -> dict[str, Any]:

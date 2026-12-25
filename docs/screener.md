@@ -1,6 +1,6 @@
 # Lọc cổ phiếu
 
-Trang `/loc-co-phieu` cho lọc mọi cổ phiếu trong `cache/` theo trạng thái Wyckoff, xu hướng và thanh khoản. Bản mẫu đã duyệt: canvas "Lọc cổ phiếu".
+Trang `/loc-co-phieu` cho lọc mọi cổ phiếu trong `cache/` theo trạng thái Wyckoff, xu hướng, thanh khoản, quy mô và ngành.
 
 Kết quả chỉ mô tả trạng thái theo điều kiện bạn đặt. Trang không xếp hạng và không khuyến nghị: bộ phát hiện range chưa vượt được kiểm định placebo ([H8](h8-investigation.md)).
 
@@ -65,52 +65,81 @@ systemctl list-timers wyckoff-scan.timer                   # lần chạy kế t
 
 ## Điều kiện lọc
 
-Mọi điều kiện kết hợp bằng "và". Nhóm chọn nhiều giá trị (giai đoạn, trạng thái, pha) để trống nghĩa là không lọc.
+Bộ lọc là danh sách điều kiện có thứ tự, kết hợp bằng "và". Mỗi điều kiện lọc tiếp phần còn lại của điều kiện trước, nên trang ghi được số mã còn lại và số mã bị loại sau từng bước. Đổi thứ tự không đổi kết quả cuối.
+
+Có bốn loại điều kiện:
+
+- **Khoảng số:** từ, đến, hoặc cả hai. Mã không có số đó thì bị loại; trang ghi rõ bao nhiêu mã.
+- **Nhóm:** chọn một hay nhiều giá trị. Chưa chọn gì thì chưa loại mã nào.
+- **Sự kiện:** một hay nhiều loại sự kiện trong N phiên gần nhất (1 tới 60), có thể chỉ lấy sự kiện đã xác nhận. Không chọn loại nào nghĩa là sự kiện bất kỳ.
+- **Cờ:** bật là áp dụng.
 
 | Nhóm | Điều kiện | Cách tính |
 |---|---|---|
 | Cấu trúc Wyckoff | Giai đoạn | Đọc từ tên giai đoạn trên trang cổ phiếu. "Initial Accumulation" tính là Accumulation. Tên có "hoặc" (nhiều khả năng) và "Chưa có xu hướng rõ" xếp vào Chưa rõ |
-| | Trạng thái | Đã xác nhận, đang hình thành, tiềm năng, theo đuôi tên giai đoạn |
+| | Trạng thái giai đoạn | Đã xác nhận, đang hình thành, tiềm năng, theo đuôi tên giai đoạn |
 | | Pha | Pha A–E hoặc Vô hiệu của lớp đánh giá lại |
-| | Tin cậy tối thiểu | Mức của điểm tin cậy. "Không áp dụng" chỉ khớp khi chọn Bất kỳ |
-| Sự kiện, thay đổi | Có sự kiện trong N phiên | Sự kiện trong danh sách sự kiện của mã (bỏ sự kiện đã bị bác bỏ), tính theo ngày xảy ra |
-| | Vừa đổi pha trong N phiên | Số phiên từ ngày bắt đầu pha hiện tại |
-| Mức giá, xu hướng | Tới mức xác nhận | % từ giá tới mức xác nhận gần nhất ở trên giá |
-| | Cách mức vô hiệu | % mức vô hiệu cao nhất nằm dưới giá. Âm khi giá đã thủng mức đó |
-| | So với SMA50 | % giá so với SMA50 |
-| | RS 60 phiên | Thay đổi của tỷ số giá cổ phiếu / VN-Index trong 60 phiên, cùng định nghĩa với trang cổ phiếu |
-| Thanh khoản | GTGD TB20 | Trung bình 20 phiên của giá đóng cửa × khối lượng, tỷ đồng |
+| | Độ tin cậy | Thấp, Trung bình, Cao. Mã không chấm tin cậy không khớp mức nào |
+| | Số phiên từ khi vào pha | Đếm từ ngày bắt đầu pha hiện tại |
+| | Còn cách mức xác nhận | % từ giá tới mức xác nhận gần nhất ở trên giá |
+| | Còn cách mức vô hiệu | % mức vô hiệu cao nhất nằm dưới giá. Âm khi giá đã thủng mức đó |
+| | Vị trí trong vùng giá | 0% là ngay hỗ trợ, 100% là ngay kháng cự |
+| Sự kiện | Sự kiện Wyckoff | Sự kiện trong danh sách của mã (bỏ sự kiện đã bị bác bỏ), tính theo ngày xảy ra |
+| So với VN-Index | 20 phiên, 60 phiên | Thay đổi của tỷ số giá cổ phiếu / VN-Index, cùng định nghĩa với trang cổ phiếu |
+| Giá và xu hướng | Trong phiên, 20 phiên, 60 phiên | % thay đổi giá đóng cửa |
+| | So với SMA50, SMA200 | % giá so với đường trung bình; số phiên theo cấu hình đang chạy |
+| | Cách đỉnh 52 tuần | % giá so với đỉnh 250 phiên |
+| Thanh khoản | GTGD trung bình 20 phiên | Trung bình 20 phiên của giá đóng cửa × khối lượng, tỷ đồng |
+| | Khối lượng so với ngày thường | Khối lượng phiên cuối chia trung bình 20 phiên |
+| | GTGD trên vốn hóa | GTGD trung bình 20 phiên chia vốn hóa, % |
+| Quy mô và phân loại | Sàn, Ngành | Sàn ở `config/symbols.csv`, ngành ở `config/sectors.yaml` (như trang Thị trường) |
+| | Vốn hóa | Cổ phiếu lưu hành (`cache/fundamentals.csv`) × giá đóng cửa của lượt quét, tỷ đồng. Ngày 25/12/2026 có số cho 316 trên 407 mã |
 | | Giá | Giá đóng cửa, nghìn đồng |
-| | KL phiên so TB20 | Khối lượng phiên cuối so với trung bình |
-| Danh mục | Bỏ mã đang giữ | Theo danh mục của tài khoản lúc mở trang |
+| Của bạn | Chỉ mã đang theo dõi | Danh sách Theo dõi của tài khoản. Chưa tải được danh sách thì điều kiện chưa áp dụng và trang ghi rõ |
+| | Bỏ mã đang giữ | Danh mục Nắm giữ của tài khoản lúc mở trang |
 
-Mỗi dòng còn có lợi suất 20/60 phiên, RS 20 phiên, so SMA200, EMA ngắn trên EMA dài, vị trí trong range, mục tiêu P&F và khoảng cách tới đỉnh 52 tuần. Các số này có trong API nhưng chưa có điều kiện lọc riêng.
+Chưa lọc được theo P/E, ROE: số liệu báo cáo tài chính chưa phủ đủ các mã đã quét.
+
+### Bộ lọc có sẵn
+
+Sáu bộ để bắt đầu nhanh (`PRESETS` trong `web/lib/screener.ts`), đều kèm GTGD từ 5 tỷ: Tích lũy còn cách mức xác nhận dưới 5%; có Spring trong 5 phiên; mạnh hơn VN-Index và trên SMA50, SMA200; thấp hơn đỉnh 52 tuần dưới 10%; khối lượng từ 2 lần ngày thường; phân phối hoặc tái phân phối. Tên bộ chỉ nói điều kiện, không gợi ý mua bán. Thêm bộ mới cũng phải theo cách này.
+
+### Bộ lọc đã lưu và link
+
+- Bộ lọc lưu dạng `{"v": 2, "conds": [...]}`. Bộ lưu trước 25/12/2026 (mỗi nhóm một trường, điều kiện số một phía) được đổi lúc đọc bằng `normalizeFilters` và cho đúng danh sách mã như trước; database chỉ đổi khi người dùng bấm Cập nhật.
+- Link chia sẻ có dạng `/loc-co-phieu?dk=value20:5..;stage_group:Markup;event:Spring@5!`. Dấu `!` là chỉ sự kiện đã xác nhận. Link chỉ chứa điều kiện, không có danh sách theo dõi hay mã đang giữ của người gửi. Phần không hợp lệ bị bỏ qua.
 
 ## Giao diện
 
 | Thành phần | Hành vi |
 |---|---|
-| Bộ lọc đã lưu | Chọn để nạp điều kiện. Mở trang thì tự chọn bộ lọc đầu tiên theo tên; `?bo-loc=<id>` (link từ trang Hôm nay) mở sẵn bộ lọc đó. Nút thùng rác xóa bộ lọc, có bước xác nhận. Không có bộ lọc mẫu |
-| Lưu bộ lọc | Đặt tên (tối đa 60 ký tự, không trùng). Khi đang chọn một bộ lọc thì có tùy chọn ghi đè |
-| Kết quả | Mặc định xếp theo GTGD giảm dần; bấm tiêu đề cột để đổi. Điện thoại: thẻ, chọn cách xếp bằng ô chọn |
-| Dữ liệu cũ | Mã có phiên cuối cũ hơn phiên quét ghi "dữ liệu đến dd/mm/yyyy" màu hổ phách, cuối bảng ghi tổng số mã như vậy |
-| Màn hình hẹp hơn 1081px | Bảng điều kiện mở dạng hộp thoại (toàn màn hình trên điện thoại), nút "Xem N mã" ở đáy |
+| Bộ lọc đã lưu | Chọn để nạp điều kiện. Mở trang thì tự chọn bộ lọc đầu tiên theo tên, chưa lưu bộ nào thì mở bộ có sẵn "Mạnh hơn VN-Index"; `?bo-loc=<id>` (link từ trang Hôm nay) mở sẵn bộ lọc đó, `?dk=` mở theo link chia sẻ. Đã sửa thì có nhãn Đã sửa, chưa lưu và nút Khôi phục. Nút thùng rác xóa bộ lọc, có bước xác nhận |
+| Phễu điều kiện | Mỗi điều kiện một thẻ. Khoảng số có biểu đồ phân bố của các mã đang đi vào bước đó: kéo hai đầu, dùng phím mũi tên (giữ Shift để đi nhanh, Home, End), hoặc gõ ở ô Từ, Đến. Lựa chọn trong nhóm ghi sẵn số mã. Thu gọn được, nhớ trên máy |
+| Thêm điều kiện | Hộp chọn theo nhóm hoặc tìm theo tên, không cần dấu. Điều kiện chỉ có số ở một phần các mã thì ghi số mã có dữ liệu |
+| Hoàn tác | 30 bước, nút Hoàn tác hoặc Ctrl+Z, gồm cả lúc đổi sang bộ lọc khác. Một lần kéo là một bước |
+| Lưu bộ lọc | Đặt tên (tối đa 60 ký tự, không trùng). Đang chọn một bộ lọc thì có hai nút: Cập nhật (ghi đè) và Lưu mới |
+| Kết quả | Bốn bộ cột: Tổng quan, Wyckoff, Xu hướng, Thanh khoản (nhớ trên máy). Mặc định xếp theo GTGD giảm dần, cách xếp ghi cạnh số mã khớp; bấm tiêu đề cột để đổi. Từ 5 mã trở xuống thì gợi ý bỏ điều kiện nào để có thêm bao nhiêu mã |
+| Dữ liệu cũ | Mã có phiên cuối cũ hơn phiên quét ghi "đến dd/mm" cạnh mã, đầu trang ghi tổng số mã như vậy |
+| Màn hình hẹp hơn 1081px | Phễu mở dạng hộp thoại (toàn màn hình trên điện thoại), nút "Xem N mã" ở đáy; điều kiện đang dùng thành một hàng vuốt ngang. Điện thoại: danh sách mỗi mã hai dòng, chọn cách xếp bằng ô chọn |
 
 ## API
 
 | Method | Path | Trả về |
 |---|---|---|
-| GET | `/api/scan?as_of=` | Lượt quét (mặc định mới nhất): `rows` có cờ `held`, `failed`, `sessions`, `held`, `job`, `notices` |
+| GET | `/api/scan?as_of=` | Lượt quét (mặc định mới nhất): `rows` có cờ `held` và phần mô tả (dưới), `sectors`, `failed`, `sessions`, `held`, `job`, `notices` |
 | POST | `/api/scan` | `{confirm: true}`: bắt đầu quét nền; 409 nếu đang có lượt chạy |
 | GET | `/api/scan/status` | Tiến độ: `running`, `done`, `total`, `current`, `waiting`, `eta_s`, `failed`, `stopped`, `error` |
 | POST | `/api/scan/stop` | Dừng lượt đang chạy; 409 nếu không có |
 | GET, POST | `/api/filters` | Danh sách bộ lọc; thêm `{name, filters}` (409 nếu trùng tên) |
 | PUT, DELETE | `/api/filters/{id}` | Sửa hoặc xóa |
 
-Mã nguồn: `wyckoff/scanner.py` (dòng quét, lưu trữ, job), `scan_runner` trong `wyckoff/web/store.py`, `web/lib/screener.ts` (điều kiện, lọc, sắp xếp), `web/components/screener/`.
+`rows` được ghép thêm lúc trả API (`wyckoff/scan_listing.py`), không lưu trong lượt quét và không cần quét lại: `name`, `exchange`, `sector`, `cap` (tỷ đồng), `turnover_pct`, `low52`, `high52`, `spark` (đóng cửa 60 phiên quy về mức 0–100). Giá chỉ đọc tới phiên của dòng đó, nên xem lại lượt quét cũ không thấy giá về sau. Phần này nằm ngoài `scanner.py` vì sửa file đó làm đổi `engine_id` và hai lượt quét không so được với nhau.
+
+Mã nguồn: `wyckoff/scanner.py` (dòng quét, lưu trữ, job), `scan_runner` trong `wyckoff/web/store.py`, `web/lib/screener.ts` (danh mục điều kiện, phễu, link, sắp xếp), `web/lib/screenerText.ts` (chữ hiển thị), `web/components/screener/`. Test: `tests/test_scanner.py`, `tests/test_scan_listing.py`, `web/lib/screener.test.mjs`, `tests_ui/test_screener_ui.py`.
 
 ## Chưa làm
 
 - Kiểm thử bộ lọc: kết quả lịch sử của mỗi bộ lọc so với nền (#15).
-- Lọc theo lịch sử nhiều phiên (ví dụ "mới khớp bộ lọc hôm nay"), dùng cho trang "Hôm nay" (#17).
+- Giai đoạn 2 của #109: số mã khớp qua từng phiên quét, mã mới khớp và không còn khớp, xem lại danh sách phiên cũ, xem nhanh một mã, bản đồ điểm, lưới biểu đồ.
+- Giai đoạn 3 của #109: báo chuông khi bộ lọc đã lưu có mã mới khớp, xuất CSV.
 - Lịch quét trên VPS (cần server tự có dữ liệu giá).

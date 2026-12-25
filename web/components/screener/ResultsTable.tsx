@@ -1,180 +1,225 @@
 "use client";
 
-// Kết quả lọc: bảng từ 640px trở lên, thẻ trên điện thoại. Chỉ mô tả trạng thái, không xếp hạng.
-// Bảng kiểu screener: hàng tiêu đề ghim, cột Mã ghim khi cuộn ngang, cột đang sắp xếp tô nền nhẹ, tooltip giải thích chỉ số
-// ở tiêu đề cột, badge màu nhẹ cho giai đoạn, sự kiện và độ tin cậy.
+// Kết quả lọc: bảng từ 640px trở lên với 4 bộ cột, danh sách hai dòng trên điện thoại. Chỉ mô tả trạng thái, không xếp hạng.
+// Hàng tiêu đề ghim, cột Mã ghim khi cuộn ngang, tooltip giải thích chỉ số ở tiêu đề cột. Cột sắp xếp có vạch dưới tiêu đề.
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { shortName } from "@/components/paper/board/boardModel";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { fmtDate, fmtDateShort, fmtPct, fmtPrice, fmtRatio } from "@/lib/format";
+import { fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPct, fmtPrice, fmtRatio, fmtVolume, fmtWeight } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
-import type { SortKey } from "@/lib/screener";
-import type { ScanRow, StageGroup } from "@/lib/types";
+import type { Sort, SortKey } from "@/lib/screener";
+import { eventLabel, smaText, type TextContext } from "@/lib/screenerText";
+import type { ScanRow } from "@/lib/types";
+import { STAGE_DOT } from "./stageDot";
 
-const vn1 = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-export const fmtValue = (x: number) => `${vn1.format(x)} tỷ`;
-const tone = (x: number | null) => (x == null ? "text-muted" : x > 0 ? "text-pos" : x < 0 ? "text-neg" : "text-muted");
+const NONE = <span className="text-faint">—</span>;
+const tone = (x: number | null) => (x == null ? "text-faint" : x >= 0.05 ? "text-pos" : x <= -0.05 ? "text-neg" : "text-ref");
+const Pct = ({ x }: { x: number | null }) => <span className={tone(x)}>{fmtPct(x)}</span>;
 
-/** Màu theo nhóm giai đoạn (chấm nhỏ cạnh tên): tích lũy vàng sự kiện (như thẻ Giai đoạn), tăng xanh, phân phối tím,
- *  giảm đỏ. Chỉ chấm mang màu, chữ giữ màu thường để cột lặp nhiều dòng không quá nổi. */
-const STAGE_DOT: Record<StageGroup, string> = {
-  Accumulation: "bg-event",
-  "Re-accumulation": "bg-event",
-  Markup: "bg-pos",
-  Distribution: "bg-stage-dist",
-  "Re-distribution": "bg-stage-dist",
-  Markdown: "bg-neg",
-  unclear: "bg-faint",
-};
-/** Độ tin cậy 1 thấp, 2 trung bình, 3 cao: chỉ tô màu chữ */
-const CONF_TONE: Record<number, string> = { 1: "text-muted", 2: "text-event", 3: "text-pos" };
-
-// Màn tablet (đến 1080px) và màn cảm ứng không rê chuột để xem tooltip: tên giai đoạn, dòng pha xuống dòng thay vì cắt bằng …
-const WRAP = "max-wide:whitespace-normal pointer-coarse:whitespace-normal";
-
-function StageBadge({ r }: { r: ScanRow }) {
+/** % tô nền đậm dần theo độ lớn (tới `cap` là đậm nhất); chữ giữ màu thường để đọc được trên mọi nền. */
+function Heat({ x, cap }: { x: number | null; cap: number }) {
+  if (x == null) return NONE;
+  const mix = Math.min(34, (Math.abs(x) / cap) * 34).toFixed(0);
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 text-[13px] text-fg max-wide:items-start pointer-coarse:items-start" title={r.stage}>
-      <span aria-hidden="true" className={cx("size-1.5 flex-none rounded-full max-wide:mt-[7px] pointer-coarse:mt-[7px]", STAGE_DOT[r.stage_group] ?? STAGE_DOT.unclear)} />
-      <span className={cx("truncate", WRAP)}>{r.stage}</span>
+    <span className="inline-block min-w-[62px] rounded-[5px] px-1.5 py-1 text-right" style={{ background: `color-mix(in srgb, var(${x >= 0 ? "--color-pos" : "--color-neg"}) ${mix}%, transparent)` }}>
+      {fmtPct(x)}
     </span>
   );
 }
 
-function ConfidenceBadge({ r }: { r: ScanRow }) {
-  if (!r.confidence_rank || !r.confidence) return <span className="text-faint">—</span>;
-  return <span className={cx("text-[13px]", CONF_TONE[r.confidence_rank] ?? CONF_TONE[1], r.confidence_rank === 3 && "font-medium")}>{r.confidence}</span>;
+function Spark({ r, className }: { r: ScanRow; className?: string }) {
+  const n = r.spark.length;
+  if (n < 2) return NONE;
+  const W = 92, HT = 26;
+  const pts = r.spark.map((v, i) => [(i / (n - 1)) * (W - 6) + 2, 3 + (1 - v / 100) * (HT - 6)] as const);
+  const [x, y] = pts[n - 1];
+  return (
+    <svg width={W} height={HT} viewBox={`0 0 ${W} ${HT}`} aria-hidden="true" className={cx("inline-block align-middle", (r.ret60 ?? 0) >= 0 ? "text-pos" : "text-neg", className)}>
+      <path d={`M${pts.map(([a, b]) => `${a.toFixed(1)} ${b.toFixed(1)}`).join("L")}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <circle cx={x} cy={y} r="2.3" fill="currentColor" />
+    </svg>
+  );
 }
 
-/** Sự kiện gần nhất: tên sự kiện đậm, ngày mờ; sự kiện tiềm năng (chưa xác nhận) chữ nhạt hơn và dấu ?. */
-/** `wrap`: ô hẹp (thẻ điện thoại) cho ngày xuống dòng dưới tên sự kiện thay vì tràn sang ô bên cạnh */
-function EventBadge({ r, wrap }: { r: ScanRow; wrap?: boolean }) {
-  const e = r.events[0];
-  if (!e) return <span className="text-faint">—</span>;
-  const confirmed = e.status === "confirmed";
+/** Chấm trên thanh: vị trí giá giữa hai mốc. `marks`: vạch mốc (hỗ trợ, kháng cự), tính bằng % bề rộng. */
+function Track({ at, marks = [], label }: { at: number; marks?: number[]; label: string }) {
   return (
-    <span className={cx("inline-flex items-baseline gap-x-1.5", wrap ? "max-w-full flex-wrap" : "whitespace-nowrap")} title={confirmed ? undefined : "Sự kiện tiềm năng, chưa xác nhận"}>
-      <span className={cx("font-mono text-[13px] font-semibold", confirmed ? "text-fg" : "text-fg-2")}>
-        {e.kind}{!confirmed && <span className="text-event">?</span>}
-      </span>
-      <span className="font-mono text-xs text-muted">{fmtDateShort(e.date)}</span>
+    <span role="img" aria-label={label} title={label} className="relative inline-block h-[18px] w-24 align-middle wide:max-[1479px]:w-16">
+      <span className="absolute inset-x-0 top-2 h-[3px] rounded-full bg-line-strong" />
+      {marks.map((m) => <span key={m} className="absolute top-1 h-[11px] w-[1.5px] bg-muted" style={{ left: `${m}%` }} />)}
+      <span className="absolute top-[5px] -ml-[4.5px] size-[9px] rounded-full bg-fg ring-2 ring-surface group-hover:ring-raised" style={{ left: `${Math.min(97, Math.max(3, at))}%` }} />
     </span>
   );
 }
 
-function invalidateText(r: ScanRow) {
-  if (r.invalidate_pct == null) return <span className="text-faint">—</span>;
-  if (r.invalidate_breached) return <span className="text-event">đã thủng</span>;
-  return <span className="text-fg-2">{fmtPct(r.invalidate_pct)}</span>;
+function YearRange({ r }: { r: ScanRow }) {
+  if (r.low52 == null || r.high52 == null || r.high52 <= r.low52) return NONE;
+  return <Track at={((r.close - r.low52) / (r.high52 - r.low52)) * 100} label={`${fmtPrice(r.close)} giữa đáy ${fmtPrice(r.low52)} và đỉnh ${fmtPrice(r.high52)}, cách đỉnh ${fmtPct(r.high52_pct)}`} />;
 }
+function RangePos({ r }: { r: ScanRow }) {
+  if (r.range_pos == null) return NONE;
+  return <Track at={25 + r.range_pos / 2} marks={[25, 75]} label={`Ở ${fmtInt(r.range_pos)}% từ hỗ trợ (vạch trái) tới kháng cự (vạch phải)`} />;
+}
+
+function Phases({ r }: { r: ScanRow }) {
+  return (
+    <span className="inline-flex gap-[3px]" role="img" aria-label={phaseLine(r)} title={phaseLine(r)}>
+      {["A", "B", "C", "D", "E"].map((p) => (
+        <span key={p} className={cx("grid h-[18px] w-4 place-items-center rounded text-2xs", r.phase === p ? "bg-fg font-bold text-surface" : "bg-sunken text-faint")}>{p}</span>
+      ))}
+    </span>
+  );
+}
+
+function Bar({ share, max, children }: { share: number; max: number; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center justify-end gap-2">
+      <span aria-hidden="true" className="block h-[5px] rounded-full bg-attn/70" style={{ width: Math.max(2, Math.min(1, share) * max) }} />
+      {children}
+    </span>
+  );
+}
+
+const TWO = "leading-[1.32]";
+const SUB = "block text-xs text-muted";
 
 function phaseLine(r: ScanRow) {
-  return r.phase_since && r.phase && "ABCDE".includes(r.phase) ? `${r.phase_title} · từ ${fmtDateShort(r.phase_since)}` : r.phase_title;
+  return r.phase_since && r.phase && "ABCDE".includes(r.phase) ? `${r.phase_title}, từ ${fmtDateShort(r.phase_since)}` : r.phase_title;
 }
-
-function Stale({ r, asOf }: { r: ScanRow; asOf: string }) {
-  return r.as_of < asOf ? <div className="text-2xs whitespace-nowrap text-event" title={`Dữ liệu cũ: chỉ đến phiên ${fmtDate(r.as_of)}`}>đến {fmtDateShort(r.as_of)}</div> : null;
-}
-
-type Col = { key: SortKey | null; label: string; right?: boolean; tip?: string; width?: string };
-const COLS: Col[] = [
-  { key: "symbol", label: "Mã", width: "w-[136px]" },
-  { key: "phase_age", label: "Giai đoạn · Pha", tip: "Giai đoạn Wyckoff engine nhận ra tại phiên cuối (chấm màu: vàng tích lũy, xanh tăng giá, tím phân phối, đỏ giảm giá), dòng dưới là pha A–E bên trong và ngày vào pha. Sắp xếp theo số phiên kể từ khi đổi pha." },
-  { key: "confidence_rank", label: "Tin cậy", tip: "Mức tin cậy của nhận định giai đoạn (thấp, trung bình, cao), tính từ các bằng chứng engine thấy. Không phải xác suất giá tăng." },
-  { key: null, label: "Sự kiện gần nhất", tip: "Sự kiện Wyckoff mới nhất (SC, Spring, SOS, LPS…). Dấu ? là sự kiện tiềm năng, chưa xác nhận." },
-  { key: "confirm_pct", label: "Tới xác nhận", right: true, tip: "Giá cần đi thêm bao nhiêu % để chạm mức xác nhận gần nhất của cấu trúc." },
-  { key: "invalidate_pct", label: "Tới vô hiệu", right: true, tip: "Khoảng cách từ giá tới mức vô hiệu của cấu trúc. Âm là mức vô hiệu nằm dưới giá; “đã thủng” là giá đã xuống dưới mức này." },
-  { key: "rs60", label: "RS 60 phiên", right: true, tip: "Sức mạnh tương đối: thay đổi % trong 60 phiên của đường giá mã chia VN-Index. Dương là mã đi mạnh hơn VN-Index." },
-  { key: "sma_fast_pct", label: "So SMA50", right: true, tip: "Giá đóng cửa cao hơn (+) hay thấp hơn (−) đường trung bình giản đơn bao nhiêu %." },
-  { key: "value20", label: "GTGD TB20", right: true, tip: "Giá trị giao dịch trung bình 20 phiên, tỷ đồng. Dòng dưới: khối lượng phiên cuối gấp bao nhiêu lần trung bình 20 phiên." },
-];
-
-/** Tiêu đề cột có tooltip: gạch chấm dưới nhãn, rê chuột hoặc focus nút sắp xếp để mở. Cột sát mép phải mở về bên trái. */
-function HeadLabel({ label, tip, end }: { label: string; tip?: string; end?: boolean }) {
-  if (!tip) return <>{label}</>;
+function StageName({ r }: { r: ScanRow }) {
   return (
-    <>
-      <span className="underline decoration-line-strong decoration-dotted underline-offset-[5px] group-hover/th:decoration-muted">{label}</span>
-      <span
-        role="tooltip"
-        className={cx(
-          "pointer-events-none absolute top-full z-20 mt-1 w-72 rounded-lg border border-line-strong bg-raised px-3 py-2.5 text-left text-xs leading-relaxed font-normal whitespace-normal text-fg-2 normal-case opacity-0 shadow-lg transition-opacity duration-100",
-          // Bàn phím (focus-visible) mới mở theo focus: bấm chuột để sắp xếp thì nút giữ focus nhưng tooltip không che bảng
-          "group-hover/th:opacity-100 group-hover/th:delay-200 group-has-[:focus-visible]/th:opacity-100",
-          end ? "right-0" : "left-0",
-        )}
-      >
-        <span className="mb-1 block font-semibold text-fg">{label}</span>
-        {tip}
-      </span>
-    </>
+    <span className="flex items-center gap-[7px]">
+      <span aria-hidden="true" className={cx("size-[7px] flex-none rounded-full", STAGE_DOT[r.stage_group] ?? STAGE_DOT.unclear)} />
+      <span className="truncate">{r.stage}</span>
+    </span>
+  );
+}
+function LastEvent({ r }: { r: ScanRow }) {
+  const e = r.events[0];
+  if (!e) return NONE;
+  return (
+    <div className={TWO}>
+      <b className="font-semibold">{eventLabel(e.kind)}</b>
+      <span className={SUB}>{e.ago ? `${e.ago} phiên trước` : "phiên này"}{e.status === "confirmed" ? "" : ", chưa xác nhận"}</span>
+    </div>
   );
 }
 
-/** `star`: nút Theo dõi (#43) của một mã, đặt cạnh mã. `className`: kích thước khung cuộn (bảng tự cuộn trong khung). */
-export function ResultsTable({ rows, asOf, sort, onSort, smaLabel, star, className }: {
+type Col = { key: SortKey | null; label: string; right?: boolean; tip?: string; cell: (r: ScanRow, t: TextContext) => ReactNode };
+const pctCol = (key: "day_pct" | "ret20" | "ret60" | "sma_fast_pct" | "sma_slow_pct" | "rs20" | "rs60", label: string, cap: number, tip?: string): Col =>
+  ({ key, label, right: true, tip, cell: (r) => <Heat x={r[key]} cap={cap} /> });
+const RS_TIP = (n: number) => `Sức mạnh tương đối: thay đổi % trong ${n} phiên của đường giá mã chia VN-Index. Dương là mã đi mạnh hơn VN-Index.`;
+const PRICE: Col = { key: "close", label: "Giá", right: true, tip: "Giá đóng cửa đã điều chỉnh, nghìn đồng.", cell: (r) => fmtPrice(r.close) };
+const DAY: Col = { key: "day_pct", label: "Phiên", right: true, tip: "Thay đổi so với đóng cửa phiên trước.", cell: (r) => <Pct x={r.day_pct} /> };
+const CAP: Col = { key: "cap", label: "Vốn hóa, tỷ", right: true, tip: "Cổ phiếu lưu hành nhân giá đóng cửa. Hiện có cho phần lớn mã HOSE.", cell: (r) => (r.cap == null ? NONE : fmtInt(r.cap)) };
+
+export type ColumnSet = "overview" | "wyckoff" | "trend" | "liquidity";
+export const COLUMN_SETS: { id: ColumnSet; label: string; cols: Col[] }[] = [
+  {
+    id: "overview", label: "Tổng quan",
+    cols: [
+      PRICE, DAY,
+      { key: "ret60", label: "60 phiên", tip: "Đường giá đóng cửa 60 phiên. Sắp xếp theo mức thay đổi 60 phiên.", cell: (r) => <Spark r={r} /> },
+      { key: "phase_age", label: "Giai đoạn, pha", tip: "Giai đoạn Wyckoff engine nhận ra tại phiên cuối (chấm vàng là tích lũy, xanh là tăng giá, tím là phân phối, đỏ là giảm giá), dòng dưới là pha và ngày vào pha. Sắp xếp theo số phiên từ khi đổi pha.",
+        cell: (r) => <div className={cx("max-w-[230px]", TWO)} title={`${r.stage}. ${phaseLine(r)}`}><StageName r={r} /><span className={cx(SUB, "truncate")}>{phaseLine(r)}</span></div> },
+      { key: "rs60", label: "RS 60", right: true, tip: RS_TIP(60), cell: (r) => <Pct x={r.rs60} /> },
+      { key: "high52_pct", label: "Đáy, đỉnh 52 tuần", tip: "Chấm là giá hiện tại, giữa đáy (trái) và đỉnh (phải) 250 phiên. Sắp xếp theo khoảng cách tới đỉnh.", cell: (r) => <YearRange r={r} /> },
+      { key: "value20", label: "GTGD, tỷ", right: true, tip: "Giá trị giao dịch trung bình 20 phiên, tỷ đồng.", cell: (r) => fmtDec1(r.value20) },
+      CAP,
+    ],
+  },
+  {
+    id: "wyckoff", label: "Wyckoff",
+    cols: [
+      PRICE,
+      { key: "stage_group", label: "Giai đoạn", tip: "Giai đoạn Wyckoff và mức tin cậy của nhận định. Tin cậy tính từ các bằng chứng engine thấy, không phải xác suất giá tăng.",
+        cell: (r) => <div className={cx("max-w-[230px]", TWO)} title={r.stage}><StageName r={r} /><span className={SUB}>{r.confidence_rank && r.confidence ? `tin cậy ${r.confidence}` : "không chấm tin cậy"}</span></div> },
+      { key: "phase_age", label: "Pha", tip: "Pha A tới E trong vùng giá hiện tại. Sắp xếp theo số phiên từ khi vào pha.", cell: (r) => <Phases r={r} /> },
+      { key: null, label: "Sự kiện gần nhất", tip: "Sự kiện Wyckoff mới nhất trong 60 phiên, đã bỏ sự kiện bị bác bỏ.", cell: (r) => <LastEvent r={r} /> },
+      { key: "range_pos", label: "Trong vùng giá", tip: "Hai vạch là hỗ trợ và kháng cự của vùng giá, chấm là giá hiện tại.", cell: (r) => <RangePos r={r} /> },
+      { key: "confirm_pct", label: "Cách xác nhận", right: true, tip: "Giá cần đi thêm bao nhiêu % để chạm mức xác nhận gần nhất của cấu trúc.", cell: (r) => (r.confirm_pct == null ? NONE : fmtPct(r.confirm_pct)) },
+      { key: "invalidate_gap", label: "Cách vô hiệu", right: true, tip: "Mức vô hiệu của cấu trúc nằm dưới giá bao nhiêu %. “Đã thủng” là giá đã xuống dưới mức này.",
+        cell: (r) => (r.invalidate_pct == null ? NONE : r.invalidate_breached ? <span className="text-event">đã thủng</span> : `${fmtDec1(-r.invalidate_pct)}%`) },
+    ],
+  },
+  {
+    id: "trend", label: "Xu hướng",
+    cols: [
+      PRICE, pctCol("day_pct", "1 phiên", 7), pctCol("ret20", "20 phiên", 25), pctCol("ret60", "60 phiên", 45),
+      pctCol("sma_fast_pct", "So SMA50", 25, "Giá đóng cửa cao hơn (+) hay thấp hơn (-) đường SMA50 bao nhiêu %."),
+      pctCol("sma_slow_pct", "So SMA200", 45, "Giá đóng cửa cao hơn (+) hay thấp hơn (-) đường SMA200 bao nhiêu %."),
+      pctCol("rs20", "RS 20", 25, RS_TIP(20)), pctCol("rs60", "RS 60", 45, RS_TIP(60)),
+      { key: "high52_pct", label: "Cách đỉnh", right: true, tip: "Giá thấp hơn đỉnh 250 phiên bao nhiêu %.", cell: (r) => fmtPct(r.high52_pct) },
+    ],
+  },
+  {
+    id: "liquidity", label: "Thanh khoản",
+    cols: [
+      PRICE, DAY,
+      { key: "value20", label: "GTGD, tỷ", right: true, tip: "Giá trị giao dịch trung bình 20 phiên, tỷ đồng. Thanh vẽ theo thang log.", cell: (r) => <Bar share={Math.log10(Math.max(1, r.value20)) / 3} max={70}>{fmtDec1(r.value20)}</Bar> },
+      { key: "vol_ratio", label: "KL so ngày thường", right: true, tip: "Khối lượng phiên cuối gấp bao nhiêu lần trung bình 20 phiên.", cell: (r) => (r.vol_ratio == null ? NONE : <Bar share={r.vol_ratio / 4} max={60}>{fmtRatio(r.vol_ratio)}×</Bar>) },
+      { key: "vol20", label: "KL trung bình", right: true, tip: "Khối lượng trung bình 20 phiên, cổ phiếu.", cell: (r) => fmtVolume(r.vol20) },
+      { key: "turnover_pct", label: "GTGD trên vốn hóa", right: true, tip: "Mỗi phiên trao tay bao nhiêu phần trăm vốn hóa.", cell: (r) => (r.turnover_pct == null ? NONE : fmtWeight(r.turnover_pct)) },
+      CAP,
+      { key: "sector", label: "Ngành", cell: (r, t) => <span className="text-fg-2">{t.sectors.get(r.sector) ?? "Khác"}</span> },
+    ],
+  },
+];
+
+/** Tiêu đề cột có tooltip: rê chuột hoặc focus nút sắp xếp để mở. Cột sát mép phải mở về bên trái. */
+function HeadTip({ label, tip, end }: { label: string; tip: string; end: boolean }) {
+  return (
+    <span role="tooltip"
+      className={cx("pointer-events-none absolute top-full z-20 mt-1 w-72 rounded-lg border border-line-strong bg-raised px-3 py-2.5 text-left text-xs leading-relaxed font-normal whitespace-normal text-fg-2 opacity-0 shadow-lg transition-opacity duration-100",
+        // Bàn phím (focus-visible) mới mở theo focus: bấm chuột để sắp xếp thì nút giữ focus nhưng tooltip không che bảng
+        "group-hover/th:opacity-100 group-hover/th:delay-300 group-has-[:focus-visible]/th:opacity-100", end ? "right-0" : "left-0")}>
+      <span className="mb-1 block font-semibold text-fg">{label}</span>{tip}
+    </span>
+  );
+}
+
+/** `star`: nút Theo dõi (#43) của một mã. `className`: kích thước khung cuộn (bảng tự cuộn trong khung). */
+export function ResultsTable({ rows, asOf, set, sort, onSort, text, star, className }: {
   rows: ScanRow[];
   asOf: string;
-  sort: { key: SortKey; dir: 1 | -1 };
+  set: ColumnSet;
+  sort: Sort;
   onSort: (key: SortKey) => void;
-  smaLabel: string;
-  star?: (symbol: string, dense?: boolean) => ReactNode;
+  text: TextContext;
+  star: (symbol: string, dense?: boolean) => ReactNode;
   className?: string;
 }) {
-  const TD = "border-b border-line/60 px-2.5 py-1.5 align-middle";
-  const sorted = (c: Col) => c.key != null && c.key === sort.key;
-  // Cột đang sắp xếp: nền nhẹ cả cột để mắt bám theo
-  const SORTED_BG = "bg-raised/35";
+  const cols: Col[] = [{ key: "symbol", label: "Mã", cell: () => null }, ...(COLUMN_SETS.find((s) => s.id === set) ?? COLUMN_SETS[0]).cols];
+  const TD = "h-[46px] border-b border-line px-[9px] align-middle whitespace-nowrap wide:max-[1479px]:px-[7px]";
   // Ô ghim trái cần nền riêng (cùng màu hàng khi rê chuột) để chữ cột khác không lộ qua khi cuộn ngang
-  // Rê chuột: cả hàng nền raised, vạch xanh mảnh ở mép trái ô Mã để mắt bám theo hàng khi bảng rộng
-  const STICKY_LEFT = "sticky left-0 z-[1] bg-surface group-hover:bg-raised group-hover:shadow-[inset_2px_0_0_var(--color-pos)]";
-  const cell = (i: number) => cx(TD, sorted(COLS[i]) && SORTED_BG);
+  const STICKY = "sticky left-0 z-[1] bg-surface group-hover:bg-raised";
   return (
     <div id="screener-table" className={cx("relative overflow-auto overscroll-contain scroll-thin max-sm:hidden", className)}>
-      <table className="w-full min-w-[900px] border-separate border-spacing-0 text-[13px] tabular-nums">
+      <table className="w-full border-separate border-spacing-0 text-[13px] tabular-nums">
         <thead className="sticky top-0 z-[2]">
           <tr className="text-left">
-            {COLS.map((c, i) => {
-              const active = sorted(c);
-              const label = c.key === "sma_fast_pct" ? smaLabel : c.label;
-              const tip = c.key === "sma_fast_pct" ? c.tip?.replace("đường trung bình giản đơn", `đường trung bình giản đơn ${smaLabel.replace("So ", "")}`) : c.tip;
+            {cols.map((c, i) => {
+              const active = c.key != null && c.key === sort.key;
+              const label = smaText(c.label, text.sma);
+              const last = i === cols.length - 1;
               return (
-                <th
-                  key={c.label}
-                  scope="col"
-                  aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
-                  className={cx(
-                    "group/th border-b border-line-strong bg-sunken px-2.5 py-0 text-[12.5px] font-medium whitespace-nowrap",
-                    // sticky (cột Mã) cũng làm khung cho tooltip; cột khác cần relative
-                    i === 0 ? "sticky left-0 z-[3] pl-5" : "relative",
-                    c.right && "text-right",
-                    c.width,
-                    i === COLS.length - 1 && "pr-5",
-                    active ? "text-fg" : "text-fg-2",
-                  )}
-                >
-                  {/* Vạch nhấn dưới tiêu đề của cột đang sắp xếp */}
-                  {active && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-pos" />}
+                <th key={c.label} scope="col" aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                  className={cx("group/th h-9 border-b border-line-strong bg-sunken px-[9px] py-0 text-[12.5px] wide:max-[1479px]:px-[7px] font-medium whitespace-nowrap",
+                    i === 0 ? "sticky left-0 z-[3] pl-4!" : "relative", c.right && "text-right", last && "pr-4!", active ? "text-fg" : "text-muted")}>
+                  {active && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-attn" />}
                   {c.key ? (
-                    <button
-                      type="button"
-                      onClick={() => onSort(c.key as SortKey)}
-                      title={active ? (sort.dir === 1 ? "Đang tăng dần, bấm để giảm dần" : "Đang giảm dần, bấm để tăng dần") : "Bấm để sắp xếp"}
-                      className={cx("relative inline-flex h-10 cursor-pointer items-center bg-transparent font-[inherit] hover:text-fg", active && "font-semibold")}
-                    >
-                      <HeadLabel label={label} tip={tip} end={i >= COLS.length - 3} />
-                      {/* Mũi tên nằm trong lề ô (định vị tuyệt đối, không chiếm chỗ của cột): đổi cột sắp xếp không làm cột nhảy;
-                          cột số căn phải thì mũi tên bên trái nhãn. Cột chưa sắp xếp hiện ↕ mờ khi rê chuột. */}
-                      <span aria-hidden="true" className={cx("absolute w-2.5 text-center", c.right ? "right-full mr-0.5" : "left-full ml-0.5", active ? "text-pos" : "invisible text-faint group-hover/th:visible")}>
+                    <button type="button" onClick={() => onSort(c.key as SortKey)}
+                      className={cx("relative inline-flex h-9 cursor-pointer items-center bg-transparent font-[inherit] hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-attn", active && "font-semibold")}>
+                      {label}
+                      {/* Mũi tên nằm trong lề ô (không chiếm chỗ của cột): đổi cột sắp xếp không làm cột nhảy */}
+                      <span aria-hidden="true" className={cx("absolute w-2.5 text-center", c.right ? "right-full" : "left-full", active ? "text-attn" : "invisible text-faint group-hover/th:visible")}>
                         {active ? (sort.dir === 1 ? "↑" : "↓") : "↕"}
                       </span>
                     </button>
-                  ) : (
-                    <span tabIndex={c.tip ? 0 : undefined} className="inline-flex h-10 items-center outline-none focus-visible:text-fg">
-                      <HeadLabel label={label} tip={tip} />
-                    </span>
-                  )}
+                  ) : <span className="inline-flex h-9 items-center">{label}</span>}
+                  {c.tip && <HeadTip label={label} tip={smaText(c.tip, text.sma)} end={i >= cols.length - 3} />}
                 </th>
               );
             })}
@@ -183,34 +228,20 @@ export function ResultsTable({ rows, asOf, sort, onSort, smaLabel, star, classNa
         <tbody>
           {rows.map((r) => (
             <tr key={r.symbol} className="group transition-colors hover:bg-raised">
-              <th scope="row" className={cx(TD, STICKY_LEFT, "pl-5 text-left font-normal", sorted(COLS[0]) && "bg-raised/35")}>
-                <div className="-my-0.5 flex items-center gap-0.5">
-                  <Link href={symbolHref(r.symbol)} className="font-mono text-sm font-semibold text-fg hover:text-pos-hover">{r.symbol}</Link>
-                  {star?.(r.symbol, true)}
+              <th scope="row" className={cx(TD, STICKY, "pl-2! text-left font-normal")}>
+                <div className="flex items-center gap-1">
+                  {star(r.symbol, true)}
+                  <Link href={symbolHref(r.symbol)} className={cx("group/s block min-w-0 rounded focus-visible:outline-2 focus-visible:outline-attn", TWO)}>
+                    <span className="flex items-center gap-1.5">
+                      <b className="text-sm font-semibold text-fg group-hover/s:underline group-hover/s:underline-offset-[3px]">{r.symbol}</b>
+                      {r.held && <span className="rounded bg-raised px-1 text-2xs leading-4 text-fg-2 group-hover:bg-surface">đang giữ</span>}
+                      {r.as_of < asOf && <span className="text-2xs text-event" title={`Giá của mã này mới có tới phiên ${fmtDate(r.as_of)}`}>đến {fmtDateShort(r.as_of)}</span>}
+                    </span>
+                    <span className="block w-[142px] truncate text-xs text-muted wide:max-[1479px]:w-[128px] wide:max-[1359px]:w-[112px]" title={r.name ?? undefined}>{shortName(r.name) || "Chưa có tên công ty"}</span>
+                  </Link>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-[12.5px] text-muted">{fmtPrice(r.close)}</span>
-                  {r.held && <span className="rounded bg-raised px-1 text-2xs leading-4 text-fg-2 group-hover:bg-surface">đang giữ</span>}
-                </div>
-                <Stale r={r} asOf={asOf} />
               </th>
-              <td className={cell(1)}>
-                {/* Giới hạn trên khối trong ô (ô bảng không giữ max-width): chữ dài cắt bằng …, rê chuột xem đủ */}
-                <div className="flex max-w-[200px] flex-col max-[1279px]:max-w-[176px] max-wide:min-w-[160px]">
-                  <StageBadge r={r} />
-                  <div className={cx("mt-0.5 truncate text-[12.5px] text-muted", WRAP)} title={phaseLine(r)}>{phaseLine(r)}</div>
-                </div>
-              </td>
-              <td className={cx(cell(2), "whitespace-nowrap")}><ConfidenceBadge r={r} /></td>
-              <td className={cell(3)}><EventBadge r={r} /></td>
-              <td className={cx(cell(4), "text-right font-mono")}>{r.confirm_pct == null ? <span className="text-faint">—</span> : <span className="text-fg">{fmtPct(r.confirm_pct)}</span>}</td>
-              <td className={cx(cell(5), "text-right font-mono whitespace-nowrap")}>{invalidateText(r)}</td>
-              <td className={cx(cell(6), "text-right font-mono", tone(r.rs60))}>{fmtPct(r.rs60)}</td>
-              <td className={cx(cell(7), "text-right font-mono", tone(r.sma_fast_pct))}>{fmtPct(r.sma_fast_pct)}</td>
-              <td className={cx(cell(8), "pr-5 text-right font-mono whitespace-nowrap")}>
-                <div className="text-fg">{fmtValue(r.value20)}</div>
-                <div className="text-[12.5px] text-muted">KL ×{fmtRatio(r.vol_ratio)}</div>
-              </td>
+              {cols.slice(1).map((c, i) => <td key={c.label} className={cx(TD, c.right && "text-right", i === cols.length - 2 && "pr-4!")}>{c.cell(r, text)}</td>)}
             </tr>
           ))}
         </tbody>
@@ -220,44 +251,40 @@ export function ResultsTable({ rows, asOf, sort, onSort, smaLabel, star, classNa
 }
 
 /** Khung giữ chỗ cùng kích thước bảng khi đang tải: hàng tiêu đề cột, hàng skeleton cao bằng hàng thật. */
-export function ResultsTableSkeleton({ rows = 10 }: { rows?: number }) {
+export function ResultsTableSkeleton({ rows = 12 }: { rows?: number }) {
   return (
     <div aria-hidden="true" className="max-sm:hidden">
-      <div className="flex h-9 items-center gap-6 border-b border-line-strong bg-sunken px-5">
-        {COLS.map((c) => <Skeleton key={c.label} className="h-3 flex-1" />)}
-      </div>
+      <div className="flex h-9 items-center gap-6 border-b border-line-strong bg-sunken px-4">{COLUMN_SETS[0].cols.map((c) => <Skeleton key={c.label} className="h-3 flex-1" />)}</div>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex h-[47px] items-center gap-6 border-b border-line/70 px-5">
-          {COLS.map((c) => <Skeleton key={c.label} className="h-3.5 flex-1" />)}
-        </div>
+        <div key={i} className="flex h-[46px] items-center gap-6 border-b border-line px-4">{COLUMN_SETS[0].cols.map((c) => <Skeleton key={c.label} className="h-3.5 flex-1" />)}</div>
       ))}
     </div>
   );
 }
 
-export function ResultCards({ rows, asOf, star }: { rows: ScanRow[]; asOf: string; star?: (symbol: string) => ReactNode }) {
+/** Điện thoại: mỗi mã hai dòng, bấm cả dòng để mở trang mã; nút Theo dõi là vùng chạm riêng. */
+export function ResultList({ rows, asOf, star }: { rows: ScanRow[]; asOf: string; star: (symbol: string) => ReactNode }) {
   return (
-    <ul className="m-0 flex list-none flex-col gap-2 p-0 sm:hidden">
+    <ul className="m-0 list-none p-0 sm:hidden">
       {rows.map((r) => (
-        <li key={r.symbol} className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-sm tabular-nums">
-          <div className="-my-2 flex items-center gap-2">
-            <Link href={symbolHref(r.symbol)} className="font-mono text-[15px] font-semibold text-fg">{r.symbol}</Link>
-            <span className="font-mono text-muted">{fmtPrice(r.close)}</span>
-            {r.held && <span className="rounded bg-raised px-1.5 py-0.5 text-2xs text-fg-2">đang giữ</span>}
-            <span className="ml-auto font-mono">{fmtValue(r.value20)}</span>
-            {star?.(r.symbol)}
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <StageBadge r={r} />
-            {r.confidence_rank > 0 && <ConfidenceBadge r={r} />}
-          </div>
-          <div className="truncate text-xs text-muted">{phaseLine(r)}</div>
-          <Stale r={r} asOf={asOf} />
-          <div className="grid grid-cols-3 gap-1 text-xs">
-            <div className="min-w-0"><div className="text-muted">Sự kiện</div><div className="mt-0.5"><EventBadge r={r} wrap /></div></div>
-            <div><div className="text-muted">Tới xác nhận</div><div className="font-mono">{fmtPct(r.confirm_pct)}</div></div>
-            <div><div className="text-muted">RS 60</div><div className={cx("font-mono", tone(r.rs60))}>{fmtPct(r.rs60)}</div></div>
-          </div>
+        <li key={r.symbol} className="flex items-center border-b border-line last:border-b-0">
+          <Link href={symbolHref(r.symbol)} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-x-2.5 gap-y-1 py-2.5 pl-3.5 text-[13px] text-fg tabular-nums">
+            <span className={cx("min-w-0", TWO)}>
+              <span className="flex items-center gap-1.5">
+                <b className="text-[15px] font-semibold">{r.symbol}</b>
+                {r.held && <span className="rounded bg-raised px-1 text-2xs leading-4 text-fg-2">đang giữ</span>}
+                {r.as_of < asOf && <span className="text-2xs whitespace-nowrap text-event">đến {fmtDateShort(r.as_of)}</span>}
+              </span>
+              <span className="block truncate text-xs text-muted">{shortName(r.name) || "Chưa có tên công ty"}</span>
+            </span>
+            <Spark r={r} className="w-[84px]" />
+            <span className={cx("text-right", TWO)}><span className="text-sm">{fmtPrice(r.close)}</span><span className={cx("block text-xs", tone(r.day_pct))}>{fmtPct(r.day_pct)}</span></span>
+            <span className="col-span-full flex items-center justify-between gap-2.5 text-[12.5px] text-muted">
+              <span className="min-w-0"><StageName r={r} /></span>
+              <span className="flex-none">GTGD {fmtDec1(r.value20)} tỷ</span>
+            </span>
+          </Link>
+          {star(r.symbol)}
         </li>
       ))}
     </ul>
