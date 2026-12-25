@@ -62,6 +62,8 @@ from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, 
                                rule_label, validate_rule)
 from wyckoff.export_csv import closed_csv, forward_csv, holdings_csv
 from wyckoff.reading_plans import PLAN_MAX, PlanLimit, ReadingPlanStore, plan_state
+from wyckoff.filter_alerts import FilterAlertStore
+from wyckoff.scan_history import MAX_CANDLE_SYMBOLS, HistoryCache, candles
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore, engine_id
 from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
@@ -554,6 +556,11 @@ class AlertSettingsBody(BaseModel):
 class FilterFields(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     filters: dict[str, Any]
+    notify: bool | None = None      # báo ở chuông khi có mã mới khớp; bỏ trống: bộ lọc mới tắt, bộ lọc cũ giữ nguyên
+
+
+class FilterNotify(BaseModel):
+    notify: bool
 
 
 class StartScan(BaseModel):
@@ -806,6 +813,9 @@ def create_app(settings: Settings | None = None,
 
     def my_scans() -> ScanStore:
         return scans.for_user(current_user())
+
+    def my_filter_alerts() -> FilterAlertStore:
+        return FilterAlertStore(my_scans())
 
     channels = ChannelStore(db, owner, default_near=near_default())
     # Chưa cấu hình SMTP thì LogMailer in email ra log: không dùng cho cảnh báo (nội dung danh mục không vào log)
@@ -3849,6 +3859,25 @@ def create_app(settings: Settings | None = None,
                              sectors, fundamentals.load_cache(settings.cache_dir))
         return {**base, **{k: v for k, v in data.items() if k != "engine"}, "rows": rows, "sectors": sector_options(rows, sectors)}
 
+    scan_histories = HistoryCache(scans)
+
+    @app.get("/api/scan/history")
+    def scan_history() -> Response:
+        """Số liệu dùng để lọc của các lượt quét gần nhất (wyckoff/scan_history.py): trình duyệt tự đếm số mã khớp từng phiên, tìm mã
+        mới khớp. Dùng chung cho mọi người dùng, không có dữ liệu riêng."""
+        from wyckoff.market_breadth import load_sectors
+
+        return Response(scan_histories.json(symbol_names, load_sectors(), fundamentals.load_cache(settings.cache_dir)), media_type="application/json")
+
+    @app.get("/api/scan/candles")
+    def scan_candles(symbols: str = Query(max_length=1200), as_of: date | None = None) -> dict[str, Any]:
+        """Nến ngày cho khung xem nhanh và lưới biểu đồ, tới hết phiên `as_of` (mặc định phiên quét mới nhất). `symbols` ngăn bằng dấu phẩy."""
+        wanted = list(dict.fromkeys(_symbol(s) for s in symbols.split(",") if s.strip()))
+        if not 0 < len(wanted) <= MAX_CANDLE_SYMBOLS:
+            raise HTTPException(422, f"Mỗi lần tải nến cho 1 tới {MAX_CANDLE_SYMBOLS} mã.")
+        day = as_of.isoformat() if as_of else next(iter(scans.sessions()), None)
+        return {"as_of": day, "candles": candles(settings.cache_dir, wanted, day) if day else {}}
+
     @app.get("/api/wyckoff/overview")
     def wyckoff_overview() -> dict[str, Any]:
         """Toàn cảnh Wyckoff (wyckoff/cycle_map.py): mã theo vùng của chu kỳ từ lượt quét mới nhất. Hạng có `analysis_max` chỉ
@@ -3941,17 +3970,21 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/filters")
     def list_filters() -> list[dict[str, Any]]:
-        return [asdict(f) for f in my_scans().filters()]
+        on = my_filter_alerts().enabled()
+        return [{**asdict(f), "notify": f.id in on} for f in my_scans().filters()]
 
     @app.post("/api/filters", status_code=201)
     def add_filter(body: FilterFields) -> dict[str, Any]:
         name, filters = filter_fields(body)
         try:
-            return asdict(my_scans().add_filter(name, filters))
+            saved = my_scans().add_filter(name, filters)
         except DuplicateFilter as exc:
             raise HTTPException(409, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
+        if body.notify:
+            my_filter_alerts().set(saved.id, True)
+        return {**asdict(saved), "notify": bool(body.notify)}
 
     @app.put("/api/filters/{filter_id}")
     def update_filter(filter_id: int, body: FilterFields) -> dict[str, Any]:
@@ -3962,7 +3995,17 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(409, str(exc)) from None
         if saved is None:
             raise HTTPException(404, "Bộ lọc không còn tồn tại.")
-        return asdict(saved)
+        alerts = my_filter_alerts()
+        on = filter_id in alerts.enabled() if body.notify is None else body.notify
+        alerts.set(filter_id, on)       # đang bật thì tính lại từ phiên người dùng vừa thấy
+        return {**asdict(saved), "notify": on}
+
+    @app.put("/api/filters/{filter_id}/notify")
+    def set_filter_notify(filter_id: int, body: FilterNotify) -> dict[str, Any]:
+        """Bật, tắt báo ở chuông của một bộ lọc đã lưu (wyckoff/filter_alerts.py), không đổi điều kiện."""
+        if not my_filter_alerts().set(filter_id, body.notify):
+            raise HTTPException(404, "Bộ lọc không còn tồn tại.")
+        return {"id": filter_id, "notify": body.notify}
 
     @app.delete("/api/filters/{filter_id}", status_code=204)
     def delete_filter(filter_id: int) -> None:

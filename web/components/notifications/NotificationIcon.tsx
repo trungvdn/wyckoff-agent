@@ -4,7 +4,7 @@
 // Trạng thái chưa đọc, đang chọn dùng màu chàm `attn`, không dùng xanh pos (pos chỉ mang nghĩa lãi, khớp).
 import {
   Activity, ArrowLeftRight, Award, CalendarClock, CircleCheck, CircleX, Clock, CreditCard, Flag, Gift, Inbox, OctagonAlert,
-  PencilLine, Send, ShieldAlert, ShieldCheck, Sprout, Swords, TriangleAlert, Trophy, User, UserCheck, UserMinus, UserPlus,
+  ListFilterPlus, PencilLine, Send, ShieldAlert, ShieldCheck, Sprout, Swords, TriangleAlert, Trophy, User, UserCheck, UserMinus, UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import { cx } from "@/components/ui/Card";
@@ -45,6 +45,7 @@ const LOOKS: Record<string, Look> = {
   // Luận điểm ở Phân tích cơ bản (#100)
   thesis_broken: { icon: ShieldAlert, tone: "warn" },
   thesis_met: { icon: ShieldCheck, tone: "pos" },
+  screener_match: { icon: ListFilterPlus, tone: "info" },   // bộ lọc đã lưu có mã mới khớp (#109)
   margin_call: { icon: ShieldAlert, tone: "neg" },
   ranked: { icon: Trophy, tone: "gold" },
   sessions_warning: { icon: CalendarClock, tone: "warn" },

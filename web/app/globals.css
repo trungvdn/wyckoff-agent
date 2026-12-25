@@ -76,6 +76,7 @@
   /* Trang Thông báo (/thong-bao, chuông): chàm trung tính cho chưa đọc, đang chọn, để xanh pos chỉ còn nghĩa lãi, khớp */
   --color-attn: #8AB4FF;            /* chấm, vạch, số chưa đọc; viền dòng đang chọn */
   --color-attn-soft: #182131;       /* nền dòng tin chưa đọc */
+  --color-attn-row: #182131;        /* nền hàng, ô đang chọn có số tăng giảm bên trên (Lọc cổ phiếu): nhạt hơn attn-soft ở nền sáng để chữ màu đủ tương phản */
   --color-on-attn: #0A1428;         /* chữ trên nền attn (số đếm chưa đọc) */
   --color-field-line: #5F6975;      /* viền ô nhập liệu, ô chọn: tối thiểu 3:1 với nền sunken (WCAG 1.4.11) */
   --color-medal-gold-fg: #F5C04A;   /* chữ, biểu tượng vàng nhóm Giải đấu trên nền nhạt; bộ Sáng đậm hơn để đủ 4,5:1 */
@@ -921,6 +922,7 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-notice-account: #0E7490;
     --color-attn: #1D4ED8;
     --color-attn-soft: #EAF0FD;
+    --color-attn-row: #F4F7FE;
     --color-on-attn: #FFFFFF;
     --color-field-line: #7A8793;
     --color-medal-gold-fg: #8A5A00;
@@ -1210,6 +1212,7 @@ body:has([data-support-docked]) .support-fab { display: none; }
   --color-floor: #00648B;
   --color-attn: #194EAB;
   --color-attn-soft: #E7F0FF;
+  --color-attn-row: #F3F7FF;
   --color-notice-warn: #874500;
   --color-notice-info: #174FB0;
   --p2p-halo: #DCEBFF;

@@ -29,7 +29,8 @@ def test_duong_dan_va_yeu_cau():
     # Kênh nhận (Telegram, email) mở cho mọi tài khoản: tin Đầu tư giả lập không cần Danh mục
     assert requirement("/api/alerts/telegram/link") is None and requirement("/api/alerts/settings") is None
     assert requirement("/api/alerts/settingsx") == ("portfolio", None)
-    assert requirement("/api/scan/status") == ("screener", None)
+    for path in ("status", "history", "candles"):
+        assert requirement(f"/api/scan/{path}") == ("screener", None)
     assert requirement("/api/filters/2") == ("screener", None)
     assert requirement("/api/courses/wyckoff/exercises/demo/attempts") == ("exercises", None)
     assert requirement("/api/courses/wyckoff/5-24") == ("course", 5)

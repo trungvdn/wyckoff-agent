@@ -57,19 +57,26 @@ def price_shape(path: Path, as_of: str) -> dict[str, Any]:
     return out
 
 
+def size_of(row: Mapping[str, Any], fund: Fundamental | None) -> tuple[float | None, float | None]:
+    """(`cap`, `turnover_pct`): vốn hóa, tỷ đồng = cổ phiếu lưu hành × giá đóng cửa của dòng; GTGD trung bình 20 phiên chia vốn
+    hóa, %. Chưa có số cổ phiếu thì cả hai là None. Dùng chung với `scan_history` để lịch sử lọc ra đúng các mã như danh sách."""
+    if not fund or not fund.shares:
+        return None, None
+    cap = fund.shares * row["close"] / 1e6              # nghìn đồng × cổ phiếu -> tỷ đồng
+    return round(cap, 1), round(row["value20"] / cap * 100, 3) if cap else None
+
+
 def describe_rows(rows: Iterable[dict[str, Any]], cache_dir: str | Path, names: Mapping[str, _Named], sectors: Iterable[Sector],
                   funds: Mapping[str, Fundamental]) -> list[dict[str, Any]]:
-    """Dòng quét kèm phần mô tả. `cap`: vốn hóa, tỷ đồng = cổ phiếu lưu hành × giá đóng cửa của dòng. `turnover_pct`: GTGD
-    trung bình 20 phiên chia vốn hóa, %. Mã chưa có số cổ phiếu thì cả hai là None."""
+    """Dòng quét kèm phần mô tả: tên, sàn, ngành, `cap`, `turnover_pct` (`size_of`), `low52`, `high52`, `spark` (`price_shape`)."""
     sector_of = {s: x.id for x in sectors for s in x.symbols}
     out = []
     for r in rows:
         sym = r["symbol"]
-        info, fund = names.get(sym), funds.get(sym)
-        cap = fund.shares * r["close"] / 1e6 if fund and fund.shares else None      # nghìn đồng × cổ phiếu -> tỷ đồng
+        info = names.get(sym)
+        cap, turnover = size_of(r, funds.get(sym))
         out.append({**r, "name": (info.name if info else "") or None, "exchange": (info.exchange if info else "") or None,
-                    "sector": sector_of.get(sym, OTHER_SECTOR[0]), "cap": None if cap is None else round(cap, 1),
-                    "turnover_pct": round(r["value20"] / cap * 100, 3) if cap else None,
+                    "sector": sector_of.get(sym, OTHER_SECTOR[0]), "cap": cap, "turnover_pct": turnover,
                     **price_shape(cache_path(cache_dir, sym), r["as_of"])})
     return out
 

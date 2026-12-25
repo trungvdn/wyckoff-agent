@@ -1,7 +1,7 @@
 // Điều kiện lọc của trang Lọc cổ phiếu (docs/screener.md). Lọc chạy trên trình duyệt với kết quả quét đã lưu (~400 dòng).
 // Bộ lọc là danh sách điều kiện có thứ tự: mỗi điều kiện lọc tiếp phần còn lại của điều kiện trước (phễu).
 // Module thuần (không import runtime) để test bằng `node --test lib/*.test.mjs`; phần chữ hiển thị ở `screenerText.ts`.
-import type { ScanRow, StageGroup } from "./types";
+import type { ScanEvent, ScanRow, StageGroup } from "./types";
 
 export type GroupId = "wyckoff" | "event" | "index" | "price" | "liquidity" | "profile" | "mine";
 
@@ -150,12 +150,18 @@ export function isActive(c: Cond): boolean {
   return true;
 }
 
+/** Bộ lọc có điều kiện dựa vào nhận định Wyckoff: hai phiên quét bằng hai bộ quy tắc khác nhau thì không so được với nhau. */
+export const needsRules = (f: Filters) => f.conds.some((c) => isActive(c) && (FIELDS[c.id].group === "wyckoff" || FIELDS[c.id].group === "event"));
+
+/** Phần của một dòng quét mà bộ lọc cần. Dòng của phiên cũ (`screenerHistory.ts`) chỉ có đúng phần này. */
+export type FilterRow = Pick<ScanRow, "symbol" | "held" | "invalidate_pct" | Exclude<RangeId, "invalidate_gap"> | SetId> & { events: Pick<ScanEvent, "kind" | "ago" | "status">[] };
+
 /** Giá trị số của một điều kiện. "Cách mức vô hiệu": mức vô hiệu nằm dưới giá bao nhiêu %; đã thủng thì âm. */
-export function numValue(row: ScanRow, id: RangeId): number | null {
+export function numValue(row: FilterRow, id: RangeId): number | null {
   if (id === "invalidate_gap") return row.invalidate_pct == null ? null : -row.invalidate_pct;
   return row[id];
 }
-export function setValue(row: ScanRow, id: SetId): string | null {
+export function setValue(row: FilterRow, id: SetId): string | null {
   const v = row[id];
   return v == null ? null : String(v);
 }
@@ -166,10 +172,10 @@ export interface FilterContext {
 }
 export const NO_CONTEXT: FilterContext = { watched: null };
 
-export const hasEvent = (row: ScanRow, c: EventCond, kind?: string) =>
+export const hasEvent = (row: FilterRow, c: EventCond, kind?: string) =>
   row.events.some((e) => e.ago <= c.within && (!c.confirmed || e.status === "confirmed") && (kind ? e.kind === kind : !c.in.length || c.in.includes(e.kind)));
 
-export function passes(row: ScanRow, c: Cond, ctx: FilterContext = NO_CONTEXT): boolean {
+export function passes(row: FilterRow, c: Cond, ctx: FilterContext = NO_CONTEXT): boolean {
   if (!isActive(c)) return true;
   if (isRange(c)) {
     const x = numValue(row, c.id);
@@ -184,7 +190,7 @@ export function passes(row: ScanRow, c: Cond, ctx: FilterContext = NO_CONTEXT): 
   return !row.held;
 }
 
-export const matches = (row: ScanRow, f: Filters, ctx: FilterContext = NO_CONTEXT) => f.conds.every((c) => passes(row, c, ctx));
+export const matches = (row: FilterRow, f: Filters, ctx: FilterContext = NO_CONTEXT) => f.conds.every((c) => passes(row, c, ctx));
 
 export interface FunnelStep {
   cond: Cond;
@@ -341,6 +347,32 @@ export function niceValue(field: RangeField, v: number): number {
   const width = field.domain[1] - field.domain[0];
   const step = width >= 120 ? 1 : width >= 30 ? 0.5 : 0.1;
   return Number((Math.round(v / step) * step).toFixed(2)) || 0;
+}
+
+/** Vạch chia trên trục bản đồ: thang log là các lũy thừa của 10, thang thường tối đa 9 vạch số tròn. */
+export function axisTicks(field: RangeField): number[] {
+  const [a, b] = field.domain;
+  const out: number[] = [];
+  if (field.log) {
+    for (let e = Math.ceil(Math.log10(a)); 10 ** e <= b; e++) out.push(10 ** e);
+    return out;
+  }
+  const step = [1, 2, 5, 10, 20, 25, 50, 100].find((s) => (b - a) / s <= 8) ?? 100;
+  for (let v = Math.ceil(a / step) * step; v <= b; v += step) out.push(v);
+  return out;
+}
+
+/** Vùng khoanh trên bản đồ, tính theo vị trí 0–1 trên một trục -> khoảng số. Chạm mép trục thì không giới hạn phía đó, vì giá trị
+ *  ngoài khoảng vẽ cũng nằm ở mép. */
+export function regionCond(id: RangeId, from: number, to: number): RangeCond {
+  const scale = scaleOf(FIELDS[id]);
+  const edge = (p: number, open: boolean) => (open ? null : niceValue(FIELDS[id], scale.value(p)));
+  return { id, min: edge(from, from <= 0.004), max: edge(to, to >= 0.996) };
+}
+/** Đặt hai khoảng của vùng khoanh vào bộ lọc: thay điều kiện cùng loại tại chỗ, chưa có thì thêm vào cuối. Khoảng không giới hạn phía
+ *  nào thì bỏ. */
+export function withRanges(f: Filters, ranges: RangeCond[]): Filters {
+  return ranges.reduce((acc, c) => (!isActive(c) ? removeCond(acc, c.id) : acc.conds.some((x) => x.id === c.id) ? replaceCond(acc, c) : { v: 2, conds: [...acc.conds, c] }), f);
 }
 
 export interface Histogram {

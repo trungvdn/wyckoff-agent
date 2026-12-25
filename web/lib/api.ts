@@ -21,7 +21,7 @@ import type { AgendaData, HeatMapData, ImpactData, LabSeries } from "./macroLab"
 import type { TodayData } from "./today";
 import type { FeedbackStatus } from "./types";
 import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, FacebookPending, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
-import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MarketBreadth, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperPortfolio, PaperRebalance, PaperScenario, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, ImpliedGrowth, Thesis, ThesisView, FinancialMode, SymbolItem, PaperAccountOption, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueRace, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRace, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo, MarketProfile, MarketLiveStocks, MarketStructure } from "./types";
+import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MarketBreadth, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanCandles, ScanData, ScanHistoryData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperPortfolio, PaperRebalance, PaperScenario, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, ImpliedGrowth, Thesis, ThesisView, FinancialMode, SymbolItem, PaperAccountOption, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueRace, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRace, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo, MarketProfile, MarketLiveStocks, MarketStructure } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -848,6 +848,16 @@ export function getScan(asOf?: string) {
   return request<ScanData>(`${base()}/api/scan${asOf ? `?as_of=${enc(asOf)}` : ""}`, { cache: "no-store" });
 }
 
+/** Số dùng để lọc của các lượt quét gần nhất, khoảng 1 MB (0,4 MB khi nén): tải sau khi danh sách đã hiện. */
+export function getScanHistory(signal?: AbortSignal) {
+  return request<ScanHistoryData>(`${base()}/api/scan/history`, { cache: "no-store", signal });
+}
+
+/** Nến ngày của tối đa 100 mã, tới hết phiên `asOf`. */
+export function getScanCandles(symbols: string[], asOf: string, signal?: AbortSignal) {
+  return request<{ as_of: string | null; candles: Record<string, ScanCandles> }>(`${base()}/api/scan/candles?symbols=${enc(symbols.join(","))}&as_of=${enc(asOf)}`, { cache: "no-store", signal });
+}
+
 export function startScan() {
   return request<ScanProgress>(`${base()}/api/scan`, jsonBody("POST", { confirm: true }));
 }
@@ -864,10 +874,15 @@ export function getFilters() {
   return request<SavedFilter[]>(`${base()}/api/filters`, { cache: "no-store" });
 }
 
-export function saveFilter(name: string, filters: unknown, id?: number) {
+export function saveFilter(name: string, filters: unknown, notify: boolean, id?: number) {
   return id == null
-    ? request<SavedFilter>(`${base()}/api/filters`, jsonBody("POST", { name, filters }))
-    : request<SavedFilter>(`${base()}/api/filters/${id}`, jsonBody("PUT", { name, filters }));
+    ? request<SavedFilter>(`${base()}/api/filters`, jsonBody("POST", { name, filters, notify }))
+    : request<SavedFilter>(`${base()}/api/filters/${id}`, jsonBody("PUT", { name, filters, notify }));
+}
+
+/** Bật, tắt báo ở chuông của một bộ lọc đã lưu, không đổi điều kiện. */
+export function setFilterNotify(id: number, notify: boolean) {
+  return request<{ id: number; notify: boolean }>(`${base()}/api/filters/${id}/notify`, jsonBody("PUT", { notify }));
 }
 
 export function deleteFilter(id: number) {
