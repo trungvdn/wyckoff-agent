@@ -2,7 +2,7 @@
 
 Mỗi sự kiện quan trọng của người dùng là một dòng trong `user_notifications`: nhóm (`CATEGORIES`), loại, tiêu đề, nội
 dung một dòng, dữ liệu chi tiết (JSON) và đường dẫn mở trang liên quan. Nhóm: Giao dịch giả lập (lệnh đặt, sửa, hủy,
-khớp một phần, khớp hết, hết hạn, bán giải chấp), Quy tắc và rủi ro (quy tắc bán đạt, Call margin, kế hoạch ở Hồ sơ Wyckoff, luận điểm ở Phân tích cơ bản), Giải đấu (xếp hạng
+khớp một phần, khớp hết, hết hạn, bán giải chấp), Quy tắc và rủi ro (quy tắc bán đạt, Call margin, kế hoạch ở Hồ sơ Wyckoff, luận điểm ở Phân tích cơ bản, bộ lọc đã lưu có mã mới khớp), Giải đấu (xếp hạng
 phiên, nhắc thiếu phiên có lệnh khớp), Hành trình (chặng xong chờ nhận thưởng), Tài khoản (kích hoạt, cộng hạn gói, gói
 sắp hết hạn, đã hết hạn).
 

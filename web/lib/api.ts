@@ -874,10 +874,15 @@ export function getFilters() {
   return request<SavedFilter[]>(`${base()}/api/filters`, { cache: "no-store" });
 }
 
-export function saveFilter(name: string, filters: unknown, id?: number) {
+export function saveFilter(name: string, filters: unknown, notify: boolean, id?: number) {
   return id == null
-    ? request<SavedFilter>(`${base()}/api/filters`, jsonBody("POST", { name, filters }))
-    : request<SavedFilter>(`${base()}/api/filters/${id}`, jsonBody("PUT", { name, filters }));
+    ? request<SavedFilter>(`${base()}/api/filters`, jsonBody("POST", { name, filters, notify }))
+    : request<SavedFilter>(`${base()}/api/filters/${id}`, jsonBody("PUT", { name, filters, notify }));
+}
+
+/** Bật, tắt báo ở chuông của một bộ lọc đã lưu, không đổi điều kiện. */
+export function setFilterNotify(id: number, notify: boolean) {
+  return request<{ id: number; notify: boolean }>(`${base()}/api/filters/${id}/notify`, jsonBody("PUT", { notify }));
 }
 
 export function deleteFilter(id: number) {

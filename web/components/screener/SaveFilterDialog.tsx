@@ -36,6 +36,7 @@ export function SaveFilterDialog({ mode: initialMode, filters, summary, suggeste
   // Đích ghi đè: bộ lọc đang chọn, hoặc bộ lọc trùng tên người dùng chọn cập nhật
   const [target, setTarget] = useState<SavedFilter | null>(initialMode === "update" ? current : null);
   const [name, setName] = useState(initialMode === "update" ? (current?.name ?? "") : suggested.slice(0, 60));
+  const [notify, setNotify] = useState(initialMode === "update" ? (current?.notify ?? false) : true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const mode: SaveMode = target ? "update" : "new";
@@ -59,7 +60,7 @@ export function SaveFilterDialog({ mode: initialMode, filters, summary, suggeste
     setSaving(true);
     setError(null);
     try {
-      onSaved(await saveFilter(trimmed, filters, target?.id));
+      onSaved(await saveFilter(trimmed, filters, notify, target?.id));
       ref.current?.close();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không lưu được. Thử lại sau.");
@@ -110,7 +111,7 @@ export function SaveFilterDialog({ mode: initialMode, filters, summary, suggeste
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-notice-warn/50 bg-notice-warn/10 px-2.5 py-1.5 text-fg">
                   <span>Đã có bộ lọc tên “{clash.name}”.</span>
                   {mode === "new" ? (
-                    <button type="button" onClick={() => { setTarget(clash); setName(clash.name); }} className="cursor-pointer font-semibold text-pos-hover underline-offset-2 hover:underline">
+                    <button type="button" onClick={() => { setTarget(clash); setName(clash.name); setNotify(clash.notify); }} className="cursor-pointer font-semibold text-pos-hover underline-offset-2 hover:underline">
                       Cập nhật bộ lọc đó
                     </button>
                   ) : <span className="text-muted">Chọn tên khác.</span>}
@@ -136,12 +137,20 @@ export function SaveFilterDialog({ mode: initialMode, filters, summary, suggeste
             )}
           </div>
 
+          <label className="flex min-h-11 cursor-pointer items-start gap-2.5">
+            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="mt-0.5 size-4 flex-none cursor-pointer accent-attn" />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-[13px] text-fg">Báo ở chuông khi có mã mới khớp</span>
+              <span className="text-xs text-muted">Mỗi phiên tối đa một tin, sau lượt quét cuối ngày.</span>
+            </span>
+          </label>
+
           {error && <p role="alert" className="m-0 text-[13px] text-neg">{error}</p>}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-4">
           {mode === "update" && initialMode === "new" && (
-            <button type="button" onClick={() => { setTarget(null); setName(""); }} className="mr-auto h-9 cursor-pointer rounded-lg px-2 text-[13px] text-muted hover:text-fg">
+            <button type="button" onClick={() => { setTarget(null); setName(""); setNotify(true); }} className="mr-auto h-9 cursor-pointer rounded-lg px-2 text-[13px] text-muted hover:text-fg">
               ← Lưu thành bộ lọc mới
             </button>
           )}
