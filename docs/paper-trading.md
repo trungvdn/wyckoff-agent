@@ -421,8 +421,20 @@ có giá mới và KL mới, nút Kiểm tra (cùng các dòng kiểm tra như l
   giá tham chiếu và lý do vào lệnh. Lệnh mới chỉ khớp với nến từ lúc sửa nên mất thứ tự ưu tiên.
 - **KL mới là tổng muốn có:** phần lệnh cũ khớp trước lúc sửa vẫn giữ và được trừ. `quantity` của lệnh mới là tổng,
   `prior_filled` là phần cả chuỗi `replaces` đã khớp (tính lúc đọc lệnh, không lưu, không cần migration), `remaining` =
-  `quantity` − `prior_filled` − `filled` là phần còn khớp được. Lệnh cũ đã khớp đủ trước lúc sửa thì lệnh mới đóng với lý
-  do `filled_before_modify`.
+  `quantity` − `prior_filled` − `filled` là phần còn khớp được. API trả thêm `done` = `prior_filled` + `filled`. Lệnh cũ đã
+  khớp đủ trước lúc sửa thì lệnh mới đóng với lý do `filled_before_modify`, ở job sau phiên và ở luồng tick (`apply_live`;
+  trước 25/12/2026 luồng tick ghi "Khớp hết" với 0 cổ phiếu và gửi tin Khớp toàn bộ).
+- **Tổng phải lớn hơn phần đã khớp** (từ 25/12/2026): đã khớp 400 thì tổng mới từ 500 trở lên. Nhỏ hơn hoặc bằng thì kiểm
+  tra và sửa đều trả 409 "Khối lượng mới là tổng, phải lớn hơn 400 cổ phiếu đã khớp. Không muốn mua thêm thì hủy lệnh.",
+  lệnh giữ nguyên. Chỉ xét số đã khớp lúc nhận yêu cầu: nến phút khớp lệnh cũ đủ hoặc vượt tổng mới ngay trong lúc sửa thì vẫn
+  sửa (sửa 2.000 còn 500 mà lệnh cũ vừa khớp tới 1.200), lệnh mới không còn gì để khớp nên đóng với lý do
+  `filled_before_modify`.
+- **Hiện phần đã khớp** (duyệt 25/12/2026, `web/components/paper/Matched.tsx`): khối lượng đặt là tổng nên Đã khớp cũng là tổng
+  cả chuỗi (`done`), kèm dòng nhỏ "400 ở lệnh trước" khi `prior_filled` > 0; Khối lượng đặt = Đã khớp + Còn lại (trừ ca vượt tổng ở trên: Còn lại 0). Áp dụng ở Sổ
+  lệnh, Lệnh chờ khớp, ngăn chi tiết, hộp Sửa, hộp Hủy và dòng báo khớp "(600/1.000)". Thanh tiến độ có đoạn nhạt là phần ở
+  lệnh trước, đoạn đậm là phần của lệnh này. Giá khớp, giá trị, phí, thuế vẫn chỉ của lệnh này nên mục đó ghi "Khớp ở lệnh này".
+  Tin ở chuông theo cùng cách ([chi tiết](notifications.md#giao-dịch-giả-lập)). CSV Sổ lệnh giữ cột Đã khớp theo từng lệnh để cộng
+  các dòng không bị tính hai lần.
 - **Phong tỏa:** khi kiểm tra, tiền (hoặc cổ phiếu) lệnh cũ đang phong tỏa dùng lại được cho lệnh mới. Từ ngày 25/12/2026
   kiểm tra, tiền và cổ phiếu phong tỏa, tỷ trọng một mã của giải nhóm, Cân tỷ trọng và cột Còn lại đều tính theo `remaining`.
   Trước đó phần đã khớp bị tính thêm lần nữa: mua 1.000 giá 27,0 khớp 400 rồi sửa thành 27,05 bị phong tỏa cho 1.000 thay vì
@@ -433,21 +445,21 @@ có giá mới và KL mới, nút Kiểm tra (cùng các dòng kiểm tra như l
 - **Lệnh cũ chưa chốt** (dữ liệu trước khi lệnh cũ đóng ngay lúc sửa): lệnh mới chưa được khớp (`_target` trả `None`), cặp lệnh
   phong tỏa đủ cho trường hợp tốn hơn: lệnh cũ không khớp thêm, hoặc lệnh cũ khớp hết rồi lệnh mới mua phần tăng thêm.
 - **Không sửa được:** lệnh đã khớp xong, đã hủy, đã sửa, lệnh MTL, ATO, ATC (hủy rồi đặt lại), lệnh sau giờ đóng cửa chờ khớp
-  sau phiên, tài khoản giải đã kết thúc. Server trả 409 kèm lý do.
+  sau phiên, tổng mới không lớn hơn phần đã khớp, tài khoản giải đã kết thúc. Server trả 409 kèm lý do.
 - **Trạng thái:** lệnh cũ "Đã sửa" (`reason = modified`; sửa trong phiên thì "Đã sửa, chờ chốt phần khớp trước lúc sửa"),
   lệnh mới ghi "Sửa từ lệnh #…". Cột `paper_orders.replaces` (migration 5), API trả thêm `replaced_by`. CSV ghi lý do
   "đã sửa". Lệnh sửa tính là một lần đặt lệnh trong số đo (`paper_events`) và giới hạn 60 lệnh mỗi phút.
 - `scripts/paper_match.py --dry-run` cũng chỉ khớp phần còn lại như lần chạy thật; lệnh mới không còn gì để khớp được đếm là
   `filled`, lần chạy thật thì đóng với lý do `filled_before_modify`.
 
-Test `tests/test_paper_modify.py`.
+Test `tests/test_paper_modify.py`, giao diện `tests_ui/test_paper_ui.py::test_lenh_da_sua_hien_phan_khop_o_lenh_truoc`.
 
 ### Hộp xác nhận Hủy, Sửa lệnh và bảng Lệnh chờ khớp
 
 Thêm ngày 07/12/2026 (chỉ giao diện, không đổi cách khớp, phong tỏa hay phí).
 
 - **Hủy lệnh:** hộp xác nhận (`CancelOrder.tsx`) liệt kê loại lệnh, giá, KL đặt, đã khớp, KL hủy và số hoàn lại do server trả (`lock_vnd`, `lock_shares` trong mỗi lệnh chờ của `/api/paper*`); giải thích nằm ở tooltip cạnh tiêu đề. Hủy tất cả (từ 2 lệnh chờ trở lên) hủy lần lượt từng lệnh, báo "Còn x/N lệnh chưa hủy được" nếu có lỗi.
-- **Sửa lệnh:** hộp có nút −/+ cho giá (bước giá theo `tick_bands` của báo giá) và KL (lô 100, không dưới KL đã khớp), tự gọi kiểm tra sau 300 ms khi đổi giá hoặc KL, hiện giá trị lệnh mới và chênh lệch phong tỏa; không còn nút Kiểm tra.
+- **Sửa lệnh:** hộp có nút −/+ cho giá (bước giá theo `tick_bands` của báo giá) và KL (lô 100, nút giảm dừng ở lô ngay trên KL đã khớp; gõ thấp hơn thì hiện câu lỗi của server), tự gọi kiểm tra sau 300 ms khi đổi giá hoặc KL, hiện giá trị lệnh mới và chênh lệch phong tỏa; không còn nút Kiểm tra.
 - **Lệnh chờ khớp:** cột Thời gian đặt, Giá đặt, Thị giá kèm chênh lệch (vàng khi chưa tới giá khớp), thanh tiến độ khớp; `market_price` do `/api/paper` trả cho lệnh chờ (giá trực tiếp, không có thì đóng cửa gần nhất).
 
 

@@ -36,7 +36,8 @@ export function fillNotices(before: PaperOrder[], after: PaperOrder[]): FillNoti
     .filter((o) => o.filled > (prev.get(o.id) ?? 0))
     .map((o) => {
       const added = o.filled - (prev.get(o.id) ?? 0);
-      const done = o.status === "filled" ? ", đã khớp đủ" : ` (${fmtInt(o.filled)}/${fmtInt(o.quantity)})`;
+      // Lệnh đã sửa: `quantity` là tổng nên phần đã khớp cũng là tổng cả chuỗi (`done`)
+      const done = o.status === "filled" ? ", đã khớp đủ" : ` (${fmtInt(o.done)}/${fmtInt(o.quantity)})`;
       return { key: `${o.id}-${o.filled}`, symbol: o.symbol, side: o.side, text: `Lệnh #${o.id} ${SIDE[o.side].toLowerCase()} ${o.symbol} khớp thêm ${fmtInt(added)} cổ phiếu${done}` };
     });
 }

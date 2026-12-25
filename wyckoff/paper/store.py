@@ -254,7 +254,8 @@ class OrderNotFound(LookupError):
 
 
 class ModifyError(ValueError):
-    """Lệnh không sửa được ở trạng thái hiện tại (đã khớp xong, đã hủy, không phải LO, phiên đã đóng)."""
+    """Lệnh không sửa được ở trạng thái hiện tại (đã khớp xong, đã hủy, không phải LO, phiên đã đóng, tổng mới không lớn
+    hơn phần đã khớp)."""
 
 
 class NeedBars(Exception):
@@ -1094,6 +1095,11 @@ class PaperStore:
             raise ModifyError("Phiên của lệnh đã đóng, lệnh chờ khớp sau phiên nên không sửa được.")
         if o.price is not None and abs(o.price - price_k) < 1e-9 and o.quantity == quantity:
             raise ModifyError("Giá và khối lượng chưa đổi.")
+        # Chỉ xét ở đây, lúc nhận yêu cầu: lệnh cũ khớp đủ hoặc vượt tổng mới trong chính lúc sửa (`_close_now`) thì vẫn
+        # sửa, lệnh mới đóng với lý do `filled_before_modify`
+        if o.done > 0 and quantity <= o.done:
+            raise ModifyError(f"Khối lượng mới là tổng, phải lớn hơn {nt.qty_text(o.done)} cổ phiếu đã khớp. "
+                              f"Không muốn {'mua' if o.side == 'buy' else 'bán'} thêm thì hủy lệnh.")
         check = self._check(c, acc, o.symbol, o.exchange, o.side, o.kind, price_k, quantity, o.ref_price, now,
                             replacing=o, margin=o.use_margin)
         return o, session, check
@@ -1802,8 +1808,7 @@ class PaperStore:
         if target is None:           # lệnh bị sửa chưa chốt: chờ lần chạy sau
             return
         if target <= 0:              # lệnh cũ đã khớp đủ trước lúc sửa
-            c.execute("UPDATE paper_orders SET status = 'canceled', reason = 'filled_before_modify', closed_at = ? "
-                      "WHERE id = ?", (_iso(now), o.id))
+            self._close_replaced(c, o, now)
             return
         start, resting = _resume(o)
         result = match_order(order_spec(o, target - o.filled, start, resting), bars, floor_k=o.floor_price, ceiling_k=o.ceiling_price, cfg=self.cfg)
@@ -1875,6 +1880,12 @@ class PaperStore:
                              (OPEN, day.isoformat())).fetchall()
         return [_order(r) for r in rows]
 
+    @staticmethod
+    def _close_replaced(c: Conn, o: Order, now: datetime) -> None:
+        """Đóng lệnh sửa không còn gì để khớp vì lệnh cũ đã khớp đủ trước lúc sửa. Không có tin riêng (`notices.closed`)."""
+        c.execute("UPDATE paper_orders SET status = 'canceled', reason = 'filled_before_modify', closed_at = ? "
+                  "WHERE id = ?", (_iso(now), o.id))
+
     def apply_live(self, order_id: int, fills: list[Fill], now: datetime, covered: datetime | None = None,
                    limit_k: float | None = None) -> Order | None:
         """Ghi các lần khớp trong phiên của một lệnh (từ luồng tick hoặc phần bù bằng nến phút) và dời `live_until` tới
@@ -1894,6 +1905,9 @@ class PaperStore:
             target = _target(c, o)
             if target is None:
                 return None
+            if target <= 0:              # lệnh cũ đã khớp đủ trước lúc sửa: đóng như job sau phiên, không phải khớp hết
+                self._close_replaced(c, o, now)
+                return _order(c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ?", (order_id,)).fetchone())
             room, kept = target - o.filled, []
             cap = o.limit if o.limit is not None else limit_k
             for f in sorted(fills, key=lambda x: x.at):

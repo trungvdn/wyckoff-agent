@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from playwright.sync_api import Page, expect
 
@@ -58,6 +59,65 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     row.get_by_role("button", name="Hủy").click()                      # mở hộp xác nhận hủy (CancelOrder), chưa đổi gì
     page.get_by_role("dialog", name=re.compile(r"^Xác nhận hủy lệnh mua DEMO")).get_by_role("button", name="Xác nhận hủy").click()
     expect(row.get_by_role("button", name="Hủy")).to_have_count(0)        # hủy ngay, hoặc chờ hủy sau phiên nếu đang trong phiên
+
+
+def test_lenh_da_sua_hien_phan_khop_o_lenh_truoc(page: Page, server_env: dict[str, str]) -> None:
+    """Lệnh 1.000 khớp 400, sửa giá, lệnh mới khớp thêm 200: Đã khớp là 600 kèm "400 ở lệnh trước", cộng Còn lại 400 đủ khối
+    lượng đặt. Khớp và sửa ghi thẳng vào store nên test không phụ thuộc giờ chạy."""
+    from scripts.seed_demo import PAID_EMAIL
+    from wyckoff.db import open_database
+    from wyckoff.paper.calendar import load_holidays
+    from wyckoff.paper.matching import Fill
+    from wyckoff.paper.settings import load_paper_config
+    from wyckoff.paper.store import PaperStore
+
+    paper = PaperStore(open_database(server_env["WYCKOFF_DATABASE_URL"]), "admin", load_paper_config(),
+                       load_holidays()).for_user(PAID_EMAIL)
+    now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+    old = paper.place("DEMO", "HOSE", "buy", "LO", 85.0, 1_000, ref_k=85.2, now=now)
+    paper.apply_live(old.id, [Fill(now, 85.0, 400)], now)
+    new = paper.modify(old.id, 85.1, 1_000, now, live=True)
+    paper.apply_live(new.id, [Fill(now, 85.1, 200)], now)
+
+    page.goto(f"{PATH}/so-lenh")
+    row = page.get_by_role("row", name=re.compile(rf"^Lệnh #{new.id} "))
+    expect(row.get_by_role("cell").nth(6)).to_have_text("600400 ở lệnh trước")
+    before = page.get_by_role("row", name=re.compile(rf"^Lệnh #{old.id} "))
+    expect(before.get_by_role("cell").nth(6)).to_have_text("400")                      # lệnh cũ: phần của chính nó
+
+    def value(box, label: str):
+        return box.locator("dt", has_text=re.compile(rf"^{label}$")).locator("xpath=following-sibling::dd")
+
+    row.get_by_role("cell").first.click()
+    detail = page.get_by_role("dialog", name=re.compile(rf"^Lệnh #{new.id}"))
+    expect(value(detail, "Khối lượng đặt")).to_have_text("1.000")
+    expect(value(detail, "Đã khớp")).to_have_text("600400 ở lệnh trước")
+    expect(value(detail, "Còn lại")).to_have_text("400")
+    expect(detail.get_by_role("heading", name="Khớp ở lệnh này")).to_be_visible()
+    detail.get_by_role("button", name="Hủy lệnh").click()
+    cancel = page.get_by_role("dialog", name="Xác nhận hủy lệnh mua DEMO")
+    expect(value(cancel, "Đã khớp")).to_have_text("600400 ở lệnh trước")
+    expect(value(cancel, "Khối lượng hủy")).to_have_text("400")
+    cancel.get_by_role("button", name="Giữ lệnh").click()
+    detail.get_by_role("button", name="Đóng").click()
+
+    row.get_by_role("button", name=re.compile("^Sửa lệnh")).click()
+    edit = page.get_by_role("dialog", name="Sửa lệnh mua DEMO")
+    expect(value(edit, "Đã khớp")).to_have_text("600400 ở lệnh trước")
+    qty, less, save = edit.get_by_label("Khối lượng mới (cp)"), edit.get_by_role("button", name="Giảm một lô"), \
+        edit.get_by_role("button", name="Xác nhận sửa")
+    height = edit.evaluate("e => e.offsetHeight")          # không lệch theo hiệu ứng phóng to lúc mở
+    qty.fill("600")                                                                      # không hơn phần đã khớp: server từ chối
+    expect(edit.get_by_role("alert")).to_have_text("Khối lượng mới là tổng, phải lớn hơn 600 cổ phiếu đã khớp. "
+                                                   "Không muốn mua thêm thì hủy lệnh.")
+    expect(save).to_be_disabled()
+    expect(less).to_be_disabled()
+    assert edit.evaluate("e => e.offsetHeight") == height    # câu lỗi hai dòng không làm khung giật
+    qty.fill("800")
+    expect(save).to_be_enabled()
+    less.click()
+    expect(qty).to_have_value("700")
+    expect(less).to_be_disabled()                                                       # lô nhỏ nhất còn sửa được
 
 
 def test_lenh_mtl_khoa_o_gia_va_bao_gio_nhan_lenh_khong_xo_nut(page: Page, web_url: str, api_url: str) -> None:
