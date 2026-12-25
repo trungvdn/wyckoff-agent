@@ -244,14 +244,20 @@ def test_vuot_doc_tren_bieu_do_khong_doi_bo_loc(browser: Browser, web_url: str, 
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
         for k in range(1, 9):
             cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + dx * k / 8, "y": y + dy * k / 8}]})
+        phone.wait_for_timeout(120)                         # giữ ngón tay rồi mới nhấc: khung không trôi tiếp theo quán tính
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + dx, "y": y + dy}]})
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
     scroller = sheet.locator(".scroll-thin").first
     swipe(0, -150)
     phone.wait_for_function("e => e.scrollTop > 40", arg=scroller.element_handle())
     expect(low).to_have_attribute("aria-valuenow", "-5")
-    scroller.evaluate("e => { e.scrollTop = 0 }")
-    phone.wait_for_timeout(300)
+    # Về đầu và đứng yên 20 khung hình liền, rồi mới vuốt ngang
+    scroller.evaluate("""e => new Promise(done => {
+        let still = 0;
+        const step = () => { if (e.scrollTop) { e.scrollTop = 0; still = 0 } else still += 1; still > 20 ? done() : requestAnimationFrame(step) };
+        step();
+    })""")
     swipe(-40, 0)
     expect(sheet.locator('[data-cond="rs60"]')).not_to_contain_text("còn 25 mã")
     ctx.close()
