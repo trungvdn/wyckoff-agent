@@ -11,6 +11,7 @@
     python scripts/event_explore.py --event behavior --cache-dir output/h8/cache    # LPS phiên từ chối giá thấp, Markup lấy lại kháng cự: bật so với tắt
     python scripts/event_explore.py --event ar --cache-dir output/h8/cache          # AR dời lên đỉnh cao hơn trước ST, SOW trùng phiên SC: bật so với tắt
     python scripts/event_explore.py --event restart --cache-dir output/h8/cache     # Spring thất bại vì đáy mới, phiên đáy mới là cú xuyên mới: bật so với tắt
+    python scripts/event_explore.py --event deeperlow --cache-dir output/h8/cache   # phiên sau xác nhận thủng đáy Spring là cú xuyên mới: bật so với tắt
     python scripts/event_explore.py --event springtest --cache-dir output/h8/cache  # Spring tại phiên low thấp nhất, Spring Test xuyên hỗ trợ: bật so với tắt
     python scripts/event_explore.py --event scmulti --cache-dir output/h8/cache     # SC nhiều phiên: bật so với tắt
     python scripts/event_explore.py --event psy --cache-dir output/h8/cache         # PSY trước BC
@@ -273,6 +274,11 @@ def early_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
 def restart_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     """Spring thất bại vì đáy mới, phiên đáy mới là cú xuyên mới (16/11/2026): so v3 (`spring_new_low_restart` bật) với chính v3 khi tắt."""
     return _toggle_rows(res, horizon, "spring_new_low_restart")
+
+
+def deeperlow_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """Phiên liền sau xác nhận thủng đáy Spring là cú xuyên mới (#107): so v3 (`spring_deeper_low_restart` bật) với chính v3 khi tắt."""
+    return _toggle_rows(res, horizon, "spring_deeper_low_restart")
 
 
 def _toggle_rows(res, horizon: int, key: str) -> list[dict]:  # noqa: ANN001
@@ -874,7 +880,7 @@ def closebound_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
-          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows,
+          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "deeperlow": deeperlow_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows,
           "scvol": scvol_rows, "sclowvol": sclowvol_rows, "armargin": armargin_rows,
           "shallowexit": shallowexit_rows, "deepnegate": deepnegate_rows, "scinrange": scinrange_rows, "closebound": closebound_rows,
           "hybridbound": hybridbound_rows, "clusterbound": clusterbound_rows, "psy": psy_rows, "redist": redist_rows}
@@ -1258,7 +1264,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report, "deepnegate": deepnegate_report, "scinrange": scinrange_report, "closebound": closebound_report, "hybridbound": closebound_report,
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "deeperlow": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report, "deepnegate": deepnegate_report, "scinrange": scinrange_report, "closebound": closebound_report, "hybridbound": closebound_report,
            "clusterbound": closebound_report, "psy": psy_report, "redist": redist_report}
 
 

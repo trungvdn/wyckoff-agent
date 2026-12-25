@@ -280,6 +280,8 @@ Ngưỡng trong `SpringConfig` và `RevisionConfig`. Mã nguồn: `_springs` tro
 - Ảnh hưởng ngày 25/12/2026 trên 407 mã trong `cache/`: Spring từng xác nhận giảm từ 5.365 còn 2.800; mã có Spring trong 60 phiên gần nhất giảm từ 151 còn 98; 11 mã lùi từ pha C về pha B. Không mã nào đổi giai đoạn, nhật ký hay điểm tin cậy.
 - Ví dụ FPT: giá xuyên hỗ trợ từ 15/07/2026 bằng một phiên volume lớn, đóng cửa ở đáy phiên; quy tắc cũ xác nhận Spring ngay ngày lấy lại hỗ trợ 03/08/2026.
 
+**Thủng đáy ngay sau xác nhận (25/12/2026, #107, chỉ dashboard, `revision.spring_deeper_low_restart`):** Spring có thể được xác nhận khi low còn dưới hỗ trợ, ví dụ bằng Test. Nếu các phiên liền sau vẫn dưới hỗ trợ thì không phiên nào được coi là cú xuyên "mới", nên giá thủng đáy Spring mà không có nhãn. Khi bật, phiên đầu tiên trong chuỗi đó thủng đáy Spring được xét như một cú xuyên mới; Spring mới xác nhận trong khoảng gộp thì thay Spring trước. Phiên sau vẫn giữ trên đáy Spring thì không thêm nhãn. Áp dụng cả sau Spring Test xuyên hỗ trợ. Ví dụ ABB: Spring 02/11/2026 (đáy 13,18) xác nhận 11/11 bằng Test; phiên 12/11 xuống 12,78 rồi đóng cửa ở đỉnh phiên với volume 3,36 lần TB20, trước đây không có nhãn, nay là Spring và thay Spring 02/11.
+
 **Spring bị thay (sửa ngày 25/12/2026):** Spring mới có đáy thấp hơn trong khoảng gộp thay Spring trước ngay tại phiên xác nhận. Trước đây bước này bỏ qua Spring trước nếu nó bị bác bỏ ở một phiên về sau, nên ngày bác bỏ đổi khi có thêm dữ liệu. Tập Spring xác nhận không đổi.
 
 **Phiên rũ bỏ và Spring Test xuyên hỗ trợ (16/11/2026, chỉ dashboard, `revision.spring_at_lowest_low`, `revision.spring_test_below_support`):**
@@ -354,6 +356,18 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 - 1.996 Spring (placebo 2.080) mất đi khi bật, phần lớn thành Spring Test xuyên hỗ trợ. Nhóm này có kết quả kém (68,1% close dưới đáy, lợi suất −1,0%), trên placebo cũng kém tương tự (66,9%), nên tách nhóm này ra làm Spring còn lại trông tốt hơn mà không phải lợi thế riêng của dữ liệu thật.
 - Spring Test xuyên hỗ trợ volume thấp ít mất đáy Spring hơn placebo (36,0% so với 43,7%) và lợi suất cao hơn (+4,9% so với +3,5%), đúng với mô tả kiểm tra với volume thấp. Mẫu 559 ca, là số đo khám phá, chưa phải kiểm định. Volume cao không khác placebo.
 
+**Thủng đáy ngay sau xác nhận (25/12/2026):** `python scripts/event_explore.py --event deeperlow --cache-dir output/h8/cache`, `config/v3.yaml`, so khi bật và khi tắt `spring_deeper_low_restart`, cùng cách so như trên.
+
+| Nhóm | n, thật / placebo | Từng xác nhận, thật / placebo (%) | Mất đáy, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| Spring có cả khi tắt | 5.848 / 6.818 | 44,7 / 45,1 | 51,4 / 54,5 | +2,2 / +3,4 |
+| Spring chỉ có khi bật | 247 / 167 | 36,0 / 35,9 | 45,2 / 42,1 | +0,4 / +10,0 |
+
+- Khi tắt, 209 trên 2.861 Spring đã xác nhận (7,3%) về sau thủng đáy trong chính chuỗi phiên còn dở mà không có nhãn; quy tắc trước #107 là 651 trên 5.455 (11,9%).
+- Spring mới không tốt hơn placebo; mẫu đã xác nhận chỉ khoảng 90 ca. Đây là sửa lỗi cách dò, không phải vì cho kết quả tốt hơn. 48 sự kiện (placebo 32) chỉ có khi tắt, vì cú xuyên mới được xét trước.
+- Kết quả H10 không đổi: `config/h10.yaml` để tắt khóa này và vẫn cho đúng 2.644 Spring.
+- Trên 407 mã trong `cache/` ngày 25/12/2026: 9 mã đổi Spring đang hiện trong 60 phiên gần nhất. Không mã nào đổi giai đoạn, pha, nhật ký hay điểm tin cậy.
+
 **Kiểm định H10 cho quy tắc chặt (25/12/2026, [đăng ký trước và kết quả](h10-preregistration.md)):** `python scripts/h10_eval.py --cache-dir output/h8/cache --holdout-dir output/h10/holdout_cache`. Khác các bảng trên, mỗi Spring được so với phiên cùng vị trí trong range, cùng đà 20 phiên, cùng năm. **Không chấp nhận.**
 
 | Quy tắc, dữ liệu | Spring | Hơn phiên cùng vị trí sau 20 phiên (điểm %) | Close dưới đáy trong 60 phiên (%) |
@@ -372,7 +386,7 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 ### Giới hạn
 
 - Các ngưỡng từ chối giá thấp, 15 phiên, 2 ATR là diễn giải định lượng do Claude đề xuất; cần được rà soát cùng người dùng.
-- **Cú xuyên còn dở ở phiên xác nhận:** xác nhận bằng Test khi low còn dưới hỗ trợ, rồi phiên sau vẫn dưới hỗ trợ, thì phiên sau không được mở thành cú xuyên mới, kể cả khi thủng đáy Spring. Ví dụ ABB: Spring 02/11/2026 (đáy 13,18) xác nhận 11/11, phiên 12/11 xuống 12,78 rồi đóng cửa sát đỉnh mà không có nhãn. Trên 311 mã, 208 trên 2.828 Spring của quy tắc chặt về sau thủng đáy theo cách này (7,4%; quy tắc cũ 648 trên 5.405, 12,0%). Có từ trước #107, chưa sửa.
+- **UT/UTAD có chỗ hở đối xứng với `spring_deeper_low_restart`, chưa sửa:** xác nhận khi high còn trên kháng cự, rồi các phiên liền sau vượt đỉnh UT thì không mở cú xuyên mới. Đếm sơ bộ 345 trên 3.803 UT/UTAD (9,1%, 311 mã, 25/12/2026), chưa soi từng ca.
 - Bối cảnh "thường trong Accumulation hoặc Re-accumulation" chưa dùng để lọc, vì mức Accumulation dùng chính Spring làm bằng chứng. Spring trong range nghiêng về Distribution vẫn được ghi.
 - Hỗ trợ là một mức theo range với dung sai xuyên thủng và tick, chưa phải một vùng giá đầy đủ.
 - Chưa có nhãn Shakeout riêng.
