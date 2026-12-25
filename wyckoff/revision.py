@@ -32,6 +32,7 @@ Quy tắc (ngưỡng trong `RevisionConfig`, là khám phá trên mẫu H8, chư
         xác nhận: lấy lại hỗ trợ, và có phiên demand, hoặc phản ứng tăng đủ xa, hoặc Test thành công.
         bác bỏ (SPRING_FAILED): không lấy lại hỗ trợ kịp, đáy mới sau khi quay lại, không có phản ứng, Markdown xác nhận, có SC mới. Sau xác nhận: close < đáy - 0,5 ATR.
         hồi phục nhanh hay kéo dài chỉ là nhãn theo số phiên đến khi lấy lại hỗ trợ.
+        `spring_strict` (#107): cú xuyên phải thủng đáy cũ của range; phiên lấy lại hỗ trợ chỉ là ứng viên, xác nhận từ phiên sau.
     ST (định nghĩa đầy đủ: docs/event-definitions.md)
         ứng viên: sau SC + AR hoặc BC + AR, giá quay lại vùng cao trào với volume hoặc biên độ yếu hơn tương đối.
         xác nhận: không có áp lực tương đương cao trào, và giá phản ứng khỏi vùng kiểm tra.
@@ -869,10 +870,15 @@ def _springs(
     Xuyên hỗ trợ của range còn hoạt động, hoặc range đã thoát xuống mà Markdown đang bị bác bỏ và còn trong thời hạn đánh giá.
     Candidate: có dấu hiệu từ chối giá thấp. Confirmed: đã lấy lại hỗ trợ, và có phiên demand, hoặc phản ứng tăng đủ xa, hoặc Test thành công.
     Failed: không lấy lại hỗ trợ kịp, tạo đáy mới sau khi quay lại, không có phản ứng, Markdown xác nhận, có SC mới hoặc range mới.
-    Xuyên hỗ trợ mà chưa từng có dấu hiệu từ chối thì là breakdown thông thường, không ghi sự kiện. Chỉ dùng dữ liệu đến phiên đang xét."""
+    Xuyên hỗ trợ mà chưa từng có dấu hiệu từ chối thì là breakdown thông thường, không ghi sự kiện. Chỉ dùng dữ liệu đến phiên đang xét.
+
+    `spring_strict` (#107, docs/h10-preregistration.md): cú xuyên chưa thủng Low thấp nhất của range lúc hình thành thì không ghi sự kiện;
+    xác nhận từ phiên sau phiên lấy lại hỗ trợ (phiên cầu, close vượt high phiên lấy lại, hoặc Test); có phiên cung mạnh trong cú xuyên thì
+    chỉ Test xác nhận được; close lại dưới hỗ trợ trước khi xác nhận thì phải lấy lại lần nữa, vẫn trong `spring_max_bars` phiên."""
     rc, sp = cfg.revision, cfg.spring
+    strict = rc.spring_strict
     r_ = _rounded(df, cfg.indicators.ratio_decimals)
-    vr, cp = r_["vol_ratio"].to_numpy(dtype=float), r_["close_pos"].to_numpy(dtype=float)
+    vr, cp, sa = (r_[k].to_numpy(dtype=float) for k in ("vol_ratio", "close_pos", "spread_atr"))
     o, h_, c, low, volume = (df[k].to_numpy(dtype=float) for k in ("open", "high", "close", "low", "volume"))
     spread = h_ - low
     atr_ref = df["atr_ref"].to_numpy(dtype=float)
@@ -901,6 +907,7 @@ def _springs(
         def pen(j: int) -> float:
             return max(sp.min_penetration_atr * atr_ref[j], sp.min_penetration_ticks * tick)
 
+        prior_low = float(low[rng.start_idx:rng.confirmed_idx + 1].min())   # đáy cũ của range lúc hình thành (`spring_strict`)
         kept: list[Event] = []
         b0 = max(rng.confirmed_idx + sp.min_bars_after_confirm, 1)
         b, early = _early_start(b0, rng.confirmed_idx, lambda j: low[j] < sup - pen(j) - _EPS, rc.early_penetration, last)
@@ -951,6 +958,8 @@ def _springs(
             how = ""
             fail: tuple[int, str] | None = None
             new_low = False
+            undercut = not strict     # đã thủng đáy cũ của range; không bật `spring_strict` thì không xét
+            supply = lost = False     # có phiên cung mạnh trong cú xuyên; đã mất lại hỗ trợ sau khi lấy lại
             end = b
             for t in range(b, last + 1):
                 end = t
@@ -972,21 +981,32 @@ def _springs(
                     new_low = True
                     break
                 lowest = min(lowest, float(low[t]))
+                if strict:
+                    undercut = undercut or bool(low[t] < prior_low - pen(t) - _EPS)
+                    supply = supply or bool(c[t] < sup - _EPS and vr[t] >= rc.spring_supply_vol_ratio and sa[t] >= rc.spring_supply_spread_atr
+                                            and cp[t] <= rc.spring_supply_close_pos)
+                    if reclaim is not None and c[t] < sup - _EPS:
+                        reclaim, lost = None, True      # chưa xác nhận mà đóng cửa lại dưới hỗ trợ: phải lấy lại lần nữa
                 if reclaim is None:
-                    if cand is None and (cp[t] >= sp.recovery_min_close_pos - _EPS or c[t] >= sup - _EPS):
+                    if cand is None and undercut and (cp[t] >= sp.recovery_min_close_pos - _EPS or c[t] >= sup - _EPS):
                         cand = t
                     if c[t] >= sup + sp.recovery_min_ticks * tick - _EPS:
+                        if not undercut:
+                            break            # lấy lại hỗ trợ mà chưa thủng đáy cũ của range: lần kiểm tra hỗ trợ, không phải Spring
                         reclaim = t
                         cand = t if cand is None else cand
                     elif t - b + 1 >= rc.spring_max_bars:
-                        fail = t, f"không lấy lại hỗ trợ trong {rc.spring_max_bars} phiên"
+                        fail = t, (f"đóng cửa lại dưới hỗ trợ, không lấy lại được trong {rc.spring_max_bars} phiên" if lost
+                                   else f"không lấy lại hỗ trợ trong {rc.spring_max_bars} phiên")
                         break
-                if reclaim is None:
-                    continue
+                if reclaim is None or (strict and t == reclaim):
+                    continue                 # `spring_strict`: phiên lấy lại hỗ trợ chưa phải phản ứng, chờ phiên sau
                 pen_bars = [j for j in range(b, reclaim + 1) if low[j] < sup]
-                if _is_demand(t, vr, cp, o, c, cfg) and c[t] >= sup - _EPS:
+                if not supply and _is_demand(t, vr, cp, o, c, cfg) and c[t] >= sup - _EPS:
                     conf, how = t, "phiên demand trên hỗ trợ"
-                elif c[t] >= lowest + rc.spring_reaction_atr * atr_ref[b] - _EPS:   # ATR tại phiên xuyên: giá đi ngang làm ATR giảm, không phải phản ứng
+                elif strict and not supply and c[t] > h_[reclaim] + _EPS:
+                    conf, how = t, f"close vượt high {vn_num(h_[reclaim])} của phiên lấy lại hỗ trợ"
+                elif not strict and c[t] >= lowest + rc.spring_reaction_atr * atr_ref[b] - _EPS:   # ATR tại phiên xuyên: giá đi ngang làm ATR giảm, không phải phản ứng
                     conf, how = t, f"phản ứng tăng tối thiểu {vn_g(rc.spring_reaction_atr)} ATR từ đáy"
                 elif t > reclaim and low[t] <= sup + sp.test_proximity_atr * atr_ref[t] + _EPS and sup - _EPS <= c[t] <= res + _EPS \
                         and volume[t] < sp.test_vol_factor * max(volume[j] for j in pen_bars) and spread[t] < max(spread[j] for j in pen_bars):
@@ -1019,6 +1039,9 @@ def _springs(
                 "penetration_date": f"{dates[b]:%Y-%m-%d}", "bars_below_support": len(below), "max_vol_ratio_below_support": max_vr,
                 "volume_profile": None if max_vr is None else "thấp" if max_vr < sp.max_vol_ratio else "cao",
             }
+            if strict:
+                details.update({"spring_rules": "strict", "prior_low": round(prior_low, 4), "undercut_atr": round(float((prior_low - lowest) / atr_ref[b]), 3),
+                                "supply_bar": supply})
             if x is not None and b >= x - cfg.ranges.exit_bars + 1 or (x is not None and reclaim is not None and reclaim > x):
                 details["exit_date"] = f"{dates[x]:%Y-%m-%d}"
             if reclaim is not None:
@@ -3507,7 +3530,8 @@ def build_revision(
     assessments = _log_redefined_assessments(df, events + distribution, (EventType.AR, EventType.AR_D), ar_others + ars,
                                              "không đạt định nghĩa AR: thiếu phản ứng biên độ lớn hoặc chưa rời vùng cao trào đủ xa", assessments)
     assessments = _log_redefined_assessments(df, events, (EventType.SPRING,), [c for c in cands if c.kind == EventType.SPRING] + springs,
-                                             "không đạt định nghĩa Spring: không có dấu hiệu từ chối giá thấp hoặc không có phản ứng cầu", assessments)
+                                             "không đạt định nghĩa Spring: " + ("chưa thủng đáy cũ của range, " if cfg.revision.spring_strict else "")
+                                             + "không có dấu hiệu từ chối giá thấp hoặc không có phản ứng cầu", assessments)
     assessments = _log_redefined_assessments(df, events, (EventType.TEST,), spring_tests,
                                              "không đạt định nghĩa Spring Test", assessments)
     assessments = _log_redefined_assessments(df, events + distribution, (EventType.ST, EventType.ST_D), st_others + sts,

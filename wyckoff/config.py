@@ -319,6 +319,12 @@ class RevisionConfig:
     spring_test_below_support: bool = False  # Spring đã xác nhận còn hiệu lực: cú xuyên hỗ trợ sau đó có đáy trên đáy Spring, trong
                                              # lifecycle.watch_bars phiên, là Spring Test (xuyên hỗ trợ), không phải Spring mới (v3: true)
     spring_reaction_atr: float = 2.0  # xác nhận bằng phản ứng: close cách đáy Spring tối thiểu 2 ATR
+    spring_strict: bool = False       # Spring theo quy tắc chặt (#107, docs/h10-preregistration.md): cú xuyên phải thủng Low thấp nhất của
+                                      # range lúc hình thành; xác nhận từ phiên sau phiên lấy lại hỗ trợ, bỏ mức 2 ATR ở trên, thay bằng close
+                                      # vượt high phiên lấy lại; có phiên cung mạnh thì chỉ Test xác nhận; close lại dưới hỗ trợ thì phải lấy lại lần nữa
+    spring_supply_vol_ratio: float = 1.5   # phiên cung mạnh trong cú xuyên (chỉ khi spring_strict): close dưới support, volume >= 1,5x TB20 ...
+    spring_supply_spread_atr: float = 1.2  # ... biên độ >= 1,2 ATR ...
+    spring_supply_close_pos: float = 0.3   # ... và close_pos <= 0,3
     # AR (docs/event-definitions.md): cửa sổ và pivot theo ar.window, ar.pivot_bars; phía BC theo distribution
     ar_min_spread_atr: float = 1.0    # phiên phản ứng: biên độ (True Range) từ 1 ATR
     ar_min_close_pos: float = 0.5     # phiên phản ứng: đóng cửa ở nửa thuận chiều của phiên

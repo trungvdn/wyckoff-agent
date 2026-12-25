@@ -338,6 +338,17 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 - 1.996 Spring (placebo 2.080) mất đi khi bật, phần lớn thành Spring Test xuyên hỗ trợ. Nhóm này có kết quả kém (68,1% close dưới đáy, lợi suất −1,0%), trên placebo cũng kém tương tự (66,9%), nên tách nhóm này ra làm Spring còn lại trông tốt hơn mà không phải lợi thế riêng của dữ liệu thật.
 - Spring Test xuyên hỗ trợ volume thấp ít mất đáy Spring hơn placebo (36,0% so với 43,7%) và lợi suất cao hơn (+4,9% so với +3,5%), đúng với mô tả kiểm tra với volume thấp. Mẫu 559 ca, là số đo khám phá, chưa phải kiểm định. Volume cao không khác placebo.
 
+**Kiểm định H10 cho quy tắc chặt (25/12/2026, [đăng ký trước và kết quả](h10-preregistration.md)):** `python scripts/h10_eval.py --cache-dir output/h8/cache --holdout-dir output/h10/holdout_cache`. Khác các bảng trên, mỗi Spring được so với phiên cùng vị trí trong range, cùng đà 20 phiên, cùng năm. **Không chấp nhận.**
+
+| Quy tắc, dữ liệu | Spring | Hơn phiên cùng vị trí sau 20 phiên (điểm %) | Close dưới đáy trong 60 phiên (%) |
+|---|---|---|---|
+| Chặt, thật | 2.584 | +0,21 [−0,17; +0,59] | 51,2 |
+| Chặt, ba bản placebo | 2.791 đến 3.079 | −0,23 đến +0,13 | 52,3 đến 54,5 |
+| Cũ, thật | 4.875 | +0,03 [−0,27; +0,33] | 55,2 |
+| Cũ, ba bản placebo | 5.443 đến 5.611 | −0,17 đến +0,09 | 56,7 đến 58,6 |
+
+- Cả hai định nghĩa đều chưa cho thấy lợi thế so với một phiên bất kỳ cùng vị trí. Quy tắc chặt bớt gần một nửa số Spring và khớp mô tả hơn, không phải vì cho kết quả tốt hơn.
+
 ### Phạm vi
 
 Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại. Nhật ký, điểm tin cậy, backtest và cảnh báo Spring xuyên sâu vẫn dùng `detect_spring`. Mốc pha C trên biểu đồ hồi cứu bắt đầu từ phiên đặt Spring.

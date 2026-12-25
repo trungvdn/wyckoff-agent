@@ -255,6 +255,11 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   spring_at_lowest_low: false    # Spring xuyên nhiều phiên: true đặt tại phiên low thấp nhất (phiên rũ bỏ), false tại phiên high thấp nhất
   spring_test_below_support: false  # true: cú xuyên hỗ trợ có đáy trên đáy Spring đã xác nhận là Spring Test, không phải Spring mới
   spring_reaction_atr: 2.0   #   xác nhận bằng phản ứng: close cách đáy Spring tối thiểu 2 ATR
+  spring_strict: false       #   true: quy tắc chặt #107 (docs/h10-preregistration.md): thủng Low thấp nhất của range lúc hình thành, xác nhận từ phiên
+                             #   sau phiên lấy lại hỗ trợ (phiên cầu, close vượt high phiên lấy lại, hoặc Test), không dùng mức 2 ATR ở trên
+  spring_supply_vol_ratio: 1.5    #   spring_strict, phiên cung mạnh trong cú xuyên: close dưới support, volume >= 1.5x TB20 ...
+  spring_supply_spread_atr: 1.2   #   ... biên độ >= 1.2 ATR ...
+  spring_supply_close_pos: 0.3    #   ... close_pos <= 0.3: chỉ Test mới xác nhận được Spring
   ar_min_spread_atr: 1.0     # AR (docs/event-definitions.md): phiên phản ứng có True Range từ 1 ATR
   ar_min_close_pos: 0.5      #   đóng cửa ở nửa thuận chiều của phiên
   ar_min_displacement_atr: 2.0   #   ứng viên: close rời đáy SC / đỉnh BC tối thiểu 2 ATR
