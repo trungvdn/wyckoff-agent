@@ -245,6 +245,21 @@ def test_ty_trong_sua_lenh_khi_con_lenh_cho_khac(contests, leagues):
     assert not acc.check_modify(o.id, 25.15, 200, t).ok                         # 30.995.000 đ
 
 
+def test_ty_trong_lenh_da_sua_chi_tinh_phan_con_khop_duoc(contests, leagues):
+    """Sửa lệnh đã khớp một phần: phần đã khớp nằm trong cổ phiếu đang giữ, không tính lại ở lệnh chờ."""
+    acc = contests.account_store(_league(leagues).code, "lan")
+    o = acc.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.0, now=at(D1, 10))
+    acc.apply_live(o.id, [Fill(at(D1, 10, 1), 27.0, 400)], at(D1, 10, 1))
+    new = acc.modify(o.id, 27.05, 1_000, at(D1, 10, 2), live=True)
+    t = at(D1, 10, 3)       # giữ 400 và mua thêm 100 giá 27,0, chờ 600 giá 27,05: 29.730.000 đ, giới hạn 29.995.140 đ
+    assert acc.check("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=t).ok
+    assert not acc.check("HPG", "HOSE", "buy", "LO", 27.0, 200, ref_k=27.0, now=t).ok       # 32.430.000 đ
+    acc.apply_live(new.id, [Fill(at(D1, 10, 4), 27.05, 200)], at(D1, 10, 4))
+    t = at(D1, 10, 5)       # sửa lần hai: đã khớp 600 của cả chuỗi
+    assert acc.check_modify(new.id, 27.0, 1_100, t).ok                          # 1.100 × 27,0 = 29.700.000 đ
+    assert not acc.check_modify(new.id, 27.0, 1_200, t).ok                      # 32.400.000 đ
+
+
 def test_ty_trong_lenh_mtl_dang_cho(contests, leagues):
     """MTL chưa khớp tính theo giá trần; đã chuyển thành LO thì phần còn lại theo giá LO đó."""
     acc = contests.account_store(_league(leagues).code, "lan")

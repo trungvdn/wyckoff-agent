@@ -123,7 +123,7 @@ Tài liệu này mô tả chi tiết giai đoạn 1 và 2 (mục [Khớp trong p
 | Số dư | Cách tính |
 |---|---|
 | Tiền mặt | Tổng sổ cái (vốn, mua, bán, phí, thuế) |
-| Phong tỏa | Tiền giữ cho lệnh mua đang chờ: giá đặt × khối lượng còn lại + phí |
+| Phong tỏa | Tiền giữ cho lệnh mua đang chờ: giá đặt × khối lượng còn khớp được + phí (lệnh sửa: trừ cả phần các lệnh cũ đã khớp, [Sửa lệnh](#sửa-lệnh)) |
 | Tiền chờ về | Tiền bán chưa tới mốc T+2 |
 | Tiền khả dụng (sức mua, `available_cash`) | Tiền mặt − phong tỏa; **gồm tiền bán chờ về T+2** (30/11/2026: bán khớp xong dùng mua mã khác ngay trong phiên). Tiền rút được (`withdrawable_cash`) = tiền mặt − phong tỏa − tiền chờ về, không gồm tiền chờ về; bật Margin thì sức mua mã VN30 gồm phần vay ([Margin](#margin)) |
 | Giá trị cổ phiếu | Khối lượng × giá đóng cửa gần nhất trong `cache/` |
@@ -419,16 +419,26 @@ có giá mới và KL mới, nút Kiểm tra (cùng các dòng kiểm tra như l
 
 - **Như sàn thật:** sửa là hủy phần chưa khớp của lệnh cũ ngay lúc sửa (như Hủy) rồi đặt lệnh mới cùng mã, chiều, phiên,
   giá tham chiếu và lý do vào lệnh. Lệnh mới chỉ khớp với nến từ lúc sửa nên mất thứ tự ưu tiên.
-- **KL mới là tổng muốn có:** phần lệnh cũ khớp trước lúc sửa vẫn giữ và được trừ khi chốt sau phiên (`_target` đi ngược
-  chuỗi `replaces`). Lệnh cũ đã khớp đủ trước lúc sửa thì lệnh mới đóng với lý do `filled_before_modify`.
-- **Phong tỏa:** khi kiểm tra, tiền (hoặc cổ phiếu) lệnh cũ đang phong tỏa dùng lại được cho lệnh mới. Sửa trong phiên thì
-  lệnh cũ còn chờ chốt cùng lệnh mới; cặp lệnh chỉ phong tỏa phần lớn hơn của hai lệnh, không khóa hai lần.
+- **KL mới là tổng muốn có:** phần lệnh cũ khớp trước lúc sửa vẫn giữ và được trừ. `quantity` của lệnh mới là tổng,
+  `prior_filled` là phần cả chuỗi `replaces` đã khớp (tính lúc đọc lệnh, không lưu, không cần migration), `remaining` =
+  `quantity` − `prior_filled` − `filled` là phần còn khớp được. Lệnh cũ đã khớp đủ trước lúc sửa thì lệnh mới đóng với lý
+  do `filled_before_modify`.
+- **Phong tỏa:** khi kiểm tra, tiền (hoặc cổ phiếu) lệnh cũ đang phong tỏa dùng lại được cho lệnh mới. Từ ngày 25/12/2026
+  kiểm tra, tiền và cổ phiếu phong tỏa, tỷ trọng một mã của giải nhóm, Cân tỷ trọng và cột Còn lại đều tính theo `remaining`.
+  Trước đó phần đã khớp bị tính thêm lần nữa: mua 1.000 giá 27,0 khớp 400 rồi sửa thành 27,05 bị phong tỏa cho 1.000 thay vì
+  600 cổ phiếu, còn lệnh bán hết số đang giữ mà đã khớp một phần thì không sửa được.
+- **Kiểm tra lại lúc sửa trong phiên:** khi không có luồng tick, nến phút có thể khớp thêm lệnh cũ ngay lúc sửa. Lệnh mới được
+  kiểm tra lần nữa với số đã khớp thật trong cùng giao dịch; không đạt thì trả 422, không ghi gì, lệnh cũ giữ nguyên. Trước
+  25/12/2026 không có bước này: lệnh mua 3.600 giá 27,0 sửa thành tổng 3.800 giá 25,25 làm tiền mặt âm 2,4 triệu đồng.
+- **Lệnh cũ chưa chốt** (dữ liệu trước khi lệnh cũ đóng ngay lúc sửa): lệnh mới chưa được khớp (`_target` trả `None`), cặp lệnh
+  phong tỏa đủ cho trường hợp tốn hơn: lệnh cũ không khớp thêm, hoặc lệnh cũ khớp hết rồi lệnh mới mua phần tăng thêm.
 - **Không sửa được:** lệnh đã khớp xong, đã hủy, đã sửa, lệnh MTL, ATO, ATC (hủy rồi đặt lại), lệnh sau giờ đóng cửa chờ khớp
   sau phiên, tài khoản giải đã kết thúc. Server trả 409 kèm lý do.
 - **Trạng thái:** lệnh cũ "Đã sửa" (`reason = modified`; sửa trong phiên thì "Đã sửa, chờ chốt phần khớp trước lúc sửa"),
   lệnh mới ghi "Sửa từ lệnh #…". Cột `paper_orders.replaces` (migration 5), API trả thêm `replaced_by`. CSV ghi lý do
   "đã sửa". Lệnh sửa tính là một lần đặt lệnh trong số đo (`paper_events`) và giới hạn 60 lệnh mỗi phút.
-- `scripts/paper_match.py --dry-run` chưa trừ phần lệnh cũ đã khớp khi xem trước lệnh mới; lần chạy thật thì trừ.
+- `scripts/paper_match.py --dry-run` cũng chỉ khớp phần còn lại như lần chạy thật; lệnh mới không còn gì để khớp được đếm là
+  `filled`, lần chạy thật thì đóng với lý do `filled_before_modify`.
 
 Test `tests/test_paper_modify.py`.
 
