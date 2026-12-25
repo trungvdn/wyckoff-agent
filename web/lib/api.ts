@@ -7,6 +7,7 @@ import { shareInflight } from "./shareInflight";
 import type { MyReadingPlan, PositionSize, WyckoffReading } from "./reading";
 import type { FundamentalQuick, WyckoffQuick } from "./quick";
 import type { WyckoffOverview } from "./overview";
+import type { WyckoffBreadth } from "./stageBreadth";
 import type { HoldingView } from "./holding";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
@@ -244,6 +245,11 @@ export function getFundamentalQuick(symbol: string, signal?: AbortSignal) {
 /** Toàn cảnh Wyckoff: mã theo vùng của chu kỳ, từ lượt quét gần nhất */
 export function getWyckoffOverview() {
   return request<WyckoffOverview>(`${base()}/api/wyckoff/overview`, { cache: "no-store" });
+}
+
+/** Tỷ lệ mã theo xu hướng qua 250 phiên và giai đoạn theo ngành của Toàn cảnh Wyckoff */
+export function getWyckoffBreadth() {
+  return request<WyckoffBreadth>(`${base()}/api/wyckoff/breadth`, { cache: "no-store" });
 }
 
 /** Thử nắm giữ: mua vào từng phiên trong lịch sử rồi giữ `sessions` phiên. Số tiền đang nhập không gửi đi */

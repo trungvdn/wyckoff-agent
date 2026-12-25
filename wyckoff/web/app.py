@@ -149,6 +149,8 @@ from wyckoff.sealed import DataKeyMissing, SecretStore, SecretUnreadable
 from wyckoff.forward_test import (MANUAL_RULE, MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, Position,
                                   PositionsFull, Sale, SaleError, Signal, price_rules_only, scan as ft_scan,
                                   summary as forward_summary)
+from wyckoff.stage_breadth import RecordingScanStore, StageHistoryStore, StageTally
+from wyckoff.stage_breadth import breadth_view as stage_breadth_view
 from wyckoff.web.status import system_status
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
@@ -735,8 +737,9 @@ def create_app(settings: Settings | None = None,
         raise AuthConfigError("WYCKOFF_SIGNUP phải là invite, open hoặc off.")
     owner = auth.user if auth.enabled else LOCAL_USER
     portfolios = PortfolioStore(db, owner, owner)
-    scans = ScanStore(db, owner, owner)
-    scan_job = ScanJob(scans, scan_runner(settings, cfg))
+    stage_tally = StageTally()      # nút Quét lại cũng ghi lịch sử tỷ lệ giai đoạn (wyckoff/stage_breadth.py)
+    scans = RecordingScanStore(db, owner, owner, stage_tally)
+    scan_job = ScanJob(scans, scan_runner(settings, cfg, tally=stage_tally))
     app.state.scan_job = scan_job
     plans = load_plans(settings.plans_path)
     gateway = make_gateway(settings.payment_gateway, live=settings.payments_live,
@@ -3893,6 +3896,27 @@ def create_app(settings: Settings | None = None,
         return {**overview(latest, prev, index, None if viewed is None else set(viewed),
                            lambda s: symbol_names[s].name or None if s in symbol_names else None),
                 "plans": {"locked": locked, "count": len(mine), "rows": [] if locked else [p.view() for p in mine]}}
+
+    stage_history = StageHistoryStore(db)
+
+    @app.get("/api/wyckoff/breadth")
+    def wyckoff_breadth() -> dict[str, Any]:
+        """Tỷ lệ mã theo xu hướng qua 250 phiên và số mã từng giai đoạn theo ngành (wyckoff/stage_breadth.py). Hạng có
+        `analysis_max` không nhận bảng ngành; chỉ có số đếm, không có tên mã."""
+        from wyckoff.market_breadth import load_panel, load_sectors
+        from wyckoff.market_structure import sector_rs
+
+        if demo_only():
+            raise CodedError(403, DEMO_ONLY_MESSAGE, "demo_only")
+        locked = access.tier(current_user()).analysis_max is not None
+        latest = scans.scan()
+        index = load_cache(cache_path(settings.cache_dir, "VNINDEX"))
+        sectors, rs = load_sectors(), {}
+        if latest and not locked:
+            close, _ = load_panel(settings.cache_dir, [s for s in cached_symbols(settings.cache_dir) if not is_index(s, store.cfg)])
+            shares = {s: f.shares for s, f in fundamentals.load_cache(settings.cache_dir).items()}
+            rs = sector_rs(close, shares, index, sectors, latest["as_of"])
+        return stage_breadth_view(latest, stage_history.days(), None if index is None else index["close"], sectors, rs, locked=locked)
 
     @app.get("/api/stocks/{symbol}/holding")
     def stock_holding(symbol: str, sessions: int = Query(120)) -> dict[str, Any]:

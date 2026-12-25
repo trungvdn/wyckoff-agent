@@ -29,6 +29,7 @@ from wyckoff.indicators.core import add_indicators
 from wyckoff.portfolio import Holding, PortfolioStore, Rule, RuleSet, error_row, holding_row, portfolio_view, rule_catalog
 from wyckoff.watchlist import Watch, error_watch_row, watch_row
 from wyckoff.scanner import ScanProgress, engine_id, scan_row
+from wyckoff.stage_breadth import StageTally
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, DataUnavailable, analyze_loaded, cached_symbols, is_index, load_market,
                              load_market_overview, load_ohlcv, prepare_index, run_analysis, update_symbol)
 from wyckoff.web.viewmodel import build_view
@@ -474,11 +475,14 @@ ScanRunner = tuple[list[str], Callable[[str], dict[str, Any]], Callable[[str], N
 
 
 def scan_runner(settings: Settings, cfg: Config, *, update_prices: bool = True,
-                symbols: list[str] | None = None) -> Callable[[ScanProgress], ScanRunner]:
+                symbols: list[str] | None = None, tally: StageTally | None = None) -> Callable[[ScanProgress], ScanRunner]:
     """Chuẩn bị một lượt quét: danh sách mã (mặc định mọi cổ phiếu trong cache), hàm cập nhật giá, hàm phân tích.
-    Máy chủ chạy offline thì không tải giá. Chỉ số so sánh được cập nhật và phân tích một lần cho cả lượt."""
+    Máy chủ chạy offline thì không tải giá. Chỉ số so sánh được cập nhật và phân tích một lần cho cả lượt.
+    `tally`: gom nhật ký giai đoạn của từng mã cho lịch sử tỷ lệ giai đoạn (wyckoff/stage_breadth.py)."""
     def make(progress: ScanProgress) -> ScanRunner:
         progress.engine = engine_id(cfg)
+        if tally is not None:
+            tally.clear()
         online = update_prices and not cfg.data.offline
 
         def on_wait(attempt: int, wait_s: float, exc: Exception) -> None:
@@ -508,7 +512,13 @@ def scan_runner(settings: Settings, cfg: Config, *, update_prices: bool = True,
             if index is not None:
                 market, _, _ = load_market(result, symbol, offline_cfg, start=start, index=index)
             payload = build_payload(result, symbol, market)
-            return scan_row(build_view(result, payload, symbol, "1D"), market, sma_periods)
+            row = scan_row(build_view(result, payload, symbol, "1D"), market, sma_periods)
+            if tally is not None:
+                try:
+                    tally.add(symbol, result)
+                except Exception:   # noqa: BLE001 - lịch sử tỷ lệ thiếu một mã, dòng quét của mã đó vẫn giữ
+                    logger.exception("Không gom được nhật ký giai đoạn của %s", symbol)
+            return row
 
         def update(symbol: str) -> None:
             update_symbol(symbol, cfg, cache_dir=settings.cache_dir, on_wait=on_wait)

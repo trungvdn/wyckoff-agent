@@ -6,6 +6,7 @@ Nhật ký ở $WYCKOFF_OUT_DIR/scan.log (mặc định output/scan.log).
 
 Lưu xong thì ghi chuông cho người dùng có bộ lọc đang bật báo và có mã mới khớp (docs/screener.md#báo-ở-chuông). Quét vài mã
 bằng --symbols thì không báo, vì lượt quét đó không đủ mã để so.
+Lượt quét đủ mã cũng ghi lại tỷ lệ giai đoạn của 250 phiên cho Toàn cảnh Wyckoff (docs/wyckoff-overview.md#tỷ-lệ-giai-đoạn).
 
     python scripts/scan_market.py                    # mọi cổ phiếu trong cache/
     python scripts/scan_market.py --no-update        # không tải giá, quét trên dữ liệu đang có
@@ -28,6 +29,7 @@ sys.path.insert(0, str(ROOT))
 
 from wyckoff.alerts import load_env_file  # noqa: E402
 from wyckoff.scanner import ScanProgress, ScanStore, run_scan  # noqa: E402
+from wyckoff.stage_breadth import StageHistoryStore, StageTally  # noqa: E402
 from wyckoff.web.store import Settings, database, load_app_config, scan_runner  # noqa: E402
 
 logger = logging.getLogger("scan_market")
@@ -106,7 +108,8 @@ def run_once(args: argparse.Namespace) -> int:
         return 0
 
     progress = ScanProgress(running=True, started=datetime.now().isoformat(timespec="seconds"))
-    universe, analyze, update = scan_runner(settings, cfg, update_prices=update_prices, symbols=symbols)(progress)
+    tally = StageTally()
+    universe, analyze, update = scan_runner(settings, cfg, update_prices=update_prices, symbols=symbols, tally=tally)(progress)
     logger.info("Bắt đầu quét %d mã, %s tải giá", len(universe), "có" if update is not None else "không")
 
     def report(symbol: str) -> dict:
@@ -131,8 +134,15 @@ def run_once(args: argparse.Namespace) -> int:
     print(f"Đã lưu {len(rows)}/{len(universe)} mã, phiên {as_of}, vào {db.describe()} ({progress.elapsed_s:.0f} giây).")
     if symbols:
         return 0
+    status = 0
     try:
-        return 1 if notify_filters(settings, scans) else 0
+        StageHistoryStore(db).replace(tally.days(), progress.engine)
+    except Exception:   # trang giữ lịch sử của lượt trước
+        logger.exception("Không lưu được lịch sử tỷ lệ giai đoạn")
+        print("Đã lưu lượt quét nhưng không lưu được lịch sử tỷ lệ giai đoạn, xem scan.log.", file=sys.stderr)
+        status = 1
+    try:
+        return 1 if notify_filters(settings, scans) else status
     except Exception:   # lượt quét đã lưu: báo lỗi phần chuông, không làm mất kết quả quét
         logger.exception("Không báo được chuông cho bộ lọc đã lưu")
         print("Đã lưu lượt quét nhưng không báo được chuông cho bộ lọc đã lưu, xem scan.log.", file=sys.stderr)

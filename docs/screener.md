@@ -37,6 +37,7 @@ Register-ScheduledTask -TaskName "Wyckoff Scan" -Action $action -Trigger $trigge
 - **Chạy bù:** `-StartWhenAvailable` cho tác vụ chạy ngay khi máy bật lại nếu lỡ giờ hẹn. Chỉ chạy một lượt; các phiên đã lỡ không có lượt quét riêng.
 - **Cuối tuần, ngày nghỉ:** không có phiên mới thì lượt quét ghi đè lượt của phiên gần nhất, không tạo phiên mới.
 - **Nhật ký:** `output/scan.log` (hoặc `$WYCKOFF_OUT_DIR/scan.log`) ghi giờ bắt đầu, số mã đã lưu, phiên, mã lỗi và thời gian chạy. Script tự chuyển về thư mục gốc dự án và đọc `.env`.
+- **Tỷ lệ giai đoạn:** lượt quét đủ mã cũng ghi lại lịch sử 250 phiên cho [Toàn cảnh Wyckoff](wyckoff-overview.md#tỷ-lệ-giai-đoạn).
 - **Thử trước:** `python scripts/scan_market.py --dry-run`. Chạy tay tác vụ: `Start-ScheduledTask -TaskName "Wyckoff Scan"`. Gỡ: `Unregister-ScheduledTask -TaskName "Wyckoff Scan"`.
 
 ### Trên VM Azure

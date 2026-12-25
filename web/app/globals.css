@@ -41,6 +41,7 @@
   --color-evt-climax: #FB923C;   /* sự kiện cao trào, dừng xu hướng (PS, SC, PSY, BC) ở danh sách Sự kiện đã nhận diện */
   --color-evt-reaction: #5AB4F0; /* sự kiện phản ứng (AR, ST) ở danh sách Sự kiện đã nhận diện */
   --color-stage-dist: #C084FC;   /* badge giai đoạn Distribution ở thẻ Giai đoạn (Accumulation dùng --color-event) */
+  --color-overview-dist: #C084FC; /* đoạn Distribution của thanh giai đoạn theo ngành (Toàn cảnh Wyckoff): tách khỏi đỏ Markdown, .wy-terminal không ghi đè */
   --color-macro: #5AB4F0;        /* đường và cột của biểu đồ vĩ mô (#83), trung tính: tăng giảm không mang nghĩa tốt xấu */
   --color-macro-dim: #2A5A7A;    /* cột năm chưa đủ kỳ trên biểu đồ vĩ mô */
   --color-macro-bar: #4A5868;    /* cột quy mô (tỷ USD) vẽ cùng đường % trên biểu đồ vĩ mô theo năm (GDP) */
@@ -891,6 +892,7 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-evt-climax: #B03A0A;
     --color-evt-reaction: #145489;  /* đậm hơn để chữ badge AR, ST đạt 4,5:1 trên nền 12% */
     --color-stage-dist: #9333EA;
+    --color-overview-dist: #9333EA;
     --color-macro: #1D74B8;
     --color-macro-dim: #9CC3E2;
     --color-macro-bar: #C3CDD7;
