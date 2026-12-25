@@ -103,10 +103,11 @@ FREE_STEPS = ("context", "structure")
 LOCKED_KEYS = ("supply", "sessions", "notable", "composite", "decision", "plans", "confidence", "note")
 LOCKED_LESSONS = {"supply": "3-6", "effort": "3-16", "composite": "5-14", "decision": "5-39"}
 
-# Kết quả kiểm chứng cũ, hiện kèm từng kiểu mua (docs/h8-investigation.md, docs/exit-backtest.md)
-SPRING_PROOF = ("Kiểm chứng chưa ủng hộ kiểu mua này. Trên 311 mã từ năm 2018, so với VN-Index (đã chỉnh theo độ nhạy của "
-                "từng mã), giá sau Spring trung bình kém hơn 0,61% sau 20 phiên và hơn 0,27% sau 60 phiên. Lấy một phiên "
-                "bất kỳ trong nền thì hơn 0,29% và 1,66%.")
+# Kết quả kiểm chứng, hiện kèm từng kiểu mua. Spring: kiểm định H10 của đúng quy tắc đang dùng (docs/h10-preregistration.md);
+# cú thoát nền: docs/h8-investigation.md, docs/exit-backtest.md
+SPRING_PROOF = ("Kiểm chứng chưa ủng hộ kiểu mua này. Trên 311 mã từ năm 2018, mua sau khi Spring được xác nhận chỉ hơn mua ở "
+                "một phiên khác cùng vị trí trong nền 0,21 điểm % sau 20 phiên, và kém 0,52 điểm % sau 60 phiên. Dữ liệu đã "
+                "xáo trộn ngẫu nhiên cũng cho mức chênh tương tự.")
 LPS_PROOF = ("Cú thoát nền rất nhiễu. 55,4% vùng đi ngang quay lại biên cũ trong 30 phiên sau khi thoát; dữ liệu ngẫu nhiên "
              "cho 58,9%. Vì vậy vùng này chờ nhịp lùi giữ được, không mua ngay phiên bứt phá.")
 

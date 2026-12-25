@@ -266,6 +266,22 @@ Ngưỡng trong `SpringConfig` và `RevisionConfig`. Mã nguồn: `_springs` tro
 
 **Cú xuyên mới sau đáy mới (16/11/2026, chỉ dashboard, `revision.spring_new_low_restart`):** Spring thất bại vì "đáy mới sau khi quay lại hỗ trợ" thì chính phiên tạo đáy mới đó đang xuyên hỗ trợ. Trước đây bước dò tiếp tục từ phiên sau, và vì phiên trước đang xuyên nên cú xuyên này không bao giờ được coi là "mới": cả nhịp xuống đó bị bỏ qua. Khi bật, phiên tạo đáy mới được xét như một cú xuyên mới (15 phiên lấy lại hỗ trợ tính từ phiên đó), như UT/UTAD vẫn làm với đỉnh mới. Ví dụ VIX: TR 12/08–01/10/2026, support 12,29. Ứng viên 28/10 lấy lại hỗ trợ rồi thất bại ngày 30/10 vì đáy mới 12,00; giá xuống 11,45 ngày 02/11, rồi 04/11 close 12,60 với volume 1,82 lần TB20. Trước đây không có Spring nào sau 30/10; nay có Spring 02/11 xác nhận 04/11 bằng phiên demand. Ứng viên 29/09 (thất bại 01/10) cũng mở cú xuyên mới từ 01/10, thành Spring kéo dài 14/10 xác nhận 21/10.
 
+**Quy tắc chặt (25/12/2026, #107, chỉ dashboard, `revision.spring_strict`):** đo 4.993 Spring đã xác nhận trên 311 mã thì 75,5% lệch với định nghĩa ở trên: 55,0% được xác nhận ngay phiên lấy lại hỗ trợ (chưa có phản ứng nào để xem), 31,2% chưa thủng đáy cũ của range vì hỗ trợ là close thấp nhất chứ không phải Low. Khi bật, bốn dòng của bảng đổi như sau:
+
+| Yếu tố | Cách đo khi bật |
+|---|---|
+| Thủng đáy cũ | Trong cú xuyên phải có phiên low dưới Low thấp nhất của `[phiên bắt đầu range, phiên xác nhận range]` hơn max(0,1 ATR, 1 tick). Chưa có thì không phải ứng viên; lấy lại hỗ trợ mà chưa thủng đáy cũ thì chỉ là lần kiểm tra hỗ trợ, không ghi sự kiện |
+| Confirmed, một trong ba | Từ phiên **sau** phiên lấy lại hỗ trợ: phiên demand như trên; hoặc close vượt high của phiên lấy lại; hoặc Test như trên. Bỏ mức 2 ATR từ đáy |
+| Phiên cung mạnh trong cú xuyên | Close dưới support, volume >= 1,5 lần TB20, biên độ >= 1,2 ATR, close_pos <= 0,3. Có phiên này thì chỉ Test mới xác nhận được |
+| Close lại dưới hỗ trợ trước khi xác nhận | Phải lấy lại hỗ trợ lần nữa, vẫn trong 15 phiên tính từ phiên xuyên đầu. Quá hạn thì thất bại |
+
+- `details` có thêm `prior_low` (đáy cũ), `undercut_atr` (thủng đáy cũ bao nhiêu ATR), `supply_bar` (có phiên cung mạnh). Gộp, phiên đặt Spring, bác bỏ và Spring Test xuyên hỗ trợ giữ nguyên.
+- Bật để nhãn khớp định nghĩa, **không phải vì có lợi thế**: [kiểm định H10](h10-preregistration.md) không chấp nhận.
+- Ảnh hưởng ngày 25/12/2026 trên 407 mã trong `cache/`: Spring từng xác nhận giảm từ 5.365 còn 2.800; mã có Spring trong 60 phiên gần nhất giảm từ 151 còn 98; 11 mã lùi từ pha C về pha B. Không mã nào đổi giai đoạn, nhật ký hay điểm tin cậy.
+- Ví dụ FPT: giá xuyên hỗ trợ từ 15/07/2026 bằng một phiên volume lớn, đóng cửa ở đáy phiên; quy tắc cũ xác nhận Spring ngay ngày lấy lại hỗ trợ 03/08/2026.
+
+**Spring bị thay (sửa ngày 25/12/2026):** Spring mới có đáy thấp hơn trong khoảng gộp thay Spring trước ngay tại phiên xác nhận. Trước đây bước này bỏ qua Spring trước nếu nó bị bác bỏ ở một phiên về sau, nên ngày bác bỏ đổi khi có thêm dữ liệu. Tập Spring xác nhận không đổi.
+
 **Phiên rũ bỏ và Spring Test xuyên hỗ trợ (16/11/2026, chỉ dashboard, `revision.spring_at_lowest_low`, `revision.spring_test_below_support`):**
 
 - Spring xuyên nhiều phiên đặt tại phiên low thấp nhất, tức phiên rũ bỏ, thay cho phiên high thấp nhất. Phiên high thấp nhất thường là một phiên hẹp, volume thấp sau cú rũ bỏ, giống một lần kiểm tra lặng hơn là chính Spring. Ngày xác nhận, trạng thái và `penetration_date` không đổi; mốc pha C trên biểu đồ hồi cứu dời theo.
@@ -356,6 +372,7 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 ### Giới hạn
 
 - Các ngưỡng từ chối giá thấp, 15 phiên, 2 ATR là diễn giải định lượng do Claude đề xuất; cần được rà soát cùng người dùng.
+- **Cú xuyên còn dở ở phiên xác nhận:** xác nhận bằng Test khi low còn dưới hỗ trợ, rồi phiên sau vẫn dưới hỗ trợ, thì phiên sau không được mở thành cú xuyên mới, kể cả khi thủng đáy Spring. Ví dụ ABB: Spring 02/11/2026 (đáy 13,18) xác nhận 11/11, phiên 12/11 xuống 12,78 rồi đóng cửa sát đỉnh mà không có nhãn. Trên 311 mã, 208 trên 2.828 Spring của quy tắc chặt về sau thủng đáy theo cách này (7,4%; quy tắc cũ 648 trên 5.405, 12,0%). Có từ trước #107, chưa sửa.
 - Bối cảnh "thường trong Accumulation hoặc Re-accumulation" chưa dùng để lọc, vì mức Accumulation dùng chính Spring làm bằng chứng. Spring trong range nghiêng về Distribution vẫn được ghi.
 - Hỗ trợ là một mức theo range với dung sai xuyên thủng và tick, chưa phải một vùng giá đầy đủ.
 - Chưa có nhãn Shakeout riêng.

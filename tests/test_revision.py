@@ -54,7 +54,7 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     # Ngoài ranges, v3 chỉ đổi các khóa revision chỉ ghi nhận (16/11/2026)
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
                   lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
-                  spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False,
+                  spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False, spring_strict=False,
                   sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, sc_multi_raw_volume=False,
                   sc_undercut_reclaim=False, sc_low_vol_min_ratio=0.0, ar_extend_min_atr=0.0,
                   st_spring_conflict=False, sc_in_range_spring=False, acc_breakdown_rejects=False, redistribution=False,
@@ -627,9 +627,10 @@ def _strict(after: list[float], on: bool = True, volumes: dict[int, float] | Non
     return df, res, b, found
 
 
-def test_spring_strict_mac_dinh_tat_va_h10_la_v3_cong_khoa_nay() -> None:
+def test_spring_strict_mac_dinh_tat_chi_bat_o_v3_va_h10() -> None:
     assert not Config().revision.spring_strict and not load_config("config/default.yaml").revision.spring_strict
     assert load_config("config/h10.yaml").revision.spring_strict
+    assert load_config("config/v3.yaml").revision.spring_strict        # bật cho dashboard từ 25/12/2026
 
 
 def test_spring_strict_khong_xac_nhan_ngay_phien_lay_lai_ho_tro() -> None:
@@ -704,6 +705,19 @@ def test_spring_strict_khong_look_ahead(after: list[float], kw: dict) -> None:
             if eid in own:
                 now = next((v.status for v in reversed(full.assessments[eid]) if v.idx <= t), None)
                 assert now == hist[-1].status, (t, eid)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_spring_bi_thay_khong_phu_thuoc_viec_ve_sau_bi_bac_bo(strict: bool) -> None:
+    """Spring thứ hai có đáy thấp hơn thay Spring trước ngay lúc xác nhận, kể cả khi về sau Spring trước cũng thủng đáy (VHM 31/10/2024)."""
+    after = [19.6, 20.3, 20.7, 20.6, 19.5, 20.3, 20.7, 20.6, 20.5, 20.4, 19.9, 19.0, 18.0, 17.5]
+    df, res, b, found = _strict(after, on=strict)
+    first, second = (e for e in found if e.confirmed_idx >= 0)
+    end = first.history[-1]
+    assert second.details["lowest_low"] < first.details["lowest_low"] and second.idx - first.idx < Config().spring.merge_bars
+    assert end.status == EventStatus.INVALIDATED and end.idx == second.confirmed_idx and "đáy thấp hơn" in end.reason
+    cut = analyze(df.iloc[:second.confirmed_idx + 1], _strict_cfg(strict)).revision
+    assert [(h.status, h.idx) for h in next(e for e in cut.events if e.event_id == first.event_id).history] == [(h.status, h.idx) for h in first.history]
 
 
 def test_spring_strict_khong_doi_nhat_ky() -> None:
