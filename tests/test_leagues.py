@@ -11,7 +11,7 @@ from wyckoff.contests import ContestError, ContestStore, NotReady, load_contest_
 from wyckoff.leagues import (KICKED, LeagueNotFound, LeagueSettings, LeagueStore, NotOwner, badges_of, discipline,
                              display_code, index_roi, normalize_code, score_parts, text_error)
 from wyckoff.paper.calendar import TZ, load_holidays
-from wyckoff.paper.matching import MinuteBar
+from wyckoff.paper.matching import Fill, MinuteBar
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import AccountClosed, OrderRejected, PaperStore
 from wyckoff.portfolio import Rule
@@ -220,6 +220,54 @@ def test_gioi_han_ty_trong_mot_ma(contests, leagues):
                                                           now=t).ok
     assert "weight" not in {c["name"] for c in contests.papers.for_user("lan").check(
         "HPG", "HOSE", "buy", "LO", 27.0, 3_000, ref_k=27.0, now=t).checks}     # tập luyện không giới hạn
+
+
+def test_ty_trong_lenh_cho_tinh_theo_gia_cua_chinh_no(contests, leagues):
+    """Lệnh LO giá trần đang chờ rồi đặt thêm LO giá sàn: phần đang chờ không được tính lại theo giá sàn."""
+    acc = contests.account_store(_league(leagues).code, "lan")                  # 30% của 100.000.000
+    t = at(D1, 8, 30)
+    acc.place("FPT", "HOSE", "buy", "LO", 107.0, 200, ref_k=100.0, now=t)       # giá trần: 21.400.000 đ
+    with pytest.raises(OrderRejected) as err:                                   # + 9.300.000 đ giá sàn = 30.700.000 đ
+        acc.place("FPT", "HOSE", "buy", "LO", 93.0, 100, ref_k=100.0, now=t)
+    assert "chiếm 30,7% tổng tài sản" in err.value.check.checks[-1]["detail"]
+    # chiều ngược lại: lệnh chờ giá sàn không bị tính lại theo giá trần của lệnh mới
+    acc.place("HPG", "HOSE", "buy", "LO", 25.15, 1_000, ref_k=27.0, now=t)      # giá sàn: 25.150.000 đ
+    assert acc.check("HPG", "HOSE", "buy", "LO", 28.85, 100, ref_k=27.0, now=t).ok          # 28.035.000 đ
+    assert not acc.check("HPG", "HOSE", "buy", "LO", 28.85, 200, ref_k=27.0, now=t).ok      # 30.920.000 đ
+
+
+def test_ty_trong_sua_lenh_khi_con_lenh_cho_khac(contests, leagues):
+    acc = contests.account_store(_league(leagues).code, "lan")
+    t = at(D1, 8, 30)
+    acc.place("HPG", "HOSE", "buy", "LO", 28.85, 900, ref_k=27.0, now=t)        # giá trần: 25.965.000 đ
+    o = acc.place("HPG", "HOSE", "buy", "LO", 25.15, 100, ref_k=27.0, now=t)    # giá sàn: 28.480.000 đ
+    assert acc.check_modify(o.id, 25.2, 100, t).ok
+    assert not acc.check_modify(o.id, 25.15, 200, t).ok                         # 30.995.000 đ
+
+
+def test_ty_trong_lenh_mtl_dang_cho(contests, leagues):
+    """MTL chưa khớp tính theo giá trần; đã chuyển thành LO thì phần còn lại theo giá LO đó."""
+    acc = contests.account_store(_league(leagues).code, "lan")
+    t = at(D1, 10)
+    o = acc.place("FPT", "HOSE", "buy", "MTL", None, 200, ref_k=100.0, now=t)   # giá trần 107,0: 21.400.000 đ
+    with pytest.raises(OrderRejected) as err:                                   # + 9.300.000 đ giá sàn
+        acc.place("FPT", "HOSE", "buy", "LO", 93.0, 100, ref_k=100.0, now=t)
+    assert "chiếm 30,7% tổng tài sản" in err.value.check.checks[-1]["detail"]
+    after = acc.apply_live(o.id, [Fill(at(D1, 10, 1), 100.0, 100)], at(D1, 10, 1), limit_k=100.0)
+    assert (after.remaining, after.limit) == (100, 100.0)
+    # giữ 100 và mua thêm 100 giá 98,0, chờ 100 giá 100,0: 29.600.000 trên 29.935.500 đ (30% của 99.785.000)
+    assert acc.check("FPT", "HOSE", "buy", "LO", 98.0, 100, ref_k=100.0, now=at(D1, 10, 2)).ok
+    # giá 100,0: 30.000.000 trên 29.995.500 đ
+    assert not acc.check("FPT", "HOSE", "buy", "LO", 100.0, 100, ref_k=100.0, now=at(D1, 10, 2)).ok
+
+
+def test_ty_trong_lenh_ato_atc_dang_cho_theo_gia_tham_chieu(contests, leagues):
+    acc = contests.account_store(_league(leagues).code, "lan")
+    t = at(D1, 8, 30)
+    acc.place("HPG", "HOSE", "buy", "ATO", None, 500, ref_k=27.0, now=t)
+    acc.place("HPG", "HOSE", "buy", "ATC", None, 500, ref_k=27.0, now=t)        # cả hai: 27.000.000 đ
+    assert acc.check("HPG", "HOSE", "buy", "LO", 28.85, 100, ref_k=27.0, now=t).ok          # 29.885.000 đ
+    assert not acc.check("HPG", "HOSE", "buy", "LO", 25.15, 200, ref_k=27.0, now=t).ok      # 32.030.000 đ
 
 
 # ---------------------------------------------------------------------- bước 2: điểm, huy hiệu (hàm thuần)

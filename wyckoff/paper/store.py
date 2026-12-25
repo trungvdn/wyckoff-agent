@@ -496,6 +496,14 @@ def _lock_of(o: Order, cfg: PaperConfig) -> int:
                         margin_pct=cfg.margin_ratio_pct if o.use_margin else 0)
 
 
+def _weight_price(o: Order) -> float:
+    """Giá (nghìn đồng) của lệnh mua chờ khớp khi tính tỷ trọng một mã: giá LO đang có hiệu lực, MTL chưa chuyển thành LO
+    thì giá trần, ATO, ATC thì giá tham chiếu."""
+    if o.limit is not None:
+        return o.limit
+    return o.ceiling_price if o.kind == "MTL" else o.ref_price
+
+
 class PaperStore:
     """Tài khoản giả lập của một người dùng. `for_user(key)` trả store cùng database cho người khác.
 
@@ -941,10 +949,11 @@ class PaperStore:
 
     def _weight(self, c: Conn, acc: Account, bal: Balance, symbol: str, exchange: str, kind: str, price_k: float | None,
                 quantity: int, ref_k: float, replacing: Order | None) -> dict[str, str]:
-        """Dòng Tỷ trọng một mã (#102). Mã của lệnh tính theo giá đặt (ATO, ATC: giá tham chiếu; MTL: giá trần như tiền
-        phong tỏa, vì người đặt thấy trước giá thị trường nên tính theo tham chiếu là vượt được giới hạn); mã khác theo
-        giá đóng cửa gần nhất (`prices`), không có thì giá vốn. Lệnh mua chờ cùng mã cộng vào; lệnh đang sửa thay bằng
-        phần chưa khớp của lệnh mới."""
+        """Dòng Tỷ trọng một mã (#102). Lệnh này và cổ phiếu đang giữ của mã tính theo giá đặt (ATO, ATC: giá tham chiếu;
+        MTL: giá trần như tiền phong tỏa, vì người đặt thấy trước giá thị trường nên tính theo tham chiếu là vượt được
+        giới hạn); mã khác theo giá đóng cửa gần nhất (`prices`), không có thì giá vốn. Lệnh mua chờ cùng mã cộng vào,
+        mỗi lệnh theo giá của chính nó (`_weight_price`): tính lại theo giá lệnh này thì LO giá trần rồi LO giá sàn được
+        nhận dù tổng giá trị đặt mua vượt giới hạn. Lệnh đang sửa thay bằng phần chưa khớp của lệnh mới."""
         px = to_vnd(price_band(ref_k, exchange)[1] if kind == "MTL" else price_k if kind == "LO" and price_k else ref_k)
 
         def value(sym: str, p: Position) -> int:
@@ -954,12 +963,12 @@ class PaperStore:
             return p.quantity * to_vnd(last) if last else p.cost_vnd
 
         nav = bal.cash - bal.debt + sum(value(s, p) for s, p in bal.positions.items() if p.quantity)
-        pending = sum(o.remaining for o in (_order(r) for r in c.execute(
+        pending = sum(o.remaining * to_vnd(_weight_price(o)) for o in (_order(r) for r in c.execute(
             f"SELECT {ORDER_COLS} FROM paper_orders WHERE account_id = ? AND status = ? AND side = 'buy' AND symbol = ?",
             (acc.id, OPEN, symbol)).fetchall()) if replacing is None or o.id != replacing.id)
         new = quantity - (replacing.quantity - replacing.remaining if replacing is not None else 0)
         pos = bal.positions.get(symbol)
-        after = ((pos.quantity if pos else 0) + pending + max(0, new)) * px
+        after = ((pos.quantity if pos else 0) + max(0, new)) * px + pending
         return weight_check(after, nav, self.max_weight_pct or 0, at_ceiling=kind == "MTL")
 
     def check(self, symbol: str, exchange: str, side: str, kind: str, price_k: float | None, quantity: int, *,
