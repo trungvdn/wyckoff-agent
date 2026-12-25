@@ -233,7 +233,12 @@ RULE_COLS = "id, symbol, kind, value, side, vol_min, min_sessions, period"
 OPEN = "pending"
 ORDER_COLS = ("id, account_id, symbol, exchange, side, kind, price, quantity, filled, status, reason, ref_price, "
               "floor_price, ceiling_price, session_date, not_before, placed_at, canceled_at, closed_at, reason_tag, replaces, "
-              "live_until, use_margin, limit_price")
+              "live_until, use_margin, limit_price, "
+              # `Order.prior_filled`: phần đã khớp của cả chuỗi lệnh cũ (đi ngược `replaces`), tính lúc đọc, không lưu
+              "CASE WHEN replaces IS NULL THEN 0 ELSE (WITH RECURSIVE chain AS ("
+              "SELECT p.replaces, p.filled FROM paper_orders p WHERE p.id = paper_orders.replaces "
+              "UNION ALL SELECT p.replaces, p.filled FROM paper_orders p JOIN chain ON p.id = chain.replaces) "
+              "SELECT COALESCE(SUM(filled), 0) FROM chain) END")
 
 
 class OrderRejected(ValueError):
@@ -334,10 +339,18 @@ class Order:
     live_until: str | None = None   # khớp trong phiên (giai đoạn 2): luồng tick đã xét liên tục tới mốc này
     use_margin: bool = False        # lệnh mua dùng Margin (tài khoản Tập luyện, mã được cấp margin)
     limit_price: float | None = None   # lệnh MTL: giá LO của phần còn lại sau khi gặp giá thị trường đầu tiên
+    prior_filled: int = 0           # lệnh sửa: phần cả chuỗi lệnh cũ đã khớp, nằm trong `quantity`
+
+    @property
+    def done(self) -> int:
+        """Đã khớp của cả chuỗi sửa: các lệnh cũ và lệnh này."""
+        return self.prior_filled + self.filled
 
     @property
     def remaining(self) -> int:
-        return self.quantity - self.filled
+        """Còn khớp được: tổng muốn có trừ phần cả chuỗi sửa đã khớp. Mọi chỗ tính tiền, cổ phiếu phong tỏa, tỷ trọng của
+        lệnh chờ dùng số này."""
+        return max(0, self.quantity - self.done)
 
     @property
     def limit(self) -> float | None:
@@ -423,7 +436,8 @@ def _dt(s: str) -> datetime:
 def _order(r: Any) -> Order:
     return Order(int(r[0]), int(r[1]), r[2], r[3], r[4], r[5], None if r[6] is None else float(r[6]), int(r[7]),
                  int(r[8]), r[9], r[10], float(r[11]), float(r[12]), float(r[13]), r[14], r[15], r[16], r[17], r[18], r[19],
-                 None if r[20] is None else int(r[20]), r[21], bool(r[22]), None if r[23] is None else float(r[23]))
+                 None if r[20] is None else int(r[20]), r[21], bool(r[22]), None if r[23] is None else float(r[23]),
+                 int(r[24]))
 
 
 def _fill(r: Any) -> FillRow:
@@ -442,18 +456,17 @@ def _rule(r: Any) -> Rule:
 
 
 def _target(c: Conn, o: Order) -> int | None:
-    """Khối lượng lệnh được khớp tối đa: lệnh sửa từ lệnh khác thì trừ phần cả chuỗi lệnh cũ đã khớp; `None` khi lệnh
-    cũ chưa chốt (job chốt theo thứ tự id nên lệnh cũ thường đã xong)."""
-    prior, prev = 0, o.replaces
+    """Khối lượng lệnh được khớp tối đa: lệnh sửa từ lệnh khác thì trừ phần cả chuỗi lệnh cũ đã khớp (`prior_filled`, `o`
+    phải đọc trong cùng giao dịch); `None` khi lệnh cũ chưa chốt (job chốt theo thứ tự id nên lệnh cũ thường đã xong)."""
+    prev = o.replaces
     while prev is not None:
-        r = c.execute("SELECT filled, status, replaces FROM paper_orders WHERE id = ?", (prev,)).fetchone()
+        r = c.execute("SELECT status, replaces FROM paper_orders WHERE id = ?", (prev,)).fetchone()
         if r is None:
             break
-        if r[1] == OPEN:
+        if r[0] == OPEN:
             return None
-        prior += int(r[0])
-        prev = None if r[2] is None else int(r[2])
-    return o.quantity - prior
+        prev = None if r[1] is None else int(r[1])
+    return o.quantity - o.prior_filled
 
 
 def _resume(o: Order) -> tuple[datetime, bool]:
@@ -487,13 +500,21 @@ def _closed_by_user(o: Order, modified: bool) -> tuple[str, str | None]:
     return "canceled", "modified" if modified else None
 
 
-def _lock_of(o: Order, cfg: PaperConfig) -> int:
-    """Tiền còn phong tỏa của lệnh mua chờ khớp, theo phần chưa khớp."""
+def _lock_of(o: Order, cfg: PaperConfig, quantity: int | None = None) -> int:
+    """Tiền còn phong tỏa của lệnh mua chờ khớp, theo phần còn khớp được (`remaining`) hoặc `quantity` cổ phiếu của nó."""
     if o.side != "buy":
         return 0
     kind = "LO" if o.limit is not None else o.kind       # MTL đã chuyển thành LO: phong tỏa theo giá LO, trả phần thừa
-    return buy_lock_vnd(kind, o.limit, o.remaining, o.ceiling_price, cfg,
+    return buy_lock_vnd(kind, o.limit, o.remaining if quantity is None else quantity, o.ceiling_price, cfg,
                         margin_pct=cfg.margin_ratio_pct if o.use_margin else 0)
+
+
+def _extra_lock(o: Order, new: Order, cfg: PaperConfig) -> int:
+    """Tiền phong tỏa thêm của lệnh mua `o` đã sửa mà chưa chốt, ngoài phần của lệnh mới `new`. Chưa biết `o` khớp thêm bao
+    nhiêu trước lúc sửa nên giữ đủ cho trường hợp tốn hơn: `o` không khớp thêm (lệnh mới mua hết phần còn lại), hoặc `o`
+    khớp hết rồi lệnh mới chỉ mua phần tăng thêm."""
+    worst = _lock_of(o, cfg) + _lock_of(new, cfg, max(0, new.remaining - o.remaining))
+    return max(0, worst - _lock_of(new, cfg))
 
 
 def _weight_price(o: Order) -> float:
@@ -624,11 +645,11 @@ class PaperStore:
             "SELECT id, order_id, symbol, side, quantity, price, value, fee, tax, filled_at, session_date, available_at "
             "FROM paper_fills WHERE account_id = ? ORDER BY id", (acc.id,)).fetchall()]
         rights = c.execute("SELECT symbol, ex_day, amount FROM paper_rights WHERE account_id = ?", (acc.id,)).fetchall()
-        # Lệnh đã sửa trong phiên còn chờ chốt cùng lệnh mới: cặp lệnh chỉ phong tỏa phần lớn hơn của hai lệnh, vì phần
-        # lệnh cũ khớp trước lúc sửa được trừ vào khối lượng của lệnh mới (`_target`)
+        # Lệnh cũ đóng ngay lúc sửa (`modify`) nên thường chỉ lệnh mới còn chờ. Lệnh cũ chưa chốt (dữ liệu trước khi có cách
+        # đóng ngay) thì cặp lệnh không khóa hai lần, vì phần lệnh cũ khớp được trừ vào lệnh mới (`_target`)
         succ = {o.replaces: o for o in orders if o.replaces is not None}
-        bal = Balance(cash, sum(max(0, _lock_of(o, self.cfg) - _lock_of(succ[o.id], self.cfg)) if o.id in succ
-                                else _lock_of(o, self.cfg) for o in orders), 0, debt=debt, debts=debts)
+        bal = Balance(cash, sum(_extra_lock(o, succ[o.id], self.cfg) if o.id in succ else _lock_of(o, self.cfg)
+                                for o in orders), 0, debt=debt, debts=debts)
         # Điều chỉnh quyền ở ngày không hưởng quyền xét trước các lệnh khớp của phiên đó (người giữ tới hết phiên trước
         # mới nhận); tiền bù trừ vào giá vốn để lãi lỗ chưa chốt của vị thế không lệch vì giá đã điều chỉnh.
         timeline: list[tuple[str, int, int, Any]] = [(f.session_date, 1, f.id, f) for f in fills]
@@ -665,7 +686,7 @@ class PaperStore:
         for o in orders:
             if o.side == "sell":
                 p = bal.positions.setdefault(o.symbol, Position(o.symbol))
-                held = max(0, o.remaining - succ[o.id].quantity) if o.id in succ else o.remaining
+                held = max(0, o.remaining - succ[o.id].remaining) if o.id in succ else o.remaining
                 p.locked += held
                 p.available -= held
         bal.positions = {s: p for s, p in bal.positions.items() if p.quantity or p.locked or p.realized_vnd}
@@ -916,14 +937,16 @@ class PaperStore:
     def _check(self, c: Conn, acc: Account, symbol: str, exchange: str, side: str, kind: str, price_k: float | None,
                quantity: int, ref_k: float, now: datetime, replacing: Order | None = None,
                margin: bool = False) -> OrderCheck:
-        """`replacing`: lệnh đang sửa; tiền, cổ phiếu nó phong tỏa và chỗ của nó trong số lệnh chờ dùng lại được.
+        """`replacing`: lệnh đang sửa; `quantity` là tổng muốn có nên tiền, cổ phiếu, tỷ trọng chỉ tính phần cả chuỗi sửa chưa
+        khớp. Lệnh đó còn chờ thì tiền, cổ phiếu nó phong tỏa và chỗ của nó trong số lệnh chờ dùng lại được.
         `margin`: lệnh mua dùng Margin; chỉ tài khoản Tập luyện và mã được cấp margin, không thì thêm dòng không đạt."""
         bal = self._balance(c, acc, now)
         open_orders = int(c.execute("SELECT COUNT(*) FROM paper_orders WHERE account_id = ? AND status = ?",
                                     (acc.id, OPEN)).fetchone()[0])
         pos = bal.positions.get(symbol)
         cash, shares = bal.free_cash, pos.available if pos else 0
-        if replacing is not None:
+        matched = replacing.done if replacing is not None else 0
+        if replacing is not None and replacing.status == OPEN:
             cash += _lock_of(replacing, self.cfg)
             shares += replacing.remaining if replacing.side == "sell" else 0
             open_orders -= 1
@@ -936,7 +959,7 @@ class PaperStore:
         pct = self.cfg.margin_ratio_pct if margin and side == "buy" and not issue else 0
         result = check_order(side, kind, price_k if kind == "LO" else None, quantity, exchange=exchange, ref_k=ref_k,
                              cash_available_vnd=max(0, cash), shares_available=shares,
-                             open_orders=open_orders, cfg=self.cfg, margin_pct=pct)
+                             open_orders=open_orders, cfg=self.cfg, margin_pct=pct, matched=matched)
         if kind == "MTL" and kind_supported(kind, exchange):
             closed = market_order_issue(now, exchange, self.holidays)
             result.checks.insert(1, {"name": "session", "label": "Giờ nhận lệnh", "status": "fail" if closed else "ok",
@@ -944,7 +967,8 @@ class PaperStore:
         if issue:
             result.checks.insert(0, {"name": "margin", "label": "Margin", "status": "fail", "detail": issue})
         if side == "buy" and self.max_weight_pct and quantity > 0:
-            result.checks.append(self._weight(c, acc, bal, symbol, exchange, kind, price_k, quantity, ref_k, replacing))
+            result.checks.append(self._weight(c, acc, bal, symbol, exchange, kind, price_k, max(0, quantity - matched), ref_k,
+                                              replacing))
         return result
 
     def _weight(self, c: Conn, acc: Account, bal: Balance, symbol: str, exchange: str, kind: str, price_k: float | None,
@@ -953,7 +977,8 @@ class PaperStore:
         MTL: giá trần như tiền phong tỏa, vì người đặt thấy trước giá thị trường nên tính theo tham chiếu là vượt được
         giới hạn); mã khác theo giá đóng cửa gần nhất (`prices`), không có thì giá vốn. Lệnh mua chờ cùng mã cộng vào,
         mỗi lệnh theo giá của chính nó (`_weight_price`): tính lại theo giá lệnh này thì LO giá trần rồi LO giá sàn được
-        nhận dù tổng giá trị đặt mua vượt giới hạn. Lệnh đang sửa thay bằng phần chưa khớp của lệnh mới."""
+        nhận dù tổng giá trị đặt mua vượt giới hạn. `quantity`: phần còn khớp được của lệnh này; lệnh đang sửa
+        (`replacing`) không cộng vào lệnh chờ."""
         px = to_vnd(price_band(ref_k, exchange)[1] if kind == "MTL" else price_k if kind == "LO" and price_k else ref_k)
 
         def value(sym: str, p: Position) -> int:
@@ -966,9 +991,8 @@ class PaperStore:
         pending = sum(o.remaining * to_vnd(_weight_price(o)) for o in (_order(r) for r in c.execute(
             f"SELECT {ORDER_COLS} FROM paper_orders WHERE account_id = ? AND status = ? AND side = 'buy' AND symbol = ?",
             (acc.id, OPEN, symbol)).fetchall()) if replacing is None or o.id != replacing.id)
-        new = quantity - (replacing.quantity - replacing.remaining if replacing is not None else 0)
         pos = bal.positions.get(symbol)
-        after = ((pos.quantity if pos else 0) + max(0, new)) * px + pending
+        after = ((pos.quantity if pos else 0) + quantity) * px + pending
         return weight_check(after, nav, self.max_weight_pct or 0, at_ceiling=kind == "MTL")
 
     def check(self, symbol: str, exchange: str, side: str, kind: str, price_k: float | None, quantity: int, *,
@@ -1085,8 +1109,10 @@ class PaperStore:
                live: bool | Callable[[Order], bool] = False, bars: list[MinuteBar] | None = None) -> Order:
         """Sửa giá, khối lượng của lệnh LO đang chờ, như sàn thật: hủy phần chưa khớp của lệnh cũ ngay lúc sửa (như
         `cancel`) và đặt lệnh mới cùng mã, chiều, lý do, chỉ khớp với nến từ lúc sửa nên mất thứ tự ưu tiên.
-        `quantity` là tổng khối lượng muốn có: phần lệnh cũ khớp trước lúc sửa được trừ khi chốt sau phiên.
-        `live`: luồng tick đang khớp lệnh cũ (giai đoạn 2) nên lệnh cũ đóng ngay, phần đã khớp đã biết."""
+        `quantity` là tổng khối lượng muốn có: phần cả chuỗi lệnh cũ khớp trước lúc sửa được trừ (`Order.remaining`).
+        `live`: luồng tick đang khớp lệnh cũ (giai đoạn 2) nên lệnh cũ đóng ngay, phần đã khớp đã biết. Không thì nến phút
+        (`bars`) có thể khớp thêm lệnh cũ ngay lúc sửa: kiểm tra lại với số đã khớp thật, không đạt thì `OrderRejected` và
+        không ghi gì, lệnh cũ giữ nguyên."""
         with self._connect(write=True) as c:
             o = self._get(c, order_id)
             c.lock(f"paper:{o.account_id}")
@@ -1103,6 +1129,12 @@ class PaperStore:
                           "WHERE id = ?", (status, reason, _iso(now), _iso(now), _iso(now), o.id))
             elif self._in_session(o, now):
                 self._close_now(c, o, now, bars, modified=True)
+                acc, old = self._account(c, now, create=False), self._get(c, o.id)
+                assert acc is not None
+                check = self._check(c, acc, o.symbol, o.exchange, o.side, o.kind, price_k, quantity, o.ref_price, now,
+                                    replacing=old, margin=o.use_margin)
+                if not check.ok:         # ném trong giao dịch: các lần khớp vừa ghi cũng được hủy
+                    raise OrderRejected(check)
             else:
                 c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
             oid = c.insert(
