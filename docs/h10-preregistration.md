@@ -85,3 +85,52 @@ Cần **cả 5**:
 - **Trên placebo**, beta gần 0 vì thứ tự ngày đã xáo, nên lợi suất gần như là lợi suất thô. So sánh vẫn hợp lệ vì đối chứng của mỗi bản nằm trong chính bản đó.
 - **Ghép ô không kiểm soát** biến động, thanh khoản và tuổi range.
 - Các ngưỡng mới (1,2 ATR và close_pos 0,3 của phiên cung mạnh, high phiên lấy lại) lấy theo mức đã dùng cho SOS và UT trong dự án, không tối ưu.
+
+## Kết quả (25/12/2026): KHÔNG CHẤP NHẬN
+
+Lệnh: `python scripts/h10_eval.py --cache-dir output/h8/cache --holdout-dir output/h10/holdout_cache --out output/h10 --workers 10`, chạy một lần ngày 25/12/2026 ở commit `5c357bd` (script và test của hàm chấm đã commit trước khi chạy). Mẫu chính 311 mã, 2.644 Spring xác nhận, 2.584 ghép được; mẫu kiểm tra chéo 89 mã, 552 Spring, 516 ghép được. Trong ngoặc là khoảng tin cậy 90%. Không chỉnh quy tắc hay ngưỡng sau khi thấy kết quả.
+
+| Tiêu chí | Kết quả |
+|---|---|
+| 1. ≥ 300 Spring ở mỗi mẫu | Đạt: 2.584 và 516 |
+| 2. Mẫu chính `D` ≥ +1,0, cận dưới > 0 | **Trượt: +0,21 [−0,17; +0,59]** |
+| 3. Hơn từng bản placebo ≥ 1,0 điểm % | **Trượt: cách bản gần nhất +0,08** |
+| 4. `D` > 0 ở cả hai giai đoạn | Đạt: 2018–2022: +0,07; 2023–nay: +0,38 |
+| 5. Mẫu kiểm tra chéo `D` ≥ +0,5 | Đạt: +0,96 [−0,12; +2,04] |
+| Kết luận | **KHÔNG CHẤP NHẬN** |
+
+Đọc kết quả:
+
+- **Spring theo quy tắc chặt gần như không khác một phiên cùng vị trí giá, cùng đà, cùng năm.** Hơn 0,21 điểm % trong 20 phiên, khoảng tin cậy chứa 0, thấp hơn cả chi phí khứ hồi 0,3%. Sau 60 phiên thì kém 0,52 điểm %.
+- **Không hơn placebo.** Bản xáo từng ngày seed 2 cho +0,13, gần bằng dữ liệu thật.
+- **Range có Spring không thoát lên nhiều hơn:** 35,2% so với 37,2% của đối chứng cùng ô. Kết luận của [điều tra H8](h8-investigation.md) vẫn đúng với định nghĩa mới.
+- **Đạt tiêu chí 5 không cứu được giả thuyết.** Trên mẫu kiểm tra chéo, định nghĩa cũ cũng hơn đối chứng 1,00 điểm %, nên chênh lệch này không đến từ quy tắc mới. Khoảng tin cậy của quy tắc chặt ở mẫu này còn chứa 0, và mẫu này không có bản placebo để so.
+- **Bớt mất đáy là hệ quả cơ học.** Tỷ lệ close dưới đáy Spring trong 60 phiên giảm từ 55,2% xuống 51,2% khi dùng quy tắc chặt, nhưng placebo cũng giảm tương tự (58,3% xuống 54,5% ở seed 1).
+- **Spring xác nhận bằng Test có +0,60** [+0,07; +1,14], cao nhất trong ba cách. Đây là một trong ba nhóm xem thêm, chưa đạt mức +1,0 và chưa điều chỉnh cho việc so nhiều nhóm; muốn dùng phải đăng ký thành giả thuyết mới trên dữ liệu chưa xem.
+
+Hệ quả:
+
+1. **Không có lợi thế nào được kiểm chứng cho Spring.** Giao diện và tài liệu không được nói mua sau Spring tốt hơn một phiên bất kỳ trong nền.
+2. **Nhãn mới vẫn được bật ở dashboard** theo quyết định đã ghi ở trên, chỉ vì nó khớp định nghĩa đã viết hơn. Điểm tin cậy, nhật ký, backtest không đổi.
+3. Không thử lại H10 với ngưỡng khác.
+
+### Tham khảo (không dùng để chấm)
+
+| Quy tắc | Dữ liệu | Spring ghép được / có lợi suất | Lợi suất 20 phiên, Spring / đối chứng (%) | `D` 20 phiên | `D` 60 phiên | Range thoát lên, Spring / đối chứng (%) | Close dưới đáy Spring trong 60 phiên (%) |
+|---|---|---|---|---|---|---|---|
+| chặt | thật | 2.584 / 2.584 | +0,18 / −0,03 | +0,21 [−0,17; +0,59] | −0,52 [−1,22; +0,17] | 35,2 / 37,2 | 51,2 |
+| chặt | xáo từng ngày, seed 1 | 3.034 / 3.035 | +0,91 / +0,82 | +0,09 [−0,29; +0,48] | −0,09 [−0,81; +0,67] | 41,1 / 42,6 | 54,5 |
+| chặt | xáo từng ngày, seed 2 | 3.079 / 3.081 | +1,07 / +0,94 | +0,13 [−0,23; +0,47] | +0,63 [−0,05; +1,30] | 43,2 / 43,5 | 52,3 |
+| chặt | xáo khối 20 phiên | 2.791 / 2.793 | +0,85 / +1,08 | −0,23 [−0,68; +0,18] | −1,12 [−1,96; −0,31] | 41,5 / 46,2 | 53,1 |
+| chặt | kiểm tra chéo | 516 / 519 | +1,38 / +0,43 | +0,96 [−0,12; +2,04] | −0,33 [−2,62; +1,93] | 41,5 / 43,2 | 45,2 |
+| cũ | thật | 4.875 / 4.876 | −0,04 / −0,07 | +0,03 [−0,27; +0,33] | −0,50 [−1,03; +0,05] | 35,5 / 37,5 | 55,2 |
+| cũ | xáo từng ngày, seed 1 | 5.611 / 5.612 | +0,77 / +0,94 | −0,17 [−0,46; +0,14] | +0,13 [−0,43; +0,69] | 40,2 / 42,0 | 58,3 |
+| cũ | xáo từng ngày, seed 2 | 5.582 / 5.583 | +1,05 / +0,96 | +0,09 [−0,20; +0,38] | −0,00 [−0,54; +0,53] | 42,0 / 43,4 | 56,7 |
+| cũ | xáo khối 20 phiên | 5.443 / 5.446 | +0,87 / +0,78 | +0,09 [−0,25; +0,42] | −0,30 [−0,89; +0,32] | 39,8 / 43,8 | 58,6 |
+| cũ | kiểm tra chéo | 986 / 1.014 | +1,40 / +0,40 | +1,00 [+0,32; +1,74] | +0,11 [−1,32; +1,65] | 37,8 / 41,3 | 52,4 |
+
+| Cách xác nhận (quy tắc chặt) | Spring, thật | `D` 20 phiên, thật | `D` 20 phiên, xáo từng ngày, seed 1 |
+|---|---|---|---|
+| Test | 1.093 | +0,60 [+0,07; +1,14] | +0,01 [−0,63; +0,70] |
+| vượt high phiên lấy lại | 1.100 | −0,16 [−0,76; +0,45] | −0,06 [−0,54; +0,45] |
+| phiên cầu | 391 | +0,16 [−0,62; +0,96] | +0,82 [−0,18; +1,80] |

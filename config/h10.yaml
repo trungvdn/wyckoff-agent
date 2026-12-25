@@ -1,5 +1,5 @@
 # H10 (docs/h10-preregistration.md, #107): bản chụp config/v3.yaml ngày 25/12/2026 cộng `spring_strict`, dùng cho scripts/h10_eval.py.
-# Không cập nhật theo v3.yaml về sau, để kết quả tái lập được.
+# Không cập nhật theo v3.yaml về sau, để kết quả tái lập được. Kết quả 25/12/2026: không chấp nhận.
 data:
   provider: dnse
   vnstock_fallback: true
