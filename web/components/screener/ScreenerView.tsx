@@ -4,7 +4,7 @@
 // 1081px; nhỏ hơn thì mở dạng hộp thoại), kết quả bên phải: lịch sử bộ lọc, ba cách xem (bảng, bản đồ, biểu đồ), khung xem nhanh.
 // Từ 1081px vùng làm việc cao vừa màn hình, chỉ thân hai khung cuộn.
 // Logic lọc ở `lib/screener.ts`. Mọi lần đổi điều kiện hay đổi bộ lọc đều hoàn tác được nên không hỏi trước.
-import { ChartCandlestick, ChartScatter, Check, Filter, Link2, PanelLeft, Rows3, Save, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
+import { Bell, BellOff, ChartCandlestick, ChartScatter, Check, Download, Filter, Link2, PanelLeft, Rows3, Save, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { SupportEntry } from "@/components/common/SupportEntry";
@@ -12,7 +12,7 @@ import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { StarButton, WatchNotice, useWatched } from "@/components/watchlist/WatchButton";
-import { ApiError, deleteFilter, getScan } from "@/lib/api";
+import { ApiError, deleteFilter, getScan, setFilterNotify } from "@/lib/api";
 import { fmtDate, fmtDateShort, fmtInt } from "@/lib/format";
 import { SCREENER_HREF } from "@/lib/market";
 import {
@@ -23,6 +23,7 @@ import { comparable, compareSessions, countMatches } from "@/lib/screenerHistory
 import { condText, smaText, sortText, type TextContext } from "@/lib/screenerText";
 import type { SavedFilter, ScanData } from "@/lib/types";
 import { CandleGrid } from "./CandleGrid";
+import { exportRows } from "./exportCsv";
 import { FunnelPanel } from "./FunnelPanel";
 import { HistoryStrip, STRIP, type HistoryColumn } from "./HistoryStrip";
 import { PAGE_SIZES, Pagination, type PageSize } from "./Pagination";
@@ -104,7 +105,7 @@ function FilterSheet({ count, header, footer, onClose, children }: {
         </div>
         <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-thin">{children}</div>
         <div className="flex gap-2 border-t border-line p-3">
-          <div className="min-w-0 flex-1">{footer}</div>
+          <div className="min-w-max flex-1">{footer}</div>
           <Button className="flex-1 tabular-nums" onClick={() => ref.current?.close()}>Xem {fmtInt(count)} mã</Button>
         </div>
       </div>
@@ -348,7 +349,11 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null, init
     .slice(0, 3);
 
   function pick(value: string) {
-    if (value === NEW_FILTER) return change({ filters: EMPTY_FILTERS, selectedId: null });
+    if (value === NEW_FILTER) {
+      // Đang ở "Bộ lọc mới" rồi: chọn lúc trang chưa sẵn sàng thì React trả ô về giá trị này, không được xóa điều kiện
+      if (selectedId != null) change({ filters: EMPTY_FILTERS, selectedId: null });
+      return;
+    }
     const f = saved.find((x) => x.id === Number(value));
     if (f && f.id !== selectedId) change({ filters: normalizeFilters(f.filters), selectedId: f.id });
   }
@@ -360,6 +365,19 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null, init
       setDraft((d) => ({ ...d, selectedId: null }));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không xóa được bộ lọc. Thử lại sau.");
+    }
+  }
+  const [switching, setSwitching] = useState(false);
+  async function toggleNotify(f: SavedFilter) {
+    setSwitching(true);
+    setError(null);
+    try {
+      const { notify } = await setFilterNotify(f.id, !f.notify);
+      setSaved((xs) => xs.map((x) => (x.id === f.id ? { ...x, notify } : x)));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : `Không ${f.notify ? "tắt" : "bật"} được báo ở chuông. Thử lại sau.`);
+    } finally {
+      setSwitching(false);
     }
   }
   const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: firstDir(key) }));
@@ -384,7 +402,7 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null, init
   const saveButtons = selected ? (
     <div className="flex gap-2">
       <Button onClick={() => setSaving("update")} disabled={!dirty} title={dirty ? `Ghi đè “${selected.name}”` : "Chưa sửa điều kiện nào"}
-        className="min-w-0 flex-1 px-2! text-[13px] disabled:cursor-default wide:h-10!">Cập nhật</Button>
+        className="flex-1 px-2! text-[13px] disabled:cursor-default wide:h-10!">Cập nhật</Button>
       <Button variant="ghost" onClick={() => setSaving("new")} className="flex-1 px-2! text-[13px] wide:h-10!">Lưu mới</Button>
     </div>
   ) : (
@@ -414,6 +432,13 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null, init
               <optgroup label="Bộ lọc của bạn">{saved.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>
               <option value={NEW_FILTER}>{selected || !filters.conds.length ? "Bộ lọc mới" : "Chưa lưu"}</option>
             </select>
+            {selected && (
+              <button type="button" aria-pressed={selected.notify} aria-label="Báo ở chuông khi có mã mới khớp" disabled={switching} onClick={() => void toggleNotify(selected)}
+                title={selected.notify ? "Đang báo ở chuông khi bộ lọc này có mã mới khớp. Bấm để tắt." : "Báo ở chuông khi bộ lọc này có mã mới khớp"}
+                className={cx("grid size-9 flex-none cursor-pointer place-items-center rounded-lg hover:bg-raised disabled:cursor-default max-sm:size-11", selected.notify ? "text-attn" : "text-faint hover:text-fg")}>
+                {selected.notify ? <Bell aria-hidden="true" className="size-4" /> : <BellOff aria-hidden="true" className="size-4" />}
+              </button>
+            )}
             {selected && (
               <button type="button" aria-label={`Xóa bộ lọc ${selected.name}`} title="Xóa bộ lọc đã lưu" onClick={() => void remove()} className="grid size-9 flex-none cursor-pointer place-items-center rounded-lg text-faint hover:bg-raised hover:text-neg max-sm:size-11">
                 <Trash2 aria-hidden="true" className="size-4" />
@@ -509,12 +534,12 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null, init
             </div>
           )}
           {asOf && (
-            <div className="flex h-11 flex-none items-center gap-x-4 border-b border-line px-4 sm:max-md:gap-x-2.5 max-sm:h-[60px]">
+            <div className="flex h-11 flex-none items-center gap-x-4 border-b border-line px-4 max-md:gap-x-2.5 max-sm:h-[60px]">
               <div role="group" aria-label="Cách xem" className="flex flex-none gap-0.5 rounded-lg border border-line-strong p-0.5 max-sm:flex-1">
                 {VIEWS.map((v) => (
                   <button key={v.id} type="button" aria-pressed={v.id === mode} onClick={() => setMode(v.id)}
                     className={cx("inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-attn max-sm:h-10 max-sm:flex-1", v.id === mode ? "bg-raised font-semibold text-fg" : "text-muted hover:text-fg")}>
-                    <v.icon aria-hidden="true" className="size-3.5" />
+                    <v.icon aria-hidden="true" className="size-3.5 max-[359px]:hidden" />
                     <Steady label={v.label} />
                   </button>
                 ))}
@@ -537,8 +562,14 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null, init
                   </select>
                 </>
               )}
-              {mode !== "map" && <span id="results-order" className="ml-auto min-w-0 truncate text-xs text-muted max-lg:hidden wide:max-[1279px]:hidden">Xếp theo {sortBy}{sortDir && `, ${sortDir} trước`}</span>}
-              <div className={cx("max-sm:hidden wide:hidden", mode === "map" ? "ml-auto" : "max-lg:ml-auto")}>{sheetButton}</div>
+              <div className="flex min-w-0 items-center gap-2 sm:ml-auto">
+                {mode !== "map" && <span id="results-order" className="min-w-0 truncate text-xs text-muted max-[1279px]:hidden">Xếp theo {sortBy}{sortDir && `, ${sortDir} trước`}</span>}
+                <button type="button" disabled={!rows.length || loadingDay} onClick={() => exportRows(rows, asOf, text)} aria-label="Xuất CSV" title={`Tải ${fmtInt(rows.length)} mã đang khớp thành file CSV, mở được bằng Excel`}
+                  className="inline-flex h-8 flex-none cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line-strong px-2 text-[13px] whitespace-nowrap text-fg-2 hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-attn disabled:cursor-default disabled:opacity-40 sm:max-wide:h-9 max-sm:size-11">
+                  <Download aria-hidden="true" className="size-4" /><span aria-hidden="true" className="max-[1439px]:hidden">Xuất CSV</span>
+                </button>
+                <div className="max-sm:hidden wide:hidden">{sheetButton}</div>
+              </div>
             </div>
           )}
           {/* Phễu đang ẩn (màn hẹp hoặc thu gọn): điều kiện đang dùng ghi thành một hàng vuốt ngang, bỏ được từng cái */}

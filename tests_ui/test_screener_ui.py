@@ -1,5 +1,5 @@
 """Lọc cổ phiếu `/loc-co-phieu` (docs/screener.md): phễu (kéo, gõ, phím), thêm điều kiện, bộ có sẵn, hoàn tác, bộ lọc đã lưu kiểu cũ,
-link chia sẻ, bộ cột, hết mã khớp, điện thoại; lịch sử bộ lọc, xem phiên cũ, xem nhanh, bản đồ, lưới biểu đồ. Ba lượt quét, mỗi lượt 40
+link chia sẻ, bộ cột, hết mã khớp, điện thoại; lịch sử bộ lọc, xem phiên cũ, xem nhanh, bản đồ, lưới biểu đồ; báo ở chuông, xuất CSV. Ba lượt quét, mỗi lượt 40
 dòng tổng hợp, ghi thẳng vào database của phiên test; nến của ba mã ghi vào thư mục cache tạm."""
 from __future__ import annotations
 
@@ -440,3 +440,83 @@ def test_dien_thoai_xem_nhanh_va_ba_cach_xem(page: Page) -> None:
     for name in ("Bản đồ", "Biểu đồ", "Bảng"):
         _view(page, name)
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), name
+
+
+def test_bao_o_chuong_khi_co_ma_moi_khop(page: Page, server_env: dict[str, str]) -> None:
+    """Lưu bộ lọc kèm báo chuông, bật tắt ở thanh công cụ, job ghi tin, mở tin rồi mở lại đúng bộ lọc."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from scripts.seed_demo import PAID_EMAIL
+    from wyckoff.db import open_database
+    from wyckoff.filter_alerts import FilterAlertStore, check_filters, load_pair
+    from wyckoff.scan_filter import FilterContext
+    from wyckoff.scanner import ScanStore
+
+    _open(page)
+    page.get_by_role("button", name="Lưu bộ lọc").click()
+    dialog = page.get_by_role("dialog", name="Lưu bộ lọc mới")
+    dialog.get_by_label("Tên bộ lọc").fill("Từ 11 tỷ")
+    expect(dialog.get_by_role("checkbox", name=re.compile("^Báo ở chuông"))).to_be_checked()
+    dialog.get_by_role("button", name="Lưu mới").click()
+    bell = page.get_by_role("button", name="Báo ở chuông khi có mã mới khớp")
+    expect(bell).to_have_attribute("aria-pressed", "true")
+    bell.click()
+    expect(bell).to_have_attribute("aria-pressed", "false")
+    page.goto(f"{PATH}?bo-loc={page.get_by_label('Bộ lọc đã lưu').input_value()}")
+    _count(page, 30)
+    expect(bell).to_have_attribute("aria-pressed", "false")
+    bell.click()
+    expect(bell).to_have_attribute("aria-pressed", "true")
+
+    db = open_database(server_env["WYCKOFF_DATABASE_URL"])
+    alerts = FilterAlertStore(ScanStore(db, PAID_EMAIL, "admin"))
+    with alerts._connect(write=True) as c:                  # như bật từ phiên trước: phiên vừa thấy trên trang thì không báo
+        c.execute("UPDATE user_filter_alerts SET since = ? WHERE user_key = ?", (BEFORE, PAID_EMAIL))
+    pair = load_pair(alerts.scans, {}, [], {})
+    assert len(check_filters(alerts, pair, FilterContext, datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")))) == 1
+
+    try:
+        page.goto("/thong-bao")
+        page.get_by_text("“Từ 11 tỷ”: 1 mã mới khớp").first.click()
+        detail = page.get_by_role("article", name="“Từ 11 tỷ”: 1 mã mới khớp")
+        expect(detail).to_contain_text("Phiên 24/12/2026 so với phiên 23/12/2026: M10 mới khớp, 1 mã không còn khớp. Bộ lọc đang khớp 30 mã.")
+        expect(detail.get_by_role("link", name="M10")).to_have_attribute("href", "/co-phieu/M10")
+        expect(detail.get_by_role("link", name="M09")).to_be_visible()
+        detail.get_by_role("link", name="Mở bộ lọc").click()
+        expect(page.get_by_label("Bộ lọc đã lưu")).to_have_value(re.compile(r"\d+"))
+        _count(page, 30)
+    finally:
+        with alerts._connect(write=True) as c:
+            c.execute("DELETE FROM user_notifications WHERE user_key = ? AND kind = 'screener_match'", (PAID_EMAIL,))
+
+
+def test_xuat_csv_moi_trang_theo_thu_tu_dang_xep(page: Page) -> None:
+    _open(page, "?dk=value20:9..")
+    _count(page, 32)
+    page.get_by_role("button", name="Vốn hóa", exact=True).or_(page.get_by_role("group", name="Bộ cột").get_by_role("button").nth(1)).first.click()
+    with page.expect_download() as d:
+        page.get_by_role("button", name="Xuất CSV").click()
+    assert d.value.suggested_filename == f"loc-co-phieu-{AS_OF}.csv"
+    raw = Path(d.value.path()).read_bytes().decode("utf-8")
+    lines = raw.split("\r\n")
+    assert raw.startswith("\ufeffMã;Tên;Sàn;Ngành;Ngày giá;Giá (nghìn đồng);Trong phiên (%)") and len(lines) == 34 and lines[-1] == ""
+    assert lines[1].startswith("M39;;;Khác;24/12/2026;49;2;1;2;Markdown;Đã xác nhận;Pha E;0;19;")
+    assert [x.split(";")[0] for x in lines[1:33]] == [f"M{i:02d}" for i in range(39, 7, -1)]
+
+
+def test_man_320_khong_tran_ngang(browser: Browser, web_url: str, api_url: str, paid_state: dict, page: Page, scan: dict[str, int]) -> None:
+    """Màn nhỏ nhất: nút chuông, xuất CSV đủ 44px và không đẩy trang tràn ngang; hai nút lưu trong ngăn Điều kiện không bị cắt chữ."""
+    ctx = browser.new_context(base_url=web_url, viewport={"width": 320, "height": 640}, has_touch=True, is_mobile=True, storage_state=paid_state)
+    ctx.route(f"{web_url}/api/**", lambda route: route.continue_(url=api_url + route.request.url[len(web_url):]))
+    phone = ctx.new_page()
+    _open(phone, f"?bo-loc={scan['old']}")
+    assert phone.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    for name in ("Xuất CSV", "Báo ở chuông khi có mã mới khớp"):
+        box = phone.get_by_role("button", name=name).bounding_box()
+        assert box["width"] >= 44 and box["height"] >= 44 and box["x"] + box["width"] <= 320, name
+    phone.get_by_role("button", name=re.compile("^Điều kiện ")).tap()
+    sheet = phone.get_by_role("dialog", name="Điều kiện")
+    for name in ("Cập nhật", "Lưu mới"):
+        assert sheet.get_by_role("button", name=name).evaluate("e => e.scrollWidth <= e.clientWidth"), name
+    ctx.close()

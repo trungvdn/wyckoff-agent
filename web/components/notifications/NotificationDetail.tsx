@@ -103,6 +103,45 @@ function trade(d: Record<string, unknown>): Parts {
   };
 }
 
+/** Nhóm mã dạng chip, bấm mở trang mã. `total` lớn hơn danh sách thì ghi phần còn lại. */
+function Symbols({ title, symbols, total }: { title: string; symbols: string[]; total: number }) {
+  if (!symbols.length) return null;
+  return (
+    <section className="flex flex-col gap-2.5">
+      <h3 className="m-0 border-b border-line-strong pb-2 text-sm font-semibold text-fg">{title} <span className="font-normal text-muted tabular-nums">{fmtInt(total)}</span></h3>
+      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+        {symbols.map((s) => (
+          <li key={s}><Link href={`/co-phieu/${s}`} className="inline-flex h-8 items-center rounded-md bg-sunken px-2.5 font-mono text-[13px] font-semibold text-fg hover:bg-raised max-sm:h-10">{s}</Link></li>
+        ))}
+        {total > symbols.length && <li className="inline-flex h-8 items-center px-1 text-[13px] text-muted tabular-nums max-sm:h-10">và {fmtInt(total - symbols.length)} mã khác</li>}
+      </ul>
+    </section>
+  );
+}
+
+/** Bộ lọc đã lưu có mã mới khớp (#109): số mã, hai phiên so với nhau, danh sách mã. */
+function screener(d: Record<string, unknown>): Parts {
+  const list = (x: unknown) => (Array.isArray(x) ? x.map(String) : []);
+  const entered = list(d.entered), left = list(d.left);
+  return {
+    head: <Headline
+      left={<><Caption>Mã mới khớp</Caption><Figure>{fmtInt(num(d.entered_n) ?? entered.length)}</Figure></>}
+      right={<><Caption>Đang khớp</Caption><Figure small>{fmtInt(num(d.count))}</Figure></>}
+    />,
+    rest: (
+      <>
+        <Symbols title="Mới khớp" symbols={entered} total={num(d.entered_n) ?? entered.length} />
+        <Symbols title="Không còn khớp" symbols={left} total={num(d.left_n) ?? left.length} />
+        <Section title="Bộ lọc">
+          <Row label="Tên" text>{str(d.name) ?? "—"}</Row>
+          <Row label="Phiên">{fmtDate(str(d.day))}</Row>
+          <Row label="So với phiên">{fmtDate(str(d.before))}</Row>
+        </Section>
+      </>
+    ),
+  };
+}
+
 function risk(d: Record<string, unknown>, kind: string): Parts {
   if (kind === "margin_call") {
     return {
@@ -154,6 +193,7 @@ function risk(d: Record<string, unknown>, kind: string): Parts {
       ),
     };
   }
+  if (kind === "screener_match") return screener(d);
   const loss = str(d.side) === "loss";
   return {
     head: <Headline
@@ -324,6 +364,7 @@ function partsOf(item: Detail): Parts {
 function linkLabel(item: Pick<Detail, "category" | "kind">): string {
   if (item.kind.startsWith("wyplan_")) return "Mở Hồ sơ Wyckoff";
   if (item.kind.startsWith("thesis_")) return "Mở luận điểm";
+  if (item.kind === "screener_match") return "Mở bộ lọc";
   if (item.category === "risk") return item.kind === "margin_call" ? "Xem tài sản" : "Mở Đặt lệnh";
   if (item.kind === "pulse_result") return "Mở Dự Đoán Phiên Mai";
   if (item.kind.startsWith("duel_")) return "Mở phòng thách đấu";
