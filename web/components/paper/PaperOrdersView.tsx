@@ -14,6 +14,7 @@ import type { PaperOrder } from "@/lib/types";
 import { isConverted, limitNote, orderPriceText, SIDE } from "./labels";
 import { CancelOrderDialog } from "./CancelOrder";
 import { ModifyOrderDialog } from "./lazyDialogs";
+import { MatchedBar, PriorNote } from "./Matched";
 import { OrderDetailDrawer } from "./OrderDetail";
 import { usePaperAccount } from "./PaperAccount";
 import { usePaperTabActivated } from "./PaperTabShell";
@@ -117,7 +118,7 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
         <KpiCard label="Tổng số lệnh" value={fmtInt(counts.all)} sub={counts.all >= 500 ? "500 lệnh gần nhất" : "Mọi lệnh của tài khoản"} />
         <KpiCard label="Chờ khớp" value={fmtInt(counts.open)} tone="text-ref" sub="Hết hiệu lực cuối phiên" />
         <KpiCard label="Đã khớp" value={fmtInt(counts.matched)} tone="text-pos" sub="Khớp hết hoặc một phần" />
-        <KpiCard label="Hủy, hết hạn" value={fmtInt(counts.closed)} tone="text-muted" sub="Không khớp cổ phiếu nào" />
+        <KpiCard label="Hủy, hết hạn" value={fmtInt(counts.closed)} tone="text-muted" sub="Lệnh không khớp lần nào" />
       </KpiGrid>
       <Card labelledBy="paper-orders-h">
         <CardHeader>
@@ -203,7 +204,6 @@ function OrderRow({ o, busy, onOpen, onCancel, onModify }: {
   o: PaperOrder; busy: boolean; onOpen: () => void; onCancel: (o: PaperOrder) => void; onModify: (o: PaperOrder) => void;
 }) {
   const pending = o.status === "pending" && !o.canceled_at;
-  const pct = o.quantity ? Math.min(100, (o.filled / o.quantity) * 100) : 0;
   return (
     <tr tabIndex={0} className={TR_CLICK} aria-label={`Lệnh #${o.id} ${SIDE[o.side]} ${o.symbol}, mở chi tiết`}
       onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) onOpen(); }}
@@ -223,12 +223,11 @@ function OrderRow({ o, busy, onOpen, onCancel, onModify }: {
       </td>
       <td className={TD_NUM}>{fmtInt(o.quantity)}</td>
       <td className={TD_NUM}>
-        <span className={o.filled > 0 ? "text-pos" : "text-muted"}>{fmtInt(o.filled)}</span>
-        <span aria-hidden="true" className="mt-1 ml-auto block h-1 w-14 overflow-hidden rounded-full bg-raised">
-          <span className="block h-full rounded-full bg-pos" style={{ width: `${pct}%` }} />
-        </span>
+        <span className={o.done > 0 ? "text-pos" : "text-muted"}>{fmtInt(o.done)}</span>
+        <PriorNote o={o} />
+        <MatchedBar o={o} className="mt-1 w-14 bg-raised" />
       </td>
-      <td className={TD_NUM}>{o.avg_fill_price == null ? <span className="text-muted">—</span> : fmtBoardPrice(o.avg_fill_price)}</td>
+      <td className={TD_NUM} title={o.prior_filled > 0 && o.avg_fill_price != null ? "Chỉ tính phần khớp ở lệnh này" : undefined}>{o.avg_fill_price == null ? <span className="text-muted">—</span> : fmtBoardPrice(o.avg_fill_price)}</td>
       <td className={TD}><StatusBadge o={o} withNote /></td>
       <td className={cx(TD, "text-right whitespace-nowrap")}>
         {pending && (

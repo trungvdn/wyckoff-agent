@@ -136,9 +136,11 @@ def margin_dict(m: MarginState, cfg: PaperConfig, *, allowed: bool) -> dict[str,
 
 def _order_dict(o: Order, cfg: PaperConfig, replaced_by: int | None = None) -> dict[str, Any]:
     """`lock_vnd`: tiền còn phong tỏa của lệnh mua (đồng), `lock_shares`: cổ phiếu còn phong tỏa của lệnh bán; chỉ
-    khác 0 khi lệnh còn chờ, để hộp xác nhận hủy hiện số hoàn lại mà giao diện không tự tính."""
+    khác 0 khi lệnh còn chờ, để hộp xác nhận hủy hiện số hoàn lại mà giao diện không tự tính. `done`: đã khớp của cả
+    chuỗi sửa (`prior_filled` + `filled`), nên `quantity` = `done` + `remaining`, trừ khi lệnh cũ khớp vượt tổng mới ngay
+    trong lúc sửa: `done` > `quantity`, `remaining` = 0."""
     live = o.status == "pending"
-    return {**asdict(o), "remaining": o.remaining, "tag_label": tag_label(o.side, o.tag) if o.tag else None,
+    return {**asdict(o), "done": o.done, "remaining": o.remaining, "tag_label": tag_label(o.side, o.tag) if o.tag else None,
             "replaced_by": replaced_by, "lock_vnd": _lock_of(o, cfg) if live else 0,
             "lock_shares": o.remaining if live and o.side == "sell" else 0}
 
@@ -541,7 +543,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             raise HTTPException(422, str(exc)) from None
         except AccountClosed as exc:
             raise closed(exc) from None
-        except ModifyError as exc:     # đã khớp xong, đã hủy, không phải LO, phiên đã đóng
+        except ModifyError as exc:     # đã khớp xong, đã hủy, không phải LO, phiên đã đóng, tổng không hơn phần đã khớp
             raise HTTPException(409, str(exc)) from None
 
     @r.post("/api/paper/orders/{order_id}/modify/check")

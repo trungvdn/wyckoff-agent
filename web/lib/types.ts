@@ -2586,8 +2586,15 @@ export interface PaperOrder {
   price: number | null;
   /** Lệnh MTL đã gặp giá thị trường: phần còn lại chờ như lệnh LO ở giá này, nghìn đồng; chưa có hoặc loại khác là null */
   limit_price: number | null;
+  /** Khối lượng đặt; lệnh đã sửa thì là tổng muốn có, gồm phần các lệnh trước trong chuỗi sửa đã khớp */
   quantity: number;
+  /** Lệnh này đã khớp (phí, thuế, giá khớp bình quân tính trên phần này) */
   filled: number;
+  /** Phần các lệnh trước trong chuỗi sửa đã khớp, 0 khi lệnh chưa sửa */
+  prior_filled: number;
+  /** Đã khớp của cả chuỗi sửa: `prior_filled` + `filled` */
+  done: number;
+  /** Còn khớp được: `quantity` − `done` */
   remaining: number;
   status: PaperOrderStatus;
   /** canceled, locked, expired, no_data, modified, filled_before_modify */

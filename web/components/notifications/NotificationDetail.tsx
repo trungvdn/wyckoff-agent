@@ -64,14 +64,16 @@ function trade(d: Record<string, unknown>): Parts {
   const side = str(d.side);
   const kind = str(d.kind) ?? "";
   const filled = num(d.filled) ?? 0;
+  const prior = num(d.prior_filled) ?? 0;      // lệnh đã sửa: phần các lệnh trước đã khớp, nằm trong khối lượng đặt
+  const here = prior > 0 ? " ở lệnh này" : "";      // tiền, lãi lỗ chỉ của lệnh này, còn câu tin ghi tổng đã khớp
   const realized = num(d.realized_vnd);
   const value = num(d.value_vnd);
   const symbol = <><Caption>Mã cổ phiếu</Caption><Code>{str(d.symbol) ?? "—"}</Code></>;
   return {
     head: realized != null ? (
-      <Headline left={<><Caption>Lãi lỗ đã chốt</Caption><Figure tone={pnlTone(realized)} small>{fmtPnl(realized, num(d.realized_pct))}</Figure></>} right={symbol} />
+      <Headline left={<><Caption>Lãi lỗ đã chốt{here}</Caption><Figure tone={pnlTone(realized)} small>{fmtPnl(realized, num(d.realized_pct))}</Figure></>} right={symbol} />
     ) : value != null ? (
-      <Headline left={<><Caption>Giá trị khớp</Caption><Figure>{fmtMoney(value)}</Figure></>} right={symbol} />
+      <Headline left={<><Caption>Giá trị khớp{here}</Caption><Figure>{fmtMoney(value)}</Figure></>} right={symbol} />
     ) : (
       <Headline left={symbol} right={<><Caption>Khối lượng đặt</Caption><Figure small>{fmtInt(num(d.quantity))}</Figure></>} />
     ),
@@ -83,9 +85,10 @@ function trade(d: Record<string, unknown>): Parts {
           <Row label="Giá đặt">{kind === "LO" ? fmtBoardPrice(num(d.price)) : kind || "—"}</Row>
           <Row label="Khối lượng đặt">{fmtInt(num(d.quantity))}</Row>
         </Section>
-        {(filled > 0 || num(d.avg_price) != null) && (
+        {(filled > 0 || prior > 0 || num(d.avg_price) != null) && (
           <Section title="Khớp lệnh">
-            <Row label="Khối lượng khớp">{fmtInt(filled)}</Row>
+            {prior > 0 && <Row label="Khớp ở lệnh trước">{fmtInt(prior)}</Row>}
+            <Row label={prior > 0 ? "Khớp ở lệnh này" : "Khối lượng khớp"}>{fmtInt(filled)}</Row>
             {num(d.avg_price) != null && <Row label="Giá khớp TB">{fmtBoardPrice(num(d.avg_price))}</Row>}
             {value != null && <Row label="Giá trị khớp">{fmtMoney(value)}</Row>}
             {num(d.fee_vnd) != null && <Row label="Phí">{fmtMoney(num(d.fee_vnd))}</Row>}

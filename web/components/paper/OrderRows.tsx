@@ -9,6 +9,7 @@ import type { PaperOrder } from "@/lib/types";
 import { CancelAllDialog, CancelOrderDialog } from "./CancelOrder";
 import { isConverted, limitNote, orderLimit, orderPriceText, SIDE, STATUS_PILL, statusParts } from "./labels";
 import { ModifyOrderDialog } from "./lazyDialogs";
+import { MatchedBar, PriorNote } from "./Matched";
 
 /** Chi tiết khớp của một lệnh: giá khớp bình quân, giá trị, phí, thuế, tiền thật trả hoặc nhận (giải thích giá vốn). */
 export function FillDetail({ o }: { o: PaperOrder }) {
@@ -27,7 +28,7 @@ export function FillDetail({ o }: { o: PaperOrder }) {
     <div className="flex flex-col gap-1.5 text-xs">
       <dl className="m-0 grid gap-x-6 gap-y-1 sm:grid-cols-[repeat(auto-fit,minmax(120px,max-content))]">
         {row("Giá khớp bình quân", fmtBoardPrice(o.avg_fill_price))}
-        {row(`Giá trị khớp (${fmtInt(o.filled)} cp)`, fmtMoney(value))}
+        {row(`Giá trị khớp${o.prior_filled > 0 ? " lệnh này" : ""} (${fmtInt(o.filled)} cp)`, fmtMoney(value))}
         {row("Phí giao dịch", fmtMoney(fee))}
         {!buy && row("Thuế bán", fmtMoney(tax))}
         {row(buy ? "Tổng tiền đã trả" : "Tiền nhận về", fmtMoney(total), true)}
@@ -171,11 +172,10 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
                 {isConverted(o) && <span className="block font-sans text-xs text-muted">chờ như LO</span>}
               </td>
               {showMarket && <td className="py-2 pr-3 text-right font-mono tabular-nums"><MarketPrice o={o} /></td>}
-              <td className="py-2 pr-8 text-right font-mono tabular-nums">
-                {fmtInt(o.quantity)} / {fmtInt(o.filled)}
-                <span aria-hidden="true" className="mt-1.5 ml-auto block h-1 w-20 overflow-hidden rounded-full bg-line">
-                  <span className="block h-full rounded-full bg-pos" style={{ width: `${o.quantity > 0 ? Math.min(100, (o.filled / o.quantity) * 100) : 0}%` }} />
-                </span>
+              <td className="py-2 pr-8 text-right font-mono whitespace-nowrap tabular-nums">
+                {fmtInt(o.quantity)} / {fmtInt(o.done)}
+                <PriorNote o={o} />
+                <MatchedBar o={o} className="mt-1.5 w-20 bg-line" />
               </td>
               {/* Giờ đặt trên, ngày đặt mờ dưới; phiên áp dụng ở tooltip */}
               <td className="py-2 pr-3 font-mono whitespace-nowrap tabular-nums" title={`Phiên áp dụng ${fmtDate(o.session_date)}`}>

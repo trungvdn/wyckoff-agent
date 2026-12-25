@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { fmtBoardPrice, fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import type { PaperOrder } from "@/lib/types";
 import { isConverted, orderPriceText, SIDE } from "./labels";
+import { PriorNote } from "./Matched";
 import { FillDetail } from "./OrderRows";
 import { SideBadge, StatusBadge } from "./ui/Badges";
 import { DetailList, Drawer } from "./ui/Drawer";
@@ -37,7 +38,7 @@ export function OrderDetailDrawer({ order: o, onClose, onCancel, onModify, busy 
         { label: "Loại lệnh", value: o.kind },
         { label: isConverted(o) ? "Phần chưa khớp chờ như LO" : "Giá đặt", value: orderPriceText(o) },
         { label: "Khối lượng đặt", value: fmtInt(o.quantity) },
-        { label: "Đã khớp", value: fmtInt(o.filled), tone: o.filled > 0 ? "text-pos" : "text-fg" },
+        { label: "Đã khớp", value: <>{fmtInt(o.done)}<PriorNote o={o} /></>, tone: o.done > 0 ? "text-pos" : "text-fg" },
         { label: "Còn lại", value: fmtInt(o.remaining) },
         { label: "Tham chiếu · Trần · Sàn", value: (
           <span><span className="text-ref">{fmtBoardPrice(o.ref_price)}</span> · <span className="text-ceiling">{fmtBoardPrice(o.ceiling_price)}</span> · <span className="text-floor">{fmtBoardPrice(o.floor_price)}</span></span>
@@ -48,7 +49,7 @@ export function OrderDetailDrawer({ order: o, onClose, onCancel, onModify, busy 
       ]} />
       {o.filled > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h3 className="m-0 text-xs font-semibold tracking-wide text-muted uppercase">Phần đã khớp</h3>
+          <h3 className="m-0 text-xs font-semibold tracking-wide text-muted uppercase">{o.prior_filled > 0 ? "Khớp ở lệnh này" : "Phần đã khớp"}</h3>
           <div className="rounded-lg border border-line bg-sunken/50 p-3"><FillDetail o={o} /></div>
         </section>
       )}

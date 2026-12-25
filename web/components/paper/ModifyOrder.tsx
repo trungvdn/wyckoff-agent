@@ -2,7 +2,7 @@
 
 // Hộp Sửa lệnh của Đầu tư giả lập (#85, docs/paper-trading.md#sửa-lệnh): giá, khối lượng mới của lệnh LO đang chờ.
 // Như sàn thật, sửa là hủy phần chưa khớp rồi đặt lại từ lúc sửa; khối lượng mới là tổng, phần đã khớp trước lúc sửa
-// được trừ khi khớp sau phiên. Server kiểm tra như lúc đặt lệnh; hộp này chỉ hiển thị.
+// (`done`, cả ở các lệnh trước trong chuỗi sửa) được trừ. Server kiểm tra như lúc đặt lệnh; hộp này chỉ hiển thị.
 import { Loader2, Minus, PencilLine, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { errMessage, parsePrice } from "@/components/portfolio/orderFormBits";
@@ -13,6 +13,7 @@ import { boardPriceInput, fmtBoardPrice, fmtInt, fmtMoney, fmtTime } from "@/lib
 import type { PaperModifyCheck, PaperOrder, PaperQuote } from "@/lib/types";
 import { LOT, stepPrice, stepQty } from "./estimate";
 import { SIDE } from "./labels";
+import { PriorNote } from "./Matched";
 
 const priceInput = boardPriceInput;
 
@@ -31,7 +32,9 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
 
   const priceN = parsePrice(price);
   const qtyN = Number(qty.replace(/\./g, ""));
-  const qtyOk = Number.isInteger(qtyN) && qtyN >= LOT && qtyN % LOT === 0 && qtyN > o.filled - 1;
+  // Tổng không lớn hơn phần đã khớp vẫn gửi kiểm tra: server trả câu giải thích, nút Xác nhận sửa khóa
+  const qtyOk = Number.isInteger(qtyN) && qtyN >= LOT && qtyN % LOT === 0;
+  const minQty = (Math.floor(o.done / LOT) + 1) * LOT;      // nút giảm lô dừng ở lô nhỏ nhất còn sửa được
   const valid = priceN != null && qtyOk;
   const changed = valid && (Math.round(priceN * 100) !== Math.round((o.price ?? 0) * 100) || qtyN !== o.quantity);
 
@@ -83,8 +86,7 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
     setError(null);
   };
   const stepQtyBy = (dir: 1 | -1) => {
-    const next = stepQty(qty, dir);
-    setQty(String(Math.max(Number(next), Math.ceil(o.filled / LOT) * LOT || LOT)));
+    setQty(String(Math.max(Number(stepQty(qty, dir)), minQty)));
     setError(null);
   };
   const edit = (f: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -155,7 +157,7 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
           </div>
           <div className="flex items-center justify-between gap-4 py-2.5 text-[13px]">
             <dt className="text-muted">Đã khớp</dt>
-            <dd className="m-0 text-right font-mono tabular-nums">{fmtInt(o.filled)}</dd>
+            <dd className="m-0 text-right font-mono tabular-nums">{fmtInt(o.done)}<PriorNote o={o} /></dd>
           </div>
           <div className="flex items-center justify-between gap-4 py-2.5 text-[13px]">
             <dt className="text-muted">Giờ đặt</dt>
@@ -180,7 +182,7 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
           <div className="flex flex-col gap-1.5 text-xs font-medium text-muted">
             <label htmlFor={`${id}-q`}>Khối lượng mới (cp)</label>
             <div className={box}>
-              <button type="button" aria-label="Giảm một lô" disabled={busy || qtyN <= Math.max(LOT, o.filled)} onClick={() => stepQtyBy(-1)} className={stepBtn}>
+              <button type="button" aria-label="Giảm một lô" disabled={busy || qtyN <= minQty} onClick={() => stepQtyBy(-1)} className={stepBtn}>
                 <Minus size={14} aria-hidden />
               </button>
               <input id={`${id}-q`} inputMode="numeric" disabled={busy} className={inputCx} value={qty} onChange={edit(setQty)} />
@@ -200,8 +202,8 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
             <span className="text-muted">{buy ? "Chênh lệch sức mua" : "Chênh lệch cổ phiếu phong tỏa"}</span>
             <span className={cx("text-right font-mono tabular-nums transition-opacity duration-150", stale && "opacity-50")}>{deltaText}</span>
           </div>
-          {/* Luôn giữ chỗ một dòng: có hay không có lỗi thì khung không đổi chiều cao */}
-          <p role="alert" className="m-0 mt-2 min-h-4 text-xs text-neg">{alertText}</p>
+          {/* Luôn giữ chỗ hai dòng (câu lỗi dài nhất): có hay không có lỗi thì khung không đổi chiều cao */}
+          <p role="alert" className="m-0 mt-2 min-h-8 text-xs text-neg">{alertText}</p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">

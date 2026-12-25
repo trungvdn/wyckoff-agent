@@ -9,6 +9,7 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import { fmtInt, fmtMoney } from "@/lib/format";
 import type { PaperOrder } from "@/lib/types";
 import { isConverted, orderLimit, orderPriceText, SIDE } from "./labels";
+import { PriorNote } from "./Matched";
 
 function Row({ label, children, tone = "text-fg" }: { label: string; children: React.ReactNode; tone?: string }) {
   return (
@@ -55,7 +56,7 @@ export function CancelOrderDialog({ order: o, busy, error, onConfirm, onClose }:
               <h2 className="m-0 text-base font-semibold">Xác nhận hủy lệnh</h2>
               <HelpTip term="Hủy lệnh" icon>
                 Hủy có hiệu lực ngay trong phiên, {buy ? "tiền" : "cổ phiếu"} phong tỏa của phần chưa khớp được mở lại tức thì.
-                {o.filled > 0 && ` Phần đã khớp ${fmtInt(o.filled)} cp vẫn được giữ trong danh mục.`}
+                {o.done > 0 && ` Phần đã khớp ${fmtInt(o.done)} cp không bị hủy.`}
               </HelpTip>
             </div>
             <div className="flex items-center gap-1.5">
@@ -74,7 +75,7 @@ export function CancelOrderDialog({ order: o, busy, error, onConfirm, onClose }:
         <dl className="m-0 divide-y divide-white/5 rounded-xl border border-white/10 bg-raised/40 px-4">
           <Row label={isConverted(o) ? "Loại lệnh & Giá LO phần còn lại" : "Loại lệnh & Giá đặt"}>{priceText}</Row>
           <Row label="Khối lượng đặt">{fmtInt(o.quantity)}</Row>
-          <Row label="Đã khớp">{fmtInt(o.filled)}</Row>
+          <Row label="Đã khớp">{fmtInt(o.done)}<PriorNote o={o} /></Row>
           <Row label="Khối lượng hủy" tone="font-bold text-fg">{fmtInt(o.remaining)}</Row>
           <Row label={buy ? "Tiền phong tỏa hoàn lại (T+0)" : "Cổ phiếu phong tỏa mở lại (T+0)"} tone="font-semibold text-pos">
             {refund}

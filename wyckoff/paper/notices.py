@@ -9,7 +9,8 @@
 - `order:<id>:closed`: lệnh đóng: khớp hết, khớp một phần rồi hết hiệu lực, hết hạn, bán giải chấp.
 
 Lệnh bán khớp có lãi lỗ đã chốt của chính lệnh đó (theo giá vốn bình quân, như tab Lịch sử). Câu chữ chỉ mô tả việc
-đã xảy ra.
+đã xảy ra. Lệnh đã sửa mà các lệnh trước trong chuỗi đã khớp một phần (`prior_filled`): khối lượng đã khớp trong câu là
+tổng cả chuỗi, vì khối lượng đặt cũng là tổng; giá TB, giá trị, phí, thuế, lãi lỗ vẫn chỉ của lệnh này nên ghi rõ.
 """
 from __future__ import annotations
 
@@ -65,7 +66,7 @@ def _base(c: Conn, o: "Order") -> tuple[str | None, str, dict[str, Any]]:
     code, label = _account(c, o.account_id)
     data = {"order_id": o.id, "account": label, "contest": code, "symbol": o.symbol, "exchange": o.exchange,
             "side": o.side, "kind": o.kind, "price": o.price, "quantity": o.quantity, "filled": o.filled,
-            "status": o.status, "reason": o.reason, "session_date": o.session_date, "placed_at": o.placed_at}
+            "prior_filled": o.prior_filled, "status": o.status, "reason": o.reason, "session_date": o.session_date, "placed_at": o.placed_at}
     return code, label, data
 
 
@@ -76,6 +77,17 @@ def _tail(code: str | None, label: str) -> str:
 def _head(o: "Order") -> str:
     """'Bán 1.200 OCB giá ATC' / 'Mua 1.000 HPG giá 25.45'."""
     return f"{nt.SIDE_LABELS[o.side]} {nt.qty_text(o.quantity)} {o.symbol} giá {nt.price_text(o.kind, o.price)}"
+
+
+def _done(o: "Order", filled: int, total: bool = False) -> str:
+    """Khối lượng đã khớp của cả chuỗi sửa: '600', '600/1.000' (`total`), '600/1.000 (400 ở lệnh trước)'."""
+    text = nt.qty_text(o.prior_filled + filled) + (f"/{nt.qty_text(o.quantity)}" if total else "")
+    return f"{text} ({nt.qty_text(o.prior_filled)} ở lệnh trước)" if o.prior_filled else text
+
+
+def _rest(o: "Order", text: str) -> str:
+    """Câu về phần chưa khớp; lệnh cũ khớp vượt tổng mới ngay lúc sửa thì lệnh này không còn phần nào nên bỏ câu đó."""
+    return f", {text}" if o.remaining else ""
 
 
 def placed(c: Conn, o: "Order", user: str, now: datetime) -> None:
@@ -95,7 +107,10 @@ def cancel(c: Conn, o: "Order", user: str, now: datetime) -> None:
     if o.status == "pending":
         title, body = "Đã gửi yêu cầu hủy", f"{_head(o)}: phần chưa khớp hủy khi chốt sau phiên"
     elif o.status == "partial":
-        title, body = "Lệnh đã hủy", f"{_head(o)}: đã khớp {nt.qty_text(o.filled)}, hủy phần còn lại"
+        title, body = "Lệnh đã hủy", f"{_head(o)}: đã khớp {_done(o, o.filled)}{_rest(o, 'hủy phần còn lại')}"
+    elif o.prior_filled:
+        title, body = "Lệnh đã hủy", (f"{_head(o)}: đã khớp {nt.qty_text(o.prior_filled)} ở lệnh trước"
+                                      f"{_rest(o, 'hủy phần còn lại')}")
     else:
         title, body = "Lệnh đã hủy", _head(o)
     nt.push(c, user, CATEGORY, "canceled", title, body + _tail(code, label), key=f"order:{o.id}:cancel", at=now,
@@ -115,12 +130,16 @@ def _avg(data: dict[str, Any]) -> str:
     return nt.price_text("LO", data["avg_price"])
 
 
+def _avg_note(o: "Order", data: dict[str, Any]) -> str:
+    """'giá TB 27.05'; có phần khớp ở lệnh trước thì 'giá TB lệnh này 27.05'."""
+    return f"giá TB {'lệnh này ' if o.prior_filled else ''}{_avg(data)}"
+
+
 def live_fill(c: Conn, o: "Order", user: str, now: datetime) -> None:
     """Khớp thêm trong phiên mà lệnh chưa đủ khối lượng: một dòng cho lệnh, ghi đè mỗi lần."""
     code, label, data = _base(c, o)
     _filled_data(c, o, data, None)
-    body = (f"{_head(o)}: đã khớp {nt.qty_text(data['filled'])}/{nt.qty_text(o.quantity)}, giá TB {_avg(data)}"
-            f"{_tail(code, label)}")
+    body = f"{_head(o)}: đã khớp {_done(o, data['filled'], total=True)}, {_avg_note(o, data)}{_tail(code, label)}"
     nt.push(c, user, CATEGORY, "partial", "Khớp một phần", body, key=f"order:{o.id}:partial", at=now, data=data,
             link=_link(code), replace=True)
 
@@ -135,17 +154,18 @@ def closed(c: Conn, o: "Order", user: str, now: datetime, realized: tuple[int, i
     tail = _tail(code, label)
     pnl = ""
     if "realized_vnd" in data:
-        pnl = f". Lãi lỗ đã chốt {nt.pnl_text(data['realized_vnd'], data['realized_pct'])}"
+        where = "ở lệnh này " if o.prior_filled else ""
+        pnl = f". Lãi lỗ đã chốt {where}{nt.pnl_text(data['realized_vnd'], data['realized_pct'])}"
     if o.reason == "force_sell":
         kind, title = "force_sell", "Bán giải chấp Margin"
         body = f"Bán {nt.qty_text(data['filled'])} {o.symbol} giá {_avg(data)} vì Rtt dưới ngưỡng giải chấp{pnl}{tail}"
     elif o.status == "filled":
         kind, title = "filled", "Khớp toàn bộ"
-        body = f"{_head(o)}: khớp {nt.qty_text(data['filled'])}, giá TB {_avg(data)}{pnl}{tail}"
+        body = f"{_head(o)}: khớp {_done(o, data['filled'])}, {_avg_note(o, data)}{pnl}{tail}"
     elif o.status == "partial":
         kind, title = "partial_closed", "Khớp một phần"
         why = REASONS.get(o.reason or "", "hết phiên")
-        body = (f"{_head(o)}: khớp {nt.qty_text(data['filled'])}/{nt.qty_text(o.quantity)}, giá TB {_avg(data)}, "
+        body = (f"{_head(o)}: khớp {_done(o, data['filled'], total=True)}, {_avg_note(o, data)}, "
                 f"phần còn lại hết hiệu lực ({why}){pnl}{tail}")
     elif o.status == "canceled":
         # Hủy giữa phiên, chốt sau phiên mà chưa khớp gì: cập nhật tin yêu cầu hủy thành đã hủy
@@ -153,7 +173,14 @@ def closed(c: Conn, o: "Order", user: str, now: datetime, realized: tuple[int, i
         return
     else:
         kind, title = "expired", "Lệnh hết hạn"
-        body = f"{_head(o)}: chưa khớp ({REASONS.get(o.reason or '', 'hết phiên')}){tail}"
+        why = REASONS.get(o.reason or "", "hết phiên")
+        rest = _rest(o, f"phần còn lại hết hiệu lực ({why})")
+        if data["filled"]:           # khớp một phần trong phiên rồi thiếu nến phút, hết giải hoặc rời giải
+            body = f"{_head(o)}: đã khớp {_done(o, data['filled'], total=True)}, {_avg_note(o, data)}{rest}{pnl}{tail}"
+        elif o.prior_filled:
+            body = f"{_head(o)}: đã khớp {nt.qty_text(o.prior_filled)} ở lệnh trước{rest}{tail}"
+        else:
+            body = f"{_head(o)}: chưa khớp ({why}){tail}"
     nt.push(c, user, CATEGORY, kind, title, body, key=f"order:{o.id}:closed", at=now, data=data, link=_link(code))
     if kind in ("filled", "partial_closed"):
         # Bước "có kết quả khớp" của hành trình beta (docs/beta-test-script.md): chỉ đếm, không mã, giá, khối lượng

@@ -113,6 +113,7 @@ def test_sua_lenh_mua_da_khop_mot_phan_chi_phong_toa_phan_con_lai(store):
     assert bal.available_cash == 100_000_000 - lock(27.0, 400) - lock(27.05, 600)
     d = {x["id"]: x for x in _order_dicts(store.orders(), CFG)}[new.id]     # số API trả cho Sổ lệnh, hộp Hủy lệnh
     assert (d["quantity"], d["remaining"], d["lock_vnd"]) == (1_000, 600, lock(27.05, 600))
+    assert (d["done"], d["prior_filled"], d["filled"]) == (400, 400, 0)         # đã khớp của cả chuỗi, phần ở lệnh trước
     assert waiting([o for o in store.orders() if o.status == "pending"]) == {"HPG": 600}      # Cân tỷ trọng
     done = fill(store, new, 27.05, 900, at(DAY, 10, 5))
     assert (done.status, done.filled, done.remaining) == ("filled", 600, 0)
@@ -212,6 +213,46 @@ def test_sua_trong_phien_kiem_tra_lai_sau_khi_lenh_cu_khop(store, db):
     assert store.balance(at(DAY, 9, 17)).free_cash == 2_654_200 - 2_528_788     # tiền mặt trừ phong tỏa, không chặn ở 0
 
 
+def test_tong_khong_lon_hon_phan_da_khop_thi_khong_sua_duoc(store):
+    """Đã khớp 400, sửa tổng thành 400 hay 300: không còn gì để khớp, phải hủy lệnh chứ không phải sửa."""
+    a = store.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 10, 0))
+    fill(store, a, 27.0, 400, at(DAY, 10, 1))
+    for total in (400, 300):
+        with pytest.raises(ModifyError, match="lớn hơn 400 cổ phiếu đã khớp.*mua thêm thì hủy lệnh"):
+            store.check_modify(a.id, 27.05, total, at(DAY, 10, 2))
+        with pytest.raises(ModifyError, match="lớn hơn 400 cổ phiếu đã khớp"):
+            store.modify(a.id, 27.05, total, at(DAY, 10, 2), live=True)
+    assert [(o.id, o.status, o.filled, o.canceled_at) for o in store.orders()] == [(a.id, "pending", 400, None)]
+    b = store.modify(a.id, 27.05, 500, at(DAY, 10, 2), live=True)       # thêm một lô thì được
+    assert (b.prior_filled, b.remaining) == (400, 100)
+    with pytest.raises(ModifyError, match="lớn hơn 400 cổ phiếu đã khớp"):      # lệnh mới chưa khớp, lệnh trước đã khớp 400
+        store.check_modify(b.id, 27.1, 400, at(DAY, 10, 3))
+
+
+def test_lenh_ban_tong_khong_lon_hon_phan_da_khop_thi_khong_sua_duoc(store):
+    t2 = give_shares(store, 1_000)
+    o = store.place("HPG", "HOSE", "sell", "LO", 27.5, 1_000, ref_k=27.0, now=at(t2, 13, 30))
+    fill(store, o, 27.5, 400, at(t2, 13, 31))
+    with pytest.raises(ModifyError, match="bán thêm thì hủy lệnh"):
+        store.check_modify(o.id, 27.4, 400, at(t2, 13, 32))
+
+
+@pytest.mark.parametrize("total", [1_000, 800])
+def test_lenh_cu_khop_du_luc_sua_roi_luong_tick_nhan_lenh_moi(store, db, total):
+    """Nến phút khớp hết lệnh cũ ngay lúc sửa, rồi luồng tick nhận lệnh mới: đóng với lý do như job sau phiên, không phải
+    "Khớp hết" với 0 cổ phiếu và tin Khớp toàn bộ."""
+    old = store.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 9, 14))
+    new = store.modify(old.id, 26.9, total, at(DAY, 9, 16, 30), bars=bars(*[(26.8, 26.9, 26.7, 26.8, 50_000)] * 2))
+    assert (new.status, new.prior_filled, new.remaining) == ("pending", 1_000, 0)
+    after = store.apply_live(new.id, [], at(DAY, 9, 17), covered=at(DAY, 9, 17))
+    assert (after.status, after.filled, after.reason) == ("canceled", 0, "filled_before_modify")
+    with db.connect() as c:
+        titles = [r[0] for r in c.execute("SELECT title FROM user_notifications WHERE user_key = 'lan' "
+                                          "AND dedupe_key LIKE ?", (f"order:{new.id}:%",)).fetchall()]
+    assert titles == ["Lệnh đã sửa"]
+    assert store.balance(at(DAY, 9, 18)).positions["HPG"].quantity == 1_000
+
+
 def test_lenh_cu_chua_chot_thi_phong_toa_theo_truong_hop_ton_tien_nhat(store, db):
     """Dữ liệu trước khi lệnh cũ đóng ngay lúc sửa: hai lệnh cùng chờ. Lệnh cũ có thể khớp hết rồi lệnh mới mua phần tăng
     thêm, hoặc lệnh cũ không khớp gì: phong tỏa đủ cho trường hợp tốn hơn."""
@@ -267,6 +308,18 @@ def test_api_kiem_tra_roi_sua_lenh(tmp_path, db_url):
     new_user(c, mailer, "minh@vidu.vn")
     assert c.post(f"/api/paper/orders/{new.json()['id']}/modify",
                   json={"price": ref, "quantity": 300, "confirm": True}).status_code == 404
+
+
+def test_api_tong_khong_lon_hon_phan_da_khop_tra_409(tmp_path, db_url, db):
+    c, _ = client(tmp_path, db_url, now=at(DAY, 9, 20))
+    ref = demo_ref(c)
+    o = c.post("/api/paper/orders", json={"symbol": "DEMO", "side": "buy", "kind": "LO", "price": ref, "quantity": 1_000}).json()
+    PaperStore(db, "job", CFG, load_holidays()).apply_live(o["id"], [Fill(at(DAY, 9, 21), ref, 400)], at(DAY, 9, 21))
+    path = f"/api/paper/orders/{o['id']}/modify"
+    body = {"price": ref, "quantity": 400}
+    for r in (c.post(f"{path}/check", json=body), c.post(path, json={**body, "confirm": True})):
+        assert r.status_code == 409 and "400 cổ phiếu đã khớp" in r.json()["detail"]
+    assert [(x["id"], x["status"], x["filled"]) for x in c.get("/api/paper").json()["orders"]] == [(o["id"], "pending", 400)]
 
 
 def test_api_sua_trong_phien_khong_con_du_tien_tra_422_va_giu_lenh(tmp_path, db_url):

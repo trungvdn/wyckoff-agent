@@ -172,6 +172,89 @@ def test_sua_lenh_co_tin_lenh_da_sua_khong_co_tin_dong_lenh_cu(paper, notes):
     assert [k for k, _ in kinds(notes)] == ["filled", "modified", "placed"]
 
 
+def _sua_sau_khi_khop_400(paper, side="buy", day=DAY, h=10):
+    """Lệnh 1.000 giá 27,0 khớp 400 rồi sửa giá 27,05: lệnh mới còn khớp được 600."""
+    o = paper.place("HPG", "HOSE", side, "LO", 27.0, 1_000, ref_k=27.10, now=at(day, h, 0))
+    paper.apply_live(o.id, [Fill(at(day, h, 1), 27.0, 400)], at(day, h, 1))
+    return paper.modify(o.id, 27.05, 1_000, at(day, h, 2), live=True)
+
+
+def test_lenh_da_sua_ghi_tong_da_khop_ca_phan_o_lenh_truoc(paper, notes):
+    new = _sua_sau_khi_khop_400(paper)
+    paper.apply_live(new.id, [Fill(at(DAY, 10, 3), 27.05, 200)], at(DAY, 10, 3))
+    top = notes.list()["items"][0]
+    assert top["body"] == "Mua 1.000 HPG giá 27.05: đã khớp 600/1.000 (400 ở lệnh trước), giá TB lệnh này 27.05"
+    data = notes.get(top["id"]).data                     # giá trị, phí là của lệnh này: `filled` không gồm lệnh trước
+    assert (data["filled"], data["prior_filled"], data["value_vnd"]) == (200, 400, 5_410_000)
+    paper.apply_live(new.id, [Fill(at(DAY, 10, 4), 27.05, 400)], at(DAY, 10, 4))
+    top = notes.list()["items"][0]
+    assert (top["title"], top["body"]) == ("Khớp toàn bộ", "Mua 1.000 HPG giá 27.05: khớp 1.000 (400 ở lệnh trước), "
+                                                           "giá TB lệnh này 27.05")
+
+
+@pytest.mark.parametrize("filled, title, body", [
+    (200, "Khớp một phần", "khớp 600/1.000 (400 ở lệnh trước), giá TB lệnh này 27.05, phần còn lại hết hiệu lực (hết phiên)"),
+    (0, "Lệnh hết hạn", "đã khớp 400 ở lệnh trước, phần còn lại hết hiệu lực (hết phiên)")])
+def test_lenh_da_sua_het_phien_ghi_phan_khop_o_lenh_truoc(paper, notes, filled, title, body):
+    new = _sua_sau_khi_khop_400(paper)
+    if filled:
+        paper.apply_live(new.id, [Fill(at(DAY, 10, 3), 27.05, filled)], at(DAY, 10, 3))
+    paper.settle_session(DAY, "HPG", bars(*[(28.0, 28.1, 27.9, 28.0, 50_000)] * 3, start=(10, 5)), now=at(DAY, 15, 30))
+    top = notes.list()["items"][0]
+    assert (top["title"], top["body"]) == (title, f"Mua 1.000 HPG giá 27.05: {body}")
+
+
+@pytest.mark.parametrize("filled, body", [(200, "đã khớp 600 (400 ở lệnh trước), hủy phần còn lại"),
+                                          (0, "đã khớp 400 ở lệnh trước, hủy phần còn lại")])
+def test_huy_lenh_da_sua_ghi_phan_khop_o_lenh_truoc(paper, notes, filled, body):
+    new = _sua_sau_khi_khop_400(paper)
+    if filled:
+        paper.apply_live(new.id, [Fill(at(DAY, 10, 3), 27.05, filled)], at(DAY, 10, 3))
+    paper.cancel(new.id, at(DAY, 10, 4), live=True)
+    top = notes.list()["items"][0]
+    assert (top["title"], top["body"]) == ("Lệnh đã hủy", f"Mua 1.000 HPG giá 27.05: {body}")
+
+
+@pytest.mark.parametrize("end", ["no_data", "contest_end"])
+@pytest.mark.parametrize("edited, body", [
+    (True, "Mua 1.000 HPG giá 27.05: đã khớp 600/1.000 (400 ở lệnh trước), giá TB lệnh này 27.05"),
+    (False, "Mua 1.000 HPG giá 27.00: đã khớp 200/1.000, giá TB 27.00")])
+def test_lenh_het_han_khi_da_khop_mot_phan_ghi_du_phan_da_khop(paper, notes, edited, body, end):
+    """Thiếu nến phút hoặc hết giải thì lệnh đóng `expired` dù đã khớp một phần trong phiên: tin không được ghi "chưa khớp"."""
+    o = (_sua_sau_khi_khop_400(paper) if edited
+         else paper.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 10, 0)))
+    paper.apply_live(o.id, [Fill(at(DAY, 10, 3), o.price, 200)], at(DAY, 10, 3))
+    if end == "no_data":
+        paper.settle_session(DAY, "HPG", None, now=at(SELL_DAY, 9, 30))
+    else:
+        with paper._connect(write=True) as c:
+            paper._close_account(c, o.account_id, at(DAY, 15, 30))
+    top = notes.list()["items"][0]
+    why = {"no_data": "thiếu dữ liệu khớp", "contest_end": "giải đã kết thúc"}[end]
+    assert (top["title"], top["body"]) == ("Lệnh hết hạn", f"{body}, phần còn lại hết hiệu lực ({why})")
+
+
+def test_huy_lenh_da_sua_khong_con_gi_de_khop_thi_khong_ghi_phan_con_lai(paper, notes):
+    """Nến phút khớp lệnh cũ vượt tổng mới ngay lúc sửa (cố ý vẫn sửa): lệnh mới không còn phần nào để hủy."""
+    o = paper.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 9, 14))
+    new = paper.modify(o.id, 27.05, 800, at(DAY, 9, 16, 30), bars=bars(*[(26.8, 26.9, 26.7, 26.8, 50_000)] * 2))
+    assert (new.done, new.remaining) == (1_000, 0)
+    paper.cancel(new.id, at(DAY, 9, 17), live=True)
+    top = notes.list()["items"][0]
+    assert (top["title"], top["body"]) == ("Lệnh đã hủy", "Mua 800 HPG giá 27.05: đã khớp 1.000 ở lệnh trước")
+
+
+def test_lenh_ban_da_sua_lai_lo_da_chot_chi_cua_lenh_nay(paper, notes):
+    paper.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 8, 30))
+    paper.settle_session(DAY, "HPG", bars((27.0, 27.3, 26.9, 27.0, 50_000)), now=at(DAY, 15, 30))
+    new = _sua_sau_khi_khop_400(paper, "sell", SELL_DAY, 13)
+    paper.apply_live(new.id, [Fill(at(SELL_DAY, 13, 3), 27.05, 600)], at(SELL_DAY, 13, 3))
+    top = notes.list()["items"][0]
+    net = 16_230_000 - 24_345 - 16_230                    # 600 × 27.050 trừ phí 0,15%, thuế 0,1%
+    assert notes.get(top["id"]).data["realized_vnd"] == net - 27_040_500 * 600 // 1_000
+    assert "khớp 1.000 (400 ở lệnh trước), giá TB lệnh này 27.05. Lãi lỗ đã chốt ở lệnh này " in top["body"]
+
+
 def test_khop_trong_phien_mot_dong_ghi_de_roi_khop_het(paper, notes):
     o = paper.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 9, 20))
     paper.apply_live(o.id, [Fill(at(DAY, 9, 30), 27.0, 300)], at(DAY, 9, 30))
