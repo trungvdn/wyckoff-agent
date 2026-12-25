@@ -169,7 +169,8 @@ def filled_orders(db, user: str, n: int, *, contest: int | None = None) -> None:
 
 
 def open_days(db, user: str, n: int, *, end: datetime | None = None) -> None:
-    """`n` ngày liên tiếp (tính lùi từ `end`, mặc định NOW) người dùng mở trang Đầu tư giả lập; mở hai lần một ngày."""
+    """`n` ngày liên tiếp (tính lùi từ `end`, mặc định NOW) người dùng mở trang Đầu tư giả lập; mở hai lần một ngày.
+    Test gọi API thì truyền `end` là hôm nay: API đếm trong 30 ngày tính tới giờ thật của máy."""
     from wyckoff.paper.calendar import load_holidays
     from wyckoff.paper.settings import PaperConfig
     from wyckoff.paper.store import PaperStore
@@ -200,7 +201,7 @@ def test_api_chi_hien_loi_moi_khi_dung_deu(tmp_path, db_url):
     new_user(c, mailer, "lan@vidu.vn")
     db = c.app.state.billing.db
     assert c.get("/api/partners").json()["eligible"] is False         # người mới đăng ký
-    open_days(db, "lan@vidu.vn", 4)
+    open_days(db, "lan@vidu.vn", 4, end=datetime.now(NOW_TZ.tzinfo))
     assert c.get("/api/partners").json()["eligible"] is False         # đủ ngày, chưa có lệnh khớp
     filled_orders(db, "lan@vidu.vn", 1)
     assert c.get("/api/partners").json()["eligible"] is True
@@ -212,7 +213,7 @@ def test_api_co_lenh_khop_nhung_moi_3_ngay(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url, partners_path=str(f), referral_open=True)
     new_user(c, mailer, "lan@vidu.vn")
     db = c.app.state.billing.db
-    open_days(db, "lan@vidu.vn", 3)
+    open_days(db, "lan@vidu.vn", 3, end=datetime.now(NOW_TZ.tzinfo))
     filled_orders(db, "lan@vidu.vn", 1)
     assert c.get("/api/partners").json()["eligible"] is False
 
@@ -254,7 +255,7 @@ def test_api_banner_sau_20_lenh_khop(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url, partners_path=str(f), referral_open=True)
     new_user(c, mailer, "lan@vidu.vn")
     db = c.app.state.billing.db
-    open_days(db, "lan@vidu.vn", 4)
+    open_days(db, "lan@vidu.vn", 4, end=datetime.now(NOW_TZ.tzinfo))
     filled_orders(db, "lan@vidu.vn", BANNER_MIN_FILLED_ORDERS - 1)
     assert c.get("/api/partners").json()["banner"] is False
     filled_orders(db, "lan@vidu.vn", 1)
