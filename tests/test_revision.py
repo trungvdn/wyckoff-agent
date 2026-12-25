@@ -54,7 +54,7 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     # Ngoài ranges, v3 chỉ đổi các khóa revision chỉ ghi nhận (16/11/2026)
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
                   lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
-                  spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False,
+                  spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False, spring_strict=False,
                   sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, sc_multi_raw_volume=False,
                   sc_undercut_reclaim=False, sc_low_vol_min_ratio=0.0, ar_extend_min_atr=0.0,
                   st_spring_conflict=False, sc_in_range_spring=False, acc_breakdown_rejects=False, redistribution=False,
@@ -627,9 +627,10 @@ def _strict(after: list[float], on: bool = True, volumes: dict[int, float] | Non
     return df, res, b, found
 
 
-def test_spring_strict_mac_dinh_tat_va_h10_la_v3_cong_khoa_nay() -> None:
+def test_spring_strict_mac_dinh_tat_chi_bat_o_v3_va_h10() -> None:
     assert not Config().revision.spring_strict and not load_config("config/default.yaml").revision.spring_strict
     assert load_config("config/h10.yaml").revision.spring_strict
+    assert load_config("config/v3.yaml").revision.spring_strict        # bật cho dashboard từ 25/12/2026
 
 
 def test_spring_strict_khong_xac_nhan_ngay_phien_lay_lai_ho_tro() -> None:

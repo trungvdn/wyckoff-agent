@@ -22,6 +22,7 @@ paths:
 ## Giả thuyết (`config/h*.yaml`, `scripts/h*_eval.py`)
 
 - Các file `config/h*.yaml` là giả thuyết đã kiểm định và **không chấp nhận**: không bật, không gộp vào `v3.yaml`, không xóa (dùng để tái lập kết quả).
+  Ngoại lệ duy nhất: `revision.spring_strict` của H10 bật trong `v3.yaml` theo quyết định của người dùng ngày 25/12/2026, để nhãn Spring khớp định nghĩa đã viết. Giao diện và tài liệu không được nói Spring có lợi thế; `config/h10.yaml` là bản chụp, không cập nhật theo `v3.yaml`.
 - Giả thuyết mới đi theo thứ tự:
   1. Viết `docs/hN-preregistration.md` chốt quy tắc, tiêu chí đạt/không đạt và mẫu kiểm định **trước khi chạy số liệu**; người dùng duyệt trước.
   2. Viết `config/hN.yaml` và script kiểm định.

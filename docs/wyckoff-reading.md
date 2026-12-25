@@ -54,7 +54,7 @@ Các mức giá tính bằng quy tắc cố định từ hỗ trợ, kháng cự
 
 Hệ thống **không đưa vùng mua**, kèm lý do, khi: khung tuần; chưa có nền hiện tại; giả thuyết tích lũy đã bị bác bỏ hoặc chưa đủ bằng chứng; phía cung đạt nhiều điều kiện hơn phía cầu; mã là chỉ số. Test chỉ tính khi sau Spring, LPS chỉ tính khi sau SOS.
 
-Mỗi kiểu mua hiện kèm kết quả kiểm chứng, kể cả khi bất lợi: mua sau Spring chưa tốt hơn một phiên bất kỳ trong nền ([h8-investigation.md](h8-investigation.md)), cú thoát nền quay lại biên cũ gần như dữ liệu ngẫu nhiên. Đổi quy tắc hoặc có số đo mới thì sửa `SPRING_PROOF`, `LPS_PROOF`.
+Mỗi kiểu mua hiện kèm kết quả kiểm chứng, kể cả khi bất lợi: mua sau Spring chỉ hơn một phiên khác cùng vị trí trong nền 0,21 điểm % sau 20 phiên, không khác dữ liệu xáo trộn ([kiểm định H10](h10-preregistration.md), từ 25/12/2026 đo đúng quy tắc Spring đang dùng), cú thoát nền quay lại biên cũ gần như dữ liệu ngẫu nhiên. Đổi quy tắc hoặc có số đo mới thì sửa `SPRING_PROOF`, `LPS_PROOF`.
 
 ### Bật cho người dùng
 

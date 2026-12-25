@@ -20,7 +20,7 @@ Lớp này chỉ ghi nhận. Sự kiện mới không có điểm tin cậy và 
 | Markdown, từ SMA | 5 close liên tiếp dưới SMA50 đang giảm | Đủ 5 điều kiện, hỗ trợ là đáy swing gần nhất khi vào xu hướng | Close trên SMA50 lúc vào xu hướng |
 | Markup, từ range | Range thoát lên | Xem `docs/stage-definitions.md` (Candidate, Developing, Confirmed) | Close < support (trong 60 phiên nếu đã xác nhận) |
 | Markup, từ SMA | 5 close liên tiếp trên SMA50 đang tăng | Như trên, cần có nền giá | Close dưới SMA50 lúc vào xu hướng |
-| Spring | Xuyên hỗ trợ của range, có dấu hiệu từ chối giá thấp | Lấy lại hỗ trợ, và có phiên demand, hoặc phản ứng tăng 2 ATR, hoặc Test thành công | Xem `docs/event-definitions.md` |
+| Spring | Xuyên hỗ trợ của range, có dấu hiệu từ chối giá thấp | Lấy lại hỗ trợ, và có phiên demand, hoặc phản ứng tăng 2 ATR, hoặc Test thành công. Dashboard từ 25/12/2026 (`spring_strict`): phải thủng đáy cũ của range; xác nhận từ phiên sau phiên lấy lại hỗ trợ, bằng phiên demand, close vượt high phiên lấy lại, hoặc Test | Xem `docs/event-definitions.md` |
 | LPS | Xem `docs/event-definitions.md` | Xem `docs/event-definitions.md` | Xem `docs/event-definitions.md` |
 | BC | Bối cảnh tăng, biên độ tăng lớn, volume đột biến | Phản ứng giảm 2 ATR trong 10 phiên, hoặc có AR(d), hoặc giá ngừng tăng với volume giảm | Close vượt đỉnh ứng viên quá 0,5 ATR, hoặc hết 30 phiên không có phản ứng. Xem `docs/event-definitions.md` |
 | PS | Bối cảnh giảm, vùng đáy mới, volume và biên độ lớn, có dấu hiệu cầu, rồi phản ứng tăng trong 5 phiên | SC mới đã xác nhận, cách 3 đến 40 phiên, đáy thấp hơn low PS; ứng viên gần SC nhất | Không có phản ứng, thủng sâu trước phản ứng, có ứng viên gần SC hơn, không có SC, hoặc SC bị bác bỏ. Xem `docs/event-definitions.md` |
