@@ -874,7 +874,10 @@ def _springs(
 
     `spring_strict` (#107, docs/h10-preregistration.md): cú xuyên chưa thủng Low thấp nhất của range lúc hình thành thì không ghi sự kiện;
     xác nhận từ phiên sau phiên lấy lại hỗ trợ (phiên cầu, close vượt high phiên lấy lại, hoặc Test); có phiên cung mạnh trong cú xuyên thì
-    chỉ Test xác nhận được; close lại dưới hỗ trợ trước khi xác nhận thì phải lấy lại lần nữa, vẫn trong `spring_max_bars` phiên."""
+    chỉ Test xác nhận được; close lại dưới hỗ trợ trước khi xác nhận thì phải lấy lại lần nữa, vẫn trong `spring_max_bars` phiên.
+
+    `spring_deeper_low_restart` (#107): Spring hoặc Spring Test xác nhận khi low còn dưới hỗ trợ, các phiên liền sau vẫn dưới hỗ trợ thì phiên
+    đầu tiên thủng đáy Spring là một cú xuyên mới."""
     rc, sp = cfg.revision, cfg.spring
     strict = rc.spring_strict
     r_ = _rounded(df, cfg.indicators.ratio_decimals)
@@ -912,11 +915,18 @@ def _springs(
         b0 = max(rng.confirmed_idx + sp.min_bars_after_confirm, 1)
         b, early = _early_start(b0, rng.confirmed_idx, lambda j: low[j] < sup - pen(j) - _EPS, rc.early_penetration, last)
         restart = -1 if early is None else early   # phiên tạo đáy mới làm Spring trước thất bại (`spring_new_low_restart`): xét như cú xuyên mới
+        spring_low: float | None = None            # đáy của Spring vừa xác nhận (hoặc vừa có Test) khi cú xuyên có thể còn dở (`spring_deeper_low_restart`)
         while b <= limit:
             eligible = x is None or b <= x or (hyp is not None and hyp.status_at(b - 1) == REJECTED)
-            if not (eligible and low[b] < sup - pen(b) - _EPS and (b == restart or low[b - 1] >= sup - pen(b - 1) - _EPS)):
+            below_sup = low[b] < sup - pen(b) - _EPS
+            fresh = b == restart or low[b - 1] >= sup - pen(b - 1) - _EPS
+            deeper = rc.spring_deeper_low_restart and spring_low is not None and low[b] < spring_low - _EPS
+            if not (eligible and below_sup and (fresh or deeper)):
+                if not (eligible and below_sup):
+                    spring_low = None      # cú xuyên của lần xác nhận đã xong, hoặc range hết hạn xét
                 b += 1
                 continue
+            spring_low = None
             later_scs = [s for s in scs if s.idx >= b and s.details.get("in_range_id") != rng.range_id]
             # Spring đã xác nhận còn hiệu lực tại b và cú xuyên này chưa thủng đáy của nó: đây là Spring Test xuyên hỗ trợ
             parent = None if not rc.spring_test_below_support else next(
@@ -940,6 +950,7 @@ def _springs(
                                            f"xuyên hỗ trợ, giữ trên đáy Spring {vn_num(parent.details['lowest_low'])} {vn_ts(parent.date)}")
                     if tb["conf"] is not None:
                         details["confirmation"] = tb["how"]
+                        spring_low = float(parent.details["lowest_low"])
                         tests.append(replace(_make_event(df, EventType.TEST, at, tb["conf"], rng.range_id, details),
                                              history=(pending, StatusChange(EventStatus.CONFIRMED, tb["conf"], dates[tb["conf"]], tb["how"]))))
                     else:
@@ -1060,6 +1071,7 @@ def _springs(
                 into = min(near, key=lambda s: s.details["lowest_low"])
                 others.append(_candidate(df, EventType.SPRING, at, rng.range_id, {**details, "merged_into_date": f"{into.date:%Y-%m-%d}"}, [
                     pending, StatusChange(EventStatus.REVISED, conf, dates[conf], f"gộp vào Spring {vn_ts(into.date)} (cách dưới {sp.merge_bars} phiên, đáy không thấp hơn)")]))
+                spring_low = float(into.details["lowest_low"])
                 b = next_b
                 continue
             details["confirmation"] = how
@@ -1097,6 +1109,7 @@ def _springs(
                         "volume_vs_shakeout": round(float(volume[t] / shake_vol), 3), "support": round(sup, 4),
                         **({"test_form": "near_support"} if rc.spring_test_below_support else {})}))
                     break
+            spring_low = lowest
             b = next_b
     # Spring bị bác bỏ thì Test của nó bị bác bỏ theo
     by_spring = {(e.range_id, f"{e.date:%Y-%m-%d}"): e for e in confirmed}

@@ -319,6 +319,8 @@ class RevisionConfig:
     spring_test_below_support: bool = False  # Spring đã xác nhận còn hiệu lực: cú xuyên hỗ trợ sau đó có đáy trên đáy Spring, trong
                                              # lifecycle.watch_bars phiên, là Spring Test (xuyên hỗ trợ), không phải Spring mới (v3: true)
     spring_reaction_atr: float = 2.0  # xác nhận bằng phản ứng: close cách đáy Spring tối thiểu 2 ATR
+    spring_deeper_low_restart: bool = False  # Spring hoặc Spring Test xác nhận khi cú xuyên còn dở (low còn dưới hỗ trợ), các phiên liền sau vẫn dưới hỗ
+                                      # trợ: phiên đầu tiên thủng đáy Spring được xét như một cú xuyên mới, thay vì bị bỏ qua không ghi nhãn
     spring_strict: bool = False       # Spring theo quy tắc chặt (#107, docs/h10-preregistration.md): cú xuyên phải thủng Low thấp nhất của
                                       # range lúc hình thành; xác nhận từ phiên sau phiên lấy lại hỗ trợ, bỏ mức 2 ATR ở trên, thay bằng close
                                       # vượt high phiên lấy lại; có phiên cung mạnh thì chỉ Test xác nhận; close lại dưới hỗ trợ thì phải lấy lại lần nữa

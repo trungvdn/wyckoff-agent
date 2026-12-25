@@ -55,7 +55,7 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
                   lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
                   spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False, spring_strict=False,
-                  sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, sc_multi_raw_volume=False,
+                  spring_deeper_low_restart=False, sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, sc_multi_raw_volume=False,
                   sc_undercut_reclaim=False, sc_low_vol_min_ratio=0.0, ar_extend_min_atr=0.0,
                   st_spring_conflict=False, sc_in_range_spring=False, acc_breakdown_rejects=False, redistribution=False,
                   phase_alignment=False, phase_c_max_bars=0, phase_d_fades=False, psy_events=False)
@@ -718,6 +718,66 @@ def test_spring_bi_thay_khong_phu_thuoc_viec_ve_sau_bi_bac_bo(strict: bool) -> N
     assert end.status == EventStatus.INVALIDATED and end.idx == second.confirmed_idx and "đáy thấp hơn" in end.reason
     cut = analyze(df.iloc[:second.confirmed_idx + 1], _strict_cfg(strict)).revision
     assert [(h.status, h.idx) for h in next(e for e in cut.events if e.event_id == first.event_id).history] == [(h.status, h.idx) for h in first.history]
+
+
+# Spring xác nhận bằng Test ở phiên low 19,8 còn dưới hỗ trợ 20; phiên sau xuống 19,3 rồi đóng cửa 20,2 (ca ABB 12/11/2026)
+_OPEN_RUN = ([19.7, 20.4, 20.1, 20.2, 20.3, 20.7, 20.8], {"volumes": {0: 3.0, 2: 0.5, 3: 3.0}, "bars": {2: {"low": 19.8}, 3: {"low": 19.3}}})
+# Spring đáy 19,35; Spring Test xuyên hỗ trợ xác nhận bằng phiên cầu low 19,7; phiên sau xuống 19,0
+_OPEN_TEST_RUN = ([19.4, 20.3, 20.7, 20.6, 19.8, 20.4, 20.2, 20.3, 20.7, 20.8],
+                  {"volumes": {5: 3.0, 6: 3.0}, "bars": {5: {"low": 19.7, "open": 19.8}, 6: {"low": 19.0}}})
+
+
+def _deeper(case: tuple[list[float], dict], on: bool, strict: bool = True, upto: int | None = None):
+    after, kw = case
+    df, _, b, _ = _strict(after, on=strict, **kw)
+    cfg = _strict_cfg(strict)
+    cfg = replace(cfg, revision=replace(cfg.revision, spring_deeper_low_restart=on))
+    df = df.iloc[:upto] if upto else df
+    return df, analyze(df, cfg).revision, b
+
+
+def _springs_from(rv, b: int) -> list:
+    return sorted((e for e in rv.events + rv.candidates if e.kind == EventType.SPRING and e.idx >= b), key=lambda e: e.idx)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_spring_thung_day_ngay_sau_xac_nhan_la_cu_xuyen_moi(strict: bool) -> None:
+    """Cú xuyên còn dở ở phiên xác nhận: phiên sau thủng đáy Spring mở cú xuyên mới, Spring mới thay Spring trước khi được xác nhận."""
+    _, off, b = _deeper(_OPEN_RUN, False, strict)
+    assert [e.idx for e in _springs_from(off, b)] == [b] and off.status_of(_springs_from(off, b)[0]) == CONFIRMED
+    _, on, b = _deeper(_OPEN_RUN, True, strict)
+    first, second = _springs_from(on, b)
+    assert first.confirmed_idx <= b + 2 and second.idx == b + 3 and second.details["lowest_low"] == 19.3
+    assert on.status_of(second) == CONFIRMED and on.status_of(first) == REJECTED
+    assert first.history[-1].idx == second.confirmed_idx and "đáy thấp hơn" in first.history[-1].reason
+
+
+def test_spring_test_con_do_roi_thung_day_spring_la_cu_xuyen_moi() -> None:
+    _, off, b = _deeper(_OPEN_TEST_RUN, False)
+    assert [e.idx for e in _springs_from(off, b)] == [b]
+    _, on, b = _deeper(_OPEN_TEST_RUN, True)
+    tests = [e for e in on.events if e.kind == EventType.TEST and e.details.get("test_form") == "below_support"]
+    assert [e.confirmed_idx for e in tests] == [b + 5]
+    assert [e.idx for e in _springs_from(on, b)] == [b, b + 6]
+
+
+def test_cu_xuyen_con_do_giu_tren_day_spring_khong_mo_cu_xuyen_moi() -> None:
+    """Phiên sau xác nhận vẫn dưới hỗ trợ nhưng giữ trên đáy Spring: cùng một lần kiểm tra, không thêm nhãn."""
+    after, kw = _OPEN_RUN
+    case = (after, {**kw, "bars": {2: {"low": 19.8}, 3: {"low": 19.75}}})
+    keys = [{(e.event_id, e.confirmed_idx) for e in _deeper(case, on)[1].events} for on in (False, True)]
+    assert keys[0] == keys[1]
+
+
+@pytest.mark.parametrize("case", [_OPEN_RUN, _OPEN_TEST_RUN])
+def test_thung_day_ngay_sau_xac_nhan_khong_look_ahead(case: tuple[list[float], dict]) -> None:
+    df, full, b = _deeper(case, True)
+    own = {e.details["penetration_date"]: e for e in _springs_from(full, b)}
+    for t in range(b, len(df)):
+        _, cut, _ = _deeper(case, True, upto=t + 1)
+        assert {e.event_id for e in cut.events} == {e.event_id for e in full.events if e.confirmed_idx <= t}, t
+        for e in _springs_from(cut, b):
+            assert [(h.status, h.idx) for h in e.history] == [(h.status, h.idx) for h in own[e.details["penetration_date"]].history if h.idx <= t], t
 
 
 def test_spring_strict_khong_doi_nhat_ky() -> None:
