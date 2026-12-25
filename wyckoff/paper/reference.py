@@ -54,6 +54,14 @@ def band_vnd(ref_vnd: int, exchange: str) -> tuple[int, int]:
     return floor, ceiling
 
 
+def after_market(side: str, last_vnd: int, exchange: str, floor_vnd: int, ceiling_vnd: int) -> int:
+    """Giá LO của phần lệnh thị trường MTL chưa khớp: giá khớp gần nhất cộng (mua) hoặc trừ (bán) một bước giá, giữ trong
+    trần sàn. Trừ thì lấy bước giá ngay dưới mức đó: 50.000 đ ở HOSE lùi 50 đ còn 49.950 đ."""
+    if side == "buy":
+        return min(ceiling_vnd, last_vnd + tick_vnd(last_vnd, exchange))
+    return max(floor_vnd, last_vnd - tick_vnd(last_vnd - 1, exchange))
+
+
 def lot_floor(x: Fraction) -> int:
     return max(0, int(x // LOT) * LOT)
 
@@ -112,6 +120,7 @@ class RefResult:
     fills: list[RefFill] = field(default_factory=list)
     remaining: int = 0
     reason: str | None = None
+    limit_vnd: int | None = None       # MTL: giá LO của phần còn lại
 
     @property
     def filled(self) -> int:
@@ -120,8 +129,9 @@ class RefResult:
 
 def match(side: str, kind: str, price_k: float | None, quantity: int, bars: Sequence[Bar], *, not_before: datetime,
           floor_k: float, ceiling_k: float, liquidity_pct: float = 10.0, touch_fraction: float = 0.5,
-          cancel_at: datetime | None = None, resting: bool = False) -> RefResult:
-    """Khớp một lệnh theo bảng quy tắc của tài liệu. Đầu ra theo đồng."""
+          cancel_at: datetime | None = None, resting: bool = False, exchange: str = "HOSE") -> RefResult:
+    """Khớp một lệnh theo bảng quy tắc của tài liệu. Đầu ra theo đồng. MTL: nến đầu tiên được xét khớp ở giá mở, phần còn
+    lại chờ như LO ở giá `after_market`."""
     buy = side == "buy"
     remaining = quantity
     if not bars:
@@ -147,9 +157,10 @@ def match(side: str, kind: str, price_k: float | None, quantity: int, bars: Sequ
         fills = [RefFill(b.at, b.open if kind == "ATO" else b.close, q)] if q > 0 else []
         return RefResult(fills, remaining - q)
 
-    limit = vnd(price_k)
+    market = kind == "MTL"
+    limit = None if market else vnd(price_k)
     fills: list[RefFill] = []
-    first = not resting
+    first = market or not resting
     for b in bars:
         if remaining <= 0:
             break
@@ -157,6 +168,8 @@ def match(side: str, kind: str, price_k: float | None, quantity: int, bars: Sequ
             continue
         if not allowed(b):
             break
+        if limit is None:
+            limit = after_market(side, b.open, exchange, vnd(floor_k), vnd(ceiling_k))
         q, price = 0, limit
         better_open = b.open <= limit if buy else b.open >= limit
         crossed = b.low < limit if buy else b.high > limit
@@ -172,7 +185,7 @@ def match(side: str, kind: str, price_k: float | None, quantity: int, bars: Sequ
         if q > 0:
             fills.append(RefFill(b.at, price, q))
             remaining -= q
-    return RefResult(fills, remaining)
+    return RefResult(fills, remaining, limit_vnd=limit if market else None)
 
 
 def fee_tax(side: str, value_vnd: int, fee_pct: float, tax_pct: float) -> tuple[int, int]:
@@ -198,14 +211,25 @@ def compare_order(order: dict[str, Any], fills: list[dict[str, Any]], bars: Sequ
                   holidays: Iterable[date] = (), settle_days: int = 2) -> list[str]:
     """So lệnh khớp đã lưu với kết quả của bản tính độc lập; trả danh sách chỗ lệch (rỗng là khớp tuyệt đối).
 
-    `order`: `side, kind, price, quantity, floor_price, ceiling_price, not_before` (datetime có múi giờ), `session_date`.
+    `order`: `side, kind, price, quantity, floor_price, ceiling_price, not_before` (datetime có múi giờ), `session_date`;
+    lệnh MTL thêm `exchange`, `limit_price`.
     `fills`: `quantity, price, value, fee, tax, filled_at` (datetime), `available_at` (datetime), theo thứ tự khớp.
     """
     expected = match(order["side"], order["kind"], order.get("price"), order["quantity"], to_bars(bars),
                      not_before=order["not_before"], floor_k=order["floor_price"], ceiling_k=order["ceiling_price"],
-                     liquidity_pct=liquidity_pct, touch_fraction=touch_fraction).fills
-    return compare_fills(order, fills, expected, fee_pct=fee_pct, tax_pct=tax_pct, holidays=holidays,
-                         settle_days=settle_days)
+                     liquidity_pct=liquidity_pct, touch_fraction=touch_fraction, exchange=order.get("exchange") or "HOSE")
+    return (compare_limit(order, expected.limit_vnd)
+            + compare_fills(order, fills, expected.fills, fee_pct=fee_pct, tax_pct=tax_pct, holidays=holidays,
+                            settle_days=settle_days))
+
+
+def compare_limit(order: dict[str, Any], expected_vnd: int | None) -> list[str]:
+    """Giá LO đã lưu của lệnh MTL so với giá tính lại; loại lệnh khác luôn rỗng."""
+    if order["kind"] != "MTL":
+        return []
+    saved = order.get("limit_price")
+    got = None if saved is None else vnd(saved)
+    return [] if got == expected_vnd else [f"giá LO sau khi chuyển: lưu {got}, tính lại {expected_vnd}"]
 
 
 def compare_fills(order: dict[str, Any], fills: list[dict[str, Any]], expected: Sequence[RefFill], *, fee_pct: float = 0.15,
@@ -261,18 +285,27 @@ class Tick:
     volume: float
 
 
-def replay_ticks(side: str, limit_k: float, quantity: int, ticks: Iterable[Tick], *, since: datetime, floor_k: float,
+def replay_ticks(side: str, limit_k: float | None, quantity: int, ticks: Iterable[Tick], *, since: datetime, floor_k: float,
                  ceiling_k: float, liquidity_pct: float = 10.0, touch_fraction: float = 0.5) -> list[RefFill]:
-    """Khớp một lệnh LO theo từng lệnh khớp thật, đúng bảng "Khớp trong phiên" của tài liệu.
+    """Các lần khớp của `replay_order` (lệnh LO)."""
+    return replay_order(side, limit_k, quantity, ticks, since=since, floor_k=floor_k, ceiling_k=ceiling_k,
+                        liquidity_pct=liquidity_pct, touch_fraction=touch_fraction).fills
+
+
+def replay_order(side: str, limit_k: float | None, quantity: int, ticks: Iterable[Tick], *, since: datetime, floor_k: float,
+                 ceiling_k: float, liquidity_pct: float = 10.0, touch_fraction: float = 0.5,
+                 exchange: str = "HOSE") -> RefResult:
+    """Khớp một lệnh LO hoặc MTL (`limit_k` là None) theo từng lệnh khớp thật, đúng bảng "Khớp trong phiên" của tài liệu.
 
     - Lệnh mua còn chủ động (chưa gặp giá kém hơn giá đặt kể từ lúc vào sổ) khớp ở giá thị trường; đã nằm chờ thì
       giá thấp hơn giá đặt khớp ở giá đặt, đúng giá đặt thì chỉ lấy `touch_fraction`. Lệnh bán đối xứng.
     - Mỗi lệnh khớp cộng `liquidity_pct`% khối lượng vào hạn mức, đủ lô 100 thì khớp (phần lẻ cộng dồn).
     - Message lặp lại (khối lượng cộng dồn không tăng) bị bỏ. Chỉ xét lệnh khớp từ `since`.
     - Giá chạm trần (sàn) mà thấp nhất (cao nhất) của ngày tính tới lúc đó cũng là trần (sàn) thì lệnh mua (bán) bị bỏ.
+    - MTL: lệnh khớp thật đầu tiên được xét (không bị bỏ vì trần, sàn) đặt giá LO bằng `after_market`, rồi theo như LO.
     """
-    buy = side == "buy"
-    limit, ceiling, floor = vnd(limit_k), vnd(ceiling_k), vnd(floor_k)
+    buy, market = side == "buy", limit_k is None
+    limit, ceiling, floor = None if market else vnd(limit_k), vnd(ceiling_k), vnd(floor_k)
     liq, touch = Fraction(str(liquidity_pct)) / 100, Fraction(str(touch_fraction))
     remaining, credit, aggressive = quantity, Fraction(0), True
     seen: float | None = None
@@ -293,6 +326,8 @@ def replay_ticks(side: str, limit_k: float, quantity: int, ticks: Iterable[Tick]
             continue
         if not buy and p <= floor and day_high <= floor:
             continue
+        if limit is None:
+            limit = after_market(side, p, exchange, floor, ceiling)
         better = p < limit if buy else p > limit
         equal = p == limit
         fraction, price = Fraction(0), limit
@@ -312,7 +347,7 @@ def replay_ticks(side: str, limit_k: float, quantity: int, ticks: Iterable[Tick]
             credit -= n
             remaining -= n
             out.append(RefFill(t.at, price, n))
-    return out
+    return RefResult(out, remaining, limit_vnd=limit if market else None)
 
 
 ENTRY_GRACE = timedelta(seconds=10)   # lệnh vào sổ khớp trực tiếp chậm tới vài giây sau lúc đặt (nạp lại sổ, mạng)
@@ -342,22 +377,30 @@ def compare_live(order: dict[str, Any], fills: list[dict[str, Any]], ticks: Sequ
     mine = key([RefFill(f["filled_at"], vnd(f["price"]), int(f["quantity"])) for f in stored_live])
     near = [t.at for t in live_ticks if placed_at < t.at <= placed_at + ENTRY_GRACE]
     entries = [placed_at, *near, *(a + timedelta(microseconds=1) for a in near)]     # vào sổ trước hoặc sau từng lệnh khớp
-    runs = [replay_ticks(order["side"], order["price"], order["quantity"], live_ticks, since=s, **args) for s in entries]
-    chosen = next((r for r in runs if key(r) == mine), runs[0])
+    market, exchange = order["kind"] == "MTL", order.get("exchange") or "HOSE"
+    runs = [replay_order(order["side"], None if market else order["price"], order["quantity"], live_ticks, since=s,
+                         exchange=exchange, **args) for s in entries]
+    same = [r for r in runs if key(r.fills) == mine]
+    # Lệnh MTL: nhiều mốc vào sổ có thể ra cùng lần khớp nhưng khác giá LO; ưu tiên mốc ra đúng giá đã lưu
+    result = next((r for r in same if not compare_limit(order, r.limit_vnd)), same[0] if same else runs[0])
+    chosen = result.fills
     diffs = compare_fills(order, stored_live, chosen, fee_pct=fee_pct, tax_pct=tax_pct, holidays=holidays,
                           settle_days=settle_days, by_second=True)
     notes: list[str] = []
     left = order["quantity"] - sum(f.quantity for f in chosen)
     if not stored_job and left <= 0:
-        return diffs, notes
+        return diffs + compare_limit(order, result.limit_vnd), notes
     if not bars:
         if stored_job:
             notes.append("phần khớp sau phiên: thiếu nến phút")
-        return diffs, notes
+        return diffs + (compare_limit(order, result.limit_vnd) if result.limit_vnd is not None else []), notes
     start = max(order["not_before"], live_until.replace(second=0, microsecond=0) + timedelta(minutes=1))
-    job = match(order["side"], "LO", order["price"], left, to_bars(bars), not_before=start, resting=True,
+    # MTL đã gặp giá trong phiên thì phần còn lại là LO ở giá đó; chưa gặp giá nào thì vẫn là MTL
+    limit_k = order["price"] if not market else None if result.limit_vnd is None else result.limit_vnd / 1000
+    job = match(order["side"], "MTL" if limit_k is None else "LO", limit_k, left, to_bars(bars), not_before=start, resting=True,
                 liquidity_pct=liquidity_pct, touch_fraction=touch_fraction, floor_k=order["floor_price"],
-                ceiling_k=order["ceiling_price"])
+                ceiling_k=order["ceiling_price"], exchange=exchange)
+    diffs += compare_limit(order, result.limit_vnd if result.limit_vnd is not None else job.limit_vnd)
     diffs += [f"sau phiên: {d}" for d in compare_fills(order, stored_job, job.fills, fee_pct=fee_pct, tax_pct=tax_pct,
                                                         holidays=holidays, settle_days=settle_days)]
     return diffs, notes

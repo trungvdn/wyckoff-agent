@@ -47,6 +47,7 @@ def test_lenh_khop_dung_bo_mau_tinh_tay(store, case):
     order = store.place(case["symbol"], case["exchange"], case["side"], case["kind"], case["price"], case["qty"],
                         ref_k=case["ref"], now=placed)
     assert store.balance(placed + timedelta(minutes=1)).locked == exp["lock_vnd"]
+    assert order.limit_price is None
     done = store.settle_session(date.fromisoformat(day), case["symbol"], bars, now=stamp(day, "15:30"))
     assert [(o.id, o.status, o.reason) for o in done] == [(order.id, exp["status"], exp["reason"])]
     fills = store.fills()
@@ -54,6 +55,7 @@ def test_lenh_khop_dung_bo_mau_tinh_tay(store, case):
     assert [f.value for f in fills] == exp["values"]
     assert [f.fee for f in fills] == exp["fees"]
     assert [f.tax for f in fills] == exp["taxes"]
+    assert done[0].limit_price == exp.get("limit")                            # chỉ lệnh MTL có giá LO sau khi chuyển
     if exp["available_at"]:
         assert {f.available_at[:16] for f in fills} == {exp["available_at"]}
     bal = store.balance(stamp(day, "15:31"))
@@ -68,14 +70,15 @@ def test_ban_tinh_doc_lap_ra_cung_so_voi_bo_mau(case):
     floor = ref.band_vnd(ref.vnd(case["ref"]), case["exchange"])[0] / 1000
     bars = ref.to_bars(minute_bars(case["day"], case["start"], case["bars"]))
     res = ref.match(case["side"], case["kind"], case["price"], case["qty"], bars, not_before=stamp(case["day"], "09:00"),
-                    floor_k=floor, ceiling_k=ceiling)
+                    floor_k=floor, ceiling_k=ceiling, exchange=case["exchange"])
     assert [(f.at.strftime("%H:%M"), f.price_vnd, f.quantity) for f in res.fills] == \
            [(t, round(p * 1000), q) for t, p, q in exp["fills"]]
+    assert res.limit_vnd == (round(exp["limit"] * 1000) if "limit" in exp else None)
     for f, value, fee in zip(res.fills, exp["values"], exp["fees"]):
         assert f.value == value and ref.fee_tax(case["side"], f.value, 0.15, 0.1)[0] == fee
     if exp["reason"] == "locked":
         assert res.reason == "locked"
-    # lock_vnd: giá trị theo giá đặt (hoặc giá trần với ATO, ATC) cộng phí
+    # lock_vnd: giá trị theo giá đặt (hoặc giá trần với MTL, ATO, ATC) cộng phí
     px = case["price"] if case["kind"] == "LO" else ceiling
     lock = ref.vnd(px) * case["qty"]
     assert lock + ref.pct_of(lock, 0.15) == exp["lock_vnd"]
@@ -162,7 +165,8 @@ def _stored(store, case):
     store.settle_session(date.fromisoformat(day), case["symbol"], bars, now=stamp(day, "15:30"))
     o = store.orders()[0]
     row = {"side": o.side, "kind": o.kind, "price": o.price, "quantity": o.quantity, "floor_price": o.floor_price,
-           "ceiling_price": o.ceiling_price, "session_date": o.session_date, "not_before": datetime.fromisoformat(o.not_before)}
+           "ceiling_price": o.ceiling_price, "session_date": o.session_date, "not_before": datetime.fromisoformat(o.not_before),
+           "exchange": o.exchange, "limit_price": o.limit_price}
     fills = [{"quantity": f.quantity, "price": f.price, "value": f.value, "fee": f.fee, "tax": f.tax,
               "filled_at": datetime.fromisoformat(f.filled_at), "available_at": datetime.fromisoformat(f.available_at)}
              for f in store.fills()]
@@ -173,6 +177,15 @@ def _stored(store, case):
 def test_compare_order_khong_lech_tren_so_cai_that(store, case):
     row, fills, bars = _stored(store, case)
     assert ref.compare_order(row, fills, bars, holidays=HOLIDAYS) == []
+
+
+def test_compare_order_bat_duoc_gia_lo_cua_lenh_mtl_sai(store):
+    case = next(c for c in GOLD["orders"] if c["id"] == "S10")
+    row, fills, bars = _stored(store, case)
+    assert ref.compare_order({**row, "limit_price": 27.1}, fills, bars, holidays=HOLIDAYS) == \
+        ["giá LO sau khi chuyển: lưu 27100, tính lại 27050"]
+    assert ref.compare_order({**row, "limit_price": None}, fills, bars, holidays=HOLIDAYS) == \
+        ["giá LO sau khi chuyển: lưu None, tính lại 27050"]
 
 
 def test_compare_order_bat_duoc_tung_loai_lech(store):
@@ -213,12 +226,13 @@ def _run_live_matcher(case):
     day = "2026-11-23"
     m = LiveMatcher(CFG)
     m.sync([LiveOrder(1, "HPG", case["side"], case["limit"], case["qty"], stamp(day, case["since"][:5]), case["floor"],
-                      case["ceiling"])])
+                      case["ceiling"], exchange="HOSE")])
     out, low, high = [], None, None
     for t in _ticks(day, [[r[0], r[1], r[2], r[3]] for r in case["ticks"]]):
         low = t.price if low is None else min(low, t.price)
         high = t.price if high is None else max(high, t.price)
         out += m.on_trade("HPG", t.price, t.qty, t.at, volume=t.volume, low=low, high=high)
+    assert (m.converted[1][0] if case["limit"] is None else None) == case.get("limit_after")
     return [(f.fill.at.strftime("%H:%M:%S"), f.fill.price_k, f.fill.quantity) for f in out]
 
 
@@ -226,9 +240,10 @@ def _run_live_matcher(case):
 def test_khop_trong_phien_dung_bo_mau_tinh_tay(case):
     want = [tuple(x) for x in case["expect"]]
     assert _run_live_matcher(case) == want
-    got = ref.replay_ticks(case["side"], case["limit"], case["qty"], _ticks("2026-11-23", case["ticks"]),
+    got = ref.replay_order(case["side"], case["limit"], case["qty"], _ticks("2026-11-23", case["ticks"]),
                            since=stamp("2026-11-23", case["since"][:5]), floor_k=case["floor"], ceiling_k=case["ceiling"])
-    assert [(f.at.strftime("%H:%M:%S"), f.price_vnd / 1000, f.quantity) for f in got] == want
+    assert [(f.at.strftime("%H:%M:%S"), f.price_vnd / 1000, f.quantity) for f in got.fills] == want
+    assert got.limit_vnd == (round(case["limit_after"] * 1000) if case["limit"] is None else None)
 
 
 def test_khop_trong_phien_bo_mau_va_ban_doc_lap_khop_tren_du_lieu_ngau_nhien():
@@ -240,6 +255,8 @@ def test_khop_trong_phien_bo_mau_va_ban_doc_lap_khop_tren_du_lieu_ngau_nhien():
         rng = random.Random(seed)
         side = rng.choice(["buy", "sell"])
         limit = round(rng.choice(range(2680, 2720, 5)) / 100, 2)               # 26,80 – 27,15, bước 0,05
+        if seed % 3 == 0:
+            limit = None                                                       # một phần ba là lệnh thị trường MTL
         qty = rng.choice([100, 300, 500, 1000, 2000])
         floor, ceiling = 25.25, 28.95
         t0 = stamp("2026-11-23", "09:30")
@@ -252,13 +269,15 @@ def test_khop_trong_phien_bo_mau_va_ban_doc_lap_khop_tren_du_lieu_ngau_nhien():
             ticks.append(ref.Tick(t0 + timedelta(seconds=i * 3), price, float(rng.choice([50, 120, 300, 1000, 5000])), vol))
         since = t0 + timedelta(seconds=rng.choice([0, 0, 15]))
         m = LiveMatcher(CFG)
-        m.sync([LiveOrder(1, "HPG", side, limit, qty, since, floor, ceiling)])
+        m.sync([LiveOrder(1, "HPG", side, limit, qty, since, floor, ceiling, exchange="HOSE")])
         got, low, high = [], None, None
         for t in ticks:
             low = t.price if low is None else min(low, t.price)
             high = t.price if high is None else max(high, t.price)
             got += m.on_trade("HPG", t.price, t.qty, t.at, volume=t.volume, low=low, high=high)
-        want = ref.replay_ticks(side, limit, qty, ticks, since=since, floor_k=floor, ceiling_k=ceiling)
+        res = ref.replay_order(side, limit, qty, ticks, since=since, floor_k=floor, ceiling_k=ceiling)
+        want = res.fills
+        assert (round(m.converted[1][0] * 1000) if 1 in m.converted else None) == res.limit_vnd, f"seed {seed}"
         assert [(f.fill.at, round(f.fill.price_k * 1000), f.fill.quantity) for f in got] == \
                [(f.at, f.price_vnd, f.quantity) for f in want], f"seed {seed}"
 
@@ -288,6 +307,28 @@ def test_compare_live_khong_lech_va_bat_duoc_khop_hai_lan():
     assert diffs and diffs[0].startswith("lần khớp:")                  # khớp gấp đôi so với lệnh khớp thật: bị bắt
     late = [dict(f, available_at=stamp("2026-11-23", "13:00")) for f in fills]
     assert any("mốc T+2" in d for d in ref.compare_live(order, late, ticks, None, **args)[0])
+
+
+def test_compare_live_lenh_mtl_doi_chieu_ca_gia_lo_va_phan_khop_sau_phien():
+    """L07 khớp 800 trong phiên tới 09:30:10 rồi luồng tick dừng; 200 còn lại job sau phiên khớp như LO ở 26,95."""
+    case = next(c for c in GOLD["live"] if c["id"] == "L07")
+    order = {"side": "buy", "kind": "MTL", "price": None, "quantity": 1000, "floor_price": 25.25, "ceiling_price": 28.95,
+             "session_date": "2026-11-23", "not_before": stamp("2026-11-23", "09:31"), "exchange": "HOSE", "limit_price": 26.95}
+
+    def row(at, price, qty):
+        value = round(price * 1000) * qty
+        return {"quantity": qty, "price": price, "value": value, "fee": ref.pct_of(value, 0.15), "tax": 0, "filled_at": at,
+                "available_at": stamp("2026-11-26", "13:00")}
+
+    t0 = stamp("2026-11-23", "09:30")
+    fills = [row(t0 + timedelta(seconds=5), 26.9, 500), row(t0 + timedelta(seconds=10), 26.95, 300),
+             row(stamp("2026-11-23", "09:31"), 26.95, 200)]
+    bars = minute_bars("2026-11-23", "09:31", [[26.9, 27.0, 26.85, 26.9, 5000]])
+    args = dict(placed_at=t0, live_until=t0 + timedelta(seconds=15), holidays=HOLIDAYS)
+    ticks = _ticks("2026-11-23", case["ticks"])
+    assert ref.compare_live(order, fills, ticks, bars, **args) == ([], [])
+    wrong = ref.compare_live({**order, "limit_price": 27.0}, fills, ticks, bars, **args)[0]
+    assert wrong == ["giá LO sau khi chuyển: lưu 27000, tính lại 26950"]
 
 
 def test_compare_live_chap_nhan_lenh_vao_so_cham_vai_giay():

@@ -28,7 +28,8 @@ def book(positions: list[dict], cash: int, debt: int = 0) -> dict:
 
 
 def order(sym: str, side: str, qty: int, filled: int = 0, price: float | None = 20.0):
-    return SimpleNamespace(symbol=sym, side=side, quantity=qty, filled=filled, remaining=qty - filled, price=price, ref_price=20.0)
+    return SimpleNamespace(symbol=sym, side=side, quantity=qty, filled=filled, remaining=qty - filled, price=price, limit=price,
+                           ref_price=20.0)
 
 
 def rows(p: dict) -> dict:

@@ -2573,7 +2573,7 @@ export interface DepthPriceLevel {
 // ------------------------------------------------------------------ Đầu tư giả lập (#85, /api/paper*)
 
 export type PaperSide = "buy" | "sell";
-export type PaperKind = "LO" | "ATO" | "ATC";
+export type PaperKind = "LO" | "MTL" | "ATO" | "ATC";
 export type PaperOrderStatus = "pending" | "filled" | "partial" | "expired" | "canceled";
 
 export interface PaperOrder {
@@ -2582,8 +2582,10 @@ export interface PaperOrder {
   exchange: string;
   side: PaperSide;
   kind: PaperKind;
-  /** Giá đặt, nghìn đồng; ATO, ATC là null */
+  /** Giá đặt, nghìn đồng; MTL, ATO, ATC là null */
   price: number | null;
+  /** Lệnh MTL đã gặp giá thị trường: phần còn lại chờ như lệnh LO ở giá này, nghìn đồng; chưa có hoặc loại khác là null */
+  limit_price: number | null;
   quantity: number;
   filled: number;
   remaining: number;
@@ -2823,6 +2825,9 @@ export interface PaperQuote {
   last_close: number | null;
   last_date: string | null;
   kinds: PaperKind[];
+  /** Vì sao lúc này sàn chưa nhận loại lệnh đang hỏi (chỉ MTL ngoài đợt khớp lệnh liên tục), nhận được là null;
+   *  chỉ có ở `/api/paper/quote` */
+  kind_issue?: string | null;
   /** Bậc bước giá của sàn [[giá từ, bước], ...], nghìn đồng (wyckoff/indicators/ticks.py) */
   tick_bands: [number, number][];
   /** Tỷ lệ cho vay Margin của mã (50 với rổ VN30, 0 là không được cấp margin) */

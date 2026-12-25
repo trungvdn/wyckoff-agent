@@ -1,8 +1,8 @@
 """Ảnh hưởng của một lệnh lên tài khoản giả lập trước khi đặt (docs/paper-trading.md#ảnh-hưởng-của-lệnh).
 
 Phiếu lệnh hiện "trước → sau": tỷ trọng, tiền khả dụng, giá vốn, giá hòa vốn, lãi lỗ dự kiến ở mức Chốt lỗ / Chốt lãi định
-đặt kèm. Chỉ là ước tính như thể lệnh khớp hết ở giá tính tiền (LO: giá đặt; mua ATO, ATC: giá trần; bán ATO, ATC: tham
-chiếu), không đổi cách kiểm tra hay khớp lệnh. Tiền là số nguyên đồng, giá là nghìn đồng.
+đặt kèm. Chỉ là ước tính như thể lệnh khớp hết ở giá tính tiền (LO: giá đặt; mua MTL, ATO, ATC: giá trần; bán MTL, ATO,
+ATC: tham chiếu), không đổi cách kiểm tra hay khớp lệnh. Tiền là số nguyên đồng, giá là nghìn đồng.
 """
 from __future__ import annotations
 

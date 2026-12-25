@@ -60,6 +60,52 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     expect(row.get_by_role("button", name="Hủy")).to_have_count(0)        # hủy ngay, hoặc chờ hủy sau phiên nếu đang trong phiên
 
 
+def test_lenh_mtl_khoa_o_gia_va_bao_gio_nhan_lenh_khong_xo_nut(page: Page, web_url: str, api_url: str) -> None:
+    """Lệnh thị trường MTL: ô Giá khóa, tiền tính theo giá trần; ngoài giờ nhận lệnh thì báo ở chân phiếu, nút Đặt lệnh
+    không dịch chỗ. `kind_issue` của báo giá được đặt cố định nên test không phụ thuộc giờ chạy."""
+    issue = "HOSE chỉ nhận lệnh MTL lúc 9:15–11:30 và 13:00–14:30. Đặt lại trong giờ này hoặc chọn LO."
+    state: dict[str, str | None] = {"issue": None}
+
+    def quote(route) -> None:
+        res = route.fetch(url=api_url + route.request.url[len(web_url):])      # route.fetch không qua bước chuyển cổng của context
+        assert res.ok
+        route.fulfill(response=res, json={**res.json(), "kind_issue": state["issue"]})
+
+    page.route(re.compile(r"/api/paper/quote/DEMO\?.*kind=MTL"), quote)
+    page.clock.install()
+    page.goto(PATH)
+    form = page.get_by_role("form", name="Đặt lệnh giả lập")
+    form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
+    form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
+    kinds = form.get_by_role("radiogroup", name="Loại lệnh")
+    expect(kinds.get_by_role("radio")).to_have_text(["LO", "MTL", "ATO", "ATC"])
+    expect(kinds.get_by_role("radio", name="MTL")).to_be_enabled()
+    submit = form.get_by_role("button", name="Đặt lệnh Mua")
+    before = submit.bounding_box()
+
+    kinds.get_by_role("radio", name="MTL").click()
+    price = form.get_by_label("Giá (nghìn đồng)")
+    expect(price).to_be_disabled()
+    expect(price).to_have_attribute("placeholder", "Thị trường")
+    form.get_by_label("Khối lượng (cổ phiếu)").fill("100")
+    expect(form).to_contain_text("theo giá trần")
+    expect(form).to_contain_text("khớp xong trả lại phần thừa")
+    assert submit.bounding_box() == before
+
+    state["issue"] = issue                                    # hết giờ nhận trong lúc phiếu đang mở: tự báo, rồi tự bỏ
+    page.clock.run_for(21_000)
+    expect(form).to_contain_text(issue)
+    expect(form.get_by_label("Khối lượng (cổ phiếu)")).to_have_value("100")       # chỉ lời báo đổi, ô đã nhập giữ nguyên
+    assert submit.bounding_box() == before
+    state["issue"] = None
+    page.clock.run_for(21_000)
+    expect(form).not_to_contain_text(issue)
+    assert submit.bounding_box() == before
+    submit.click()                                            # server kiểm tra theo giờ thật, ở đây chỉ xem cách ghi giá
+    expect(page.get_by_role("region", name="Xác nhận lệnh giả lập")).to_contain_text("Theo giá thị trường (MTL)")
+    expect(page.get_by_role("region", name="Xác nhận lệnh giả lập")).to_contain_text("theo giá trần")
+
+
 def test_them_va_xoa_quy_tac_ban_o_form_ban(page: Page) -> None:
     page.goto(PATH)
     form = page.get_by_role("form", name="Đặt lệnh giả lập")

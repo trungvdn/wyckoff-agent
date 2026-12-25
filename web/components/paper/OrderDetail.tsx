@@ -5,7 +5,7 @@
 import { Button } from "@/components/ui/Button";
 import { fmtBoardPrice, fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import type { PaperOrder } from "@/lib/types";
-import { SIDE } from "./labels";
+import { isConverted, orderPriceText, SIDE } from "./labels";
 import { FillDetail } from "./OrderRows";
 import { SideBadge, StatusBadge } from "./ui/Badges";
 import { DetailList, Drawer } from "./ui/Drawer";
@@ -35,7 +35,7 @@ export function OrderDetailDrawer({ order: o, onClose, onCancel, onModify, busy 
       <DetailList title="Thông tin lệnh" rows={[
         { label: "Mã · sàn", value: `${o.symbol} · ${o.exchange}` },
         { label: "Loại lệnh", value: o.kind },
-        { label: "Giá đặt", value: o.price == null ? o.kind : fmtBoardPrice(o.price) },
+        { label: isConverted(o) ? "Phần chưa khớp chờ như LO" : "Giá đặt", value: orderPriceText(o) },
         { label: "Khối lượng đặt", value: fmtInt(o.quantity) },
         { label: "Đã khớp", value: fmtInt(o.filled), tone: o.filled > 0 ? "text-pos" : "text-fg" },
         { label: "Còn lại", value: fmtInt(o.remaining) },

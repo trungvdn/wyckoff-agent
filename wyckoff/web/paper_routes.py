@@ -30,7 +30,7 @@ from wyckoff.paper.live import LiveMark, PaperLive
 from wyckoff.paper.margin import MarginState, daily_interest, marginable
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
-from wyckoff.paper.rules import OrderCheck, price_band, ratio_pct
+from wyckoff.paper.rules import OrderCheck, market_order_issue, price_band, ratio_pct
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import (MAX_RULES, _lock_of, AccountClosed, Balance, FillRow, ModifyError, NeedBars, Order,
                                  OrderNotFound, OrderRejected, PaperStore, QuoteUnavailable, State)
@@ -54,8 +54,8 @@ class PaperTradeNoteBody(BaseModel):
 class PaperOrderBody(BaseModel):
     symbol: str = Field(min_length=1, max_length=10)
     side: Literal["buy", "sell"]
-    kind: Literal["LO", "ATO", "ATC"] = "LO"
-    price: float | None = Field(default=None, gt=0, lt=10_000)      # nghìn đồng; ATO, ATC để trống
+    kind: Literal["LO", "MTL", "ATO", "ATC"] = "LO"
+    price: float | None = Field(default=None, gt=0, lt=10_000)      # nghìn đồng; MTL, ATO, ATC để trống
     quantity: int = Field(gt=0, le=MAX_QTY)
     tag: str | None = Field(default=None, max_length=32)     # lý do vào lệnh (wyckoff/paper/reasons.py), không bắt buộc
     margin: bool = False     # lệnh mua dùng Margin (tài khoản Tập luyện, mã được cấp margin)
@@ -316,7 +316,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         return int(raw)
 
     def live_on() -> bool:
-        """Lệnh LO của người đang đăng nhập được khớp trong phiên (phiên chơi thử vẫn khớp sau phiên)."""
+        """Lệnh LO, MTL của người đang đăng nhập được khớp trong phiên (phiên chơi thử vẫn khớp sau phiên)."""
         return live() is not None and not current_user().startswith("trial:")
 
     def covers(o: Order) -> bool:
@@ -449,9 +449,11 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                            "reason_tags": tag_catalog()}}
 
     @r.get("/api/paper/quote/{symbol}")
-    def paper_quote(symbol: str, kind: Literal["LO", "ATO", "ATC"] = "LO") -> dict[str, Any]:
+    def paper_quote(symbol: str, kind: Literal["LO", "MTL", "ATO", "ATC"] = "LO") -> dict[str, Any]:
+        """`kind_issue`: vì sao lúc này sàn chưa nhận loại lệnh đang chọn (chỉ MTL ngoài đợt khớp liên tục), để phiếu báo sớm."""
         q = get_quote(clean_symbol(symbol), kind)
-        return {**_quote_dict(q), "margin_ratio_pct": margin_ratio(q.symbol)}
+        issue = market_order_issue(clock(), q.exchange, holidays) if kind == "MTL" and kind in q.kinds else None
+        return {**_quote_dict(q), "margin_ratio_pct": margin_ratio(q.symbol), "kind_issue": issue}
 
     @r.post("/api/paper/orders/check")
     def paper_check(body: PaperCheckBody, account: str | None = None) -> dict[str, Any]:
@@ -990,8 +992,8 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         pos = bal.positions.get(sym)
         fills = [{"session_date": f.session_date, "side": f.side, "price": f.price, "quantity": f.quantity,
                   "filled_at": f.filled_at} for f in mine.fills() if f.symbol == sym]
-        pending = [{"id": o.id, "side": o.side, "kind": o.kind, "price": o.price, "quantity": o.remaining}
-                   for o in mine.orders(limit=200) if o.symbol == sym and o.status == "pending" and o.price]
+        pending = [{"id": o.id, "side": o.side, "kind": o.kind, "price": o.limit, "quantity": o.remaining}
+                   for o in mine.orders(limit=200) if o.symbol == sym and o.status == "pending" and o.limit]
         try:
             q: dict[str, Any] | None = _quote_dict(quote(sym, "LO", now, closes=closes, secdef=secdef(),
                                                           holidays=holidays))

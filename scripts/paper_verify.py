@@ -34,7 +34,7 @@ OUT_ROOT = Path("/data/output") if Path("/data/output").is_dir() and os.access("
 from wyckoff.alerts import load_env_file  # noqa: E402
 
 ORDER_COLS = ("id, symbol, exchange, side, kind, price, quantity, filled, status, reason, floor_price, ceiling_price, "
-              "session_date, not_before, placed_at, canceled_at, replaces, live_until")
+              "session_date, not_before, placed_at, canceled_at, replaces, live_until, limit_price")
 SKIP = {"modified": "đã sửa hoặc là lệnh sửa", "canceled": "người dùng hủy", "live": "có khớp trong phiên",
         "no_data": "hết hạn vì thiếu dữ liệu", "no_bars": "không có nến phút để đối chiếu",
         "no_ticks": "không có lệnh khớp đã lưu của mã đó", "catch_up": "có lần khớp bù bằng nến phút lúc vào sổ trễ (không so được theo tick)",

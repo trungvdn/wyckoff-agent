@@ -20,7 +20,7 @@ import type { PaperCheck, PaperImpact, PaperKind, PaperOrderInput, PaperOverview
 import { LOT, borrowPart, cashNeeded, estimateOrder, quickQty, roundToTick, stepPrice, stepQty } from "./estimate";
 import { ExitPresets, NO_PRESET, presetText, type ExitPreset } from "./ExitPresets";
 import { Term } from "./glossary";
-import { pnlTone } from "./labels";
+import { noPriceBasis, noPriceText, pnlTone } from "./labels";
 import { LoadError } from "./LoadError";
 import type { DraftStore } from "./orderDraft";
 import { Toast, type ToastMessage } from "@/components/ui/Toast";
@@ -31,6 +31,7 @@ import { PriceBand } from "./PriceBand";
 
 const KINDS: { id: PaperKind; hint: string }[] = [
   { id: "LO", hint: "Lệnh giới hạn: khớp ở giá đặt hoặc tốt hơn" },
+  { id: "MTL", hint: "Lệnh thị trường (trước gọi là MP): khớp theo giá đang giao dịch, phần chưa khớp chờ như lệnh LO" },
   { id: "ATO", hint: "Lệnh khớp theo giá mở cửa" },
   { id: "ATC", hint: "Lệnh khớp theo giá đóng cửa" },
 ];
@@ -42,6 +43,8 @@ const QUICK_PCTS = [25, 50, 75, 100] as const;
 
 /** Chờ người dùng ngừng gõ, kéo rồi mới hỏi server ảnh hưởng của lệnh */
 const IMPACT_MS = 300;
+/** Hỏi lại báo giá khi đang chọn MTL, để lời báo giờ nhận lệnh theo kịp đồng hồ */
+const MTL_REFRESH_MS = 20_000;
 
 const FIELD = "flex h-[38px] min-w-0 items-stretch overflow-hidden rounded-md border bg-sunken focus-within:border-pos short:h-[34px] max-wide:h-11";
 const STEP_BTN = "w-9 flex-none cursor-pointer text-base text-fg-2 transition-colors hover:bg-raised hover:text-fg disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent max-wide:w-11";
@@ -49,7 +52,7 @@ const FIX_BTN = "flex-none cursor-pointer rounded border border-neg px-1.5 leadi
 const SEG = "h-full flex-1 cursor-pointer rounded px-2 text-xs font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
 /** Phần của tài khoản mà form dùng; trang giữ nguyên tham chiếu khi các số này không đổi (form không vẽ lại theo giá). */
-export type TicketAccount = Pick<PaperOverview, "available_cash" | "config"> & {
+export type TicketAccount = Pick<PaperOverview, "available_cash" | "config" | "live_matching"> & {
   margin: Pick<PaperOverview["margin"], "allowed" | "power_marginable">;
   positions: Pick<PaperOverview["positions"][number], "symbol" | "available" | "pending">[];
 };
@@ -165,6 +168,22 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
       });
     return () => ctrl.abort();
   }, [symbol, kind, quoteCache, quoteAttempt]);
+  // MTL: lời báo giờ nhận lệnh đổi theo đồng hồ của server nên hỏi lại định kỳ và khi mở bước xem lại; lỗi mạng thì giữ
+  // báo giá đang có, không xóa Tham chiếu / Trần / Sàn
+  useEffect(() => {
+    if (kind !== "MTL" || !SYMBOL_RE.test(symbol)) return;
+    const ctrl = new AbortController();
+    const refresh = () => {
+      if (document.hidden) return;
+      getPaperQuote(symbol, "MTL", ctrl.signal).then((q) => {
+        quoteCache.set(`${symbol}|MTL`, q);
+        setQuoted({ key: `${symbol}|MTL`, quote: q, error: null });
+      }).catch(() => {});
+    };
+    if (confirming) refresh();
+    const timer = setInterval(refresh, MTL_REFRESH_MS);
+    return () => { clearInterval(timer); ctrl.abort(); };
+  }, [symbol, kind, quoteCache, confirming]);
   const held = account.positions.map((p) => p.symbol).join(",");
   const firstQuoteDone = quoted != null;
   useEffect(() => {
@@ -213,7 +232,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
   };
 
   // Tổng tiền dự kiến phía trên nút Kiểm tra lệnh: cùng công thức phí, thuế của server (estimate.ts); tiền phong tỏa thật
-  // do server tính khi kiểm tra. Mua ATO, ATC tính theo giá trần như tiền phong tỏa, bán ATO, ATC theo tham chiếu.
+  // do server tính khi kiểm tra. Mua MTL, ATO, ATC tính theo giá trần như tiền phong tỏa, bán thì theo tham chiếu.
   const priceK = kind === "LO" ? parsePrice(price) : null;
   const qtyN = Number(qty.replace(/\./g, ""));
   const qtyOk = Number.isInteger(qtyN) && qtyN > 0;
@@ -362,7 +381,9 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
         }
       }
       setPreset(NO_PRESET);
-      setToast((t) => ({ id: (t?.id ?? 0) + 1, text: `Đã nhận lệnh ${side === "buy" ? "mua" : "bán"} ${fmtInt(o.quantity)} ${o.symbol}, khớp sau phiên ${fmtDate(o.session_date)}.${saved}` }));
+      // Khớp trong phiên đang bật thì LO, MTL khớp ngay theo lệnh khớp thật; ATO, ATC khớp sau phiên (phiên chơi thử thì API trả `live_matching` false)
+      const live = account.live_matching && (kind === "LO" || kind === "MTL");
+      setToast((t) => ({ id: (t?.id ?? 0) + 1, text: `Đã nhận lệnh ${side === "buy" ? "mua" : "bán"} ${fmtInt(o.quantity)} ${o.symbol}, ${live ? "áp dụng" : "khớp sau"} phiên ${fmtDate(o.session_date)}.${saved}` }));
       onPlaced();
       if (!ruleError) onClose();     // điện thoại: thu phiếu lại để thấy biểu đồ và lệnh vừa đặt
     } catch (err) {
@@ -448,7 +469,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
             <input id={`${fieldId}-price`} aria-label="Giá (nghìn đồng)" inputMode="decimal" autoComplete="off"
               className="w-full min-w-0 bg-transparent text-center font-mono text-[15px] font-semibold text-fg tabular-nums outline-none placeholder:font-normal placeholder:text-muted"
               value={kind === "LO" ? price : ""} disabled={kind !== "LO"} aria-invalid={band || tickOff ? true : undefined} aria-describedby={`${fieldId}-status`}
-              placeholder={kind !== "LO" ? `Theo giá ${kind}` : suggest != null ? fmtBoardPrice(suggest) : ""} onChange={(e) => setPrice(e.target.value)}
+              placeholder={kind !== "LO" ? noPriceText(kind) : suggest != null ? fmtBoardPrice(suggest) : ""} onChange={(e) => setPrice(e.target.value)}
               onKeyDown={(e) => { if (canStepPrice && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); stepPriceBy(e.key === "ArrowUp" ? 1 : -1); } }} />
             <button type="button" aria-label="Tăng một bước giá" disabled={!canStepPrice} onClick={() => stepPriceBy(1)} className={STEP_BTN}>+</button>
           </div>
@@ -513,7 +534,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
 
         {/* Tóm tắt luôn đủ dòng, chưa nhập thì "—": gõ, đổi mã hay đổi nguồn vốn không làm phiếu cao lên hay thấp xuống */}
         <dl aria-label="Tổng tiền dự kiến" className="m-0 flex flex-col gap-1 border-t border-line pt-2.5 short:gap-0.5 short:pt-1.5">
-          <Row k="Giá trị lệnh" note={est && kind !== "LO" ? (side === "buy" ? "theo giá trần" : "theo tham chiếu") : undefined}>{est ? fmtMoney(est.value) : "—"}</Row>
+          <Row k="Giá trị lệnh" note={est && kind !== "LO" ? noPriceBasis(side) : undefined}>{est ? fmtMoney(est.value) : "—"}</Row>
           <Row k={side === "buy" ? `Phí (${fmtRate(account.config.fee_pct)})` : `Phí (${fmtRate(account.config.fee_pct)}) và thuế (${fmtRate(account.config.sell_tax_pct)})`}>{est ? fmtMoney(est.fee + est.tax) : "—"}</Row>
           {side === "buy" && marginAllowed && <Row k={`Vay Margin${shownMarginPct > 0 ? ` (${fmtRate(shownMarginPct)})` : ""}`} tone={borrow > 0 ? "text-ref" : undefined}>{est ? fmtMoney(borrow) : "—"}</Row>}
           <Row k={side === "buy" ? "Tiền mặt cần có" : "Tiền nhận về"} strong>{est ? fmtMoney(side === "buy" ? cashUse : est.total) : "—"}</Row>
@@ -529,7 +550,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
           ) : (
             <>
               <Row k="Lãi lỗ chốt dự kiến" dim={impactStale} tone={impact ? pnlTone(impact.realized_vnd) : undefined}>{impact?.realized_vnd == null ? "—" : fmtPnl(impact.realized_vnd, impact.realized_pct)}</Row>
-              <Row k="Khả dụng sau khi bán">{est && !overSell ? `${fmtInt((pos?.available ?? 0) - qtyN)} cp` : "—"}</Row>
+              <Row k="Khả dụng sau khi bán">{est && !overSell && !noShares ? `${fmtInt((pos?.available ?? 0) - qtyN)} cp` : "—"}</Row>
             </>
           )}
         </dl>
@@ -573,7 +594,9 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
                 {maxQty > 0 && <button type="button" onClick={fillMax} className={FIX_BTN}>Đặt {fmtInt(maxQty)} cp</button>}
               </p>
             )
+            : kind === "MTL" && shownQuote?.kind_issue ? <p title={shownQuote.kind_issue} className="m-0 line-clamp-2 text-notice-warn">{shownQuote.kind_issue}</p>
             : trial ? <p className="m-0 text-muted">Chơi thử khớp sau phiên (từ 15:10). <Link href="/dang-ky" className="font-semibold text-pos underline underline-offset-2">Đăng ký</Link> để khớp trong phiên.</p>
+            : kind === "MTL" && side === "buy" ? <p className="m-0 text-muted">Tạm giữ tiền theo giá trần, khớp xong trả lại phần thừa. Tiền ảo, không gửi lên sàn.</p>
             : <p className="m-0 text-muted">{quote ? `Áp dụng phiên ${fmtDate(quote.session_day)}. Tiền ảo, không gửi lên sàn.` : "Tiền ảo, không gửi lên sàn."}</p>}
         </div>
         <Button type="submit" variant={side === "sell" ? "danger" : "primary"} disabled={busy || blocked}
@@ -630,7 +653,7 @@ function OrderReview({ ref, check, side, kind, symbol, qty, priceK, est, preset,
       <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3 text-xs">
         <div className={cx("rounded-md border-l-[3px] px-3 py-2.5", buy ? "border-pos bg-pos-soft" : "border-neg bg-neg-soft")}>
           <p className="m-0 text-base font-semibold text-fg"><span className={buy ? "text-pos" : "text-neg"}>{buy ? "Mua" : "Bán"}</span> <span className="tabular-nums">{fmtInt(qty)}</span> {symbol}</p>
-          <p className="m-0 mt-0.5 text-[13px] text-fg-2">{kind === "LO" && priceK != null ? <>Giá đặt <span className="font-mono tabular-nums">{fmtBoardPrice(priceK)}</span> (LO)</> : `Theo giá ${kind}`}, phiên <span className="tabular-nums">{fmtDate(check.quote.session_day)}</span></p>
+          <p className="m-0 mt-0.5 text-[13px] text-fg-2">{kind === "LO" && priceK != null ? <>Giá đặt <span className="font-mono tabular-nums">{fmtBoardPrice(priceK)}</span> (LO)</> : kind === "MTL" ? "Theo giá thị trường (MTL)" : noPriceText(kind)}, phiên <span className="tabular-nums">{fmtDate(check.quote.session_day)}</span></p>
         </div>
         {/* Không đạt: nêu đủ từng tiêu chí; đạt hết: một dòng */}
         {!check.ok ? (
@@ -649,14 +672,14 @@ function OrderReview({ ref, check, side, kind, symbol, qty, priceK, est, preset,
           <p className="m-0 flex items-center gap-1.5 text-fg-2"><Check aria-hidden="true" className="size-4 flex-none text-pos" /> Đạt cả {fmtInt(check.checks.length)} tiêu chí kiểm tra lệnh.</p>
         )}
         <dl className="m-0 flex flex-col gap-1">
-          <Row k="Giá trị lệnh">{est ? fmtMoney(est.value) : "—"}</Row>
+          <Row k="Giá trị lệnh" note={est && kind !== "LO" ? noPriceBasis(side) : undefined}>{est ? fmtMoney(est.value) : "—"}</Row>
           <Row k={buy ? `Phí (${fmtRate(feePct)})` : "Phí và thuế"}>{est ? fmtMoney(est.fee + est.tax) : "—"}</Row>
           {buy && check.margin_vnd > 0 && <Row k="Vay Margin" tone="text-ref">{fmtMoney(check.margin_vnd)}</Row>}
           <Row k={buy ? "Phong tỏa tới khi khớp" : "Tiền nhận về dự kiến"} strong>{buy ? fmtMoney(check.lock_vnd) : est ? fmtMoney(est.total) : "—"}</Row>
         </dl>
         {x && (
           <table className="w-full border-collapse">
-            <caption className="pb-1 text-left text-[13px] font-semibold text-fg">Nếu lệnh khớp hết</caption>
+            <caption className="pb-1 text-left text-[13px] font-semibold text-fg">Nếu lệnh khớp hết{kind !== "LO" && ` ${noPriceBasis(side)}`}</caption>
             <thead><tr className="text-muted">
               <th scope="col" className="py-1 text-left font-medium"><span className="sr-only">Chỉ tiêu</span></th>
               <th scope="col" className="py-1 text-right font-medium">Trước</th><th scope="col" className="py-1 text-right font-medium">Sau</th>

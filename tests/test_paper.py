@@ -5,10 +5,11 @@ from datetime import date, datetime, time, timedelta
 
 import pytest
 
-from wyckoff.paper.calendar import (TZ, add_trading_days, kind_supported, load_holidays, next_trading_day,
+from wyckoff.paper.calendar import (TZ, add_trading_days, in_continuous, kind_supported, load_holidays, next_trading_day,
                                     session_for, settle_at)
 from wyckoff.paper.matching import MinuteBar, OrderSpec, match_order
-from wyckoff.paper.rules import buy_lock_vnd, check_order, pct_of, price_band, ratio_pct, sell_proceeds_vnd
+from wyckoff.paper.rules import (buy_lock_vnd, check_order, market_limit, market_order_issue, pct_of, price_band, ratio_pct,
+                                 sell_proceeds_vnd)
 from wyckoff.paper.settings import PaperConfig, load_paper_config
 
 CFG = PaperConfig()
@@ -65,6 +66,45 @@ def test_phien_ap_dung_cua_lenh(placed, exchange, kind, day, not_before):
 def test_loai_lenh_theo_san():
     assert kind_supported("ATO", "HOSE") and not kind_supported("ATO", "HNX") and not kind_supported("ATO", "UPCOM")
     assert kind_supported("ATC", "HNX") and not kind_supported("ATC", "UPCOM")
+    assert kind_supported("MTL", "HOSE") and kind_supported("MTL", "HNX") and not kind_supported("MTL", "UPCOM")
+
+
+@pytest.mark.parametrize("day, hm, exchange, want", [
+    ("2026-11-23", (9, 14, 59), "HOSE", False), ("2026-11-23", (9, 15), "HOSE", True),      # hết đợt ATO
+    ("2026-11-23", (8, 59, 59), "HNX", False), ("2026-11-23", (9, 0), "HNX", True),         # HNX không có ATO
+    ("2026-11-23", (11, 29, 59), "HOSE", True), ("2026-11-23", (11, 30), "HOSE", False),    # nghỉ trưa
+    ("2026-11-23", (12, 59, 59), "HNX", False), ("2026-11-23", (13, 0), "HNX", True),
+    ("2026-11-23", (14, 29, 59), "HOSE", True), ("2026-11-23", (14, 30), "HOSE", False),    # sang đợt ATC
+    ("2026-11-24", (10, 0), "HOSE", False), ("2026-11-21", (10, 0), "HNX", False),          # ngày nghỉ, thứ Bảy
+    ("2026-11-23", (10, 0), "UPCOM", False),
+])
+def test_gio_nhan_lenh_thi_truong(day, hm, exchange, want):
+    now = at(day, *hm)
+    assert in_continuous(now, exchange, HOLIDAYS) is want
+    assert (market_order_issue(now, exchange, HOLIDAYS) is None) is want
+
+
+def test_bao_gio_nhan_lenh_thi_truong_theo_san():
+    assert "HOSE chỉ nhận lệnh MTL lúc 9:15–11:30 và 13:00–14:30." in market_order_issue(at("2026-11-23", 12, 0), "HOSE", HOLIDAYS)
+    assert "HNX chỉ nhận lệnh MTL lúc 9:00–11:30 và 13:00–14:30." in market_order_issue(at("2026-11-23", 12, 0), "HNX", HOLIDAYS)
+
+
+@pytest.mark.parametrize("side, last, exchange, want", [
+    ("buy", 27.0, "HOSE", 27.05), ("sell", 27.0, "HOSE", 26.95),
+    ("buy", 9.99, "HOSE", 10.0), ("sell", 10.0, "HOSE", 9.99),        # qua mốc 10.000 đ: bước 10 đ ở dưới, 50 đ ở trên
+    ("buy", 10.0, "HOSE", 10.05), ("buy", 49.95, "HOSE", 50.0),
+    ("buy", 50.0, "HOSE", 50.1), ("sell", 50.0, "HOSE", 49.95),       # qua mốc 50.000 đ: bước 50 đ ở dưới, 100 đ ở trên
+    ("buy", 19.9, "HNX", 20.0), ("sell", 9.9, "HNX", 9.8),
+])
+def test_gia_lo_cua_phan_con_lai_cach_gia_khop_mot_buoc_gia(side, last, exchange, want):
+    from wyckoff.paper import reference as ref
+    assert market_limit(side, last, exchange, floor_k=0.01, ceiling_k=1_000) == want
+    assert ref.after_market(side, ref.vnd(last), exchange, 10, 1_000_000) == ref.vnd(want)
+
+
+def test_gia_lo_cua_phan_con_lai_khong_vuot_tran_san():
+    assert market_limit("buy", 28.95, "HOSE", floor_k=25.25, ceiling_k=28.95) == 28.95
+    assert market_limit("sell", 25.25, "HOSE", floor_k=25.25, ceiling_k=28.95) == 25.25
 
 
 # ------------------------------------------------------------------ kiểm tra lệnh
@@ -100,6 +140,7 @@ def test_ty_le_lai_lo():
     ({"cash": 1_000_000}, "power"),
     ({"open_orders": 50}, "open"),
     ({"kind": "ATO", "exchange": "UPCOM", "price_k": None}, "kind"),
+    ({"kind": "MTL", "exchange": "UPCOM", "price_k": None}, "kind"),
 ])
 def test_lenh_sai_bao_dung_dong_kiem_tra(kw, failed):
     r = check_order("buy", kw.get("kind", "LO"), kw.get("price_k", 27.0), kw.get("qty", 500),
@@ -197,3 +238,49 @@ def test_huy_lenh_chi_giu_phan_khop_truoc_luc_huy():
 def test_khong_co_nen_thi_bao_thieu_du_lieu():
     r = match_order(lo("buy", 27.0, 500, at("2026-11-23", 9, 15)), [], cfg=CFG, **BAND)
     assert r.reason == "no_data" and r.remaining == 500
+
+
+# ------------------------------------------------------------------ lệnh thị trường MTL
+
+def _mtl(side="buy", qty=1_000, not_before=(10, 0), **kw) -> OrderSpec:
+    return OrderSpec(side, "MTL", None, qty, at("2026-11-23", *not_before), exchange="HOSE", **kw)
+
+
+def _day(*rows, start=(10, 0)) -> list[MinuteBar]:
+    t0 = at("2026-11-23", *start)
+    return [MinuteBar(t0 + timedelta(minutes=i), *r) for i, r in enumerate(rows)]
+
+
+def test_mtl_khong_khop_nho_gia_truoc_luc_dat():
+    day = _day((26.0, 26.0, 26.0, 26.0, 90_000), (27.0, 27.1, 27.0, 27.0, 50_000))
+    r = match_order(_mtl(not_before=(10, 1)), day, cfg=CFG, **BAND)
+    assert [(f.at, f.price_k, f.quantity) for f in r.fills] == [(at("2026-11-23", 10, 1), 27.0, 1_000)]
+    assert r.limit_k == 27.05
+    # Bỏ hẳn nến trước lúc đặt, hay thêm nến về sau, không làm đổi lần khớp đã có
+    assert match_order(_mtl(not_before=(10, 1)), day[1:], cfg=CFG, **BAND) == r
+    later = match_order(_mtl(not_before=(10, 1)), [*day, *_day((20, 20, 20, 20, 9), start=(10, 2))], cfg=CFG, **BAND)
+    assert later == r
+
+
+def test_mtl_gia_chay_xa_thi_phan_con_lai_nam_cho_nhu_lo():
+    day = _day((27.0, 27.0, 27.0, 27.0, 5_000), (27.5, 27.6, 27.4, 27.5, 90_000), (27.1, 27.1, 27.0, 27.0, 2_000))
+    r = match_order(_mtl(), day, cfg=CFG, **BAND)
+    assert [(f.price_k, f.quantity) for f in r.fills] == [(27.0, 500), (27.05, 200)] and r.remaining == 300
+
+
+def test_mtl_ban_doi_xung_va_huy_giua_chung():
+    day = _day((27.0, 27.0, 27.0, 27.0, 5_000), (26.95, 27.0, 26.95, 27.0, 5_000))
+    r = match_order(_mtl("sell"), day, cfg=CFG, **BAND)
+    assert [(f.price_k, f.quantity) for f in r.fills] == [(27.0, 500), (26.95, 500)] and r.limit_k == 26.95
+    cut = match_order(_mtl("sell", cancel_at=at("2026-11-23", 10, 1)), day, cfg=CFG, **BAND)
+    assert [(f.price_k, f.quantity) for f in cut.fills] == [(27.0, 500)]
+
+
+def test_mtl_khong_co_nen_nao_sau_luc_dat_thi_chua_co_gia():
+    r = match_order(_mtl(), [], cfg=CFG, **BAND)
+    assert (r.fills, r.remaining, r.limit_k) == ([], 1_000, None)
+
+
+def test_mtl_thieu_san_thi_bao_loi():
+    with pytest.raises(ValueError, match="cần sàn"):
+        match_order(OrderSpec("buy", "MTL", None, 100, at("2026-11-23", 10, 0)), _day((27, 27, 27, 27, 9_000)), cfg=CFG, **BAND)

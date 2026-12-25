@@ -211,6 +211,10 @@ def test_gioi_han_ty_trong_mot_ma(contests, leagues):
     assert acc.check_modify(o.id, 27.0, 1_100, t).ok                            # sửa lệnh: thay lệnh cũ
     assert not acc.check_modify(o.id, 27.0, 1_200, t).ok
     assert acc.check("HPG", "HOSE", "sell", "LO", 27.0, 100, ref_k=27.0, now=t).checks[-1]["name"] != "weight"
+    live = at(D1, 10)                                                           # MTL tính theo giá trần 107,0
+    assert acc.check("FPT", "HOSE", "buy", "MTL", None, 200, ref_k=100.0, now=live).ok      # 21.400.000 đ
+    over = acc.check("FPT", "HOSE", "buy", "MTL", None, 300, ref_k=100.0, now=live)         # 32.100.000 đ
+    assert not over.ok and "tính theo giá trần" in over.checks[-1]["detail"]
     free = _league(leagues, name="Nhóm không giới hạn", max_weight_pct=None)
     assert contests.account_store(free.code, "lan").check("HPG", "HOSE", "buy", "LO", 27.0, 3_000, ref_k=27.0,
                                                           now=t).ok

@@ -66,7 +66,7 @@ export const PaperAccountStrip = memo(function PaperAccountStrip({ d, account, d
           <HelpTip term="Tài khoản giả lập" float>
             Đây không phải tài khoản chứng khoán thật.{" "}
             {d.live_matching
-              ? "Lệnh LO khớp ngay trong phiên theo từng lệnh khớp thật từ lúc đặt; ATO, ATC khớp sau phiên. "
+              ? "Lệnh LO, MTL khớp ngay trong phiên theo từng lệnh khớp thật từ lúc đặt; ATO, ATC khớp sau phiên. "
               : "Lệnh khớp sau phiên theo giá khớp thật từng phút từ lúc đặt. "}
             {settle} Không lệnh nào gửi lên sàn.
           </HelpTip>

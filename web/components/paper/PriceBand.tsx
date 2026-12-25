@@ -55,7 +55,7 @@ export const PriceBand = memo(function PriceBand({ quote, stale, price, fallback
   price: number | null;
   /** Chưa nhập giá thì tay kéo đứng mờ ở mức này */
   fallback: number | null;
-  /** Lệnh ATO, ATC: không đặt giá */
+  /** Lệnh MTL, ATO, ATC: không đặt giá */
   locked: boolean;
   onPick: Pick;
 }) {

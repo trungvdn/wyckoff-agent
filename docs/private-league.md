@@ -9,7 +9,7 @@ Mục tiêu: người dùng tự mở một giải nhỏ cho nhóm bạn (lớp 
 | Đề xuất ban đầu | Đánh giá | Đề xuất chỉnh |
 |---|---|---|
 | Hai thể thức: Lợi nhuận và Wyckoff & Kỷ luật | Giữ | Thể thức 2 đổi công thức điểm (mục [Mamola Score](#mamola-score)) |
-| Khớp lệnh realtime, HOSE, HNX, UPCoM, phí 0,15%, thuế 0,1%, "T+2.5" | Giữ, sửa chữ | Dùng nguyên bộ khớp của #85: lệnh LO khớp trong phiên khi bật `WYCKOFF_PAPER_LIVE`, ATO/ATC sau phiên; HNX, UPCoM chỉ các mã đủ thanh khoản có trong `cache/`. Ghi "T+2, cổ phiếu và tiền về 13:00" như `config/paper.yaml`, không ghi T+2.5 |
+| Khớp lệnh realtime, HOSE, HNX, UPCoM, phí 0,15%, thuế 0,1%, "T+2.5" | Giữ, sửa chữ | Dùng nguyên bộ khớp của #85: lệnh LO, MTL khớp trong phiên khi bật `WYCKOFF_PAPER_LIVE`, ATO/ATC sau phiên; HNX, UPCoM chỉ các mã đủ thanh khoản có trong `cache/`. Ghi "T+2, cổ phiếu và tiền về 13:00" như `config/paper.yaml`, không ghi T+2.5 |
 | Phạt "gồng lỗ quá -10% không cắt lỗ" | Bỏ | Mâu thuẫn nguyên tắc "quyết định bán thuộc về người dùng" và kết quả #14 (cắt lỗ cố định chưa vượt giữ tiếp). Thay bằng tuân thủ **quy tắc bán do chính người chơi đặt** |
 | Thưởng điểm khi gắn lý do vào lệnh (20%) | Đổi | Chọn nhãn cho mọi lệnh là lấy đủ điểm, không đo gì. Lý do vào lệnh hiện là dữ liệu riêng, "không vào bảng giải" (`wyckoff/paper/reasons.py`). Chuyển thành huy hiệu, không vào điểm |
 | Phạt mua quá 30% vốn một mã | Giữ một cách | Chủ giải chọn: chặn cứng ở OMS (`max_symbol_weight`, #86 đã thiết kế, chưa làm) **hoặc** trừ điểm; không làm cả hai |
@@ -252,7 +252,7 @@ Ngày 05/12/2026, nhánh `feat/102-giai-nhom`. Chưa có route, giao diện, x�
 - Người không phải thành viên, mã giải hay mã mời sai đều nhận `LeagueNotFound` cùng một câu, để không đoán được giải có tồn tại.
 - Mã mời: 6 ký tự trong bảng 31 ký tự (bỏ 0, O, 1, I, L), `normalize_code` nhận chữ thường, khoảng trắng, có hoặc không `MML-`.
 - Giới hạn mỗi người (`ContestConfig`): `league_max_joined` 5 giải đang tham gia (cả giải tháng), `league_max_owned` 2 giải tự tạo chưa kết thúc. Bắt đầu sớm nhất phiên giao dịch sau hôm nay, chọn được trong 14 ngày; vào muộn tới hết 25% số phiên (ít nhất 1 phiên).
-- **Tỷ trọng một mã ở OMS:** `PaperStore(max_weight_pct=...)`, dòng kiểm tra `weight` ("Tỷ trọng một mã", `weight_check` ở `wyckoff/paper/rules.py`) cho lệnh mua và sửa lệnh mua. Giá trị mã sau lệnh = (đang giữ + lệnh mua chờ cùng mã + lệnh này) × giá đặt (ATO, ATC: giá tham chiếu); tổng tài sản = tiền mặt + cổ phiếu − dư nợ, mã khác tính theo giá đóng cửa gần nhất nếu store có `prices`, không thì giá vốn (bước 3 đã nối: giá đóng cửa gần nhất trong `cache/`). Giải tháng và tài khoản Tập luyện không giới hạn.
+- **Tỷ trọng một mã ở OMS:** `PaperStore(max_weight_pct=...)`, dòng kiểm tra `weight` ("Tỷ trọng một mã", `weight_check` ở `wyckoff/paper/rules.py`) cho lệnh mua và sửa lệnh mua. Giá trị mã sau lệnh = (đang giữ + lệnh mua chờ cùng mã + lệnh này) × giá đặt (ATO, ATC: giá tham chiếu; MTL: giá trần, vì người đặt thấy trước giá thị trường); tổng tài sản = tiền mặt + cổ phiếu − dư nợ, mã khác tính theo giá đóng cửa gần nhất nếu store có `prices`, không thì giá vốn (bước 3 đã nối: giá đóng cửa gần nhất trong `cache/`). Giải tháng và tài khoản Tập luyện không giới hạn.
 - Test: `tests/test_leagues.py` (25 test).
 
 ## Đã làm bước 2

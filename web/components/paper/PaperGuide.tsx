@@ -138,10 +138,14 @@ function buildSections(n: GuideNumbers | null): Section[] {
     icon: ArrowLeftRight,
     intro: "Lệnh giả lập đi qua cùng các kiểm tra như sàn thật, rồi khớp theo giá khớp thật của thị trường từ lúc bạn đặt.",
     steps: [
-      { title: "Chọn loại lệnh", body: "LO (giới hạn) dùng mọi sàn. ATO chỉ có ở HOSE, ATC ở HOSE và HNX; UPCOM không có ATO, ATC." },
+      { title: "Chọn loại lệnh", body: "LO (giới hạn) dùng mọi sàn. MTL (lệnh thị trường, trước gọi là MP) có ở HOSE và HNX, chỉ nhận trong đợt khớp lệnh liên tục tới 14:30, trừ nghỉ trưa. ATO chỉ có ở HOSE, ATC ở HOSE và HNX; UPCOM chỉ có LO." },
       {
         title: "Nhập giá đúng bước giá",
         body: "Giá nhập theo nghìn đồng và phải đúng bước giá của sàn. Giá sai bước hoặc ngoài trần sàn thì form báo ngay trên nút Đặt lệnh.",
+      },
+      {
+        title: "Lệnh thị trường MTL",
+        body: "Không nhập giá: lệnh khớp theo giá thị trường đầu tiên sau lúc đặt. Phần chưa khớp chờ như lệnh LO, cao hơn (mua) hoặc thấp hơn (bán) giá đó một bước giá. Lệnh mua tạm giữ tiền theo giá trần, khớp xong phần thừa được trả lại. Muốn đổi thì hủy rồi đặt lại.",
       },
       { title: "Khối lượng lô 100", body: "Khối lượng là bội số của 100 cổ phiếu. Phiếu lệnh hiện giá trị lệnh, phí, tỷ trọng của mã sau khi mua và tiền lỗ nếu chốt ở mức bạn chọn." },
       {
