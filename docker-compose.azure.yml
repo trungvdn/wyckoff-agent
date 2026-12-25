@@ -75,6 +75,9 @@ services:
       WYCKOFF_COURSE_SLIDES_DIR: /data/course/slides
       WYCKOFF_INTRO_DIR: /data/course/intro    # khóa Nhập môn chứng khoán (#92), slide, quiz ở slides/nhap-mon
       WYCKOFF_FUNDAMENTAL_DIR: /data/course/fundamental    # khóa Phân tích cơ bản doanh nghiệp, quiz ở slides/co-ban
+      # Video bài học trên R2: hai giá trị không bí mật trong .env, khóa đọc từ secrets bên dưới. Để trống thì trả mp4 từ đĩa
+      WYCKOFF_R2_ACCOUNT_ID: ${WYCKOFF_R2_ACCOUNT_ID:-}
+      WYCKOFF_R2_BUCKET: ${WYCKOFF_R2_BUCKET:-}
       # Lễ trao giải (#86): nhạc admin chọn (music/) và thuyết minh (<mã giải>/), chép từ máy phát triển (docs/contests.md#hội-trường)
       WYCKOFF_CEREMONY_DIR: /data/ceremony
       # wyckoff/secret_files.py đọc khóa ở đây. Chuỗi kết nối Azure PostgreSQL phải có ?sslmode=require

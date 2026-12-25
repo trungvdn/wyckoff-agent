@@ -170,6 +170,16 @@ def test_khoa_realtime_qua_vault_va_mac_dinh_tat_tren_azure():
     assert "WYCKOFF_DNSE_MD_API_KEY: " not in compose     # khóa không nằm trong environment của container
 
 
+def test_compose_truyen_du_cau_hinh_r2_vao_container():
+    """Hai giá trị không bí mật đi qua environment, hai khóa đi qua secrets; thiếu một thì Settings.r2() là None."""
+    compose = (ROOT / "docker-compose.azure.yml").read_text(encoding="utf-8")
+    for name in ("WYCKOFF_R2_ACCOUNT_ID", "WYCKOFF_R2_BUCKET"):
+        assert f"{name}: ${{{name}:-}}" in compose, name
+    for name in ("WYCKOFF_R2_ACCESS_KEY_ID", "WYCKOFF_R2_SECRET_ACCESS_KEY"):
+        assert f"target: {name}}}" in compose, name
+        assert f"{name}: " not in compose, name     # khóa không nằm trong environment của container
+
+
 def _alerts_script():
     spec = importlib.util.spec_from_file_location("send_alerts_kv", ROOT / "scripts" / "send_alerts.py")
     module = importlib.util.module_from_spec(spec)

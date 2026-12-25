@@ -155,7 +155,7 @@ python scripts/upload_course_video.py --apply    # tải lên, ghi data/course/*
 **3. Bật R2 trên VM**, theo [Thêm khóa mới](#thêm-khóa-mới):
 
 - Đặt `wyckoff-r2-access-key-id`, `wyckoff-r2-secret-access-key` (token chỉ đọc) vào vault.
-- Thêm `WYCKOFF_R2_ACCOUNT_ID=<account>` và `WYCKOFF_R2_BUCKET=paper2pro-course` vào `.env` trên VM.
+- Thêm `WYCKOFF_R2_ACCOUNT_ID=<account>` và `WYCKOFF_R2_BUCKET=paper2pro-course` vào `.env` trên VM (`docker-compose.azure.yml` truyền hai biến này vào container `api`). Bucket là tên, không phải Account ID: điền nhầm thì lệnh kiểm tra bên dưới vẫn in `True` nhưng R2 báo `NoSuchBucket`.
 - Chạy `git pull`, `sudo systemctl restart wyckoff-secrets`, rồi `dc pull && dc up -d`.
 - Kiểm tra bằng `dc exec -T api python -c "from wyckoff.web.store import Settings; print(Settings().r2() is not None)"`, lệnh in `True` (không in khóa).
 
