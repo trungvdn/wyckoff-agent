@@ -706,6 +706,19 @@ def test_spring_strict_khong_look_ahead(after: list[float], kw: dict) -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
+@pytest.mark.parametrize("strict", [False, True])
+def test_spring_bi_thay_khong_phu_thuoc_viec_ve_sau_bi_bac_bo(strict: bool) -> None:
+    """Spring thứ hai có đáy thấp hơn thay Spring trước ngay lúc xác nhận, kể cả khi về sau Spring trước cũng thủng đáy (VHM 31/10/2024)."""
+    after = [19.6, 20.3, 20.7, 20.6, 19.5, 20.3, 20.7, 20.6, 20.5, 20.4, 19.9, 19.0, 18.0, 17.5]
+    df, res, b, found = _strict(after, on=strict)
+    first, second = (e for e in found if e.confirmed_idx >= 0)
+    end = first.history[-1]
+    assert second.details["lowest_low"] < first.details["lowest_low"] and second.idx - first.idx < Config().spring.merge_bars
+    assert end.status == EventStatus.INVALIDATED and end.idx == second.confirmed_idx and "đáy thấp hơn" in end.reason
+    cut = analyze(df.iloc[:second.confirmed_idx + 1], _strict_cfg(strict)).revision
+    assert [(h.status, h.idx) for h in next(e for e in cut.events if e.event_id == first.event_id).history] == [(h.status, h.idx) for h in first.history]
+
+
 def test_spring_strict_khong_doi_nhat_ky() -> None:
     """Lớp chỉ ghi nhận: sự kiện, pha và điểm tin cậy của nhật ký giống nhau khi bật và khi tắt."""
     for df in (make_wyckoff_accumulation(), _strict([19.7, 19.7, 20.3, 20.6])[0]):

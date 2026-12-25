@@ -1055,7 +1055,7 @@ def _springs(
                     break
                 b = next_b
                 continue
-            near = [s for s in kept if s.invalidated is None and b - s.idx < sp.merge_bars]
+            near = [s for s in kept if (s.invalidated is None or s.invalidated.idx > conf) and b - s.idx < sp.merge_bars]
             if near and lowest >= min(s.details["lowest_low"] for s in near) - _EPS:
                 into = min(near, key=lambda s: s.details["lowest_low"])
                 others.append(_candidate(df, EventType.SPRING, at, rng.range_id, {**details, "merged_into_date": f"{into.date:%Y-%m-%d}"}, [
