@@ -15,10 +15,13 @@ export type SaveMode = "new" | "update";
 
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("vi") === b.trim().toLocaleLowerCase("vi");
 
-export function SaveFilterDialog({ mode: initialMode, filters, summary, current, saved, onClose, onSaved }: {
+export function SaveFilterDialog({ mode: initialMode, filters, summary, suggested = "", current, saved, onClose, onSaved }: {
   mode: SaveMode;
   filters: Filters;
+  /** Mỗi điều kiện đang dùng một câu ngắn */
   summary: string[];
+  /** Tên điền sẵn khi lưu mới (tên bộ lọc có sẵn đang chọn) */
+  suggested?: string;
   /** Bộ lọc đang chọn (bắt buộc với "update") */
   current: SavedFilter | null;
   /** Mọi bộ lọc đã lưu, để báo trùng tên */
@@ -32,7 +35,7 @@ export function SaveFilterDialog({ mode: initialMode, filters, summary, current,
   const hintId = useId();
   // Đích ghi đè: bộ lọc đang chọn, hoặc bộ lọc trùng tên người dùng chọn cập nhật
   const [target, setTarget] = useState<SavedFilter | null>(initialMode === "update" ? current : null);
-  const [name, setName] = useState(initialMode === "update" ? (current?.name ?? "") : "");
+  const [name, setName] = useState(initialMode === "update" ? (current?.name ?? "") : suggested.slice(0, 60));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const mode: SaveMode = target ? "update" : "new";
@@ -125,7 +128,7 @@ export function SaveFilterDialog({ mode: initialMode, filters, summary, current,
             {summary.length ? (
               <ul className="m-0 flex max-h-28 list-none flex-wrap gap-1.5 overflow-y-auto p-0">
                 {summary.map((s) => (
-                  <li key={s} className="inline-flex h-7 items-center rounded-full border border-pos-dim bg-pos-soft px-2.5 text-xs text-pos-hover">{s}</li>
+                  <li key={s} className="inline-flex min-h-7 items-center rounded-[7px] bg-attn-soft px-2.5 py-1 text-xs text-fg tabular-nums">{s}</li>
                 ))}
               </ul>
             ) : (

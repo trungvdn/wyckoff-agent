@@ -653,7 +653,7 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 
 ## Lọc cổ phiếu
 
-Đường dẫn `/loc-co-phieu`; điều kiện lọc, cách quét và API ở [screener.md](screener.md).
+Đường dẫn `/loc-co-phieu`; phễu điều kiện, bộ lọc có sẵn, bộ cột, cách quét và API ở [screener.md](screener.md). Trang này dùng màu chàm `--color-attn` cho phần người dùng đang chọn; xanh, đỏ chỉ dùng cho tăng, giảm.
 
 ## Khóa học
 

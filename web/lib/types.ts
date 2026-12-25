@@ -1598,6 +1598,15 @@ export interface ScanRow {
   rs60: number | null;
   high52_pct: number | null;
   held: boolean;
+  // Ghép lúc trả API (wyckoff/scan_listing.py), không lưu trong lượt quét
+  name: string | null;
+  exchange: string | null; // HOSE, HNX, UPCOM
+  sector: string; // id trong ScanData.sectors; "other" khi chưa phân ngành
+  cap: number | null; // vốn hóa, tỷ đồng
+  turnover_pct: number | null; // GTGD trung bình 20 phiên chia vốn hóa
+  low52: number | null; // đáy, đỉnh 250 phiên, nghìn đồng
+  high52: number | null;
+  spark: number[]; // đóng cửa 60 phiên quy về mức 0–100, cũ trước mới sau
 }
 
 export interface ScanProgress {
@@ -1627,6 +1636,8 @@ export interface ScanData {
   job: ScanProgress;
   notices: string[];
   sma_periods: [number, number];
+  /** Ngành có mặt trong lượt quét, theo thứ tự config/sectors.yaml */
+  sectors: { id: string; label: string }[];
 }
 
 // Khóa học (wyckoff/course.py)

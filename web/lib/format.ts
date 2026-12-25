@@ -17,6 +17,8 @@ export const fmtDec2 = (x: Num) => (x == null ? "—" : P2.format(x)); // hai ch
 /** Hai chữ số thập phân có dấu: 8 -> "+8,00", -3.5 -> "-3,50" (mức thay đổi điểm chỉ số trên thẻ Bảng giá). */
 export const fmtSignedDec2 = (x: Num) => (x == null ? "—" : `${x > 0 ? "+" : ""}${P2.format(x)}`);
 const G2 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+/** Số trần, tối đa hai chữ số thập phân, bỏ số 0 thừa: 5 -> "5", -2.5 -> "-2,5", 1250 -> "1.250" (khoảng lọc cổ phiếu). */
+export const fmtNum2 = (x: Num) => (x == null ? "—" : G2.format(x));
 /** Tỷ lệ cấu hình không thừa số 0: 12 -> "12%", 0.15 -> "0,15%" (lãi vay, tỷ lệ Margin). */
 export const fmtRate = (x: Num) => (x == null ? "—" : `${G2.format(x)}%`);
 /** Bội số định giá không thừa số 0: 6.5 -> "6,5x", 15 -> "15x" (P/E, P/B ở Cân Định Giá). */
