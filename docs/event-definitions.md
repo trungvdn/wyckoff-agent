@@ -386,7 +386,7 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 ### Giới hạn
 
 - Các ngưỡng từ chối giá thấp, 15 phiên, 2 ATR là diễn giải định lượng do Claude đề xuất; cần được rà soát cùng người dùng.
-- **UT/UTAD có chỗ hở đối xứng với `spring_deeper_low_restart`, chưa sửa:** xác nhận khi high còn trên kháng cự, rồi các phiên liền sau vượt đỉnh UT thì không mở cú xuyên mới. Đếm sơ bộ 345 trên 3.803 UT/UTAD (9,1%, 311 mã, 25/12/2026), chưa soi từng ca.
+- **UT/UTAD không cần khóa tương tự `spring_deeper_low_restart`:** phiên ngay sau khi UT/UTAD xác nhận vốn đã được xét như một cú vượt mới. Soi từng lượt dò trên 311 mã (25/12/2026): 377 ca vượt đỉnh UT ngay trong chuỗi phiên còn trên kháng cự thì 316 ca có nhãn UT/UTAD mới, 31 ca là breakout, 30 ca range đã kết thúc. Còn 8 trên 11.386 lượt dò bị sót ở nhánh khác (đã quay lại dưới kháng cự, 15 phiên không có yếu kém, rồi vượt đỉnh); để nguyên vì quá ít.
 - Bối cảnh "thường trong Accumulation hoặc Re-accumulation" chưa dùng để lọc, vì mức Accumulation dùng chính Spring làm bằng chứng. Spring trong range nghiêng về Distribution vẫn được ghi.
 - Hỗ trợ là một mức theo range với dung sai xuyên thủng và tick, chưa phải một vùng giá đầy đủ.
 - Chưa có nhãn Shakeout riêng.
