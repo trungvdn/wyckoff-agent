@@ -5,7 +5,7 @@ Không gọi mạng: tick và nến phút giả. Kiểm tra luật khớp theo t
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -15,7 +15,7 @@ from wyckoff.paper.calendar import load_holidays
 from wyckoff.paper.live import LeaderLock, LiveMark, LiveMatcher, LiveOrder, PaperLive
 from wyckoff.paper.matching import Fill
 from wyckoff.paper.rules import buy_lock_vnd
-from wyckoff.paper.store import Balance, FillRow, PaperStore, Position
+from wyckoff.paper.store import Balance, FillRow, OrderRejected, PaperStore, Position
 from wyckoff.realtime import Candle, Info, Trade
 from wyckoff.web.paper_routes import _order_dicts, price_state, summary
 
@@ -392,3 +392,131 @@ def test_paper_live_khong_giu_khoa_thi_khong_khop_va_khong_nap_so(store):
     live.state.queue = [object()]
     asyncio.run(live.step())
     assert live.matcher.orders == {} and live.state.queue == [] and live.state.last_step is None
+
+
+# ------------------------------------------------------------------ lệnh thị trường MTL
+
+
+def test_mtl_tick_dau_dat_gia_lo_roi_theo_nhu_lo():
+    m = LiveMatcher(CFG)
+    m.sync([LiveOrder(1, "HPG", "buy", None, 2_000, at(DAY, 10, 0), 25.25, 28.95, exchange="HOSE")])
+    assert ticks(m, (1, 26.9, 5_000)) == [(26.9, 500)] and m.orders[1].limit == 26.95
+    m.sync([LiveOrder(1, "HPG", "buy", None, 1_500, at(DAY, 10, 0), 25.25, 28.95, exchange="HOSE")])   # nạp lại sổ
+    assert m.orders[1].limit == 26.95                                  # chưa kịp ghi thì giá đã chuyển vẫn giữ
+    assert ticks(m, (2, 27.2, 9_000), (3, 26.9, 3_000)) == [(26.95, 300)]
+
+
+def _mtl_live(store, trades, *, now, hub=None, minutes=None):
+    """Một `PaperLive` mới (như server vừa khởi động): nạp sổ, nhận các `(giây sau 10:00, giá, KL, tổng KL)`, ghi khớp."""
+    clock = {"t": now}
+    hub = hub or FakeHub(at(DAY, 9, 0))
+    live = PaperLive(store, lambda: hub, lambda: clock["t"], CFG, minutes=minutes, in_session=lambda t: True)
+
+    async def go() -> None:
+        await live.step()
+        for sec, price, qty, vol in trades:
+            t = at(DAY, 10, 0) + timedelta(seconds=sec)
+            live.on_trade("HPG", Trade(DAY, price, qty, None, None, 26.5, 27.5, vol, None, "sell", t))
+            clock["t"] = t + timedelta(seconds=1)
+        await live.step()
+
+    asyncio.run(go())
+    return live
+
+
+def test_mtl_khop_trong_phien_luu_gia_lo_va_tra_phan_phong_toa_thua(store):
+    o = store.place("HPG", "HOSE", "buy", "MTL", None, 1_000, ref_k=27.10, now=at(DAY, 10, 0))
+    assert store.balance(at(DAY, 10, 0, 1)).locked == buy_lock_vnd("MTL", None, 1_000, 28.95, CFG)
+    _mtl_live(store, [(5, 26.9, 5_000.0, 1e6)], now=at(DAY, 10, 0, 1))
+    mid = store.orders()[0]
+    assert (mid.id, mid.status, mid.filled, mid.price, mid.limit_price) == (o.id, "pending", 500, None, 26.95)
+    assert store.balance(at(DAY, 10, 1)).locked == buy_lock_vnd("LO", 26.95, 500, 28.95, CFG)     # hết giữ theo giá trần
+
+
+def test_mtl_khoi_dong_lai_giua_phien_giu_gia_lo_cu(store):
+    """Tick đầu chưa đủ một lô: chưa khớp gì nhưng giá LO đã lưu, tiến trình mới khớp tiếp ở giá đó, không lấy giá mới."""
+    store.place("HPG", "HOSE", "buy", "MTL", None, 1_000, ref_k=27.10, now=at(DAY, 10, 0))
+    _mtl_live(store, [(5, 26.9, 400.0, 1e6)], now=at(DAY, 10, 0, 1))
+    mid = store.orders()[0]
+    assert (mid.filled, mid.limit_price) == (0, 26.95) and mid.live_until >= "2026-11-23T10:00:05"
+    _mtl_live(store, [(20, 27.3, 50_000.0, 1.1e6), (30, 26.9, 9_000.0, 1.2e6)], now=at(DAY, 10, 0, 10))
+    after = store.orders()[0]
+    assert after.limit_price == 26.95 and [(f.price, f.quantity) for f in store.fills()] == [(26.95, 900)]
+
+
+def test_mtl_phan_con_lai_job_sau_phien_khop_nhu_lo(store):
+    store.place("HPG", "HOSE", "buy", "MTL", None, 1_000, ref_k=27.10, now=at(DAY, 10, 0))
+    _mtl_live(store, [(5, 26.9, 5_000.0, 1e6)], now=at(DAY, 10, 0, 1))
+    day = bars((27.2, 27.3, 27.1, 27.2, 90_000), (27.0, 27.0, 26.9, 26.9, 90_000), start=(10, 1))
+    done = store.settle_session(DAY, "HPG", day, now=at(DAY, 15, 30))
+    assert [(x.status, x.filled, x.limit_price) for x in done] == [("filled", 1_000, 26.95)]
+    assert sorted((f.price, f.quantity) for f in store.fills()) == [(26.9, 500), (26.95, 500)]
+    assert store.balance(at(DAY, 15, 31)).locked == 0
+
+
+def test_mtl_bu_phan_ho_bang_nen_phut_cung_luu_gia_lo(store):
+    store.place("HPG", "HOSE", "buy", "MTL", None, 3_000, ref_k=27.10, now=at(DAY, 9, 16, 10))
+    _mtl_live(store, [], now=at(DAY, 9, 20, 5), hub=FakeHub(at(DAY, 9, 20)),
+              minutes=lambda s, d: bars((26.8, 26.9, 26.7, 26.8, 90_000), (27.0, 27.2, 27.0, 27.1, 6_000),
+                                        (27.3, 27.3, 27.2, 27.3, 6_000), (27.1, 27.1, 27.0, 27.0, 4_000)))
+    mid = store.orders()[0]
+    # Nến 9:15, 9:16 trước lúc đặt bị bỏ; 9:17 đặt giá LO 27,3 + 0,05; 9:18 lệnh đã nằm chờ: khớp ở giá LO
+    assert mid.limit_price == 27.35 and [(f.price, f.quantity) for f in store.fills()] == [(27.3, 600), (27.35, 400)]
+    assert mid.status == "pending" and mid.filled == 1_000
+
+
+def test_mtl_nen_bu_da_dat_gia_lo_thi_so_trong_ram_theo_gia_do(store):
+    """Lệnh đã vào sổ mà chưa gặp tick nào, WebSocket đăng ký lại, phần hở được bù bằng nến và đặt giá LO 26,05: tick sau
+    đó ở 27,0 không được đặt giá mới hay khớp cao hơn giá đã lưu (tiền phong tỏa đã hạ theo 26,05)."""
+    store.place("HPG", "HOSE", "buy", "MTL", None, 1_000, ref_k=27.10, now=at(DAY, 10, 0))
+    clock, hub = {"t": at(DAY, 10, 0, 5)}, FakeHub(at(DAY, 9, 0))
+    live = PaperLive(store, lambda: hub, lambda: clock["t"], CFG, in_session=lambda t: True,
+                     minutes=lambda s, d: bars((26.0, 26.0, 26.0, 26.0, 400), start=(10, 2)))
+
+    def tick(sec: int, price: float, vol: float) -> None:
+        t = at(DAY, 10, 5) + timedelta(seconds=sec)
+        live.on_trade("HPG", Trade(DAY, price, 50_000.0, None, None, 25.9, 27.5, vol, None, "sell", t))
+
+    async def go() -> None:
+        await live.step()                                             # vào sổ, chưa có tick
+        assert live.matcher.orders[1].limit is None
+        hub.since, clock["t"] = at(DAY, 10, 5), at(DAY, 10, 5, 2)      # đăng ký lại: hở từ 10:00 tới 10:05
+        await live.step()
+        assert live.matcher.orders[1].limit == 26.05 and live.matcher.converted == {}
+        tick(3, 27.0, 1e6)
+        clock["t"] = at(DAY, 10, 5, 4)
+        await live.step()
+
+    asyncio.run(go())
+    after = store.orders()[0]
+    assert (after.limit_price, after.filled, store.fills()) == (26.05, 0, [])
+    assert store.balance(at(DAY, 10, 6)).locked == buy_lock_vnd("LO", 26.05, 1_000, 28.95, CFG)
+
+
+@pytest.mark.parametrize("side, stored, bad, good", [("buy", 26.05, 27.0, 26.0), ("sell", 28.0, 27.0, 28.05)])
+def test_ghi_khop_bo_gia_xau_hon_gia_lo_da_luu(store, side, stored, bad, good):
+    """Tick tới đúng lúc đang bù bằng nến có thể đã tính theo giá LO khác: lần khớp xấu hơn giá đã lưu không được ghi."""
+    if side == "sell":
+        store.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(date(2026, 11, 18), 9, 30))
+        store.settle_session(date(2026, 11, 18), "HPG", bars((27.0, 27.0, 26.9, 27.0, 90_000), start=(9, 31)),
+                             now=at(date(2026, 11, 18), 15, 30))
+    o = store.place("HPG", "HOSE", side, "MTL", None, 1_000, ref_k=27.10, now=at(DAY, 10, 0))
+    store.apply_live(o.id, [], at(DAY, 10, 1), covered=at(DAY, 10, 1), limit_k=stored)
+    after = store.apply_live(o.id, [Fill(at(DAY, 10, 2), bad, 300), Fill(at(DAY, 10, 2), good, 200)], at(DAY, 10, 2))
+    assert after.filled == 200 and [f.price for f in store.fills() if f.order_id == o.id] == [good]
+
+
+def test_mtl_huy_giua_phien_sau_khi_khop_ngay_trong_phut_dat(store):
+    o = store.place("HPG", "HOSE", "buy", "MTL", None, 1_000, ref_k=27.10, now=at(DAY, 10, 0))
+    _mtl_live(store, [(5, 26.9, 5_000.0, 1e6)], now=at(DAY, 10, 0, 1))
+    done = store.cancel(o.id, at(DAY, 10, 0, 30), live=True)          # trước 10:01, nến đầu tiên được xét
+    assert (done.status, done.filled, done.reason) == ("partial", 500, "canceled")
+    assert store.balance(at(DAY, 10, 1)).locked == 0
+
+
+def test_mtl_ngoai_gio_bi_tu_choi_khong_luu(store):
+    for t in (at(DAY, 8, 30), at(DAY, 9, 10), at(DAY, 12, 0), at(DAY, 14, 31), at(DAY, 15, 30)):
+        with pytest.raises(OrderRejected) as err:
+            store.place("HPG", "HOSE", "buy", "MTL", None, 100, ref_k=27.10, now=t)
+        assert [x["name"] for x in err.value.check.checks if x["status"] == "fail"] == ["session"]
+    assert store.orders() == []

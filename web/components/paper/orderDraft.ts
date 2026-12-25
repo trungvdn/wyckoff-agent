@@ -6,7 +6,7 @@ import type { PaperImpactExit, PaperSide } from "@/lib/types";
 export interface OrderDraft {
   symbol: string;
   side: PaperSide;
-  /** Giá đặt của lệnh LO, nghìn đồng; null khi chưa nhập hoặc lệnh ATO, ATC (không có đường để kéo) */
+  /** Giá đặt của lệnh LO, nghìn đồng; null khi chưa nhập hoặc lệnh MTL, ATO, ATC (không có đường để kéo) */
   price: number | null;
   quantity: number;
   floor: number;

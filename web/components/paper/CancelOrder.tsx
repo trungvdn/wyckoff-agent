@@ -6,15 +6,15 @@
 import { Loader2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { HelpTip } from "@/components/ui/HelpTip";
-import { fmtBoardPrice, fmtInt, fmtMoney } from "@/lib/format";
+import { fmtInt, fmtMoney } from "@/lib/format";
 import type { PaperOrder } from "@/lib/types";
-import { SIDE } from "./labels";
+import { isConverted, orderLimit, orderPriceText, SIDE } from "./labels";
 
 function Row({ label, children, tone = "text-fg" }: { label: string; children: React.ReactNode; tone?: string }) {
   return (
     <div className="flex items-center justify-between gap-4 py-2.5 text-[13px]">
       <dt className="text-muted">{label}</dt>
-      <dd className={`m-0 text-right font-mono tabular-nums ${tone}`}>{children}</dd>
+      <dd className={`m-0 text-right font-mono whitespace-nowrap tabular-nums ${tone}`}>{children}</dd>
     </div>
   );
 }
@@ -33,7 +33,7 @@ export function CancelOrderDialog({ order: o, busy, error, onConfirm, onClose }:
   }, []);
 
   const buy = o.side === "buy";
-  const priceText = o.kind === "LO" ? `LO • ${fmtBoardPrice(o.price)}` : o.kind;
+  const priceText = orderLimit(o) == null ? o.kind : `${o.kind} • ${orderPriceText(o)}`;
   const refund = buy ? `+${fmtMoney(o.lock_vnd)}` : `+${fmtInt(o.lock_shares)} cp`;
 
   return (
@@ -72,7 +72,7 @@ export function CancelOrderDialog({ order: o, busy, error, onConfirm, onClose }:
         </div>
 
         <dl className="m-0 divide-y divide-white/5 rounded-xl border border-white/10 bg-raised/40 px-4">
-          <Row label="Loại lệnh & Giá đặt">{priceText}</Row>
+          <Row label={isConverted(o) ? "Loại lệnh & Giá LO phần còn lại" : "Loại lệnh & Giá đặt"}>{priceText}</Row>
           <Row label="Khối lượng đặt">{fmtInt(o.quantity)}</Row>
           <Row label="Đã khớp">{fmtInt(o.filled)}</Row>
           <Row label="Khối lượng hủy" tone="font-bold text-fg">{fmtInt(o.remaining)}</Row>
@@ -149,7 +149,7 @@ export function CancelAllDialog({ orders, busy, error, onConfirm, onClose }: {
                 <span className="font-semibold">{o.symbol}</span>
               </span>
               <span className="font-mono tabular-nums text-fg-2">
-                {o.kind === "LO" ? fmtBoardPrice(o.price) : o.kind} × {fmtInt(o.remaining)}
+                {orderPriceText(o)} × {fmtInt(o.remaining)}
               </span>
             </li>
           ))}

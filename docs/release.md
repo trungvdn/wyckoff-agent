@@ -206,6 +206,12 @@ cd /opt/wyckoff-agent && deploy/deploy.sh abc1234
 
 Repo trên VM và `WYCKOFF_IMAGE_TAG` trong `.env` cùng về commit đó. Khi bản sửa đã merge, deploy lại commit mới nhất như thường. Đang bật `AUTO_DEPLOY=nightly` thì lần chạy cuối ngày đưa VM lên commit mới nhất của `main`: muốn giữ bản cũ thì tắt biến này trước. Nếu bản lỗi đã chạy migration, xem mục [Schema database](#schema-database).
 
+**Quay về bản trước ngày 25/12/2026 (chưa có lệnh MTL):** job khớp sau phiên của bản cũ gặp lệnh MTL đang chờ thì dừng cả lượt, các mã xếp sau không được chốt. Lệnh MTL chỉ sống trong ngày, nên để bản mới chạy xong job 15:10 (mã tải nến lỗi thì tới lượt 16:40) rồi mới quay về. Kiểm tra trước, kết quả phải là 0:
+
+```sql
+SELECT COUNT(*) FROM paper_orders WHERE kind = 'MTL' AND status = 'pending';
+```
+
 ## Dọn dẹp
 
 Mỗi lần kéo image mới, image cũ vẫn nằm trên đĩa. Thỉnh thoảng dọn:

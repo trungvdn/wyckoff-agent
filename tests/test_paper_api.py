@@ -41,7 +41,7 @@ def test_bao_gia_demo_la_hose_theo_dong_cua_cache(tmp_path, db_url):
     c, _ = client(tmp_path, db_url)
     q = c.get("/api/paper/quote/demo").json()
     assert (q["symbol"], q["exchange"], q["ref_source"], q["session_day"]) == ("DEMO", "HOSE", "close", "2026-11-23")
-    assert q["floor"] < q["ref"] < q["ceiling"] and q["kinds"] == ["LO", "ATO", "ATC"]
+    assert q["floor"] < q["ref"] < q["ceiling"] and q["kinds"] == ["LO", "MTL", "ATO", "ATC"]
     assert c.get("/api/paper/quote/ZZZ1").status_code == 422      # chưa xác định được sàn
 
 
@@ -150,3 +150,31 @@ def test_huy_trong_phien_khi_chua_co_nen_tra_503_va_giu_lenh(tmp_path, db_url):
     r = c.delete(f"/api/paper/orders/{o.json()['id']}")
     assert r.status_code == 503
     assert c.get("/api/paper").json()["locked"] > 0                       # lệnh và phong tỏa còn nguyên
+
+
+def test_lenh_mtl_chi_nhan_trong_dot_khop_lien_tuc(tmp_path, db_url):
+    c, _ = client(tmp_path, db_url, now=datetime.combine(date(2026, 11, 23), time(12, 0), TZ))
+    body = {"symbol": "DEMO", "side": "buy", "kind": "MTL", "price": None, "quantity": 100}
+    q = c.get("/api/paper/quote/DEMO?kind=MTL").json()
+    assert "9:15–11:30 và 13:00–14:30" in q["kind_issue"]
+    assert c.get("/api/paper/quote/DEMO?kind=LO").json()["kind_issue"] is None
+    r = c.post("/api/paper/orders/check", json=body).json()
+    assert not r["ok"] and [x["name"] for x in r["checks"] if x["status"] == "fail"] == ["session"]
+    assert c.post("/api/paper/orders", json=body).status_code == 422
+    assert c.get("/api/paper").json()["orders"] == []                    # không giữ lại cho phiên chiều
+
+    c.app.state.paper_clock = lambda: datetime.combine(date(2026, 11, 23), time(13, 0), TZ)
+    q = c.get("/api/paper/quote/DEMO?kind=MTL").json()
+    assert q["kind_issue"] is None
+    r = c.post("/api/paper/orders/check", json=body).json()
+    assert r["ok"] and r["impact"] is not None
+    o = c.post("/api/paper/orders", json=body)
+    assert o.status_code == 201
+    got = o.json()
+    assert (got["kind"], got["price"], got["limit_price"], got["status"]) == ("MTL", None, None, "pending")
+    value = round(q["ceiling"] * 1000) * 100
+    assert got["lock_vnd"] == value + round(value * 0.0015)              # tạm giữ theo giá trần cộng phí
+    r = c.post(f"/api/paper/orders/{got['id']}/modify/check", json={"price": q["ref"], "quantity": 100})
+    assert r.status_code == 409 and "Chỉ sửa được lệnh LO" in r.json()["detail"]
+    csv = c.get("/api/paper/export/orders").content.decode("utf-8-sig")
+    assert ";MTL;" in csv

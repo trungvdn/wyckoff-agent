@@ -1,8 +1,25 @@
 // Nhãn tiếng Việt dùng chung cho các trang Đầu tư giả lập (#85).
-import { fmtDate, fmtPct2 } from "@/lib/format";
-import type { PaperPriceState, PaperOrder, PaperOrderStatus } from "@/lib/types";
+import { fmtBoardPrice, fmtDate, fmtPct2 } from "@/lib/format";
+import type { PaperKind, PaperPriceState, PaperOrder, PaperOrderStatus, PaperSide } from "@/lib/types";
 
 export const SIDE: Record<string, string> = { buy: "Mua", sell: "Bán" };
+
+/** Giá giới hạn: giá đặt của LO, giá LO của phần chưa khớp khi MTL đã gặp giá thị trường; không có thì null. */
+export const orderLimit = (o: Pick<PaperOrder, "price" | "limit_price" | "remaining">) => o.price ?? (o.remaining > 0 ? o.limit_price : null) ?? null;
+/** Cột Giá đặt: "25.45", hoặc tên loại lệnh khi lệnh không có giá ("MTL", "ATO", "ATC"). */
+export const orderPriceText = (o: Pick<PaperOrder, "kind" | "price" | "limit_price" | "remaining">) => {
+  const k = orderLimit(o);
+  return k == null ? o.kind : fmtBoardPrice(k);
+};
+/** Lệnh không nhập giá khớp theo giá nào: "Thị trường" (MTL), "Theo giá ATO", "Theo giá ATC". */
+export const noPriceText = (kind: PaperKind) => (kind === "MTL" ? "Thị trường" : `Theo giá ${kind}`);
+/** Lệnh không nhập giá thì tiền tạm tính theo giá nào: mua theo giá trần (như tiền phong tỏa), bán theo tham chiếu. */
+export const noPriceBasis = (side: PaperSide) => (side === "buy" ? "theo giá trần" : "theo tham chiếu");
+/** Lệnh MTL còn phần chưa khớp đã chuyển thành LO. */
+export const isConverted = (o: Pick<PaperOrder, "limit_price" | "remaining">) => o.limit_price != null && o.remaining > 0;
+/** Chú thích giá của phần đã chuyển thành LO; lệnh khác thì rỗng. */
+export const limitNote = (o: Pick<PaperOrder, "limit_price" | "remaining">) =>
+  isConverted(o) ? `Phần chưa khớp chờ như lệnh LO giá ${fmtBoardPrice(o.limit_price)}` : undefined;
 
 export const STATUS: Record<PaperOrderStatus, string> = {
   pending: "Chờ khớp",

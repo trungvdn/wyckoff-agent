@@ -7,7 +7,7 @@ import { cx } from "@/components/ui/Card";
 import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtTime } from "@/lib/format";
 import type { PaperOrder } from "@/lib/types";
 import { CancelAllDialog, CancelOrderDialog } from "./CancelOrder";
-import { SIDE, STATUS_PILL, statusParts } from "./labels";
+import { isConverted, limitNote, orderLimit, orderPriceText, SIDE, STATUS_PILL, statusParts } from "./labels";
 import { ModifyOrderDialog } from "./lazyDialogs";
 
 /** Chi tiết khớp của một lệnh: giá khớp bình quân, giá trị, phí, thuế, tiền thật trả hoặc nhận (giải thích giá vốn). */
@@ -62,11 +62,12 @@ function StatusPill({ o, open, onToggle }: { o: PaperOrder; open: boolean; onTog
 }
 
 /** Ô Thị giá: giá hiện tại của mã kèm chênh lệch so với giá đặt, không lặp chữ "Thị giá". Vàng (`text-ref`) khi lệnh
- *  chưa tới giá khớp (mua mà thị giá cao hơn giá đặt, bán mà thị giá thấp hơn). Chỉ cho lệnh LO còn chờ có thị giá. */
+ *  chưa tới giá khớp (mua mà thị giá cao hơn giá đặt, bán mà thị giá thấp hơn). Chỉ cho lệnh còn chờ có giá giới hạn. */
 function MarketPrice({ o }: { o: PaperOrder }) {
   if (o.status !== "pending" || o.market_price == null) return <>—</>;
-  if (o.price == null) return <>{fmtBoardPrice(o.market_price)}</>;
-  const gap = Math.round((o.market_price - o.price) * 100) / 100;
+  const limit = orderLimit(o);
+  if (limit == null) return <>{fmtBoardPrice(o.market_price)}</>;
+  const gap = Math.round((o.market_price - limit) * 100) / 100;
   const away = o.side === "buy" ? gap > 0 : gap < 0;
   const sign = gap > 0 ? "+" : gap < 0 ? "-" : "";
   return (
@@ -165,8 +166,9 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
                 {SIDE[o.side]} {o.kind}
                 {o.tag_label && <span className="block text-xs text-muted">{o.tag_label}</span>}
               </td>
-              <td className="py-2 pr-3 text-right font-mono tabular-nums">
-                {o.price == null ? o.kind : fmtBoardPrice(o.price)}
+              <td className="py-2 pr-3 text-right font-mono tabular-nums" title={limitNote(o)}>
+                {orderPriceText(o)}
+                {isConverted(o) && <span className="block font-sans text-xs text-muted">chờ như LO</span>}
               </td>
               {showMarket && <td className="py-2 pr-3 text-right font-mono tabular-nums"><MarketPrice o={o} /></td>}
               <td className="py-2 pr-8 text-right font-mono tabular-nums">

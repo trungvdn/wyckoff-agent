@@ -11,7 +11,7 @@ export function pctOfVnd(vnd: number, pct: number): number {
 }
 
 export interface OrderEstimate {
-  /** Giá dùng để tính, nghìn đồng (LO: giá đặt; mua ATO, ATC: giá trần như tiền phong tỏa; bán ATO, ATC: tham chiếu) */
+  /** Giá dùng để tính, nghìn đồng (LO: giá đặt; mua MTL, ATO, ATC: giá trần như tiền phong tỏa; bán MTL, ATO, ATC: tham chiếu) */
   priceK: number;
   value: number;
   fee: number;
@@ -58,7 +58,7 @@ export function stepQty(raw: string, dir: 1 | -1): string {
 /**
  * Khối lượng theo tỷ trọng, làm tròn xuống bội số 100 (form lệnh dùng 100%: bấm Sức mua / Khả dụng điền khối lượng tối đa).
  * Mua: lô lớn nhất mà giá trị + phí (`estimateOrder`) không vượt `pct`% sức mua; `priceK` là giá tính tiền
- * (LO: giá đặt, ATO/ATC: giá trần như tiền phong tỏa). Bán: `pct`% số cổ phiếu khả dụng.
+ * (LO: giá đặt, MTL/ATO/ATC: giá trần như tiền phong tỏa). Bán: `pct`% số cổ phiếu khả dụng.
  * Ví dụ: sức mua 10.000.000 đ, giá 25.45, phí 0,15% → Max 300 (300 × 25.450 + phí = 7.646.453 đ; 400 cổ phiếu vượt).
  * Margin (`marginPct` > 0): `budgetVnd` là tiền mặt khả dụng, lô lớn nhất mà tiền mặt phải có (vốn tự có + phí) không vượt nó.
  */

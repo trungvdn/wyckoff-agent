@@ -138,8 +138,8 @@ Kiểm tra trước khi nhận lệnh, dùng lại `check_order` và `tick_size`
 | Khối lượng | Lô chẵn, bội số của 100. Lô lẻ chưa làm |
 | Bước giá | HOSE: dưới 10.000đ bước 10đ; 10.000 – 49.950đ bước 50đ; từ 50.000đ bước 100đ. HNX, UPCOM: 100đ |
 | Trần, sàn | Giá tham chiếu là giá đóng cửa phiên trước; biên HOSE ±7%, HNX ±10%, UPCOM ±15% (cùng `BANDS` của `wyckoff/realtime.py`). Ngày đầu niêm yết và ngày giao dịch không hưởng quyền lấy giá tham chiếu từ `secdef` của DNSE |
-| Loại lệnh | LO mọi sàn; ATO chỉ HOSE; ATC HOSE, HNX. UPCOM không có ATO, ATC. MP chưa làm ở giai đoạn 1 vì cần giá trong phiên |
-| Lệnh mua | Tiền khả dụng ≥ giá đặt × khối lượng + phí mua. Đủ thì phong tỏa số tiền này. ATO, ATC phong tỏa theo giá trần |
+| Loại lệnh | LO mọi sàn; ATO chỉ HOSE; ATC HOSE, HNX. MTL (lệnh thị trường, trước gọi là MP) HOSE, HNX từ 25/12/2026, chỉ nhận trong đợt khớp lệnh liên tục ([chi tiết](#lệnh-thị-trường-mtl)). UPCOM chỉ có LO |
+| Lệnh mua | Tiền khả dụng ≥ giá đặt × khối lượng + phí mua. Đủ thì phong tỏa số tiền này. MTL, ATO, ATC phong tỏa theo giá trần |
 | Lệnh bán | Cổ phiếu khả dụng (đã qua T+2, chưa phong tỏa) ≥ khối lượng. Đủ thì phong tỏa số cổ phiếu này |
 | Số lệnh | Tối đa 50 lệnh chờ một lúc, chống lạm dụng |
 
@@ -175,6 +175,7 @@ Khác sàn thật (lệnh của người dùng khớp với nhau), lệnh giả 
 |---|---|
 | ATO | Giá mở cửa của phiên (khớp lệnh định kỳ mở cửa), toàn bộ khối lượng trong giới hạn thanh khoản |
 | ATC | Giá đóng cửa của phiên |
+| MTL | Giá mở của phút đầu tiên được xét; phần chưa khớp chờ như LO ở giá đó ± một bước giá ([chi tiết](#lệnh-thị-trường-mtl)) |
 | LO mua, giá đặt ≥ giá mở của phút đầu tiên được xét | Khớp ngay ở giá mở của phút đó (lệnh "chủ động", không trả cao hơn giá thị trường) |
 | LO mua, chờ | Phút nào có giá thấp nhất **nhỏ hơn** giá đặt thì khớp ở giá đặt. Giá thấp nhất **bằng** giá đặt thì chỉ khớp một phần (lệnh phải xếp hàng ở mức giá đó) |
 | LO bán | Đối xứng: giá đặt ≤ giá mở thì khớp ở giá mở; chờ thì khớp khi giá cao nhất lớn hơn giá đặt, bằng giá đặt thì một phần |
@@ -308,7 +309,7 @@ Thẻ Lãi lỗ trong phiên và cột Trong phiên luôn có số (26/11/2026),
 | Mua | Giá trị lệnh (giá × khối lượng), Phí tạm tính, Tổng tiền cần có |
 | Bán | Giá trị lệnh, Phí tạm tính, Thuế bán, Tiền nhận về dự kiến |
 
-Mua ATO, ATC tính theo giá trần như tiền phong tỏa, bán ATO, ATC theo tham chiếu. Đây chỉ là ước tính; tiền phong tỏa và số khớp do server tính.
+Mua MTL, ATO, ATC tính theo giá trần như tiền phong tỏa, bán thì theo tham chiếu. Đây chỉ là ước tính; tiền phong tỏa và số khớp do server tính.
 
 Nâng cấp bố cục Đặt lệnh (29/11/2026):
 
@@ -422,7 +423,7 @@ có giá mới và KL mới, nút Kiểm tra (cùng các dòng kiểm tra như l
   chuỗi `replaces`). Lệnh cũ đã khớp đủ trước lúc sửa thì lệnh mới đóng với lý do `filled_before_modify`.
 - **Phong tỏa:** khi kiểm tra, tiền (hoặc cổ phiếu) lệnh cũ đang phong tỏa dùng lại được cho lệnh mới. Sửa trong phiên thì
   lệnh cũ còn chờ chốt cùng lệnh mới; cặp lệnh chỉ phong tỏa phần lớn hơn của hai lệnh, không khóa hai lần.
-- **Không sửa được:** lệnh đã khớp xong, đã hủy, đã sửa, lệnh ATO, ATC (hủy rồi đặt lại), lệnh sau giờ đóng cửa chờ khớp
+- **Không sửa được:** lệnh đã khớp xong, đã hủy, đã sửa, lệnh MTL, ATO, ATC (hủy rồi đặt lại), lệnh sau giờ đóng cửa chờ khớp
   sau phiên, tài khoản giải đã kết thúc. Server trả 409 kèm lý do.
 - **Trạng thái:** lệnh cũ "Đã sửa" (`reason = modified`; sửa trong phiên thì "Đã sửa, chờ chốt phần khớp trước lúc sửa"),
   lệnh mới ghi "Sửa từ lệnh #…". Cột `paper_orders.replaces` (migration 5), API trả thêm `replaced_by`. CSV ghi lý do
@@ -1006,7 +1007,7 @@ Thêm ngày 09/12/2026 cho beta kín ([launch-roadmap.md](launch-roadmap.md) m�
 
 | Lớp | Là gì | Chạy |
 |---|---|---|
-| Bộ mẫu tính tay | `tests/data/paper_golden.json`: 9 lệnh (LO khớp giá đặt, khớp giá mở, chỉ chạm giá, trải nhiều nến vì thanh khoản 10%, ATO, ATC, khóa trần, T+2 qua cuối tuần), một vòng mua rồi bán đúng T+2, trần sàn 5 mức giá của 3 sàn, làm tròn phí thuế nửa đồng, T+2, phiên áp dụng của lệnh, tiền bù quyền. Mọi số `expect` do người soạn tính bằng tay theo tài liệu này, không lấy từ code | `pytest -q tests/test_paper_golden.py` |
+| Bộ mẫu tính tay | `tests/data/paper_golden.json`: 12 lệnh (ba lệnh MTL thêm ngày 25/12/2026; LO khớp giá đặt, khớp giá mở, chỉ chạm giá, trải nhiều nến vì thanh khoản 10%, ATO, ATC, khóa trần, T+2 qua cuối tuần), một vòng mua rồi bán đúng T+2, trần sàn 5 mức giá của 3 sàn, làm tròn phí thuế nửa đồng, T+2, phiên áp dụng của lệnh, tiền bù quyền. Mọi số `expect` do người soạn tính bằng tay theo tài liệu này, không lấy từ code | `pytest -q tests/test_paper_golden.py` |
 | Bản tính độc lập | `wyckoff/paper/reference.py`: viết lại từ tài liệu bằng số nguyên đồng và `Fraction`, không gọi `matching.py`, `rules.py`, `calendar.py`. Test so ba bên: bộ mẫu, `PaperStore`, bản độc lập | cùng file test |
 | Lệnh khớp thật | `scripts/paper_verify.py`: lấy lệnh đã chốt từ Postgres. Lệnh khớp sau phiên: tải lại nến phút DNSE (lưu ở `output/paper_verify/bars/` để chạy lại ra cùng kết quả), khớp lại bằng bản độc lập. Lệnh có khớp trong phiên (`live_until`): khớp lại theo từng lệnh khớp thật đã lưu ở `realtime_ticks`, chỉ khi `realtime_tick_coverage` cho thấy nghe liên tục từ lúc đặt tới `live_until`, phần sau đó do job khớp thì so với nến phút. So từng lần khớp (phút hoặc giây, giá, khối lượng), giá trị, phí, thuế, mốc T+2. Chỉ đọc; báo cáo CSV ở `output/paper_verify/` chỉ có mã lệnh, mã cổ phiếu và độ lệch, không có người dùng hay số dư. Có lệch thì thoát mã 1 | `python scripts/paper_verify.py --days 10` |
 
@@ -1033,13 +1034,35 @@ Kết quả:
 | 09/12/2026 | `pytest -q tests/test_paper_golden.py` (phần khớp trong phiên) | 6 ca tính tay (chủ động rồi nằm chờ, chạm giá lấy 50%, phần lẻ cộng dồn, message lặp, lệnh khớp trước lúc đặt, trần không đối ứng) và 500 ngày ngẫu nhiên: `LiveMatcher` và bản độc lập ra cùng từng lần khớp |
 | 09/12/2026 | `python scripts/paper_verify.py --offline --days 30` (database máy phát triển) | 18 lệnh khớp trong phiên đối chiếu được: **16 khớp tuyệt đối, 2 lệch**. Bỏ 33 lệnh `catch_up`, 5 `gap`, 56 không có lệnh khớp đã lưu, 15 không có nến phút. Hai lệch: (1) lệnh mua VCB 02/12/2026 khớp gấp ~2 lần lượng tính lại ở mọi lần khớp (1.500 so với 1.100 cổ phiếu): nghi hai tiến trình api cùng khớp một lệnh (mỗi tiến trình một sổ `LiveMatcher`); (2) lệnh bán MSN 27/11/2026 của một tài khoản có `available_at` là 27/11 13:00 thay vì 01/12 13:00, lệnh cùng giờ của tài khoản khác đúng. Chưa kết luận nguyên nhân, cần xem trên VM. Chưa đối chiếu lệnh thật với DNSE bằng nến phút: chạy không `--offline` trên VM rồi ghi vào bảng này |
 
+## Lệnh thị trường MTL
+
+Thêm ngày 25/12/2026. MTL (lệnh thị trường giới hạn) thay lệnh MP trên HOSE từ khi sàn chuyển sang hệ thống KRX (05/05/2025); HNX cũng có. Bài 2.3 khóa Nhập môn và video còn ghi MP.
+
+| Điểm | Quy tắc |
+|---|---|
+| Sàn, giờ nhận | HOSE 9:15–11:30 và 13:00–14:30, HNX 9:00–11:30 và 13:00–14:30 (`continuous_hours` ở `wyckoff/paper/calendar.py`). Ngoài giờ thì từ chối ở dòng kiểm tra `session` (Giờ nhận lệnh), không giữ lại cho phiên sau. UPCOM không có |
+| Phong tỏa | Mua: giá trần × khối lượng + phí, như ATO, ATC. Khi đã có giá LO của phần còn lại thì tính lại theo giá đó, trả phần thừa |
+| Khớp | Giá thị trường đầu tiên sau lúc đặt: giá mở của nến phút đầu tiên được xét, hoặc lệnh khớp thật đầu tiên khi khớp trong phiên. Giới hạn thanh khoản 10% như lệnh khác |
+| Phần chưa khớp | Thành lệnh LO ở giá đó cộng (mua) hoặc trừ (bán) một bước giá, không vượt trần, sàn (`market_limit` ở `wyckoff/paper/rules.py`), rồi chờ tới hết phiên |
+| Trần, sàn không còn đối ứng | Chưa khớp và chưa có giá, chờ tới khi giá rời trần (mua) hoặc sàn (bán) |
+| Sửa, hủy | Không sửa được, hủy rồi đặt lại |
+
+- **Giá LO sau khi chuyển** lưu ở `paper_orders.limit_price` (migration 14), ghi cùng lần khớp đầu và chỉ một lần, cả khi lệnh khớp thật đầu tiên chưa đủ một lô. Server khởi động lại giữa phiên, phần bù bằng nến phút và job sau phiên đều dùng tiếp giá này; lần khớp xấu hơn giá này không được ghi (`PaperStore.apply_live`), nên không bao giờ trả quá số tiền đang phong tỏa. `price` vẫn trống nên sổ lệnh biết lệnh đặt là MTL.
+- **Giải nhóm có giới hạn tỷ trọng một mã:** lệnh mua MTL tính theo giá trần ([private-league.md](private-league.md)).
+- **Khác sàn thật:** sàn khớp MTL lần lượt qua các mức giá đối ứng trong sổ lệnh rồi mới chuyển phần còn lại; ở đây chỉ có giá khớp thật nên lấy một giá đầu tiên. Lệnh không có đối ứng thì sàn hủy ngay, ở đây lệnh chờ.
+- **Lệnh đặt trong phút cuối trước 14:30** mà khớp sau phiên thì nến đầu tiên được xét có thể là nến ATC, nên khớp ở giá ATC.
+- **Giao diện:** nút MTL giữa LO và ATO. Ô Giá khóa, hiện "Thị trường"; Giá trị lệnh ghi "theo giá trần" (mua) hoặc "theo tham chiếu" (bán). Ngoài giờ nhận lệnh, chân phiếu báo giờ nhận (`kind_issue` của `/api/paper/quote`, hỏi lại mỗi 20 giây), nút Đặt lệnh vẫn bấm được vì server kiểm tra lại theo giờ thật. Sổ lệnh hiện MTL ở cột Giá đặt tới khi có giá LO, sau đó hiện giá này kèm dòng "chờ như LO".
+- **Đối chiếu:** ba lệnh S10–S12, ba ca trong phiên L07–L09 của bộ mẫu tính tay, 500 ngày ngẫu nhiên có một phần ba là MTL; `scripts/paper_verify.py` so cả giá LO đã lưu ([Đối chiếu độ đúng](#đối-chiếu-độ-đúng)).
+
+Quy định đã đối chiếu ngày 25/12/2026 qua [FAQ KRX của DNSE](https://hdsd.dnse.com.vn/master/nhung-thay-doi-quan-trong-cua-he-thong-krx/faq-krx-thi-truong-co-so), [Thư viện pháp luật (Quy chế giao dịch HOSE, QĐ 352/QĐ-SGDHCM năm 2021)](https://thuvienphapluat.vn/phap-luat/trong-thoi-gian-nghi-giua-cac-phien-giao-dich-chung-khoan-tai-san-hose-thi-thanh-vien-khong-duoc-ph-795137-130736.html) và [Quy định giao dịch tại HOSE (Funan)](https://www.funan.com.vn/vi/page/quy-dinh-giao-dich-tai-hose.7760); chưa đọc văn bản gốc của quy chế.
+
 ## Khớp trong phiên
 
 Giai đoạn 2, thêm ngày 25/11/2026. Bật bằng `WYCKOFF_PAPER_LIVE=1`, cần thêm `WYCKOFF_REALTIME=1` và khóa
 `WYCKOFF_DNSE_MD_*` (dùng chung kết nối WebSocket với nến realtime #70). Tắt thì mọi lệnh khớp sau phiên như giai đoạn 1.
 
-- **Phạm vi:** lệnh LO của tài khoản đã đăng ký, cả tài khoản giải. ATO, ATC, phiên chơi thử (#88) vẫn khớp sau phiên.
-  Chưa có lệnh MP.
+- **Phạm vi:** lệnh LO, MTL của tài khoản đã đăng ký, cả tài khoản giải. ATO, ATC, phiên chơi thử (#88) vẫn khớp sau
+  phiên.
 - **Nguồn:** `RealtimeHub` đăng ký kênh `tick_extra.G1` cho mã có lệnh chờ (`match_symbols`), như mã đang mở Bước giá.
   Mỗi lệnh khớp thật (giá `P`, khối lượng `V` cổ phiếu) gửi tới `PaperLive.on_trade`. Message lặp lại (tổng khối lượng
   trong ngày không tăng) bị bỏ.
@@ -1050,6 +1073,7 @@ Giai đoạn 2, thêm ngày 25/11/2026. Bật bằng `WYCKOFF_PAPER_LIVE=1`, c�
   | LO mua, còn chủ động (mọi lệnh khớp từ lúc đặt đều có `P` ≤ giá đặt) | Khớp ở `P` |
   | LO mua, đã nằm chờ (đã gặp `P` > giá đặt) | `P` < giá đặt: khớp ở giá đặt; `P` bằng giá đặt: chỉ khớp một phần |
   | LO bán | Đối xứng |
+  | MTL | Lệnh khớp thật đầu tiên sau lúc vào sổ đặt giá LO cách `P` một bước giá, từ đó theo ba dòng trên ([chi tiết](#lệnh-thị-trường-mtl)) |
 
 - **Thanh khoản:** mỗi lệnh khớp thật cộng `liquidity_pct`% (10%) của `V` vào hạn mức của lệnh giả lập, chạm đúng giá
   đặt thì nhân `touch_fraction` (0,5); hạn mức đủ lô 100 thì khớp. Lệnh khớp nhỏ được cộng dồn qua nhiều lần.
@@ -1087,7 +1111,7 @@ Mỗi tiến trình api có sổ `LiveMatcher` riêng, nên hai tiến trình c�
 
 ## Giai đoạn 3
 
-- **Giai đoạn 3:** Redis Streams giữa bộ thu dữ liệu và bộ khớp khi API chạy nhiều tiến trình; dịch vụ WebSocket riêng. Kafka không cần ở quy mô này. Làm cùng #81.
+- **Giai đoạn 3:** Redis Streams giữa bộ thu dữ liệu và bộ khớp khi API chạy nhiều tiến trình; dịch vụ WebSocket riêng. Kafka không cần ở quy mô này. Từ 25/12/2026 nằm trong dòng #81 của roadmap.
 
 ## Các bước
 
@@ -1111,7 +1135,8 @@ Người dùng chốt ngày 22/11/2026:
 | Trang Giả lập mua bán cũ (#60) | Bỏ khỏi giao diện, dữ liệu giữ trong database. Lúc đầu chốt đổi tên thành tab Vị thế nhập tay, bỏ cùng ngày sau khi xem lại mockup |
 | Cách khớp ở giai đoạn 1 | Tạm thời sau phiên theo nến 1 phút; khớp trong phiên chờ thỏa thuận dữ liệu với DNSE |
 | Vốn, phí, thuế, thanh khoản | 100.000.000 đồng (sửa ngày 22/11/2026, trước là 500.000.000 đồng); phí 0,15% mỗi chiều; thuế bán 0,1%; khớp tối đa 10% khối lượng mỗi phút |
-| Lô lẻ, lệnh MP, lệnh điều kiện | Chưa làm |
+| Lô lẻ, lệnh điều kiện | Chưa làm |
+| Lệnh thị trường | Lúc đầu chưa làm. Ngày 25/12/2026 duyệt làm MTL cho HOSE, HNX; MOK, MAK, PLO của HNX chưa làm |
 | Tiền bán | Tạm thời chờ T+2 như đặc tả, chưa cho mua ngay bằng tiền bán |
 | Phân quyền | Mọi người dùng, không phân gói |
 | Biểu đồ | TradingView Lightweight Charts; đổi sang Advanced Charts khi được cấp phép |

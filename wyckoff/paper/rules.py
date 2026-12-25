@@ -6,12 +6,14 @@ Tiền tính bằng đồng (số nguyên), giá lệnh nhập theo nghìn đồ
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Iterable
 
 from wyckoff.dnse_trading import LOT, to_vnd
 from wyckoff.fmt import vn_board_price, vn_g
-from wyckoff.indicators.ticks import tick_size
-from wyckoff.paper.calendar import KINDS, kind_supported
+from wyckoff.indicators.ticks import round_to_tick, tick_size
+from wyckoff.paper.calendar import KINDS, continuous_hours, in_continuous, kind_supported
 from wyckoff.paper.settings import PaperConfig
 
 # Biên độ dao động trong ngày so với giá tham chiếu (cùng `BANDS` của wyckoff/realtime.py)
@@ -48,6 +50,34 @@ def price_band(ref_k: float, exchange: str) -> tuple[float, float]:
     return floor / 1000, ceiling / 1000
 
 
+def market_limit(side: str, last_k: float, exchange: str, *, floor_k: float, ceiling_k: float) -> float:
+    """Giá của lệnh LO mà phần chưa khớp của lệnh thị trường MTL chuyển thành: giá khớp gần nhất cộng (mua) hoặc trừ
+    (bán) một bước giá, không vượt trần, sàn.
+
+    >>> market_limit("buy", 27.0, "HOSE", floor_k=25.2, ceiling_k=28.95), market_limit("sell", 50.0, "HOSE", floor_k=46.5, ceiling_k=53.5)
+    (27.05, 49.95)
+    >>> market_limit("buy", 28.95, "HOSE", floor_k=25.2, ceiling_k=28.95)
+    28.95
+    """
+    if side == "buy":
+        return min(ceiling_k, round_to_tick(last_k + 0.001, exchange, "up"))
+    return max(floor_k, round_to_tick(last_k, exchange, "below"))
+
+
+def market_hours_text(exchange: str) -> str:
+    """'9:15–11:30 và 13:00–14:30': giờ nhận lệnh MTL của sàn, cho câu báo trên form."""
+    spans = continuous_hours(exchange)
+    return " và ".join(f"{a.hour}:{a.minute:02d}–{b.hour}:{b.minute:02d}" for a, b in spans) if spans else ""
+
+
+def market_order_issue(now: datetime, exchange: str, holidays: Iterable[date] = ()) -> str | None:
+    """Vì sao lúc `now` sàn chưa nhận lệnh MTL; None là nhận được. Lệnh MTL không giữ lại cho phiên sau."""
+    if in_continuous(now, exchange, holidays):
+        return None
+    return (f"{exchange.upper()} chỉ nhận lệnh MTL lúc {market_hours_text(exchange)}. "
+            "Đặt lại trong giờ này hoặc chọn LO.")
+
+
 def round_lot(qty: float) -> int:
     """Làm tròn xuống bội số của lô 100."""
     return max(0, int(qty // LOT) * LOT)
@@ -75,7 +105,7 @@ def _vnd(x: int) -> str:
 
 def buy_lock_vnd(kind: str, price_k: float | None, qty: int, ceiling_k: float, cfg: PaperConfig, *,
                  margin_pct: float = 0) -> int:
-    """Tiền mặt phong tỏa của lệnh mua: giá đặt (ATO, ATC lấy giá trần) × khối lượng + phí mua. Lệnh dùng Margin
+    """Tiền mặt phong tỏa của lệnh mua: giá đặt (MTL, ATO, ATC lấy giá trần) × khối lượng + phí mua. Lệnh dùng Margin
     (`margin_pct` > 0) chỉ phong tỏa vốn tự có: giá trị trừ phần vay (`borrow_vnd`) + phí.
     Ví dụ: 40.000.000 đ, Margin 50%, phí 0,15% -> 20.000.000 + 60.000 = 20.060.000 đ."""
     value = to_vnd(ceiling_k if kind != "LO" or price_k is None else price_k) * qty
@@ -145,14 +175,16 @@ def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchan
     return OrderCheck(out, lock_vnd, lock_shares, margin_vnd)
 
 
-def weight_check(after_vnd: int, nav_vnd: int, max_pct: float) -> dict[str, str]:
+def weight_check(after_vnd: int, nav_vnd: int, max_pct: float, *, at_ceiling: bool = False) -> dict[str, str]:
     """Giới hạn tỷ trọng một mã của giải (#102, `max_symbol_weight` của #86): giá trị mã sau lệnh mua (đang giữ, lệnh mua
-    chờ và lệnh này) không vượt `max_pct`% tổng tài sản. `nav_vnd`: tiền mặt + giá trị cổ phiếu − dư nợ."""
+    chờ và lệnh này) không vượt `max_pct`% tổng tài sản. `nav_vnd`: tiền mặt + giá trị cổ phiếu − dư nợ. `at_ceiling`:
+    giá trị đã tính theo giá trần (lệnh MTL), nói rõ trong chi tiết."""
+    basis = ", tính theo giá trần" if at_ceiling else ""
     limit = pct_of(max(0, nav_vnd), max_pct)
     after_pct = round(after_vnd / nav_vnd * 100, 2) if nav_vnd > 0 else 100.0
     return _check("weight", "Tỷ trọng một mã", after_vnd <= limit,
-                  f"Sau lệnh {vn_g(after_pct)}% tổng tài sản, giải giới hạn {vn_g(max_pct)}%",
-                  f"Sau lệnh mã này chiếm {vn_g(after_pct)}% tổng tài sản, giải giới hạn {vn_g(max_pct)}% "
+                  f"Sau lệnh {vn_g(after_pct)}% tổng tài sản{basis}, giải giới hạn {vn_g(max_pct)}%",
+                  f"Sau lệnh mã này chiếm {vn_g(after_pct)}% tổng tài sản{basis}, giải giới hạn {vn_g(max_pct)}% "
                   f"(tối đa {_vnd(limit)}).")
 
 

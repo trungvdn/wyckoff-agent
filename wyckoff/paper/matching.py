@@ -7,6 +7,8 @@ không cộng dồn với lệnh khác trên cùng mã.
 - LO chỉ xét nến **bắt đầu từ `not_before`** (phút sau lúc đặt lệnh, xem `calendar.session_for`): không khớp nhờ giá
   trước lúc đặt. Nến đầu tiên được xét mà giá mở đã tốt hơn giá đặt thì khớp ở giá mở (lệnh chủ động); sau đó lệnh
   chờ khớp ở giá đặt khi giá đi qua giá đặt, giá chỉ chạm đúng giá đặt thì chỉ khớp một phần (lệnh phải xếp hàng).
+- MTL (lệnh thị trường giới hạn): khớp ở giá mở của nến đầu tiên được xét; phần còn lại thành lệnh LO cách giá đó một
+  bước giá (`rules.market_limit`) và chờ như LO. Giá LO sau khi chuyển trả ở `MatchResult.limit_k` để lưu vào lệnh.
 - Mỗi nến chỉ khớp tối đa `liquidity_pct`% khối lượng thật của nến đó, làm tròn xuống lô 100.
 - Phiên mà giá cao nhất bằng giá thấp nhất bằng giá trần (không còn người bán) thì lệnh mua không khớp; đối xứng với
   giá sàn cho lệnh bán.
@@ -18,7 +20,7 @@ from datetime import datetime
 from typing import Iterable
 
 from wyckoff.dnse_trading import to_vnd
-from wyckoff.paper.rules import round_lot
+from wyckoff.paper.rules import market_limit, round_lot
 from wyckoff.paper.settings import PaperConfig
 
 
@@ -36,12 +38,13 @@ class MinuteBar:
 @dataclass(frozen=True)
 class OrderSpec:
     side: str                      # buy / sell
-    kind: str                      # LO / ATO / ATC
+    kind: str                      # LO / MTL / ATO / ATC
     price_k: float | None          # giá đặt (LO), nghìn đồng
     quantity: int                  # khối lượng còn phải khớp
     not_before: datetime           # chỉ xét nến bắt đầu từ mốc này (LO)
     cancel_at: datetime | None = None   # lúc người dùng hủy: chỉ xét nến bắt đầu trước phút hủy
     resting: bool = False          # lệnh đã nằm chờ (khớp trong phiên qua WebSocket tới `not_before`): không khớp chủ động
+    exchange: str | None = None    # sàn, để lấy bước giá khi MTL chuyển thành LO (bắt buộc với MTL)
 
 
 @dataclass(frozen=True)
@@ -56,6 +59,7 @@ class MatchResult:
     fills: list[Fill] = field(default_factory=list)
     remaining: int = 0
     reason: str | None = None      # no_data (không có nến), locked (trần / sàn không còn đối ứng)
+    limit_k: float | None = None   # giá LO mà lệnh MTL đã chuyển thành, nghìn đồng
 
     @property
     def filled(self) -> int:
@@ -94,11 +98,14 @@ def match_order(order: OrderSpec, bars: Iterable[MinuteBar], *, floor_k: float, 
         fills = [Fill(bar.at, price, qty)] if qty > 0 else []
         return MatchResult(fills, remaining - qty)
 
-    if order.price_k is None:
+    market = order.kind == "MTL"
+    if market and order.exchange is None:
+        raise ValueError("Lệnh MTL cần sàn để tính bước giá")
+    if not market and order.price_k is None:
         raise ValueError("Lệnh LO cần giá")
-    limit = to_vnd(order.price_k)
+    limit_k = None if market else order.price_k
     fills: list[Fill] = []
-    first = not order.resting
+    first = market or not order.resting      # MTL chưa gặp giá nào thì chưa nằm chờ, dù luồng tick đã nghe mã từ trước
     for bar in day:
         if remaining <= 0:
             break
@@ -106,8 +113,11 @@ def match_order(order: OrderSpec, bars: Iterable[MinuteBar], *, floor_k: float, 
             continue
         if not _before_cancel(bar, order.cancel_at):
             break
+        if limit_k is None:        # MTL gặp giá thị trường đầu tiên: từ đây là lệnh LO chủ động
+            limit_k = market_limit(order.side, bar.open, order.exchange or "", floor_k=floor_k, ceiling_k=ceiling_k)
+        limit = to_vnd(limit_k)
         o, h, l = to_vnd(bar.open), to_vnd(bar.high), to_vnd(bar.low)
-        qty, price = 0, order.price_k
+        qty, price = 0, limit_k
         if first and (o <= limit if buy else o >= limit):
             qty, price = _cap(bar, cfg), bar.open
         elif (l < limit) if buy else (h > limit):
@@ -119,4 +129,4 @@ def match_order(order: OrderSpec, bars: Iterable[MinuteBar], *, floor_k: float, 
         if qty > 0:
             fills.append(Fill(bar.at, price, qty))
             remaining -= qty
-    return MatchResult(fills, remaining)
+    return MatchResult(fills, remaining, limit_k=limit_k if market else None)

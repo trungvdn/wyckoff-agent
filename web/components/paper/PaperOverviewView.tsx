@@ -233,7 +233,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
   // Phần tài khoản form Đặt lệnh cần (sức mua, Margin, cổ phiếu khả dụng, phí): giữ nguyên tham chiếu khi nội dung không
   // đổi, nên giá danh mục nhảy 3 giây một lần không vẽ lại form đang nhập. Số do server tính, ở đây chỉ chọn trường
   const ticketSig = JSON.stringify({
-    available_cash: d.available_cash, config: d.config, margin: { allowed: d.margin.allowed, power_marginable: d.margin.power_marginable },
+    available_cash: d.available_cash, live_matching: d.live_matching, config: d.config, margin: { allowed: d.margin.allowed, power_marginable: d.margin.power_marginable },
     positions: d.positions.map((p) => ({ symbol: p.symbol, available: p.available, pending: p.pending })),
   } satisfies TicketAccount);
   const ticketAccount = useMemo(() => JSON.parse(ticketSig) as TicketAccount, [ticketSig]);

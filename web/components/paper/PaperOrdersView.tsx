@@ -11,7 +11,7 @@ import { PAPER_EXPORT_ORDERS, cancelPaperOrder, getPaperOrders, withPaperAccount
 import { fmtBoardPrice, fmtDate, fmtInt, fmtTime } from "@/lib/format";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import type { PaperOrder } from "@/lib/types";
-import { SIDE } from "./labels";
+import { isConverted, limitNote, orderPriceText, SIDE } from "./labels";
 import { CancelOrderDialog } from "./CancelOrder";
 import { ModifyOrderDialog } from "./lazyDialogs";
 import { OrderDetailDrawer } from "./OrderDetail";
@@ -217,7 +217,10 @@ function OrderRow({ o, busy, onOpen, onCancel, onModify }: {
       </td>
       <td className={TD}><SideBadge side={o.side} /></td>
       <td className={cx(TD, "text-fg-2")}>{o.kind}</td>
-      <td className={TD_NUM}>{o.price == null ? o.kind : fmtBoardPrice(o.price)}</td>
+      <td className={TD_NUM} title={limitNote(o)}>
+        {orderPriceText(o)}
+        {isConverted(o) && <span className="block font-sans text-xs text-muted">chờ như LO</span>}
+      </td>
       <td className={TD_NUM}>{fmtInt(o.quantity)}</td>
       <td className={TD_NUM}>
         <span className={o.filled > 0 ? "text-pos" : "text-muted"}>{fmtInt(o.filled)}</span>

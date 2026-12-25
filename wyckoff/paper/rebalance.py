@@ -33,11 +33,12 @@ def waiting(orders: list[Order]) -> dict[str, int]:
 
 
 def waiting_sales(orders: list[Order], cfg: PaperConfig) -> tuple[int, int]:
-    """(tiền về sau phí thuế, phí và thuế) dự kiến của các lệnh bán đang chờ, theo giá đặt; ATO, ATC theo giá tham chiếu."""
+    """(tiền về sau phí thuế, phí và thuế) dự kiến của các lệnh bán đang chờ, theo giá đặt (MTL đã chuyển
+    thành LO thì theo giá LO); MTL chưa khớp, ATO, ATC theo giá tham chiếu."""
     net = cost = 0
     for o in orders:
         if o.side == "sell":
-            value, fee, tax = sell_proceeds_vnd(o.price if o.price is not None else o.ref_price, o.remaining, cfg)
+            value, fee, tax = sell_proceeds_vnd(o.limit if o.limit is not None else o.ref_price, o.remaining, cfg)
             net, cost = net + value - fee - tax, cost + fee + tax
     return net, cost
 

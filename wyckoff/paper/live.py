@@ -1,8 +1,8 @@
 """Khớp lệnh Đầu tư giả lập trong phiên qua WebSocket (#85 giai đoạn 2, docs/paper-trading.md#khớp-trong-phiên).
 
 Bật bằng `WYCKOFF_PAPER_LIVE=1` (cần nến realtime `WYCKOFF_REALTIME=1` và khóa `WYCKOFF_DNSE_MD_*`); MVP nội bộ, chưa
-có thỏa thuận phân phối dữ liệu với DNSE nên tắt mặc định. Chỉ lệnh LO của tài khoản đã đăng ký; ATO, ATC và phiên chơi
-thử vẫn khớp sau phiên.
+có thỏa thuận phân phối dữ liệu với DNSE nên tắt mặc định. Chỉ lệnh LO, MTL của tài khoản đã đăng ký; ATO, ATC và phiên
+chơi thử vẫn khớp sau phiên.
 
 - `LiveMatcher` (thuần, không I/O): sổ lệnh chờ theo mã trong RAM; mỗi lệnh khớp (tick) của kênh `tick_extra` với giá
   `P`, khối lượng `V` cho ra các lần khớp. Lệnh mua còn "chủ động" (mọi tick từ lúc đặt đều có `P` ≤ giá đặt) thì khớp
@@ -10,6 +10,8 @@ thử vẫn khớp sau phiên.
   Thanh khoản: mỗi tick cộng `liquidity_pct`% của `V` (chạm đúng giá đặt thì nhân `touch_fraction`) vào hạn mức của
   lệnh, đủ lô 100 thì khớp. Trần (sàn) mà giá thấp nhất (cao nhất) của ngày cũng là trần (sàn) thì lệnh mua (bán) không
   khớp, như quy tắc không còn đối ứng của giai đoạn 1. Chỉ xét tick từ lúc lệnh vào sổ: không look-ahead.
+- Lệnh MTL chưa có giá (`limit` là None): tick đầu tiên đặt giá LO cách `P` một bước giá (`rules.market_limit`), từ đó khớp
+  như lệnh LO chủ động. Giá này ghi vào `paper_orders.limit_price` cùng lần khớp để khởi động lại server không mất.
 - `PaperLive` (vòng chạy trong tiến trình api): mỗi `SYNC_SECONDS` (hoặc ngay khi đặt, hủy, sửa lệnh) nạp lệnh chờ từ
   Postgres, giao các mã cho `RealtimeHub.match_symbols`, nhận tick qua `on_trade`, ghi khớp bằng `PaperStore.apply_live`.
   Lệnh vào sổ trễ (server khởi động lại, mất kết nối, mã mới đăng ký) thì phần hở được bù bằng nến phút như job sau phiên
@@ -30,11 +32,11 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Iterable
 
 from wyckoff.dnse_trading import to_vnd
-from wyckoff.paper.matching import Fill, OrderSpec, match_order
+from wyckoff.paper.matching import Fill, match_order
 from wyckoff.paper.minutes import MinuteSource
-from wyckoff.paper.rules import round_lot
+from wyckoff.paper.rules import market_limit, round_lot
 from wyckoff.paper.settings import PaperConfig
-from wyckoff.paper.store import Order, PaperStore
+from wyckoff.paper.store import Order, PaperStore, order_spec
 from wyckoff.realtime import is_held
 
 logger = logging.getLogger(__name__)
@@ -52,13 +54,14 @@ class LiveOrder:
     id: int
     symbol: str
     side: str                 # buy / sell
-    limit: float              # giá đặt, nghìn đồng
+    limit: float | None       # giá đặt, nghìn đồng; None: lệnh MTL chưa gặp giá thị trường nào
     remaining: int            # còn phải khớp (theo `_target`, trừ phần đã khớp)
     since: datetime           # chỉ xét tick từ mốc này
     floor: float
     ceiling: float
     aggressive: bool = True   # chưa gặp tick nào kém hơn giá đặt: khớp ở giá thị trường
     credit: float = 0.0       # khối lượng được phép khớp cộng dồn, chưa đủ lô
+    exchange: str = ""        # sàn, để lấy bước giá khi lệnh MTL chuyển thành LO
 
 
 @dataclass(frozen=True)
@@ -74,16 +77,21 @@ class LiveMatcher:
         self.cfg = cfg
         self.orders: dict[int, LiveOrder] = {}
         self._volume: dict[str, float] = {}    # tổng KL trong ngày đã thấy: message lặp lại bị bỏ
+        self.converted: dict[int, tuple[float, datetime]] = {}   # lệnh MTL vừa chuyển thành LO: (giá, lúc chuyển), chờ ghi
 
     def symbols(self) -> set[str]:
         return {o.symbol for o in self.orders.values()}
 
     def sync(self, orders: list[LiveOrder]) -> None:
         """Thay sổ bằng danh sách mới từ Postgres. Lệnh đã có giữ trạng thái (chủ động, hạn mức); khối lượng còn lại lấy
-        số nhỏ hơn vì lần khớp vừa tính có thể chưa kịp ghi."""
+        số nhỏ hơn vì lần khớp vừa tính có thể chưa kịp ghi. Lệnh MTL mà Postgres đã có giá LO khác sổ (phần bù bằng nến
+        phút vừa đặt giá) thì vào sổ lại từ đầu theo giá đã lưu: tiền phong tỏa đã tính theo giá đó."""
         fresh: dict[int, LiveOrder] = {}
         for o in orders:
             cur = self.orders.get(o.id)
+            if cur is not None and o.limit is not None and cur.limit != o.limit:
+                self.converted.pop(o.id, None)
+                cur = None
             if cur is not None:
                 cur.remaining = min(cur.remaining, o.remaining)
                 cur.since = max(cur.since, o.since)
@@ -111,11 +119,15 @@ class LiveMatcher:
         for o in self.orders.values():
             if o.symbol != symbol or o.remaining <= 0 or at < o.since:
                 continue
-            buy, limit = o.side == "buy", to_vnd(o.limit)
+            buy = o.side == "buy"
             if buy and p >= to_vnd(o.ceiling) and (low is None or to_vnd(low) >= to_vnd(o.ceiling)):
                 continue          # trắng bên bán: cả ngày chỉ khớp ở trần
             if not buy and p <= to_vnd(o.floor) and (high is None or to_vnd(high) <= to_vnd(o.floor)):
                 continue
+            if o.limit is None:
+                o.limit = market_limit(o.side, price, o.exchange, floor_k=o.floor, ceiling_k=o.ceiling)
+                self.converted[o.id] = (o.limit, at)
+            limit = to_vnd(o.limit)
             better, touch = (p < limit, p == limit) if buy else (p > limit, p == limit)
             fraction, fill_price = 0.0, o.limit
             if o.aggressive and (better or touch):
@@ -138,8 +150,8 @@ class LiveMatcher:
 
 
 def live_order(o: Order, since: datetime) -> LiveOrder:
-    assert o.price is not None
-    return LiveOrder(o.id, o.symbol, o.side, o.price, o.remaining, since, o.floor_price, o.ceiling_price)
+    return LiveOrder(o.id, o.symbol, o.side, o.limit, o.remaining, since, o.floor_price, o.ceiling_price,
+                     exchange=o.exchange)
 
 
 @dataclass(frozen=True)
@@ -281,7 +293,7 @@ class PaperLive:
         """Hub gọi với mỗi `Trade` của `tick_extra` (cùng luồng vòng lặp sự kiện)."""
         fills = self.matcher.on_trade(symbol, trade.price, trade.qty, trade.updated, volume=trade.volume,
                                       low=trade.low, high=trade.high)
-        if fills:
+        if fills or self.matcher.converted:
             self.state.queue.extend(fills)
             if self._wake is not None:
                 self._wake.set()
@@ -302,14 +314,17 @@ class PaperLive:
                 logger.exception("Vòng khớp trong phiên lỗi")
 
     async def flush(self) -> None:
-        """Ghi các lần khớp đang chờ, gom theo lệnh."""
+        """Ghi các lần khớp đang chờ, gom theo lệnh, và giá LO của lệnh MTL vừa chuyển (cả khi chưa khớp được lô nào)."""
         queue, self.state.queue = self.state.queue, []
+        converted, self.matcher.converted = self.matcher.converted, {}
         by_order: dict[int, list[Fill]] = {}
         for x in queue:
             by_order.setdefault(x.order_id, []).append(x.fill)
         now = self.clock()
-        for oid, fills in by_order.items():
-            o = await asyncio.to_thread(self.store.apply_live, oid, fills, now)
+        for oid in {**by_order, **converted}:
+            limit, seen = converted.get(oid, (None, None))
+            fills = by_order.get(oid, [])
+            o = await asyncio.to_thread(self.store.apply_live, oid, fills, now, None if fills else seen, limit)
             if o is None or o.status != "pending":
                 self.matcher.drop(oid)
 
@@ -318,6 +333,7 @@ class PaperLive:
         if self.leader is not None and not await asyncio.to_thread(self.leader.held):
             self.matcher.sync([])                  # không giữ khóa: bỏ sổ, bỏ lần khớp chưa ghi, nhường tiến trình giữ khóa
             self.state.queue = []
+            self.matcher.converted = {}
             self.state.last_step = None
             try:
                 self.hub().match_symbols = set()
@@ -371,6 +387,6 @@ class PaperLive:
         except Exception as exc:  # noqa: BLE001 - không bù được thì để job sau phiên làm, không khớp theo tick
             logger.warning("Không tải được nến phút để bù %s: %s", o.symbol, exc)
             return None
-        spec = OrderSpec(o.side, o.kind, o.price, o.remaining, start, None, resting)
+        spec = order_spec(o, o.remaining, start, resting)
         result = match_order(spec, bars, floor_k=o.floor_price, ceiling_k=o.ceiling_price, cfg=self.matcher.cfg)
-        return self.store.apply_live(o.id, result.fills, now, covered=cov)
+        return self.store.apply_live(o.id, result.fills, now, covered=cov, limit_k=result.limit_k)

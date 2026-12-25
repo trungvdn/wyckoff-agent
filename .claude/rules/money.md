@@ -72,7 +72,7 @@ paths:
   (`price_band`).
 - Lô chẵn 100 cổ phiếu (`LOT`); khối lượng không phải bội số 100 thì từ chối, lô lẻ chưa hỗ trợ. Gợi ý khối lượng tối
   đa thì làm tròn xuống (`round_lot`).
-- Loại lệnh theo sàn (`kind_supported`): ATO, ATC, LO...; lệnh không có giá (ATO, ATC) tính phong tỏa theo giá trần.
+- Loại lệnh theo sàn (`kind_supported`): LO, MTL, ATO, ATC; lệnh không có giá (MTL, ATO, ATC) tính phong tỏa theo giá trần.
 - Mọi lệnh đi qua `check_order` (giả lập) hoặc `wyckoff/dnse_trading.py::check_order` (thật), mỗi dòng kiểm tra cùng
   dạng `name`, `label`, `status`, `detail` để form lệnh hiện chung một kiểu.
 
@@ -94,7 +94,7 @@ phí                = pct_of(giá trị, fee_pct)
 thuế bán           = pct_of(giá trị, sell_tax_pct)
 tiền mua phải trả  = giá trị + phí
 tiền bán nhận về   = giá trị − phí − thuế              (về khả dụng ngày T+2, settle_time)
-phong tỏa lệnh mua = to_vnd(giá đặt, hoặc giá trần với ATO/ATC) × KL + phí
+phong tỏa lệnh mua = to_vnd(giá đặt, hoặc giá trần với MTL/ATO/ATC) × KL + phí
 tiền khả dụng      = tiền mặt − phong tỏa lệnh mua đang chờ     (gồm tiền bán chưa về T+2, dùng mua ngay)
 tiền rút được      = tiền mặt − phong tỏa − tiền bán chưa về    (không gồm tiền chờ về)
 tổng tài sản (NAV) = tiền mặt + giá trị cổ phiếu − dư nợ Margin
