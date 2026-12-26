@@ -199,7 +199,7 @@ def metric(store: MacroStore, card: dict[str, Any], day: str, sync: dict[str, di
 # Trạng thái là chiều tác động thường gặp lên điều kiện tài chính của thị trường mới nổi như Việt Nam (hỗ trợ / gây
 # áp lực / trung tính), không phải dự báo hay khuyến nghị.
 
-FED_STEP = 0.10          # DFF đổi từ 0,10 điểm % trong một phiên: Fed đổi biên lãi suất mục tiêu
+FED_STEP = 0.10          # EFFR đổi từ 0,10 điểm % trong một phiên: Fed đổi biên lãi suất mục tiêu
 FED_RECENT_DAYS = 120    # lần đổi lãi suất Fed trong 120 ngày là diễn biến của nhóm Chính sách
 FED_MOVE = 0.15          # điểm %: lãi suất Fed hiệu dụng đổi từ 15 bps trong 3 tháng
 YIELD_MOVE = 0.15        # điểm %: lợi suất 10 năm đổi từ 15 bps trong 1 tháng
@@ -297,7 +297,7 @@ def _monetary(c: dict[str, dict], fed_rows: list[dict], day: str, next_fomc: dic
         m = moves[-1]
         up = m["change"] > 0
         state = "pressure" if up else "support"
-        # DFF đổi từ phiên sau ngày FOMC công bố: ghi ngày lãi suất hiệu dụng đổi, không gán là ngày quyết định
+        # EFFR đổi từ phiên sau ngày FOMC công bố: ghi ngày lãi suất hiệu dụng đổi, không gán là ngày quyết định
         head = (f"Lãi suất Fed {'tăng' if up else 'giảm'} {_bps(abs(m['change'])).lstrip('+')} "
                 f"(hiệu dụng từ {_date(m['date'])})")
     elif chg3 is not None and abs(chg3) >= FED_MOVE:
@@ -775,7 +775,7 @@ def window_stats(points: list[dict], key: str, history: list[dict] | None = None
 
 def events(store: MacroStore, day: str, lo: str, hi: str, fed_rows: list[dict]) -> list[dict[str, Any]]:
     """Mốc sự kiện chính thức trên biểu đồ trong [lo, hi]: họp FOMC (lịch Fed), ngày công bố CPI và báo cáo việc làm Mỹ
-    (lịch phát hành FRED đã lấy về), phiên Fed đổi lãi suất (từ số DFF). Không có sự kiện ước tính."""
+    (lịch phát hành FRED đã lấy về), phiên Fed đổi lãi suất (từ số EFFR). Không có sự kiện ước tính."""
     from wyckoff.macro_calendar import FOMC_MEETINGS
     out = [{"date": d, "kind": "fomc", "label": "Quyết định FOMC 14:00 giờ New York" + (" (kèm SEP)" if sep else "")}
            for d, sep in FOMC_MEETINGS if lo <= d <= min(hi, day)]
@@ -922,19 +922,18 @@ def page(store: MacroStore, page_data: dict[str, Any], day: str, vn_cards: dict[
 
 
 def sources() -> list[dict[str, str]]:
-    """Nguồn và chuỗi gốc của các chỉ số Thế giới (mục Nguồn dữ liệu và phương pháp)."""
-    from wyckoff.macro_sources import FRED_SERIES
-    inv = {v: k for k, v in FRED_SERIES.items()}
+    """Cơ quan công bố và mã ở nguồn của các chỉ số Thế giới (mục Nguồn dữ liệu và phương pháp)."""
+    from wyckoff.macro_sources import ORIGIN_IDS
     out = []
     for key in INDICATORS:
         ind = INDICATORS[key]
         if key.startswith("vn_"):
             continue
-        ids = [inv[b] for b in ind.base if b in inv]
+        ids = [ORIGIN_IDS[b] for b in ind.base if b in ORIGIN_IDS]
         if not ids:
             continue
-        out.append({"key": key, "name": ind.name, "series": " − ".join(ids), "freq": ind.freq,
-                    "unit": ind.unit, "source": "FRED (Fed St. Louis)", "desc": ind.desc})
+        out.append({"key": key, "name": ind.name, "series": " − ".join(i for _, i in ids), "freq": ind.freq,
+                    "unit": ind.unit, "source": SOURCE_LABEL[ids[0][0]], "desc": ind.desc})
     return out
 
 

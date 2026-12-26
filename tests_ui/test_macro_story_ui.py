@@ -22,7 +22,9 @@ def story_data(server_env: dict[str, str]) -> None:
     obs += [Observation("vn_cpi_yoy", m, 3 + (i % 5) * 0.3, "nso", published=m[:8] + "28") for i, m in enumerate(MONTHS)]
     obs += [Observation(key, d, 4 + i * 0.1 + j, "fred", published=d)
             for j, key in enumerate(("us_fed_rate", "us_10y", "brent")) for i, d in enumerate(DAYS)]
-    MacroStore(open_database(server_env["WYCKOFF_DATABASE_URL"])).save(obs, fetched="2026-11-03")
+    store = MacroStore(open_database(server_env["WYCKOFF_DATABASE_URL"]))
+    store.save(obs, fetched="2026-11-03")
+    store.record_sync("bls", "2026-11-03T16:40+07:00", "ok")
 
 
 @pytest.mark.parametrize("path", ["vi-mo", "the-gioi"])
@@ -32,17 +34,33 @@ def test_hai_trang_cung_bon_tab(page: Page, story_data, path: str) -> None:
     expect(page.get_by_role("region", name="Các chỉ số chính")).to_be_visible()
 
 
+NOTICES = (
+    "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.",
+    "The Effective Federal Funds Rate (EFFR) is subject to the Terms of Use posted at newyorkfed.org. The New York Fed is not responsible for "
+    "publication of the EFFR by Paper2Pro, does not sanction or endorse any particular republication, and has no liability for your use.",
+    "BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.")
+
+
 @pytest.mark.parametrize("path", ["vi-mo", "the-gioi"])
-def test_thong_bao_fred_o_moi_tab(page: Page, story_data, path: str) -> None:
-    """FRED API bắt buộc hiện nguyên văn câu này (docs/macro.md#bản-quyền, #84)."""
+def test_thong_bao_nguon_o_moi_tab(page: Page, story_data, path: str) -> None:
+    """FRED, Fed New York và BLS bắt buộc hiện nguyên văn câu của mình (docs/macro.md#bản-quyền, #84)."""
     page.goto(f"/thi-truong/{path}")
-    notice = page.get_by_role("complementary", name="Thông báo về nguồn FRED")
+    notice = page.get_by_role("complementary", name="Thông báo về nguồn số liệu")
     for tab in TABS:
         page.get_by_role("tab", name=tab, exact=True).click()
-        expect(notice).to_contain_text(
-            "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.")
-    expect(notice.get_by_role("link", name="Điều khoản FRED API")).to_have_attribute(
-        "href", "https://fred.stlouisfed.org/docs/api/terms_of_use.html")
+        for text in NOTICES:
+            expect(notice).to_contain_text(text)
+    expect(notice).to_contain_text("BLS (lấy ngày 03/11/2026)")
+    expect(notice.get_by_role("link")).to_have_text(["Điều khoản FRED API", "Điều khoản Fed New York", "Điều khoản BLS"])
+
+
+def test_bang_nguon_du_lieu_ghi_dung_co_quan_cong_bo(page: Page, story_data) -> None:
+    page.goto("/thi-truong/the-gioi")
+    page.get_by_role("button", name="Nguồn dữ liệu và phương pháp").click()
+    table = page.get_by_role("dialog", name="Nguồn dữ liệu và phương pháp").get_by_role("table")
+    expect(table.get_by_role("row", name=re.compile("^Lợi suất TP Mỹ 10 năm"))).to_contain_text("Bộ Tài chính Mỹ")
+    expect(table.get_by_role("row", name=re.compile("^CPI Mỹ so cùng kỳ"))).to_contain_text("BLSCUSR0000SA0")
+    expect(table.get_by_role("row", name=re.compile("^Dầu Brent"))).to_contain_text("FREDDCOILBRENTEU")
 
 
 def test_dau_trang_ke_ky_sap_cong_bo_va_ghim_cong_tac(page: Page, story_data) -> None:

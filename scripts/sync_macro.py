@@ -1,9 +1,10 @@
 """Đồng bộ số liệu vĩ mô vào Postgres (#83, docs/macro.md#dữ-liệu).
 
     python scripts/sync_macro.py --dry-run            # lấy số, in số kỳ sẽ ghi, không ghi database
-    python scripts/sync_macro.py                      # đồng bộ hằng ngày: NHNN, Cục Thống kê, FRED (từ năm trước)
-    python scripts/sync_macro.py --backfill 2015      # dựng lịch sử một lần: IMF, FRED từ năm 2015, rồi nguồn hằng ngày
+    python scripts/sync_macro.py                      # đồng bộ hằng ngày: NHNN, Cục Thống kê, số liệu Mỹ (từ năm trước)
+    python scripts/sync_macro.py --backfill 2015      # dựng lịch sử một lần: IMF, số liệu Mỹ từ năm 2015, rồi nguồn hằng ngày
     python scripts/sync_macro.py --source fred        # chỉ một số nguồn
+    python scripts/sync_macro.py --purge-fred --dry-run   # đếm số cũ lấy qua FRED của các chuỗi đã chuyển nguồn; bỏ --dry-run để xóa hẳn
     python scripts/sync_macro.py --source qd          # chỉ lịch sử lãi suất điều hành (bảng quyết định, không gọi mạng)
     python scripts/sync_macro.py --manual vn_pmi <YYYY-MM> <số> [--published <ngày công bố>]   # nhập tay PMI tháng mới; số lấy từ bản tin S&P Global, một chữ số thập phân
     python scripts/sync_macro.py --summary-only [--dry-run]   # chỉ viết lại Tóm tắt kỳ này (--dry-run: in bản theo mẫu)
@@ -35,6 +36,10 @@ Thống kê, NHNN) giữ nguyên, kỳ trống (tỷ giá trung tâm giữa số
 IMF cập nhật, ngày công bố ước tính. Cục Thống kê: danh sách bài lấy từ sitemap của nso.gov.vn gộp với trang danh
 sách (báo cáo quý có khi không hiện trên trang danh sách), hằng ngày đọc 3 bài mới nhất.
 
+Số liệu Mỹ lấy từ cơ quan công bố, không cần khóa: `treasury` (Bộ Tài chính Mỹ, lợi suất), `nyfed` (Fed New York, lãi suất
+Fed), `fed` (H.10, tỷ giá và chỉ số USD), `bls` (CPI, việc làm). `fred` chỉ còn giá dầu, PCE lõi, GDP Mỹ và lịch công bố. Kỳ
+đã lưu qua FRED mà trùng số nguồn gốc thì đổi nhãn nguồn, giữ số và ngày công bố (docs/macro.md#nguồn-gốc-số-liệu-mỹ).
+
 Nguồn `lich` (chạy hằng ngày) lấy lịch phát hành FRED của CPI và thất nghiệp Mỹ từ `BACK` ngày trước tới các ngày sắp
 tới chưa có số, thay lịch đã lưu từ ngày đó (FRED dời ngày thì ngày cũ bị bỏ) vào bảng `macro_calendar`. Họp FOMC và
 lịch ước tính của Cục Thống kê, PMI tính trong `wyckoff/macro_calendar.py`, không cần đồng bộ (docs/macro.md#lịch-công-bố).
@@ -64,9 +69,10 @@ from wyckoff.macro_remote import same_numbers  # noqa: E402
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 # IMF chạy cả hằng ngày nhưng chỉ lấp kỳ còn trống (FILL_ONLY), đứng trước nguồn Việt Nam để không tạo dòng sửa
-DAILY = ("qd", "pmi", "gdp", "wb", "imf", "sbv", "nso", "fred", "lich")
+US = ("treasury", "nyfed", "fed", "bls", "fred")
+DAILY = ("qd", "pmi", "gdp", "wb", "imf", "sbv", "nso", *US, "lich")
 FILL_ONLY = {"imf"}
-BACKFILL = ("imf", "wb", "fred", "qd", "pmi", "gdp", "sbv", "nso")   # lịch sử trước, số mới nhất của nguồn Việt Nam sau
+BACKFILL = ("imf", "wb", *US, "qd", "pmi", "gdp", "sbv", "nso")   # lịch sử trước, số mới nhất của nguồn Việt Nam sau
 
 
 def env_value(name: str) -> str:
@@ -108,7 +114,11 @@ def fetchers(start_year: int, reports: int) -> dict[str, Callable[[], list[Obser
         if not key:
             raise ValueError(f"thiếu {ms.FRED_KEY_ENV} (.env, hoặc Key Vault trên VM)")
         return ms.fetch_fred(key, f"{start_year}-01-01")
+    today = datetime.now(TZ).date()
     return {"sbv": ms.fetch_sbv, "nso": lambda: ms.fetch_nso(reports=reports),
+            "treasury": lambda: ms.fetch_treasury(start_year, today.year),
+            "nyfed": lambda: ms.fetch_nyfed(f"{start_year}-01-01", today.isoformat()),
+            "fed": lambda: ms.fetch_h10(f"{start_year}-01-01"), "bls": lambda: ms.fetch_bls(start_year, today.year),
             "imf": lambda: ms.fetch_imf(start_year), "fred": fred, "qd": ms.sbv_policy_history,
             "pmi": ms.pmi_history, "gdp": ms.gdp_history,
             "wb": lambda: world_bank(start_year)}
@@ -124,7 +134,7 @@ def world_bank(start_year: int) -> list[Observation]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", nargs="+", choices=["qd", "pmi", "gdp", "sbv", "nso", "imf", "wb", "fred", "lich"],
+    ap.add_argument("--source", nargs="+", choices=["qd", "pmi", "gdp", "sbv", "nso", "imf", "wb", *US, "lich"],
                     help="chỉ các nguồn này")
     ap.add_argument("--backfill", type=int, metavar="NĂM", help="dựng lịch sử từ năm này (có IMF)")
     ap.add_argument("--dry-run", action="store_true", help="lấy số và in, không ghi database")
@@ -134,6 +144,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-summary", action="store_true", help="không viết Tóm tắt kỳ này")
     ap.add_argument("--summary-only", action="store_true",
                     help="chỉ viết Tóm tắt kỳ này, không lấy số; với --dry-run thì in bản theo mẫu, không gọi LLM, không ghi")
+    ap.add_argument("--purge-fred", action="store_true",
+                    help="xóa hẳn số cũ lấy qua FRED của các chuỗi không còn dùng FRED; --dry-run chỉ đếm")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -155,6 +167,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from wyckoff.secret_files import load_secret_files
     load_secret_files()   # VM Azure: khóa FRED, chuỗi kết nối database từ /run/secrets của container
+
+    if args.purge_fred:
+        return purge_fred(dry_run=args.dry_run)
 
     if args.summary_only:
         from wyckoff.web.store import Settings, database
@@ -208,7 +223,8 @@ def main(argv: list[str] | None = None) -> int:
             failed += 1
             print(f"{name}: LỖI ghi database: {exc}")
             continue
-        print(f"{name}: {len(observations)} kỳ ({detail}); mới {rep.new}, sửa {rep.revised}, không đổi {rep.unchanged}")
+        print(f"{name}: {len(observations)} kỳ ({detail}); mới {rep.new}, sửa {rep.revised}, không đổi {rep.unchanged}"
+              + (f", đổi nhãn nguồn từ FRED {rep.resourced}" if rep.resourced else ""))
         record(store, name, now, "partial" if warned.lines else "ok", "; ".join(warned.lines) or None)
 
     if store is not None:
@@ -221,6 +237,23 @@ def main(argv: list[str] | None = None) -> int:
             print()
             failed += write_summaries(store, today)
     return 1 if failed else 0
+
+
+def purge_fred(*, dry_run: bool) -> int:
+    """Xóa số cũ lấy qua FRED của các chuỗi không còn dùng FRED (docs/macro.md#dọn-số-cũ-của-fred)."""
+    from wyckoff.web.store import Settings, database
+    try:
+        left = MacroStore(database(Settings(no_llm=True))).fred_leftovers(ms.FRED_SERIES.values(), delete=not dry_run)
+    except (DatabaseConfigError, DatabaseError) as exc:
+        print(f"Không mở được database: {exc}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"Không xóa gì, {exc}. Chạy trước: --backfill <năm đầu của lịch sử> --source treasury nyfed fed bls", file=sys.stderr)
+        return 1
+    for key, n in left.items():
+        print(f"  {SERIES[key].name if key in SERIES else key + ' (đã bỏ)':<32} {n:>6} dòng")
+    print(f"{'Sẽ xóa' if dry_run else 'Đã xóa'} {sum(left.values())} dòng nguồn FRED của {len(left)} chuỗi" + (" (--dry-run)" if dry_run else ""))
+    return 0
 
 
 def fetch_calendar(start: str) -> dict[str, list[str]]:

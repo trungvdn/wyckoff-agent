@@ -175,20 +175,94 @@ def test_imf_doi_ky_va_tinh_cpi_so_cung_ky():
     assert (exp.period, exp.value) == ("2026-07-31", 53095.0)   # triệu USD
 
 
-def test_fred_bo_ngay_khong_co_so_va_doi_cpi_ve_cuoi_thang():
+def test_fred_bo_ngay_khong_co_so_va_doi_ve_cuoi_ky():
     def page(sid: str) -> bytes:
-        if sid == "CPIAUCSL":
-            return json.dumps({"observations": [{"date": "2026-10-01", "value": "337.48"}]}).encode()
-        return json.dumps({"observations": [{"date": "2026-11-17", "value": "4.10"},
-                                            {"date": "2026-11-18", "value": "."}]}).encode()
+        rows = {"PCEPILFE": [{"date": "2026-10-01", "value": "131.48"}], "A191RL1Q225SBEA": [{"date": "2026-07-01", "value": "4.3"}]}
+        return json.dumps({"observations": rows.get(sid, [{"date": "2026-11-17", "value": "84.10"},
+                                                          {"date": "2026-11-18", "value": "."}])}).encode()
 
     def get(url: str, accept: str) -> bytes:
         assert "api_key=K" in url
         return page(url.split("series_id=")[1].split("&")[0])
 
     obs = ms.fetch_fred("K", "2026-01-01", get)
-    assert {(o.series, o.period, o.value) for o in obs if o.series in ("us_10y", "us_cpi_index")} == {
-        ("us_10y", "2026-11-17", 4.10), ("us_cpi_index", "2026-10-31", 337.48)}
+    assert {(o.series, o.period, o.value) for o in obs} == {
+        ("brent", "2026-11-17", 84.10), ("wti", "2026-11-17", 84.10), ("us_core_pce_index", "2026-10-31", 131.48),
+        ("us_gdp_qoq", "2026-09-30", 4.3)}
+
+
+TREASURY_CSV = '''Date,"1 Mo","1.5 Month","3 Mo","2 Yr","10 Yr","30 Yr"
+12/24/2026,4.35,4.44,4.46,4.85,5.04,5.43
+12/23/2026,4.35,4.42,,4.86,5.03,5.42
+'''
+
+
+def test_loi_suat_bo_tai_chinh_my():
+    assert ms.parse_treasury("\ufeff" + TREASURY_CSV) == [
+        ("us_3m", "2026-12-24", 4.46), ("us_2y", "2026-12-24", 4.85), ("us_10y", "2026-12-24", 5.04),
+        ("us_2y", "2026-12-23", 4.86), ("us_10y", "2026-12-23", 5.03)]          # ô trống bỏ qua, không thành 0
+    with pytest.raises(ValueError, match="thiếu cột 10 Yr"):
+        ms.parse_treasury(TREASURY_CSV.replace("10 Yr", "Ten"))
+    with pytest.raises(ValueError, match="thiếu cột"):
+        ms.parse_treasury("<html><body>Access denied</body></html>")
+
+
+def test_loi_suat_dau_nam_chua_co_file_nam_moi():
+    def get(url: str, accept: str) -> bytes:
+        if "/2027/" in url:
+            raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+        return TREASURY_CSV.encode()
+
+    assert {o.period for o in ms.fetch_treasury(2026, 2027, get)} == {"2026-12-23", "2026-12-24"}
+    with pytest.raises(urllib.error.HTTPError):      # năm trước cũng không có: đường dẫn đã đổi, phải báo lỗi
+        ms.fetch_treasury(2027, 2028, get)
+
+
+def test_lai_suat_fed_tu_fed_new_york():
+    data = {"refRates": [{"effectiveDate": "2026-12-23", "type": "EFFR", "percentRate": 4.14},
+                         {"effectiveDate": "2026-12-22", "type": "EFFR", "percentRate": 4.13},
+                         {"effectiveDate": "2026-12-21", "type": "EFFR"},
+                         {"effectiveDate": "2026-12-23", "type": "OBFR", "percentRate": 4.10}]}
+    assert ms.parse_nyfed_effr(data) == [("2026-12-22", 4.13), ("2026-12-23", 4.14)]
+    with pytest.raises(ValueError, match="Fed New York"):
+        ms.fetch_nyfed("2026-12-01", "2026-12-26", lambda u, a: b'{"refRates": []}')
+
+
+def test_ty_gia_va_chi_so_usd_h10():
+    row = '<tr><th id="r1" headers="a1"> {} </th> <td headers="a2 a1 r1">      {}      </td></tr>'
+    page = "<h1>Data as of 21-DEC-26</h1><table>" + "".join(row.format(*r) for r in (
+        ("31-DEC-99", "9.9"), ("3-JAN-00", "1.0155"), ("25-DEC-26", "ND"), ("18-DEC-26", "1.0693"))) + "</table>"
+    assert ms.parse_h10(page) == [("1999-12-31", 9.9), ("2000-01-03", 1.0155), ("2026-12-18", 1.0693)]
+    obs = ms.fetch_h10("2026-01-01", lambda u, a: page.encode())
+    assert {(o.series, o.period, o.value, o.source) for o in obs} == {
+        (k, "2026-12-18", 1.0693, "fed") for k in ("eur_usd", "usd_cny", "usd_jpy", "usd_broad")}
+    with pytest.raises(ValueError, match="H.10"):
+        ms.parse_h10("<html>Page not found</html>")
+
+
+def test_bls_bo_so_ca_nam_va_thang_khong_cong_bo():
+    asked = []
+
+    def post(url: str, body: dict) -> bytes:
+        asked.append((body["startyear"], body["endyear"]))
+        assert body["seriesid"] == list(ms.BLS_SERIES)
+        rows = [{"year": body["endyear"], "period": "M11", "value": "337.196"}, {"year": body["endyear"], "period": "M10", "value": "-"},
+                {"year": body["endyear"], "period": "M13", "value": "321.943"}]
+        return json.dumps({"status": "REQUEST_SUCCEEDED", "message": [],
+                           "Results": {"series": [{"seriesID": s, "data": rows} for s in body["seriesid"]]}}).encode()
+
+    obs = ms.fetch_bls(2015, 2026, post)
+    assert asked == [("2015", "2024"), ("2025", "2026")]                 # tối đa 10 năm một lượt
+    assert {(o.period, o.value) for o in obs} == {("2024-11-30", 337.196), ("2026-11-30", 337.196)}
+    assert {o.series for o in obs} == set(ms.BLS_SERIES.values())
+    with pytest.raises(ValueError, match="daily threshold"):
+        ms.parse_bls({"status": "REQUEST_NOT_PROCESSED", "message": ["daily threshold reached"], "Results": {}})
+
+
+def test_moi_chuoi_the_gioi_mot_nguon():
+    world = {k: s.sources for k, s in SERIES.items() if s.region == "world"}
+    assert world == {k: (src,) for k, (src, _) in ms.ORIGIN_IDS.items()}
+    assert set(ms.FRED_SERIES.values()) == {"brent", "wti", "us_core_pce_index", "us_gdp_qoq"}
 
 
 def test_khong_dung_chuoi_fred_co_ban_quyen():
@@ -196,7 +270,7 @@ def test_khong_dung_chuoi_fred_co_ban_quyen():
     assert not {"VIXCLS", "ECBDFR", "PCOPPUSDM", "PIORECRUSDM"} & set(ms.FRED_SERIES)
     gone = {"vix", "ecb_rate", "copper", "iron_ore"}
     assert not gone & set(SERIES) and not gone & set(INDICATORS)
-    assert {b for k in CATALOG["world"] for b in INDICATORS[k].base} <= set(ms.FRED_SERIES.values())
+    assert {b for k in CATALOG["world"] for b in INDICATORS[k].base} <= set(ms.ORIGIN_IDS)
 
 
 def test_so_thang_cham():

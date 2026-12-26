@@ -16,7 +16,7 @@ import { smoothScrollTo } from "@/lib/scroll";
 import { useWide } from "@/lib/useWide";
 import type { MacroIndicator, MacroOverview } from "@/lib/types";
 import { Agenda } from "../story/Agenda";
-import { FredNotice } from "../story/FredNotice";
+import { SourceNotice } from "../story/SourceNotice";
 import { HeatMap } from "../story/HeatMap";
 import { ImpactMatrix } from "../story/ImpactMatrix";
 import { IndicatorLab } from "../story/IndicatorLab";
@@ -184,7 +184,7 @@ export function MacroWorldView({ data }: { data: MacroOverview }) {
       <div {...pane("lich")}>
         {seen.has("lich") && <Agenda region="world" stamp={stamp} rid={rid} focus={event} onPick={pick} />}
       </div>
-      <FredNotice className="mt-4" />
+      <SourceNotice blsAt={d?.bls_at} className="mt-4" />
     </main>
   );
 }

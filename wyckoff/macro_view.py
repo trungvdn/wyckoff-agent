@@ -15,6 +15,7 @@ from wyckoff.macro import SERIES, MacroStore, period_end
 from wyckoff.macro_sources import yoy
 
 SOURCE_LABEL = {"sbv": "NHNN", "nso": "Cục Thống kê", "imf": "IMF", "fred": "FRED", "spglobal": "S&P Global",
+                "treasury": "Bộ Tài chính Mỹ", "nyfed": "Fed New York", "fed": "Fed (H.10)", "bls": "BLS",
                 "worldbank": "World Bank", "banks": "Biểu lãi suất ngân hàng"}
 SPARK = 24          # số kỳ của đường diễn biến trên thẻ
 NEW_DAYS = 10       # nhãn "Mới" trên thẻ: số vừa công bố trong 10 ngày (ngày công bố và 9 ngày sau)
@@ -572,7 +573,9 @@ def overview(store: MacroStore, region: str, day: str, layout: list[str] | None 
             "extra": [every[k] for k in CATALOG[region] if k not in keys],
             "layout": {"cards": keys, "custom": keys != DEFAULTS[region], "defaults": DEFAULTS[region]},
             "catalog": catalog, "summary": summary,
-            "data_status": data_status(list(every.values()), sync)}
+            "data_status": data_status(list(every.values()), sync),
+            # lần lấy số BLS gần nhất: BLS yêu cầu ghi ngày lấy số cạnh thông báo nguồn (docs/macro.md#bản-quyền)
+            "bls_at": (sync.get("bls") or {}).get("last_ok")}
 
 
 def _aggregate(points: list[dict], how: str) -> float:

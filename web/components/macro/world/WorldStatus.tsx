@@ -130,7 +130,7 @@ export function WorldStatus({ status, updated, onPick }: {
             </table>
           </div>
           <p className="m-0 border-t border-line px-4 py-2 text-xs text-muted">
-            Ngày lưu số là ngày hệ thống đồng bộ từ FRED, có thể muộn hơn giờ công bố gốc. Chỉ số chậm vẫn hiện số kỳ gần nhất kèm nhãn.
+            Ngày lưu số là ngày hệ thống đồng bộ từ nguồn, có thể muộn hơn giờ công bố gốc. Chỉ số chậm vẫn hiện số kỳ gần nhất kèm nhãn.
           </p>
         </div>
       )}
