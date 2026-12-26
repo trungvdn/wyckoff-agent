@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { getPaperCandles } from "@/lib/api";
 import { fmtBoardChange, fmtBoardPrice, fmtChangePct, fmtCompactShares, fmtCompactVnd, fmtDate, fmtDateShort, fmtInt, fmtNetShares, fmtPctInt } from "@/lib/format";
 import type { PaperBoardLevel, PaperBoardRow, PaperCandles } from "@/lib/types";
-import { BandTrack } from "./BoardMarks";
+import { BandTrack, HeldTag } from "./BoardMarks";
 import { tone, type Send } from "./boardModel";
 
 type Candle = PaperCandles["candles"][number];
@@ -107,11 +107,25 @@ const Stat = ({ label, children, className }: { label: string; children: React.R
   </div>
 );
 
+/** Ô NN mua, NN bán: nền xanh, đỏ; vạch đậm dài theo khối lượng, hai ô chung một thang nên bên dài hơn là bên mạnh hơn. */
+function ForeignStat({ label, side, qty, max }: { label: string; side: "buy" | "sell"; qty: number | null | undefined; max: number }) {
+  if (qty == null) return <Stat label={label}>{fmtCompactShares(qty)}</Stat>;
+  const buy = side === "buy";
+  return (
+    <div className={cx("relative -mx-1.5 flex h-7 items-center justify-between gap-2 overflow-hidden rounded border-b border-surface px-1.5", buy ? "bg-pos-soft" : "bg-neg-soft")}>
+      <span aria-hidden="true" className={cx("absolute inset-y-0 opacity-25", buy ? "right-0 bg-pos" : "left-0 bg-neg")} style={{ width: `${(qty / max) * 100}%` }} />
+      <dt className="relative text-fg-2">{label}</dt>
+      <dd className="relative m-0 truncate font-mono text-fg">{fmtCompactShares(qty)}</dd>
+    </div>
+  );
+}
+
 export function BoardInspector({ r, watched, onWatch, onSend, onClose }: {
   r: PaperBoardRow; watched: boolean; onWatch: (symbol: string) => void; onSend: Send; onClose?: () => void;
 }) {
   const { rows, failed, retry } = useCandles(r.symbol);
   const max = Math.max(1, ...[...r.bid, ...r.offer].map((x) => x.qty ?? 0));
+  const foreignMax = Math.max(1, r.foreign?.buy ?? 0, r.foreign?.sell ?? 0);
   const cls = tone(r.price_state);
   const depth = r.bid.length > 0 || r.offer.length > 0;
   return (
@@ -119,7 +133,7 @@ export function BoardInspector({ r, watched, onWatch, onSend, onClose }: {
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3 [scrollbar-width:thin]">
         <div className="flex items-start gap-1">
           <div className="min-w-0 flex-1">
-            <h2 className="m-0 text-lg leading-6 font-bold text-fg">{r.symbol}{r.held && <span className="ml-2 rounded bg-raised px-1.5 py-0.5 align-middle text-xs font-medium text-fg-2">Đang giữ</span>}</h2>
+            <h2 className="m-0 text-lg leading-6 font-bold text-fg">{r.symbol}{r.held && <HeldTag className="ml-2 align-middle" />}</h2>
             <p className="m-0 truncate text-xs leading-5 text-muted" title={r.name ?? undefined}>{r.name ?? "—"}</p>
             <p className="m-0 truncate text-xs leading-5 text-muted">{[r.exchange, r.sector].filter(Boolean).join(" · ") || "—"}</p>
           </div>
@@ -183,8 +197,8 @@ export function BoardInspector({ r, watched, onWatch, onSend, onClose }: {
           <Stat label="Giá trị ≈">{fmtCompactVnd(r.value, true)}</Stat>
           <Stat label="So TB20">{fmtPctInt(r.volume_pct)}</Stat>
           <Stat label="Tham chiếu" className="text-ref">{fmtBoardPrice(r.ref)}</Stat>
-          <Stat label="NN mua">{fmtCompactShares(r.foreign?.buy)}</Stat>
-          <Stat label="NN bán">{fmtCompactShares(r.foreign?.sell)}</Stat>
+          <ForeignStat label="NN mua" side="buy" qty={r.foreign?.buy} max={foreignMax} />
+          <ForeignStat label="NN bán" side="sell" qty={r.foreign?.sell} max={foreignMax} />
           <Stat label="NN ròng" className={!r.foreign_net ? undefined : r.foreign_net > 0 ? "text-pos" : "text-neg"}>{fmtNetShares(r.foreign_net)}</Stat>
           <Stat label="Room">{fmtCompactShares(r.foreign?.room)}</Stat>
         </dl>

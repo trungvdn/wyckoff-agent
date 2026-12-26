@@ -11,9 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = ROOT / "config" / "paper.yaml"
 
 
-# Rổ VN30 lúc soạn (26/11/2026, theo hiểu biết, chưa đối chiếu HOSE): mã lưu lệnh khớp cả phiên cho Bước giá (#89)
-VN30 = ("ACB", "BCM", "BID", "BVH", "CTG", "FPT", "GAS", "GVR", "HDB", "HPG", "LPB", "MBB", "MSN", "MWG", "PLX",
-        "SAB", "SHB", "SSB", "SSI", "STB", "TCB", "TPB", "VCB", "VHM", "VIB", "VIC", "VJC", "VNM", "VPB", "VRE")
+# Rổ VN30 theo DNSE `/instruments` (`indexName`) ngày 26/12/2026: nhóm VN30, mã được cấp Margin (`margin_symbols`) và mã
+# lưu lệnh khớp cả phiên cho Bước giá (#89). Đổi rổ thì sửa cả `tape_symbols` trong config/paper.yaml
+VN30 = ("ACB", "BID", "BSR", "CTG", "FPT", "GAS", "GVR", "HDB", "HPG", "LPB", "MBB", "MCH", "MSN", "MWG", "SAB",
+        "SHB", "SSB", "SSI", "STB", "TCB", "TCX", "VCB", "VHM", "VIB", "VIC", "VJC", "VNM", "VPB", "VPL", "VRE")
 # Rổ VN100 theo DNSE `/instruments` (`indexName`) ngày 26/12/2026: nhóm VN100 của Bảng giá và độ rộng trên thẻ VN100
 VN100 = ("ACB", "ANV", "BAF", "BCM", "BID", "BMP", "BSI", "BSR", "BVH", "BWE", "CII", "CMG", "CTD", "CTG", "CTR",
          "CTS", "DBC", "DCM", "DGW", "DIG", "DPM", "DSE", "DXG", "EIB", "EVF", "FPT", "FRT", "FTS", "GAS", "GEE",
