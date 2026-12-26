@@ -65,7 +65,7 @@ Bảng `customEvents`, không lấy mẫu. Người dùng là ID ẩn danh (`use
 | Sự kiện | Khi nào | Thuộc tính |
 |---|---|---|
 | `signup` | Tạo tài khoản mới bằng email hoặc Google | `method` (`email`, `google`), `from_trial` |
-| `email_verified` | Mở link xác minh; đăng ký Google tính luôn | `method` |
+| `email_verified` | Nhập đúng mã gửi tới email (`method: code`), mở link xác minh; đăng ký Google tính luôn | `method` |
 | `account_activated` | Nhập đúng mã mời (#98) | |
 | `trial_started`, `trial_claimed` | Bắt đầu chơi thử; dữ liệu chơi thử chuyển sang tài khoản | |
 | `lesson_completed` | Lần đầu học xong một bài (xem lại không đếm) | `course`, `lesson`, `done` (số bài đã xong của khóa) |

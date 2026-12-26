@@ -1007,10 +1007,11 @@ function postJson<T>(path: string, body: unknown) {
   });
 }
 
-/** Đăng ký: luôn trả `{sent: true}` khi hợp lệ, kể cả email đã có tài khoản (API gửi thư báo thay vì tạo mới). */
+/** Đăng ký: email đã có tài khoản cũng trả kết quả như email mới (API gửi thư báo thay vì tạo mới).
+ *  `activation_required` (chế độ mã mời): mã mời đã gửi tới email, sang /kich-hoat nhập mã. */
 /** `share`: token thẻ chia sẻ dẫn tới trang đăng ký (#86), máy chủ chỉ dùng để đếm. */
 export function signup(email: string, password: string, versions: Record<string, number>, share = "") {
-  return postJson<{ sent: boolean }>("/api/auth/signup", { email, password, versions, confirm: true, ...(share ? { share } : {}) });
+  return postJson<{ sent: boolean; activation_required?: boolean }>("/api/auth/signup", { email, password, versions, confirm: true, ...(share ? { share } : {}) });
 }
 
 /** Bắt đầu chơi thử không cần đăng ký (#88): máy chủ đặt cookie phiên chơi thử tới 23:59 hôm nay. */
@@ -1018,7 +1019,7 @@ export function startTrial(name: string) {
   return postJson<{ name: string; expires: string }>("/api/trial/start", { name, confirm: true });
 }
 
-/** Kích hoạt bằng mã mời (#98): cookie kích hoạt do FastAPI đặt khi email đã xác minh nhưng chưa nhập mã. */
+/** Kích hoạt bằng mã mời (#98): cookie kích hoạt do FastAPI đặt ngay khi đăng ký, còn hạn tới khi nhập đúng mã. */
 export function getActivation(signal?: AbortSignal) {
   return request<ActivationInfo>(`${base()}/api/auth/activate`, { cache: "no-store", signal });
 }
@@ -1028,7 +1029,7 @@ export function activateAccount(code: string, versions?: Record<string, number>,
   return postJson<SessionInfo>("/api/auth/activate", versions ? { code, versions, share } : { code });
 }
 
-/** Gửi lại mã mời tới email đã xác minh; `full`: đã đủ chỗ, không gửi. */
+/** Gửi lại mã mời tới email đăng ký; `full`: đã đủ chỗ, không gửi. */
 export function resendActivation() {
   return postJson<{ sent: boolean; full: boolean }>("/api/auth/activate/resend", { confirm: true });
 }
