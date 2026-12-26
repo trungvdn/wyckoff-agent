@@ -82,10 +82,10 @@ LEVELS = (
     (4, 3000, "Nhà Đầu Tư Bản Lĩnh", "tree"),
     (5, 7000, "Cổ Thụ Thị Trường", "oak"),
 )
-GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation", "governor", "signal", "order")
+GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation", "governor", "signal", "order", "composite")
 # Trò chạy ở trình duyệt: trần Hạt Mầm mỗi ván và số ván có thưởng mỗi ngày
-PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60, "governor": 50, "signal": 45}
-DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10, "governor": 10, "signal": 10}
+PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60, "governor": 50, "signal": 45, "composite": 50}
+DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10, "governor": 10, "signal": 10, "composite": 10}
 CHEST_ID = "chest"
 CHEST_SEEDS = 20            # Rương Quà: nhận tất cả nhiệm vụ trong ngày thì mở rương, một lần mỗi ngày
 QUESTS = (
@@ -150,7 +150,7 @@ DEW_DETAIL = {
 }
 TIMED_HOURS = {"double_seeds": 24, "whale_radar": 24 * 7}
 SOON_GAMES = {
-    # mã -> tên của trò sắp ra mắt (thẻ úp ở Sảnh chơi, nút Nhắc tôi)
+    # mã -> tên của trò sắp ra mắt (thẻ úp ở Sảnh chơi, nút Nhắc tôi); trò đã ra mắt giữ mã để `launch` nhắc được người đang chờ
     "composite-man": "Thám tử Composite Man",
     "doc-vi-dong-tien": "Đọc vị dòng tiền",
     "giu-vung-tay-cheo": "Giữ vững tay chèo",
@@ -166,6 +166,7 @@ BOARD_GAMES = (
     ("valuation", "Cân Định Giá", "điểm"),
     ("governor", "Thống Đốc Ngân Hàng", "điểm"),
     ("signal", "Tín Hiệu Vĩ Mô", "Hạt Mầm"),
+    ("composite", "Thám tử Composite Man", "Hạt Mầm"),
     ("order", "Thử Thách Bản Lĩnh Vào Lệnh", "điểm"),
     ("pulse", "Dự Đoán Phiên Mai", "Hạt Mầm"),
 )

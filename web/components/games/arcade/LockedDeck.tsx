@@ -1,6 +1,6 @@
 "use client";
 
-// Sắp ra mắt (#103, Sảnh chơi): 3 trò chơi đang làm. Nút "Nhắc tôi" ghi vào danh sách chờ của server (`game_waitlist`); khi trò ra mắt,
+// Sắp ra mắt (#103, Sảnh chơi): 2 trò chơi đang làm. Nút "Nhắc tôi" ghi vào danh sách chờ của server (`game_waitlist`); khi trò ra mắt,
 // `scripts/game_waitlist.py launch` gửi một tin chuông. Bấm lần nữa để bỏ nhắc. Mã trò khớp SOON_GAMES ở wyckoff/arcade.py.
 import { useState } from "react";
 import { cx } from "@/components/ui/Card";
@@ -9,7 +9,6 @@ import { remindSoonGame } from "@/lib/api";
 import { ACTION, HEAD, HEADING } from "./styles";
 
 const SOON = [
-  { id: "composite-man", name: "Thám tử Composite Man", body: "Đánh dấu SC, AR, ST, Spring theo đúng thứ tự trước khi hết giờ." },
   { id: "doc-vi-dong-tien", name: "Đọc vị dòng tiền", body: "Giá bị che, chỉ thấy khối lượng: phiên tới cung hay cầu thắng?" },
   { id: "giu-vung-tay-cheo", name: "Giữ vững tay chèo", body: "Đặt cắt lỗ, chốt lãi trước khi tua nến, rồi xem quy tắc có đứng vững." },
 ];

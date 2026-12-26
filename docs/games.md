@@ -1,13 +1,13 @@
 # Trò chơi
 
-Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải đấu**) mở trang `/tro-choi`: **Sảnh Gieo Hạt** (thêm ngày 06/12/2026, nhánh `feat/103-sanh-gieo-hat`, [mục dưới](#sảnh-gieo-hạt)) với 9 trò chơi chứng khoán của Mamola (Vòng Quay Khủng Hoảng thêm ngày 06/12/2026, nhánh `feat/103-vong-quay-khung-hoang`; Thám Tử Báo Cáo Tài Chính thêm ngày 05/12/2026, nhánh `feat/103-tham-tu-bctc`; Đấu Trường Nến Mù cùng ngày, nhánh `feat/103-dau-truong-nen-mu`; Dự Đoán Phiên Mai cùng ngày, nhánh `feat/103-du-doan-phien-mai`). Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-bat-nhip-song-wyckoff`.
+Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải đấu**) mở trang `/tro-choi`: **Sảnh Gieo Hạt** (thêm ngày 06/12/2026, nhánh `feat/103-sanh-gieo-hat`, [mục dưới](#sảnh-gieo-hạt)) với 10 trò chơi chứng khoán của Paper2Pro (Vòng Quay Khủng Hoảng thêm ngày 06/12/2026, nhánh `feat/103-vong-quay-khung-hoang`; Thám Tử Báo Cáo Tài Chính thêm ngày 05/12/2026, nhánh `feat/103-tham-tu-bctc`; Đấu Trường Nến Mù cùng ngày, nhánh `feat/103-dau-truong-nen-mu`; Dự Đoán Phiên Mai cùng ngày, nhánh `feat/103-du-doan-phien-mai`). Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-bat-nhip-song-wyckoff`.
 
 ## Nguyên tắc
 
 - Không dùng tiền thật, không khuyến nghị mua bán (bất biến 6): trò chơi chỉ rèn mắt đọc cung cầu theo Wyckoff và kỷ luật. Màn hình chơi ghi rõ "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán".
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
-- **Kết quả sau mỗi lượt**: từ 23/12/2026 hiện ngay trên bàn chơi (Bắt Nhịp Sóng, Thám Tử, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô, Vòng Quay, Bản Lĩnh Vào Lệnh). Dự Đoán Phiên Mai chấm sau phiên hôm sau.
+- **Kết quả sau mỗi lượt**: từ 23/12/2026 hiện ngay trên bàn chơi (Bắt Nhịp Sóng, Thám Tử, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô, Vòng Quay, Bản Lĩnh Vào Lệnh, Composite Man). Dự Đoán Phiên Mai chấm sau phiên hôm sau.
 
 ## Mười ba trò chơi
 
@@ -23,11 +23,11 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 11 | Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất | Gạt cần lãi suất qua 6 quý giữ ba người dân cùng yên (việc làm, giá cả, giá đô la); lãi suất có độ trễ một quý; tin ngẫu nhiên hoặc khủng hoảng 2008, 2022, [mục dưới](#thống-đốc-ngân-hàng) | Đang mở, `/tro-choi/thong-doc` |
 | 12 | Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? | Đọc tin, cắm cờ đoán thuyền ngành nào nổi, thuyền nào chìm theo thứ nó thu và trả, tránh tin nhiễu, rồi thả sóng qua 5 chặng, [mục dưới](#tín-hiệu-vĩ-mô) | Đang mở, `/tro-choi/tin-hieu-vi-mo` |
 | 13 | Thử Thách Bản Lĩnh Vào Lệnh | Cầu thang giá: mua hoặc bán đủ 8 thùng hàng trước khi chuông reo, mỗi nhịp chọn trả thêm để khớp ngay hay đứng chờ giá tốt hơn, [mục dưới](#thử-thách-bản-lĩnh-vào-lệnh) | Đang mở, `/tro-choi/ban-linh-vao-lenh` |
-| 3 | Thám tử Composite Man | Đánh dấu SC, AR, ST, Spring theo thứ tự trên biểu đồ trước khi hết giờ, đối chiếu engine (dùng lại bài tập đánh dấu `wyckoff/exercises.py`) | Sắp ra mắt |
+| 3 | Thám tử Composite Man | Năm vụ, mỗi vụ lần theo SC, AR, ST, Spring đúng thứ tự trên biểu đồ mô phỏng trong 45 giây, có vụ không có Spring, [mục dưới](#thám-tử-composite-man) | Đang mở, `/tro-choi/tham-tu-composite-man` |
 | 4 | Đọc vị dòng tiền | Giá bị che, chỉ thấy khối lượng và biên độ nến: đoán phiên tiếp theo cung hay cầu thắng | Sắp ra mắt |
 | 5 | Giữ vững tay chèo | Đặt cắt lỗ, chốt lãi trước khi tua nến, xem quy tắc tự đặt giữ được tài khoản không | Sắp ra mắt |
 
-Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Dự Đoán Phiên Mai, Vòng Quay Khủng Hoảng, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
+Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Dự Đoán Phiên Mai, Vòng Quay Khủng Hoảng, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô, Thám tử Composite Man (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
 
 ## Bắt Nhịp Sóng Wyckoff
 
@@ -607,6 +607,51 @@ Trò chơi không còn dạy lệnh ATO, tính Margin và luận điểm vào l�
 | `web/app/tro-choi/ban-linh-vao-lenh/page.tsx` | Trang |
 | `tests/test_order_drill.py`, `tests_ui/test_order_ui.py` | Khớp, không nhìn trước, cân bằng, thưởng, API; chơi trọn một ván trên trình duyệt |
 
+## Thám tử Composite Man
+
+Trang `/tro-choi/tham-tu-composite-man`, game id `composite`. Mockup chơi được duyệt ngày 26/12/2026, nhánh `feat/103-tham-tu-composite-man`. Chạy hết ở trình duyệt, chỉ gửi kết quả ván lên ví chung. Biểu đồ là mô phỏng, không phải mã thật.
+
+Khác kế hoạch đầu (đối chiếu engine trên biểu đồ thật như bài tập đánh dấu ở `wyckoff/exercises.py`): biểu đồ được **dựng quanh đáp án**, nên đáp án biết trước, đúng định nghĩa trong [event-definitions.md](event-definitions.md) và không đổi khi engine đổi. Mỗi hạt giống cho một biểu đồ khác, chơi lại không thuộc lòng được.
+
+### Luật
+
+- **Năm vụ mỗi ván**, lấy từ 8 kịch bản, từ dễ tới khó. Mỗi vụ lần theo SC, AR, ST, Spring đúng thứ tự.
+- **Nến chạy dần** (95 ms một nến) tới lúc dấu đủ xác nhận rồi mới hỏi, nên không lộ phần sau. Mỗi bước có ba nến tình nghi: bấm thẻ, chạm nến trên biểu đồ hoặc phím `1`, `2`, `3`.
+- **Bước Spring** luôn có lựa chọn 3 là "Chưa có Spring". Mỗi ván có một hoặc hai vụ không có Spring (CM-06 thủng thật, CM-07 đáy cao dần).
+- **45 giây mỗi vụ**, chỉ trừ lúc đang chọn: đứng lại khi nến chạy, khi đọc lời giải, khi tab bị ẩn và khi hộp Góp ý đang mở. Hết giờ thì các bước còn lại tính lỡ, hiện cả biểu đồ và đáp án.
+- **Chọn sai** vẫn đi tiếp: lời giải nói vì sao nến đã chọn chưa đạt, vì sao đáp án đạt, số lấy từ chính các nến đã hiện (`reasonOf`), không dùng LLM.
+- **Thưởng:** mỗi dấu đúng 2 Hạt Mầm, đủ bốn dấu của một vụ thêm 2, tối đa 50 mỗi ván. Không có Giọt Sương.
+- **Danh hiệu** theo số dấu đúng trên 20: từ 19 "Cái bóng của Composite Man", từ 14 "Thám tử phòng nến", từ 8 "Tập sự theo dấu", ít hơn "Người qua đường". Ván thắng tính từ 14 dấu.
+
+| Mã | Kịch bản | Bài học |
+|---|---|---|
+| CM-01 | Bến Sông Vắng | SC là lúc bán tháo dồn dập rồi giá ngừng giảm |
+| CM-02 | Tiếng Nổ Đến Sớm | Khối lượng lớn nhất chưa chắc là SC |
+| CM-03 | Nhịp Hồi Giả | AR là nơi nhịp hồi mạnh đầu tiên dừng lại |
+| CM-04 | Lần Gõ Cửa Ồn Ào | Về đáy SC mà khối lượng còn lớn thì chưa phải ST đạt |
+| CM-05 | Vết Trầy Dưới Đáy | ST xuyên nhẹ đáy SC, chưa phải Spring |
+| CM-06 | Sàn Nhà Sập | Thủng hỗ trợ mà không lấy lại là thủng thật |
+| CM-07 | Kẻ Không Quay Lại | Tích lũy không bắt buộc có Spring |
+| CM-08 | Cú Rũ Ầm Ĩ | Spring khối lượng lớn vẫn hợp lệ, càng cần chờ Test |
+
+Đo trên 1.600 biểu đồ (`web/lib/composite.test.mjs` giữ ngưỡng): chọn nến biên độ rộng nhất hoặc khối lượng lớn nhất ở bước SC chỉ đúng dưới 70%. AR luôn là đỉnh cao nhất trong ba nến vì đó chính là định nghĩa.
+
+Hạt Mầm cộng qua `POST /api/games/plays` (`game = "composite"`, `PLAY_MAX` 50, `DAILY_PLAYS` 10), điểm xếp hạng là Hạt Mầm của ván; `detail` có `rules` (1), `hits` và mã, hạt giống từng vụ. Kỷ lục trên máy lưu ở khóa `paper2pro.composite.best`.
+
+### File
+
+| File | Vai trò |
+|---|---|
+| `web/lib/games/compositeCases.ts` | 8 kịch bản, bộ sinh biểu đồ, lời giải, luật chấm, danh hiệu; không import để `node --test` chạy được |
+| `web/lib/games/composite.ts` | Câu hỏi từng bước, lời khuyên, kỷ lục trên máy |
+| `web/lib/composite.test.mjs` | Test bộ sinh (định nghĩa, biên độ 7%, mẹo chọn bừa) và luật (`npm run test:unit`) |
+| `web/components/games/composite/CompositeGame.tsx` | Điều phối ván, phím tắt, gửi kết quả lên ví |
+| `web/components/games/composite/CaseChart.tsx` | Biểu đồ nến SVG, dấu giày, nến tình nghi, hỗ trợ và kháng cự |
+| `web/components/games/composite/CaseClock.tsx`, `SuspectCards.tsx`, `CaseVerdict.tsx` | Đồng hồ, ba thẻ nến phóng to, lời giải |
+| `web/components/games/composite/CompositeLobby.tsx`, `CompositeSummary.tsx`, `art.tsx` | Mở đầu, tổng kết và xem lại năm vụ, tranh (màu `--color-trail-*`) |
+| `web/app/tro-choi/tham-tu-composite-man/page.tsx` | Trang |
+| `tests_ui/test_composite_ui.py` | Chơi trọn một ván trên máy tính và điện thoại, hết giờ |
+
 ## Sảnh Gieo Hạt
 
 Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo-hat`. Trang `/tro-choi` (`GamesHub` dựng `web/components/games/arcade/ArcadeLobby.tsx`), menu Trò chơi giữ nguyên. Đề bài muốn ví lưu `localStorage`; người dùng duyệt giữ ở server để không sửa tay được số dư, đổi quà và Bảng Vàng có ý nghĩa.
@@ -639,14 +684,14 @@ Trang tràn ngang màn hình (`isWideFramePage`), nội dung trong khung 1.440px
 
 - **Ruộng bậc thang** (`FieldHero.tsx`): số cây (Hạt Mầm tích lũy), còn bao nhiêu cây thì lên cấp, nút Tưới ruộng (+`WATER_SEEDS` = 5 Hạt Mầm, dòng sổ `source = 'water'`; tính vào cấp bậc, không tính Bảng Vàng tuần và chuỗi ngày chơi), xem [mục riêng](#ruộng-bậc-thang).
 - **Việc hôm nay** (`QuestsCard`, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15, và Rương Quà, trên một hàng 4 cột. Chưa làm có link Làm ngay; làm xong có nút Nhận thưởng (một lần mỗi ngày, bảng `game_quest_claims`), bấm thì 10 hạt bay về ví ở hàng tab (`CoinFlight.tsx`, `animate-game-fly`), số dư và ruộng cập nhật lúc hạt tới. Mỗi ô giữ chỗ cho nút nên đổi trạng thái không nhảy layout.
-- **Chơi gì bây giờ?** (`GameShowcase`, danh sách ở `games.ts`): lọc theo thời lượng (Tất cả, 1–2, 3, 4–5 phút). Ba **Thử thách Thực chiến** ở thẻ lớn (độ khó, 1–3 Giọt Sương và cách đạt), sáu trò luyện nhanh ở hàng nhỏ. Mỗi trò một tranh (`art/covers.ts`) có một chi tiết cử động khi rê, thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân từ `stats`; Dự Đoán Phiên Mai hiện giờ chốt hoặc giờ mở phiếu.
+- **Chơi gì bây giờ?** (`GameShowcase`, danh sách ở `games.ts`): lọc theo thời lượng (Tất cả, 1–2, 3, 4–5 phút). Ba **Thử thách Thực chiến** ở thẻ lớn (độ khó, 1–3 Giọt Sương và cách đạt), bảy trò luyện nhanh ở hàng nhỏ. Mỗi trò một tranh (`art/covers.ts`) có một chi tiết cử động khi rê, thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân từ `stats`; Dự Đoán Phiên Mai hiện giờ chốt hoặc giờ mở phiếu.
 - **Bảng Vàng tuần này** (`WeeklyTop.tsx`): top 5 từ `board` của `/api/games/lobby`, nút Xem mọi bảng mở tab Bảng xếp hạng.
 - **Đổi quà** (`GiftStore`), **Túi đồ** (`InventoryTab`): xem [Đổi quà](#đổi-quà) và [Túi đồ](#túi-đồ). Luật của hai món tiện ích ở server:
   - **Khiên Bảo Vệ Chuỗi**: hôm qua không chơi, hôm kia có chơi (hoặc đã được khiên giữ) thì lần mở ví kế tiếp tự trừ một khiên (`game_items`, `ref = 'freeze:<ngày lỡ>'`), ngày đó tính như có chơi trong chuỗi. Lỡ từ hai ngày liên tiếp thì khiên không cứu và không bị trừ. Chuỗi của người khác trên Bảng Vàng chỉ được giữ sau khi chính họ mở ví.
   - **Thẻ Nhân Đôi Hạt Mầm**: kích hoạt trừ một thẻ, hiệu lực 24 giờ (`TIMED_HOURS`), không kích hoạt chồng. Trong thời gian đó, mỗi lần cộng Hạt Mầm từ trò chơi, Vòng Quay, Dự Đoán Phiên Mai, nhiệm vụ, Rương Quà có thêm một dòng bằng số đó (`seed_bonus`, `source = 'double'`, trường `bonus` trong kết quả ván và nhận thưởng). Phần thêm tính vào cấp bậc nhưng không vào Bảng Vàng tuần; tưới cây và quà khởi nghiệp không nhân. Giọt Sương không nhân.
 - **Bảng Vàng Gieo Hạt tuần này** (`WeeklyBoard`, tab Bảng xếp hạng): top 5 Hạt Mầm nhận từ thứ Hai, không tính quà khởi nghiệp và tưới cây; biệt danh mục Giải đấu (chưa có thì "Nhà đầu tư"), cấp, chuỗi ngày chơi; dòng của mình tô `pos`. Từ màn `lg`: Bảng Vàng 7/12 cột kèm ô "Còn trống" tới hạng 5, bên phải thẻ **Vị trí của bạn** (`BoardStanding`, 5/12 cột): hạng của mình nếu có trong top 5 và số Hạt Mầm cần để vượt hạng trên (hạng 1 thì hơn hạng 2 bao nhiêu), chưa có tên thì số chỗ trống hoặc Hạt Mầm của hạng 5 (API chỉ trả top 5 nên không đoán hạng thật), cấp, chuỗi ngày, nhiệm vụ hôm nay và nút sang tab Trò chơi, ngày bảng mới (thứ Hai tuần sau). Màn hẹp chỉ có Bảng Vàng.
 - Thi đấu: thẻ Đấu trí bảng điện (giải đấu). Từ màn `lg` có thêm khung **Khu Giải đấu ở trang riêng** (`ContestGateway` trong `GamesHub.tsx`): nói rõ thi đấu diễn ra ở trang `/giai-dau` bằng tài khoản giải riêng, không dùng Hạt Mầm, liên kết Giải tháng, Giải nhóm của bạn, Tạo giải nhóm, Thể lệ (icon mũi tên ra ngoài) và nút Đi tới khu Giải đấu.
-- **Sắp ra mắt** (`LockedDeck.tsx`, cuối tab Sảnh chơi): Thám tử Composite Man, Đọc vị dòng tiền, Giữ vững tay chèo. Nút **Nhắc tôi** ghi vào danh sách chờ ở server (xem [Nhắc tôi](#nhắc-tôi)); bấm lần nữa để bỏ.
+- **Sắp ra mắt** (`LockedDeck.tsx`, cuối tab Sảnh chơi): Đọc vị dòng tiền, Giữ vững tay chèo. Nút **Nhắc tôi** ghi vào danh sách chờ ở server (xem [Nhắc tôi](#nhắc-tôi)); bấm lần nữa để bỏ.
 - Mọi trang `/tro-choi/*` có nút **Quay lại Sảnh Gieo Hạt** ở góc trên bên trái (`BackToLobby` trong `web/app/tro-choi/layout.tsx`).
 
 ### Đổi quà
@@ -690,7 +735,7 @@ trong `wyckoff/arcade.py`. Khi một trò ra mắt, người vận hành chạy:
 
 ```bash
 python scripts/game_waitlist.py list                                            # số người chờ theo trò, không in danh tính
-python scripts/game_waitlist.py launch composite-man --href /tro-choi/<đường-dẫn> --dry-run
+python scripts/game_waitlist.py launch composite-man --href /tro-choi/tham-tu-composite-man --dry-run
 ```
 
 `launch` ghi một tin chuông loại `game_launch` (nhóm Giải đấu, link vào trò) cho mỗi người đang chờ rồi đánh dấu `notified_at`, nên chạy lại không nhắc hai

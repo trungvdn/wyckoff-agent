@@ -1,6 +1,6 @@
 "use client";
 
-// Chơi gì bây giờ? (#103, tab Sảnh chơi): ba Thử thách Thực chiến có Giọt Sương ở thẻ lớn, sáu trò luyện nhanh ở hàng nhỏ, lọc theo thời gian
+// Chơi gì bây giờ? (#103, tab Sảnh chơi): ba Thử thách Thực chiến có Giọt Sương ở thẻ lớn, bảy trò luyện nhanh ở hàng nhỏ, lọc theo thời gian
 // đang có. Mỗi trò một tranh (art/covers.ts) có một chi tiết cử động khi rê; cả thẻ là một link. Kỷ lục do server trả (`stats`).
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -38,7 +38,7 @@ export function GameShowcase({ stats, pulse, failed }: { stats: Record<GameId, G
           ))}
         </div>
       </div>
-      <p className="m-0 mt-0.5 max-w-[70ch] text-[15px] text-fg-2">Ba thử thách có Giọt Sương, sáu trò luyện nhanh. Trò nào cũng tính điểm hạng.</p>
+      <p className="m-0 mt-0.5 max-w-[70ch] text-[15px] text-fg-2">Ba thử thách có Giọt Sương, bảy trò luyện nhanh. Trò nào cũng tính điểm hạng.</p>
 
       {challenges.length > 0 && (
         <ul aria-label="Thử thách có Giọt Sương" className="m-0 mt-5.5 grid list-none grid-cols-1 gap-x-6 gap-y-7 p-0 sm:grid-cols-2 lg:grid-cols-3">
