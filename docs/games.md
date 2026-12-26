@@ -738,6 +738,12 @@ python scripts/game_waitlist.py list                                            
 python scripts/game_waitlist.py launch composite-man --href /tro-choi/tham-tu-composite-man --dry-run
 ```
 
+Trên VM chạy trong container `api` (script có trong image từ 26/12/2026):
+
+```bash
+docker compose -f docker-compose.azure.yml exec -T api python scripts/game_waitlist.py launch composite-man --href /tro-choi/tham-tu-composite-man --dry-run
+```
+
 `launch` ghi một tin chuông loại `game_launch` (nhóm Giải đấu, link vào trò) cho mỗi người đang chờ rồi đánh dấu `notified_at`, nên chạy lại không nhắc hai
 lần. Không gửi email hay Telegram. Ra mắt xong thì chuyển thẻ khỏi `LockedDeck.tsx`, `SOON_GAMES` giữ mã để lịch sử còn đọc được.
 
