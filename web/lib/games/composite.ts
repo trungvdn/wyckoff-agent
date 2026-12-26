@@ -14,6 +14,10 @@ export const ASK = [
   { title: "Nến nào là ST?", hint: "Giá về kiểm tra đáy SC khi người bán đã thưa." },
   { title: "Có Spring không, ở nến nào?", hint: "Thủng hỗ trợ rồi lấy lại được." },
 ];
+/** Hết giờ: dòng dưới tiêu đề, theo vụ có Spring hay không */
+export const OUT_HINT = { spring: "Bốn dấu đúng đã hiện trên biểu đồ.", none: "Vụ này chưa có Spring, ba dấu kia đã hiện." };
+/** Mọi dòng có thể hiện dưới câu hỏi: ô câu hỏi chừa chỗ theo dòng dài nhất */
+export const HINTS = [...ASK.map((a) => a.hint), OUT_HINT.spring, OUT_HINT.none];
 /** Lời khuyên cho bước hay lỡ nhất của ván */
 export const TIPS = [
   "Với SC, đừng dừng ở nến đỏ to nhất. Hãy hỏi: sau nến đó giá có ngừng rơi không?",

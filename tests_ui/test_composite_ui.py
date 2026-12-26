@@ -90,6 +90,28 @@ def test_choi_tron_mot_van(browser, web_url, api_url, free_state, size, motion, 
         ctx.close()
 
 
+def test_phong_rong_hon_ban_choi_khong_nhay(browser, web_url, api_url, free_state):
+    """Cùng phông nhưng Linux, điện thoại vẽ chữ rộng hơn Windows chút ít: câu gợi ý dài xuống dòng mà bàn chơi vẫn một chiều cao."""
+    ctx = _new_context(browser, web_url, api_url, storage_state=free_state, reduced_motion="reduce")
+    page = ctx.new_page()
+    page.set_viewport_size({"width": 390, "height": 844})
+    board = page.get_by_role("region", name="Bàn điều tra")
+    heights: set[int] = set()
+    try:
+        _start(page, 0.7)
+        page.add_style_tag(content="section[aria-label='Bàn điều tra'] * { letter-spacing: 0.1px }")
+        for _ in range(4):
+            _ready(page)
+            heights.add(round(board.bounding_box()["height"]))
+            page.keyboard.press("1")
+            expect(board.get_by_role("button", name=NEXT)).to_be_focused()
+            heights.add(round(board.bounding_box()["height"]))
+            page.keyboard.press("Enter")
+        assert len(heights) == 1, f"bàn chơi đổi chiều cao: {heights}"
+    finally:
+        ctx.close()
+
+
 def test_het_gio(browser, web_url, api_url, free_state):
     """Hết giờ: các bước chưa tìm tính lỡ, hiện đáp án; đọc lời giải hay mở hộp Góp ý thì đồng hồ đứng lại."""
     ctx = _new_context(browser, web_url, api_url, storage_state=free_state, reduced_motion="reduce")
