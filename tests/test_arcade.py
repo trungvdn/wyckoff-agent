@@ -94,6 +94,20 @@ def test_tin_hieu_vi_mo_cong_vao_vi_chung(db):
     assert s.game_board("an", "signal")["rows"][0]["best"] == 38.0
 
 
+def test_composite_man_cong_vao_vi_chung(db):
+    now = [datetime(2026, 12, 26, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    r = s.report("an", "composite", "m1", score=34, won=True, seeds=34, detail={"rules": 1, "hits": 16})
+    assert r["seeds"] == 34 and r["wallet"]["balance"] == 84 and r["dew"] == 0      # không cho Giọt Sương
+    assert s.report("an", "composite", "m2", score=50, won=True, seeds=999, detail={"rules": 1, "hits": 20})["seeds"] == ar.PLAY_MAX["composite"] == 50
+    with db.connect() as c:
+        st = s.stats(c, "an")["composite"]
+    assert st["plays"] == 2 and st["best"] == 50.0 and st["wins"] == 2
+    assert s.game_board("an", "composite")["rows"][0]["best"] == 50.0
+    # Trò đã ra mắt: mã trong danh sách chờ còn dùng được để nhắc người đã bấm Nhắc tôi
+    assert "composite-man" in ar.SOON_GAMES
+
+
 def test_tran_van_co_thuong_moi_ngay(db):
     now = [datetime(2026, 12, 6, 10, 0, tzinfo=TZ)]
     s = _store(db, now)

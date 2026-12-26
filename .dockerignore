@@ -21,5 +21,6 @@
 !scripts/feedback_overdue.py
 !scripts/paper_verify.py
 !scripts/macro_summary_remote.py
+!scripts/game_waitlist.py
 **/__pycache__
 **/*.pyc

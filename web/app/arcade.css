@@ -137,6 +137,7 @@
   & .m-grow { transform: none; }
   & .m-fly { transform: translate(-38px, -16px); }
   & .m-surf { transform: translate(28px, -19px); }
+  & .m-prowl { transform: translateX(26px); }
   & .m-lens { transform: translate(-96px, 16px); }
   & .m-tilt { transform: rotate(8deg); }
   & .m-hang { transform: rotate(-8deg); }

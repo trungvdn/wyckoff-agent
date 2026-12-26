@@ -1,7 +1,7 @@
-// 9 trò chơi của Sảnh chơi (#103): tên, thời lượng, thưởng và cách ghi kỷ lục. Thưởng tối đa mỗi ván là trần của server (wyckoff/arcade.py:
+// 10 trò chơi của Sảnh chơi (#103): tên, thời lượng, thưởng và cách ghi kỷ lục. Thưởng tối đa mỗi ván là trần của server (wyckoff/arcade.py:
 // PLAY_MAX; Dự Đoán Phiên Mai, Vòng Quay, Bản Lĩnh Vào Lệnh chấm ở server), điều kiện Giọt Sương khớp DEW_* cùng file.
 import { fmtInt, fmtPct2 } from "@/lib/format";
-import { CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, ORDER_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
+import { COMPOSITE_GAME_HREF, CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, ORDER_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
 import type { GameId, GameStat } from "@/lib/games/arcade";
 
 export type GameInfo = {
@@ -28,4 +28,5 @@ export const GAMES: GameInfo[] = [
   { id: "valuation", name: "Cân Định Giá: Đắt Hay Rẻ?", skill: "Đặt P/E, ROE lên bàn cân cùng ngành.", minutes: 5, reward: "tối đa 60", href: VALUATION_GAME_HREF, record: best(" điểm", "lượt") },
   { id: "governor", name: "Thống Đốc Ngân Hàng", skill: "Gạt cần lãi suất trong 6 quý.", minutes: 4, reward: "tối đa 50", href: GOVERNOR_GAME_HREF, record: best("", "nhiệm kỳ") },
   { id: "signal", name: "Tín Hiệu Vĩ Mô", skill: "Tin này làm ngành nào nổi, ngành nào chìm?", minutes: 4, reward: "tối đa 45", href: SIGNAL_GAME_HREF, record: best(" Hạt Mầm", "ván") },
+  { id: "composite", name: "Thám tử Composite Man", skill: "Lần theo SC, AR, ST, Spring trên biểu đồ.", minutes: 4, reward: "tối đa 50", href: COMPOSITE_GAME_HREF, record: best(" Hạt Mầm", "ván") },
 ];

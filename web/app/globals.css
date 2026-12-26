@@ -357,6 +357,7 @@
   --color-game-governor: #818CF8;  /* Thống Đốc Ngân Hàng: màu chủ đề, viền thẻ biến cố, lãi suất điều hành */
   --color-game-signal: #FB923C;    /* Tín Hiệu Vĩ Mô: màu chủ đề, tin đang thả sóng, nút chính */
   --color-game-order: #34D399;     /* Bản Lĩnh Vào Lệnh: màu chủ đề của thẻ ở Sảnh Gieo Hạt */
+  --color-game-composite: #D6E85A;  /* Thám tử Composite Man: phấn đánh dấu chân, nút chính, dấu tìm đúng */
   --color-game-pulse: #FBBF24;
   --color-game-chest: #FCD34D;    /* pill "Rương thưởng" trên minh họa thẻ trò chơi (trò có nhiệm vụ ngày mở Rương Quà) */
   --color-dew: #22D3EE;           /* Giọt Sương (tài nguyên đổi quà, quý hiếm): icon pha lê, số, viền sáng */
@@ -456,6 +457,15 @@
   --color-sea-hull-deep: #5F3120;   /* mạn thuyền */
   --color-sea-mast: #4A3226;        /* cột buồm */
   --color-on-signal: #221004;       /* chữ trên nút màu chủ đề */
+  /* Thám tử Composite Man (#103, components/games/composite/): tranh đêm trăng ở màn mở đầu */
+  --color-on-composite: #1C2100;    /* chữ trên nút màu chủ đề */
+  --color-trail-sky: #141B26;       /* trời đêm */
+  --color-trail-ground: #0C1119;    /* mặt đất */
+  --color-trail-moon: #E9EFB4;      /* mặt trăng */
+  --color-trail-coat: #05080D;      /* bóng Composite Man */
+  --color-trail-up: #1F6F68;        /* nến tăng ở gần */
+  --color-trail-down: #7A3F46;      /* nến giảm ở gần */
+  --color-trail-far: #1D2735;       /* dãy nến phía xa */
   /* Bắt Nhịp Sóng Wyckoff (#103, components/games/replay/): dùng chung mặt biển ở trên */
   --color-ride-me: #FBBF24;         /* người chơi, nút chính */
   --color-on-ride-me: #241A02;      /* chữ trên nền ride-me */
@@ -823,6 +833,14 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-sea-foam: #EAF7FB;
     --color-sea-sun: #F7C65B;
     --color-on-signal: #FFFFFF;
+    --color-on-composite: #FFFFFF;
+    --color-trail-sky: #CBD8DF;
+    --color-trail-ground: #AFC0C9;
+    --color-trail-moon: #F7F5DA;
+    --color-trail-coat: #1D2A33;
+    --color-trail-up: #4C9A92;
+    --color-trail-down: #C77C78;
+    --color-trail-far: #B7C8D1;
     --color-ride-me: #B45309;
     --color-on-ride-me: #FFFFFF;
     --color-ride-sys: #6D3FC0;
@@ -838,6 +856,7 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-stair-sack: #3E9C74;
     --color-stair-sack-deep: #1F6B4C;
     --color-game-order: #047857;
+    --color-game-composite: #566B00;
     --color-game-pulse: #B45309;
     --color-on-pulse: #FFFFFF;
     --color-plot-index-0: #B42323;
