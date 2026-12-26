@@ -95,22 +95,61 @@ API không trả mã mời cho admin: mã chỉ đi qua email của người xin
 
 ### Vào Hộp thư đến thay vì Spam
 
-Kiểm tra ngày 26/12/2026: DNS của `paper2pro.com` chưa có bản ghi SPF, DKIM, DMARC. Gmail xét thư theo tên miền ở dòng From, nên
-đây là việc cần làm trước; nội dung thư chỉ là phần phụ.
+Đã cấu hình và gửi thử được ngày 26/12/2026: gửi qua **Resend** bằng tên miền `paper2pro.com`, DNS ở Cloudflare. Gmail xét thư theo
+tên miền ở dòng From nên SPF, DKIM, DMARC là phần quyết định, nội dung thư chỉ là phần phụ. Gói Resend miễn phí cho 3.000 email mỗi
+tháng, **tối đa 100 email mỗi ngày**, tính chung mã mời, đặt lại mật khẩu và email cảnh báo.
 
-1. **Dùng dịch vụ gửi thư giao dịch với tên miền riêng**, ví dụ Resend, Brevo, Amazon SES; không gửi từ `...@gmail.com`. Thêm
-   tên miền ở trang quản lý của dịch vụ, chép đúng các bản ghi nó đưa vào Cloudflare, mục DNS, để chế độ **DNS only** (mây xám),
-   rồi bấm Verify. Thường gồm một bản ghi DKIM và bản ghi SPF, MX cho tên miền con gửi thư.
-2. **Thêm DMARC:** TXT, tên `_dmarc`, giá trị `v=DMARC1; p=none; rua=mailto:<hộp thư nhận báo cáo>`. Sau vài tuần báo cáo đều đạt thì
-   nâng lên `p=quarantine`.
-3. **Đổi SMTP trên VM** (ví dụ Resend): `WYCKOFF_SMTP_HOST=smtp.resend.com`, `WYCKOFF_SMTP_PORT=587`, `WYCKOFF_SMTP_SECURITY=starttls`,
-   `WYCKOFF_SMTP_USER=resend`, `WYCKOFF_SMTP_FROM=no-reply@paper2pro.com`; mật khẩu là API key, đặt vào khóa
-   `wyckoff-smtp-password` của Key Vault ([deploy.md](deploy.md#khóa-trong-key-vault)). Địa chỉ From phải thuộc tên miền đã xác minh.
-4. **Kiểm tra:** đăng ký thử bằng Gmail, mở thư, chọn Hiện thư gốc (Show original): SPF, DKIM, DMARC đều phải `PASS`. Có thể chấm thêm
-   bằng mail-tester.com, theo dõi bằng Google Postmaster Tools.
+**1. Tên miền ở Resend.** Domains > Add Domain, nhập `paper2pro.com`, tắt Open tracking và Click tracking (link bị viết lại dễ bị nghi là
+spam). Bấm **Sign in to Cloudflare** để Resend tự thêm bản ghi, hoặc chép tay các bản ghi Resend hiện ra, rồi bấm Verify (thường vài
+phút, tối đa 72 giờ). Bản ghi đang có:
 
-Tên miền mới chưa có uy tín nên những thư đầu vẫn có thể vào Spam dù cả ba đều đạt; không ai bảo đảm được 100%. Tỷ lệ bị báo spam nên
-dưới 0,1%. Không gửi thư quảng cáo cùng địa chỉ với mã mời.
+| Tên | Loại | Việc |
+|---|---|---|
+| `send` | CNAME sang máy chủ của Resend (có dự án được cấp MX và TXT riêng thay cho CNAME); chế độ **DNS only** | SPF và nhận thư trả lại |
+| `resend._domainkey` | TXT `p=...` | DKIM |
+| `_dmarc` | TXT `v=DMARC1; p=none; rua=mailto:<email nhận báo cáo>;` | DMARC, tự thêm tay |
+
+Email nhận báo cáo DMARC là hộp thư bất kỳ có thật, không cần thuộc tên miền, nhưng ai tra DNS cũng thấy. Bỏ phần `rua` thì vẫn hợp lệ,
+chỉ là không có báo cáo.
+
+```powershell
+Resolve-DnsName send.paper2pro.com -Type TXT -Server 1.1.1.1
+Resolve-DnsName resend._domainkey.paper2pro.com -Type TXT -Server 1.1.1.1
+Resolve-DnsName _dmarc.paper2pro.com -Type TXT -Server 1.1.1.1
+```
+
+**2. API key.** Resend, API Keys > Create API Key, rồi đặt vào khóa `wyckoff-smtp-password` của Key Vault
+([deploy.md](deploy.md#đổi-giá-trị-một-khóa)), không ghi vào `.env`.
+
+**3. SMTP trên VM** (sau khi Resend báo Verified), trong `/opt/wyckoff-agent/.env`. User là đúng chữ `resend`; địa chỉ From phải thuộc tên
+miền đã xác minh:
+
+```
+WYCKOFF_SMTP_HOST=smtp.resend.com
+WYCKOFF_SMTP_PORT=587
+WYCKOFF_SMTP_SECURITY=starttls
+WYCKOFF_SMTP_USER=resend
+WYCKOFF_SMTP_FROM=no-reply@paper2pro.com
+```
+
+```bash
+sudo systemctl restart wyckoff-secrets
+docker compose -f docker-compose.azure.yml up -d --force-recreate api   # đổi .env thì restart không đủ
+```
+
+**4. Gửi thử.** Mở `/quen-mat-khau`, nhập một Gmail đã có tài khoản, mở thư, chọn Hiện thư gốc (Show original): SPF, DKIM, DMARC đều phải
+`PASS`.
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Không có thư | Trang Emails của Resend, và `docker compose -f docker-compose.azure.yml logs --since 15m api \| grep -i email` |
+| Log báo `SMTPAuthenticationError` | API key sai, hoặc user không phải `resend` |
+| Log báo `SMTPDataError`, `SMTPSenderRefused` | Tên miền chưa Verified, sai địa chỉ From, hoặc hết 100 email trong ngày |
+| SPF, DKIM không `PASS` | So lại bản ghi ở Cloudflare với Resend |
+
+**5. Giữ uy tín tên miền.** Những thư đầu vẫn có thể vào Spam dù cả ba đều đạt; không ai bảo đảm được 100%. Sau 2 đến 4 tuần báo cáo
+DMARC đều đạt thì nâng `p=none` lên `p=quarantine`. Giữ tỷ lệ bị báo spam dưới 0,1% (theo dõi bằng Google Postmaster Tools). Không gửi thư
+quảng cáo cùng địa chỉ với mã mời.
 
 ## Dữ liệu
 
