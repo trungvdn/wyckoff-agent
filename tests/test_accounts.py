@@ -21,6 +21,9 @@ PW = "mat-khau-cua-lan"
 VERSIONS = {d.slug: d.version for d in load_docs().values()}
 
 
+SIGNED_UP = {"sent": True, "activation_required": True, "full": False}   # chế độ mã mời: sang trang nhập mã
+
+
 def make(tmp_path, db_url, **kw):
     mailer = FakeMailer()
     app = create_app(settings(tmp_path, db_url, auth_user=USER, auth_password_hash=HASH, **kw), mailer_override=mailer)
@@ -57,13 +60,14 @@ def activate(c: TestClient, mailer: FakeMailer, versions: dict[str, int] | None 
 
 
 def new_user(c: TestClient, mailer: FakeMailer, email: str, plan: str | None = None) -> None:
-    """Đăng ký, xác minh, kích hoạt bằng mã mời tự gửi (#98, chế độ invite); sau hàm này cookie của client là phiên của
+    """Đăng ký rồi kích hoạt bằng mã mời gắn email (#98, chế độ invite; chế độ open thì mở link xác minh); sau hàm này cookie của client là phiên của
     người dùng mới. `plan`: cộng sẵn một gói (id trong config/plans.yaml) để dùng các tính năng cần gói (#36)."""
-    assert signup(c, email, "").status_code == 202
-    r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
-    assert r.status_code == 200
-    if r.json().get("activation_required"):   # mã admin tạo tay, không kèm gói khách mời như trước #98
-        assert c.post("/api/auth/activate", json={"code": invite(c)}).status_code == 200
+    r = signup(c, email, "")
+    assert r.status_code == 202
+    if r.json().get("activation_required"):   # mã tạo tay gắn email, không kèm gói khách mời như mã tự gửi
+        assert c.post("/api/auth/activate", json={"code": invite(c, email=email)}).status_code == 200
+    else:
+        assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).status_code == 200
     if plan:
         give_plan(c, email, plan)
 
@@ -75,31 +79,29 @@ def give_plan(c: TestClient, login: str, plan_id: str = "month") -> None:
 
 # ------------------------------------------------------------------ đăng ký và xác minh
 
-def test_dang_ky_xac_minh_roi_nhap_ma_moi_tu_gui_moi_dang_nhap(tmp_path, db_url):
-    """#98: không nhập mã lúc đăng ký; xác minh email xong mã mời tự gửi tới email, nhập đúng mới vào hệ thống."""
+def test_dang_ky_sang_thang_trang_nhap_ma_nhap_dung_la_xac_minh_email(tmp_path, db_url):
+    """#98: đăng ký xong mã mời tự gửi tới email (một thư duy nhất); nhập đúng là xác minh email và vào hệ thống."""
     c, mailer = make(tmp_path, db_url)
     assert signup(c, "lan@vidu.vn", "", password="ngan").status_code == 422
     assert signup(c, "khong-phai-email", "").status_code == 422
     assert signup(c, "lan@vidu.vn", "", versions={"dieu-khoan": 1}).status_code == 409
     c.app.state.limiter.reset("signup-ip:testclient")   # lần sai cũng tính vào giới hạn 5 lần/giờ mỗi IP
     r = signup(c, "Lan@ViDu.vn", "")
-    assert r.status_code == 202 and r.json() == {"sent": True}
-    to, subject, body = mailer.sent[-1]
-    assert to == "lan@vidu.vn" and "Xác minh" in subject and "/xac-minh-email?token=" in body
-    assert mailer.html[-1] and "<table" in mailer.html[-1]               # email hai phần, có bản HTML
-    r = login(c, "lan@vidu.vn", PW)
-    assert r.status_code == 403 and r.json()["code"] == "email_unverified"
-    r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
-    assert r.status_code == 200 and r.json()["activation_required"] is True and r.json()["authenticated"] is False
+    assert r.status_code == 202 and r.json() == SIGNED_UP
     assert c.get("/api/analysis/DEMO").status_code == 401                # chưa có phiên đăng nhập
+    account = c.app.state.auth.account_by_email("lan@vidu.vn")
+    assert account.awaiting_invite and account.verified_at is None and len(mailer.sent) == 1
     to, subject, body = mailer.sent[-1]
-    assert to == "lan@vidu.vn" and "mã mời" in subject and "/kich-hoat" in body
+    assert to == "lan@vidu.vn" and "mã mời" in subject and "token=" not in body
+    assert mailer.html[-1] and "<table" in mailer.html[-1]               # email hai phần, có bản HTML
     assert code_from(mailer.sent[-1]) in mailer.html[-1]
     info = c.get("/api/auth/activate").json()
     assert info == {"email": "l***@vidu.vn", "full": False, "hours": 24, "consent": False}   # đã đồng ý lúc đăng ký
-    r = c.post("/api/auth/activate", json={"code": "WYK-SAI0-0000"})
-    assert r.status_code == 400 and r.json()["code"] == "invite_invalid"
+    for sai in ("WYK-SAI0-0000", invite(c)):                             # mã không gửi tới email này thì không chứng minh gì
+        r = c.post("/api/auth/activate", json={"code": sai})
+        assert r.status_code == 400 and r.json()["code"] == "invite_invalid"
     r = activate(c, mailer)
+    assert c.app.state.auth.account_by_email("lan@vidu.vn").verified_at is not None
     assert r.json()["username"] == "lan@vidu.vn" and r.json()["role"] == "user"
     assert r.json()["consent_pending"] is False                        # đã đồng ý điều khoản lúc đăng ký
     assert c.get("/api/analysis/DEMO").status_code == 200
@@ -108,13 +110,62 @@ def test_dang_ky_xac_minh_roi_nhap_ma_moi_tu_gui_moi_dang_nhap(tmp_path, db_url)
     assert login(c, "LAN@vidu.vn", PW).json()["authenticated"] is True
 
 
-def test_email_da_co_tai_khoan_tra_ket_qua_giong_nhau(tmp_path, db_url):
-    c, mailer = make(tmp_path, db_url)
+@pytest.mark.parametrize("cap", [100, 1])
+def test_email_da_co_tai_khoan_tra_ket_qua_giong_nhau(tmp_path, db_url, cap):
+    """Mọi bước của trang nhập mã trả lời như nhau cho email mới và email đã có tài khoản, còn chỗ hay đã đủ chỗ."""
+    c, mailer = make(tmp_path, db_url, invite_cap=cap)
     new_user(c, mailer, "lan@vidu.vn")
-    r = signup(c, "lan@vidu.vn", "", password="mat-khau-khac-han")
-    assert r.status_code == 202 and r.json() == {"sent": True}
-    assert "đã có tài khoản" in mailer.sent[-1][1]
-    assert len(c.app.state.auth.accounts()) == 2                      # admin và lan, không tạo thêm
+
+    def buoc(email: str) -> list:
+        c.cookies.clear()
+        r = signup(c, email, "", password="mat-khau-khac-han")
+        ket_qua = [(r.status_code, r.json(), re.sub(r"wyckoff_activate=[^;]+", "", r.headers["set-cookie"]))]
+        for goi in (lambda: c.get("/api/auth/activate"),
+                    lambda: c.post("/api/auth/activate/resend", json={"confirm": True}),
+                    *[lambda: c.post("/api/auth/activate", json={"code": "WYK-SAI0-0000"})] * 6):
+            r = goi()
+            ket_qua.append((r.status_code, r.json()))
+        return ket_qua
+
+    co_san, moi = buoc("lan@vidu.vn"), buoc("linh@vidu.vn")
+    assert co_san == moi and moi[0][1] == {**SIGNED_UP, "full": cap == 1}
+    assert any("đã có tài khoản" in m[1] for m in mailer.sent if m[0] == "lan@vidu.vn")
+    assert login(c, "lan@vidu.vn", PW).json()["authenticated"] is True   # mật khẩu không bị thay
+    assert len(c.app.state.auth.accounts()) == 3                          # admin, lan, linh
+
+
+def test_dang_ky_lai_email_chua_xac_minh_thi_lan_truoc_mat_hieu_luc(tmp_path, db_url):
+    """Ai đó đăng ký trước bằng email của Lan: Lan đăng ký lại thì mật khẩu và cookie của người kia hết hiệu lực."""
+    c, mailer = make(tmp_path, db_url)
+    signup(c, "lan@vidu.vn", "", password="mat-khau-ke-xau")
+    cookie_cu = c.cookies.get("wyckoff_activate")
+    c.cookies.clear()
+    assert signup(c, "lan@vidu.vn", "").json() == SIGNED_UP
+    ma = code_from(mailer.sent[-1])
+    cua_lan = c.cookies.get("wyckoff_activate")
+    c.cookies.clear()
+    c.cookies.set("wyckoff_activate", cookie_cu, path="/api/auth/activate")
+    assert c.post("/api/auth/activate", json={"code": ma}).json()["code"] == "activation_expired"
+    c.cookies.clear()
+    assert login(c, "lan@vidu.vn", "mat-khau-ke-xau").status_code == 401
+    c.cookies.set("wyckoff_activate", cua_lan, path="/api/auth/activate")
+    assert c.post("/api/auth/activate", json={"code": ma}).status_code == 200
+    c.cookies.clear()
+    assert login(c, "lan@vidu.vn", "mat-khau-ke-xau").status_code == 401
+    assert login(c, "lan@vidu.vn", PW).json()["authenticated"] is True
+
+
+def test_dang_ky_lai_go_facebook_va_link_xac_minh_cua_lan_truoc(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    auth = c.app.state.auth
+    auth.create_identity_account("facebook", "fb-xau", "lan@vidu.vn", verified=False)
+    pending = auth.create_pending("facebook", "fb-xau-2", "")
+    _, _, link = auth.start_identity_signup(pending, "minh@vidu.vn")      # tài khoản `pending`, link gửi tới Minh
+    for email in ("lan@vidu.vn", "minh@vidu.vn"):
+        assert signup(c, email, "").json() == SIGNED_UP
+        account = auth.account_by_email(email)
+        assert account.awaiting_invite and auth.identity(account, "facebook") is None
+    assert c.post("/api/auth/verify", json={"token": link}).status_code == 400
 
 
 def test_che_do_dang_ky(tmp_path, db_url):
@@ -143,7 +194,7 @@ def test_ma_moi_nhieu_lan_va_thu_hoi(tmp_path, db_url):
 
 
 def test_gui_lai_link_va_link_cu_het_hieu_luc(tmp_path, db_url):
-    c, mailer = make(tmp_path, db_url)
+    c, mailer = make(tmp_path, db_url, signup_mode="open")
     signup(c, "lan@vidu.vn", invite(c))
     old = token_from(mailer.sent[-1])
     assert c.post("/api/auth/resend", json={"email": "lan@vidu.vn"}).status_code == 202
@@ -154,7 +205,7 @@ def test_gui_lai_link_va_link_cu_het_hieu_luc(tmp_path, db_url):
 
 
 def test_token_chi_luu_ban_bam(tmp_path, db_url):
-    c, mailer = make(tmp_path, db_url)
+    c, mailer = make(tmp_path, db_url, signup_mode="open")
     signup(c, "lan@vidu.vn", invite(c))
     token = token_from(mailer.sent[-1])
     with c.app.state.auth._db.connect() as conn:
@@ -423,7 +474,6 @@ def test_migrate_tai_khoan_cu_tinh_la_da_kich_hoat(db):
 def test_mat_khau_dung_nhung_chua_kich_hoat_thi_gui_ma_va_sang_trang_kich_hoat(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     signup(c, "lan@vidu.vn", "")
-    c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
     c.cookies.clear()
     c.app.state.limiter.reset("activate-mail:lan@vidu.vn")
     r = login(c, "lan@vidu.vn", PW)
@@ -451,7 +501,7 @@ def test_mau_email_escape_va_co_hai_phan():
     from wyckoff import email_templates
     e = email_templates.activation_code("https://web.vn", "WYK-AB<CD", 24, "Khách mời 7 ngày")
     assert "WYK-AB<CD" in e.text and "WYK-AB&lt;CD" in e.html and "<CD" not in e.html
-    assert "https://web.vn/kich-hoat" in e.html and "24 giờ" in e.text and "Khách mời 7 ngày" in e.html
+    assert "https://web.vn/dang-nhap" in e.html and "24 giờ" in e.text and "Khách mời 7 ngày" in e.html
 
 
 def test_trang_sap_ra_mat_chi_khoa_nguoi_dung_khong_phai_admin(tmp_path, db_url):
@@ -467,3 +517,22 @@ def test_trang_sap_ra_mat_chi_khoa_nguoi_dung_khong_phai_admin(tmp_path, db_url)
     c, mailer = make(tmp_path, db_url, soon_pages=False)
     new_user(c, mailer, "minh@vidu.vn")
     assert c.get("/api/auth/session").json()["soon_pages"] is False
+
+
+def test_email_smtp_co_du_header(monkeypatch):
+    """Thiếu Date hay Message-ID thì bộ lọc thư rác trừ điểm."""
+    from wyckoff import mailer as m
+    gui = []
+
+    class Gia:
+        def __init__(self, *a, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return None
+        def starttls(self, **kw): pass
+        def login(self, *a): pass
+        def send_message(self, msg): gui.append(msg)
+
+    monkeypatch.setattr(m.smtplib, "SMTP", Gia)
+    m.SmtpMailer("smtp.vidu.vn", 587, "u", "p", "no-reply@vidu.vn").send_strict("lan@vidu.vn", "Chào", "a", "<p>a</p>")
+    msg = gui[0]
+    assert msg["Date"] and msg["Message-ID"].endswith("@vidu.vn>") and msg.is_multipart()

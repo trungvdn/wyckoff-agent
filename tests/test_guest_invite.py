@@ -34,10 +34,9 @@ def pending_id(c: TestClient, email: str) -> int:
 
 
 def verify_then(c: TestClient, mailer, email: str, code: str):
-    """#98: đăng ký, mở link xác minh (về bước nhập mã mời), rồi nhập `code` ở trang Kích hoạt. Trả phản hồi kích hoạt."""
-    assert signup(c, email, "").status_code == 202
-    r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
-    assert r.status_code == 200 and r.json()["activation_required"] is True
+    """#98: đăng ký (sang thẳng bước nhập mã mời), rồi nhập `code` ở trang Kích hoạt. Trả phản hồi kích hoạt."""
+    r = signup(c, email, "")
+    assert r.status_code == 202 and r.json()["activation_required"] is True
     return c.post("/api/auth/activate", json={"code": code})
 
 
@@ -161,8 +160,7 @@ def test_ma_het_han_xin_lai_thanh_yeu_cau_moi(db):
 def test_dang_ky_bang_ma_duoc_khach_moi_7_ngay_quyen_day_du_tru_quan_tri(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     code = approved_code(c, mailer, "lan@vidu.vn")
-    assert signup(c, "lan@vidu.vn", "").status_code == 202
-    assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).json()["activation_required"]
+    assert signup(c, "lan@vidu.vn", "").json()["activation_required"] is True
     assert c.app.state.billing.periods("lan@vidu.vn") == []               # chưa kích hoạt: chưa cộng
     assert c.post("/api/auth/activate", json={"code": code}).status_code == 200
     agree(c)
@@ -206,17 +204,17 @@ def test_dat_lai_mat_khau_truoc_khi_xac_minh_roi_kich_hoat_cung_cong_khach_moi(t
 
 def test_ma_admin_tao_tay_khong_kem_khach_moi_khi_guest_days_0(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    verify_then(c, mailer, "lan@vidu.vn", c.app.state.auth.create_invite())
+    verify_then(c, mailer, "lan@vidu.vn", c.app.state.auth.create_invite(email="lan@vidu.vn"))
     assert c.app.state.billing.periods("lan@vidu.vn") == []
     c.cookies.clear()
-    verify_then(c, mailer, "minh@vidu.vn", c.app.state.auth.create_invite(guest_days=3))
+    verify_then(c, mailer, "minh@vidu.vn", c.app.state.auth.create_invite(guest_days=3, email="minh@vidu.vn"))
     sub = c.app.state.billing.subscription("minh@vidu.vn")
     assert sub["plan_id"] == GUEST_PLAN_ID and sub["days_left"] == 3
 
 
 def test_het_han_ve_mien_phi_mua_goi_noi_tiep(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    verify_then(c, mailer, "lan@vidu.vn", c.app.state.auth.create_invite(guest_days=7))
+    verify_then(c, mailer, "lan@vidu.vn", c.app.state.auth.create_invite(guest_days=7, email="lan@vidu.vn"))
     billing = c.app.state.billing
     end = date.fromisoformat(billing.subscription("lan@vidu.vn")["end"])
     month = next(p for p in load_plans() if p.id == "month")

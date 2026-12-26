@@ -5,7 +5,7 @@ import { ApiError, getLegalDocs } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Kích hoạt tài khoản" };
 
-/** /kich-hoat (#98): nhập mã mời tự gửi tới email đã xác minh. Thông tin đọc ở trình duyệt vì cookie kích hoạt chỉ gửi
+/** /kich-hoat (#98): nhập mã mời tự gửi tới email đăng ký. Thông tin đọc ở trình duyệt vì cookie kích hoạt chỉ gửi
  *  kèm /api/auth/activate*; trang server chỉ lấy phiên bản điều khoản (tài khoản tạo thẳng từ Google đồng ý ở đây). */
 export default async function ActivatePage() {
   const docs = await getLegalDocs().catch((err: unknown) => {

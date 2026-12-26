@@ -17,7 +17,7 @@ const FULL_MESSAGE = "Số lượng đăng ký đã đạt giới hạn do quy �
 /** Vào hệ thống xong thì tới Đầu tư giả lập (tab Bảng giá) và mở hộp Hướng dẫn sử dụng */
 const AFTER_ACTIVATE = `${PAPER_BOARD_HREF}?${GUIDE_PARAM}=1`;
 
-/** /kich-hoat (#98): email đã xác minh (Google, link) hoặc lấy từ Facebook (mã gửi tới đó chứng minh luôn), dán mã mời hệ thống tự gửi tới email để vào Paper2Pro. Cookie
+/** /kich-hoat (#98): bước hai của đăng ký. Mã mời tự gửi tới email; nhập đúng là xác minh email và vào Paper2Pro. Cookie
  *  kích hoạt do FastAPI đặt, chỉ gửi kèm /api/auth/activate*. Tài khoản tạo thẳng từ Google chưa đồng ý điều khoản thì
  *  đồng ý ở đây (`consent`). Đã đủ số tài khoản cho phép thì báo hết chỗ, không gửi mã. */
 export function ActivateForm({ docs }: { docs: LegalDocSummary[] }) {
@@ -110,10 +110,10 @@ export function ActivateForm({ docs }: { docs: LegalDocSummary[] }) {
       icon="mail"
       title="Nhập mã mời"
       lead={<>
-        Mã mời đã được gửi tới email của bạn
+        Chúng tôi vừa gửi mã mời tới
         {/* Giữ chỗ để chữ không nhảy khi email tải xong */}
         {" "}<span className={`font-mono text-fg ${info ? "" : "invisible"}`}>{info?.email ?? "x***@email.com"}</span>.
-        Dán mã vào ô dưới đây để vào Paper2Pro.
+        Nhập mã để xác minh email và vào Paper2Pro.
       </>}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
@@ -133,7 +133,9 @@ export function ActivateForm({ docs }: { docs: LegalDocSummary[] }) {
             className={`${FIELD} h-12 rounded-xl text-center font-mono text-lg tracking-widest`}
           />
           <span className="text-xs text-faint">
-            Mã dùng một lần, hết hạn sau {info?.hours ?? 24} giờ. Không thấy email? Xem thư mục Spam hoặc Quảng cáo.
+            Mã dùng một lần, hết hạn sau {info?.hours ?? 24} giờ. Sau một phút chưa thấy email? Xem thư mục Spam hoặc
+            Quảng cáo, rồi bấm Không phải spam để thư sau vào Hộp thư đến. Email đã có tài khoản thì thư sẽ có link đăng nhập
+            thay cho mã.
           </span>
         </label>
         {info?.consent && (
@@ -159,7 +161,7 @@ export function ActivateForm({ docs }: { docs: LegalDocSummary[] }) {
       <Button variant="ghost" onClick={() => void resend()} disabled={wait > 0 || !info} className="w-full">
         {wait > 0 ? `Gửi lại mã sau ${wait} giây` : "Gửi lại mã"}
       </Button>
-      <Link href={LOGIN_HREF} className={`text-center text-[13px] ${LINK}`}>Dùng tài khoản khác</Link>
+      <Link href={LOGIN_HREF} className={`text-center text-[13px] ${LINK}`}>Đã có tài khoản? Đăng nhập</Link>
     </AuthShell>
   );
 }

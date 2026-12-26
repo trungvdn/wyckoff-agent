@@ -184,6 +184,9 @@ class SignupError(ValueError):
     """Đăng ký không hợp lệ (mã mời, email, mật khẩu); thông báo hiển thị được cho người dùng."""
 
 
+INVALID_INVITE = "Mã mời không đúng, đã hết hạn hoặc đã được dùng."
+
+
 class IdentityError(ValueError):
     """Không gắn được danh tính ngoài (Google). `code`: admin, taken (đã gắn tài khoản khác), other (tài khoản đã gắn
     một tài khoản Google khác), exists (email đã có tài khoản), expired (phiên đăng ký chờ đã hết hạn)."""
@@ -242,6 +245,11 @@ class Account:
         return self.status == AWAITING_INVITE
 
     @property
+    def unproven(self) -> bool:
+        """Chưa ai chứng minh sở hữu email và chưa vào hệ thống lần nào."""
+        return self.verified_at is None and self.role != "admin" and self.status in ("pending", AWAITING_INVITE)
+
+    @property
     def member(self) -> bool:
         """Thuộc nhóm thử nghiệm (#98): đang hoạt động và đã kích hoạt bằng mã mời."""
         return self.active and self.activated_at is not None
@@ -298,6 +306,15 @@ def password_problem(password: str) -> str | None:
     if len(password) > MAX_PASSWORD_CHARS:
         return "Mật khẩu quá dài."
     return None
+
+
+def check_signup(email: str, password: str) -> None:
+    """Kiểm tra dữ liệu đăng ký trước khi đọc hay ghi gì; sai thì SignupError."""
+    if not valid_email(normalize_email(email)):
+        raise SignupError("Email không hợp lệ.")
+    problem = password_problem(password)
+    if problem:
+        raise SignupError(problem)
 
 
 def normalize_invite(raw: str) -> str:
@@ -709,17 +726,21 @@ class Auth:
             return self._insert_invite(c, max_uses=1, days=hours / 24, note=ACTIVATION_NOTE, email=fresh.email,
                                        guest_days=guest_days)
 
-    def activate(self, account: Account, code: str, *, cap: int) -> Account:
+    def activate(self, account: Account, code: str, *, cap: int, token: str) -> Account:
         """Kích hoạt tài khoản đang chờ bằng mã mời: mã tự gửi tới email này, hoặc mã admin tạo bằng scripts/invite.py.
-        Kiểm tra lại giới hạn ngay lúc nhập (có khóa) để các mã đã gửi trước không làm vượt `cap`."""
+        Kiểm tra lại giới hạn ngay lúc nhập (có khóa) để các mã đã gửi trước không làm vượt `cap`. `token` (cookie kích
+        hoạt) kiểm tra lại trong cùng khóa: người khác vừa đăng ký lại email này (đổi mật khẩu) thì cookie cũ hết hiệu lực,
+        chủ email không kích hoạt nhầm tài khoản mang mật khẩu của người đó."""
         with self._conn(write=True) as c:
             c.lock("accounts")
-            fresh = self._account(c, "id", account.id)
+            fresh = self._token_account(c, token, "activate")
+            if fresh is not None and fresh.id != account.id:
+                fresh = None
             if fresh is None or not fresh.awaiting_invite:
                 raise ActivationError("state", "Tài khoản không ở bước nhập mã mời. Đăng nhập lại.")
             if not code.strip() or not self._usable_invite(c, code, fresh.email):
-                raise ActivationError("invalid", "Mã mời không đúng, đã hết hạn hoặc đã được dùng.")
-            if fresh.verified_at is None:   # email chưa được chứng minh (Facebook): chỉ nhận mã đã gửi tới đúng email đó
+                raise ActivationError("invalid", INVALID_INVITE)
+            if fresh.verified_at is None:   # email chưa được chứng minh: chỉ nhận mã đã gửi tới đúng email đó
                 bound = c.execute("SELECT email FROM invites WHERE code = ?", (normalize_invite(code),)).fetchone()
                 if bound is None or bound[0] != fresh.email:
                     raise ActivationError("invalid", "Hãy nhập đúng mã mời vừa gửi tới email này.")
@@ -763,31 +784,39 @@ class Auth:
                                 (_iso(self._now()), account.id)).rowcount
             return days if claimed else 0
 
-    def signup(self, email: str, password: str, invite: str | None) -> tuple[Account, bool]:
+    def signup(self, email: str, password: str, invite: str | None, *, awaiting: bool = False) -> tuple[Account, bool]:
         """Tạo tài khoản chờ xác minh. Trả (tài khoản, đã có từ trước). Email đã có thì không tạo, không dùng mã mời.
 
         `invite` None: không cần mã mời (WYCKOFF_SIGNUP=open). Ném SignupError khi dữ liệu không hợp lệ.
+        `awaiting` (chế độ mã mời): tài khoản chờ nhập mã gửi tới email, `verified_at` trống cho tới khi nhập đúng. Email
+        đã có tài khoản mà chưa ai chứng minh thì lần đăng ký sau thay mật khẩu và gỡ mọi thứ của lần trước (Facebook,
+        cookie kích hoạt, link xác minh), để người đăng ký trước bằng email của người khác không giữ được đường vào.
         """
         if not self.enabled:
             raise SignupError("Máy chủ chưa bật đăng nhập nên chưa mở đăng ký.")
         email = normalize_email(email)
-        if not valid_email(email):
-            raise SignupError("Email không hợp lệ.")
-        problem = password_problem(password)
-        if problem:
-            raise SignupError(problem)
+        check_signup(email, password)
         password_hash = hash_password(password, n=self._hash_cost)
         with self._conn(write=True) as c:
             c.lock("accounts")
             if invite is not None and not self._usable_invite(c, invite, email):
                 raise SignupError("Mã mời không đúng, đã hết hạn hoặc đã dùng hết.")
             existing = self._account(c, "email", email) or self._account(c, "login", email)
+            if existing and awaiting and existing.unproven and existing.login != self.user:
+                c.execute("UPDATE accounts SET password_hash = ?, status = ? WHERE id = ?",
+                          (password_hash, AWAITING_INVITE, existing.id))
+                for table in ("account_identities", "sessions", "auth_tokens"):
+                    c.execute(f"DELETE FROM {table} WHERE account_id = ?", (existing.id,))
+                renewed = self._account(c, "id", existing.id)
+                assert renewed is not None
+                return renewed, True
             if existing:
                 return existing, True
             try:
                 aid = c.insert("INSERT INTO accounts (login, email, password_hash, role, status, created, invite_code) "
-                               "VALUES (?, ?, ?, 'user', 'pending', ?, ?)",
-                               (email, email, password_hash, _iso(self._now()), normalize_invite(invite) if invite else None))
+                               "VALUES (?, ?, ?, 'user', ?, ?, ?)",
+                               (email, email, password_hash, AWAITING_INVITE if awaiting else "pending", _iso(self._now()),
+                                normalize_invite(invite) if invite else None))
             except IntegrityError:   # hai yêu cầu cùng email cùng lúc
                 raise SignupError("Không tạo được tài khoản, thử lại.") from None
             if invite is not None:
@@ -800,7 +829,7 @@ class Auth:
 
     def issue_token(self, account: Account, kind: str) -> str:
         """Token dùng một lần; token cùng loại phát trước đó của tài khoản hết hiệu lực."""
-        ttl = {"verify": VERIFY_TTL, "mfa": MFA_TTL, "activate": ACTIVATE_TTL}.get(kind, RESET_TTL)
+        ttl = {"verify": VERIFY_TTL, "mfa": MFA_TTL, "activate": ACTIVATE_TTL, "activate_decoy": ACTIVATE_TTL}.get(kind, RESET_TTL)
         token = secrets.token_urlsafe(32)
         now = self._now()
         with self._conn(write=True) as c:
@@ -1009,12 +1038,13 @@ class Auth:
                               (account.id, provider)).fetchone()
             if other is not None:
                 raise IdentityError("other", f"Tài khoản có email này đã liên kết một tài khoản {_label(provider)} khác.")
-            if account.status == "pending":
+            # Đăng ký bằng mật khẩu ở chế độ mã mời cũng chờ mã khi email chưa được chứng minh, nên xét cả hai trạng thái
+            if account.verified_at is None and account.status in ("pending", AWAITING_INVITE, "locked"):
                 c.execute("UPDATE accounts SET password_hash = ? WHERE id = ?", (unusable_password(), account.id))
                 self._after_verify(c, account, awaiting)
                 c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
                 c.execute("DELETE FROM auth_tokens WHERE account_id = ? AND used_at IS NULL", (account.id,))
-            elif account.verified_at is None:   # tạo từ Facebook, chưa chứng minh email: Google vừa chứng minh
+            elif account.verified_at is None:
                 self._after_verify(c, account, awaiting)
             self._insert_identity(c, account.id, provider, subject, email)
             return self._account(c, "id", account.id)

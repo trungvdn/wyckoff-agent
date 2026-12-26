@@ -271,15 +271,16 @@ def test_tai_khoan_chua_xac_minh_bi_xoa_mat_khau_cu(tmp_path, db_url):
     """Người khác đăng ký trước bằng email của Lan (chưa xác minh): Lan vào bằng Google thì mật khẩu kia mất hiệu lực."""
     c, mailer, fake = make_google(tmp_path, db_url)
     assert signup(c, "lan@vidu.vn", "").status_code == 202
-    verify_link = mailer.sent[-1]
+    cookie = c.cookies.get(ACTIVATE_COOKIE)
     person(fake, "ma", "g-lan", "lan@vidu.vn")
     assert google(c, "ma").headers["location"] == "/kich-hoat"         # #98: email đã xác minh, còn bước mã mời
     account = c.app.state.auth.account_by_email("lan@vidu.vn")
     assert account.status == "awaiting_invite" and account.verified_at
     c.post("/api/auth/logout")
     assert login(c, "lan@vidu.vn", PW).status_code == 401
-    token = verify_link[2].split("token=")[1].split()[0]
-    assert c.post("/api/auth/verify", json={"token": token}).status_code == 400   # link cũ hết hiệu lực
+    c.cookies.clear()
+    c.cookies.set(ACTIVATE_COOKIE, cookie, path="/api/auth/activate")
+    assert c.get("/api/auth/activate").status_code == 401               # cookie kích hoạt của người kia hết hiệu lực
 
 
 def test_email_google_chua_xac_minh_bi_tu_choi(tmp_path, db_url):

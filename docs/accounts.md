@@ -5,7 +5,7 @@ Roadmap #34, phần 1: đăng ký bằng email, xác minh email, quên mật kh�
 ## Tóm tắt
 
 - **Admin** là tài khoản đặt trong `.env` (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`, tạo bằng `scripts/set_password.py`) như trước. Chưa đặt thì không bật đăng nhập: máy chủ chỉ chạy trên `127.0.0.1`, không có đăng ký, mọi dữ liệu thuộc người dùng `local`.
-- **Người dùng khác** tự đăng ký bằng email hoặc Google. Mặc định ở chế độ mã mời (`WYCKOFF_SIGNUP=invite`): từ #98, xác minh email xong mã mời tự gửi tới email, nhập ở `/kich-hoat` mới vào được hệ thống, tối đa `WYCKOFF_INVITE_CAP` (100) tài khoản ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)). Tài khoản kích hoạt bằng mã mời được gói Khách mời 7 ngày và xem được dữ liệu realtime.
+- **Người dùng khác** tự đăng ký bằng email hoặc Google. Mặc định ở chế độ mã mời (`WYCKOFF_SIGNUP=invite`): từ #98, đăng ký xong mã mời tự gửi tới email, nhập đúng ở `/kich-hoat` là xác minh email và vào được hệ thống, tối đa `WYCKOFF_INVITE_CAP` (100) tài khoản ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)). Tài khoản kích hoạt bằng mã mời được gói Khách mời 7 ngày và xem được dữ liệu realtime.
 - **Tách theo người dùng:** danh mục, quy tắc bán, trạng thái và nhật ký cảnh báo, bộ lọc. Gói đăng ký và đồng ý điều khoản vốn đã ghi theo tài khoản. Kết quả quét thị trường dùng chung.
 - **Chơi thử không cần đăng ký** (#88, `WYCKOFF_TRIAL=1`): nhập tên ở `/bat-dau` để dùng Đầu tư giả lập tới 23:59 hôm đó. Từ #98 đăng ký từ phiên chơi thử cũng qua bước mã mời; kích hoạt xong thì nhận lệnh đã đặt ([trial.md](trial.md)).
 - **Dữ liệu một người dùng có từ trước #34** được gán cho admin, hoặc cho `local` khi chưa bật đăng nhập.
@@ -15,8 +15,8 @@ Roadmap #34, phần 1: đăng ký bằng email, xác minh email, quên mật kh�
 | Bước | Trang | API | Ghi chú |
 |---|---|---|---|
 | Đăng ký | `/dang-ky` | `POST /api/auth/signup` `{email, password, versions, confirm: true}` | Từ #98 không nhập mã mời. Mật khẩu từ 10 ký tự. Ghi đồng ý điều khoản (#40) ngay lúc đăng ký. Email đã có tài khoản thì vẫn trả `{sent: true}` và gửi thư báo "đã có tài khoản", không tạo mới, không dùng mã mời |
-| Xác minh | `/xac-minh-email?token=` | `POST /api/auth/verify` `{token}` | Link có hạn 24 giờ, dùng một lần. Chế độ `invite`: xác minh xong thì gửi mã mời, sang `/kich-hoat`; chế độ `open`: đăng nhập luôn |
-| Kích hoạt | `/kich-hoat` | `POST /api/auth/activate` `{code}` | #98: dán mã mời tự gửi tới email ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)) |
+| Xác minh | `/xac-minh-email?token=` | `POST /api/auth/verify` `{token}` | Chỉ chế độ `open`, đăng ký bằng Facebook không kèm email và tài khoản `pending` cũ (từ 26/12/2026 chế độ `invite` không gửi link). Link có hạn 24 giờ, dùng một lần. Chế độ `open`: đăng nhập luôn; `invite`: gửi mã mời, sang `/kich-hoat` |
+| Kích hoạt | `/kich-hoat` | `POST /api/auth/activate` `{code}` | #98: bước ngay sau Đăng ký ở chế độ `invite`; nhập mã tự gửi tới email, đúng là xác minh email luôn ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)) |
 | Gửi lại link | màn hình "Kiểm tra email", trang đăng nhập | `POST /api/auth/resend` `{email}` | Luôn trả `{sent: true}`. Link mới làm link cũ hết hiệu lực |
 | Đăng nhập | `/dang-nhap` | `POST /api/auth/login` `{username, password}` | `username` là email, hoặc tên của admin. Chưa xác minh mà đúng mật khẩu thì trả 403 `email_unverified` |
 | Quên mật khẩu | `/quen-mat-khau` | `POST /api/auth/forgot` `{email}` | Luôn trả `{sent: true}`. Không gửi cho email không có tài khoản. Admin đổi mật khẩu bằng script, không qua email |
@@ -62,8 +62,8 @@ Từ #98 người dùng dán mã ở `/kich-hoat` sau khi xác minh email; mỗi
 
 ## Mã mời qua email
 
-Roadmap #59. Người dùng tự xin mã, admin duyệt rồi hệ thống gửi mã qua email. **Từ #98 thay bằng mã tự gửi sau khi
-xác minh email** ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)); trang đăng ký không còn nút xin mã, mã đã duyệt dán ở
+Roadmap #59. Người dùng tự xin mã, admin duyệt rồi hệ thống gửi mã qua email. **Từ #98 thay bằng mã tự gửi ngay
+khi đăng ký** ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)); trang đăng ký không còn nút xin mã, mã đã duyệt dán ở
 `/kich-hoat`.
 
 1. **Xin mã.** Trang `/dang-ky` có link "Xin mã mời qua email": nhập email, gửi `POST /api/auth/invite-request`. API luôn trả `{sent: true}`, không lộ email nào đã có tài khoản hay đã bị từ chối. Email đã có tài khoản thì nhận thư "đã có tài khoản" như khi đăng ký; email khác chưa nhận gì cho tới khi admin duyệt.
@@ -92,6 +92,25 @@ API không trả mã mời cho admin: mã chỉ đi qua email của người xin
 | `WYCKOFF_SIGNUP` | `invite` (mặc định), `open` hoặc `off` |
 
 Đọc từ biến môi trường hoặc `.env`. Gửi lỗi thì API ghi một dòng log (không có mật khẩu SMTP) và người dùng vẫn thấy thông báo chung; họ có thể bấm gửi lại.
+
+### Vào Hộp thư đến thay vì Spam
+
+Kiểm tra ngày 26/12/2026: DNS của `paper2pro.com` chưa có bản ghi SPF, DKIM, DMARC. Gmail xét thư theo tên miền ở dòng From, nên
+đây là việc cần làm trước; nội dung thư chỉ là phần phụ.
+
+1. **Dùng dịch vụ gửi thư giao dịch với tên miền riêng**, ví dụ Resend, Brevo, Amazon SES; không gửi từ `...@gmail.com`. Thêm
+   tên miền ở trang quản lý của dịch vụ, chép đúng các bản ghi nó đưa vào Cloudflare, mục DNS, để chế độ **DNS only** (mây xám),
+   rồi bấm Verify. Thường gồm một bản ghi DKIM và bản ghi SPF, MX cho tên miền con gửi thư.
+2. **Thêm DMARC:** TXT, tên `_dmarc`, giá trị `v=DMARC1; p=none; rua=mailto:<hộp thư nhận báo cáo>`. Sau vài tuần báo cáo đều đạt thì
+   nâng lên `p=quarantine`.
+3. **Đổi SMTP trên VM** (ví dụ Resend): `WYCKOFF_SMTP_HOST=smtp.resend.com`, `WYCKOFF_SMTP_PORT=587`, `WYCKOFF_SMTP_SECURITY=starttls`,
+   `WYCKOFF_SMTP_USER=resend`, `WYCKOFF_SMTP_FROM=no-reply@paper2pro.com`; mật khẩu là API key, đặt vào khóa
+   `wyckoff-smtp-password` của Key Vault ([deploy.md](deploy.md#khóa-trong-key-vault)). Địa chỉ From phải thuộc tên miền đã xác minh.
+4. **Kiểm tra:** đăng ký thử bằng Gmail, mở thư, chọn Hiện thư gốc (Show original): SPF, DKIM, DMARC đều phải `PASS`. Có thể chấm thêm
+   bằng mail-tester.com, theo dõi bằng Google Postmaster Tools.
+
+Tên miền mới chưa có uy tín nên những thư đầu vẫn có thể vào Spam dù cả ba đều đạt; không ai bảo đảm được 100%. Tỷ lệ bị báo spam nên
+dưới 0,1%. Không gửi thư quảng cáo cùng địa chỉ với mã mời.
 
 ## Dữ liệu
 
@@ -230,9 +249,9 @@ Roadmap #98, làm ngày 01/12/2026. DNSE cho phép hiển thị dữ liệu real
 
 **Luồng:**
 
-1. Người dùng chứng minh email: đăng ký bằng Google (Google xác minh email xong thì tạo tài khoản ngay, không qua
-   `/dang-ky/google`), mở link xác minh của đăng ký bằng email, hoặc mở link đặt lại mật khẩu. Tài khoản ở trạng thái
-   `awaiting_invite`, chưa có phiên đăng nhập.
+1. Người dùng bấm Đăng ký ngay (email, mật khẩu), đăng ký bằng Google, hoặc mở link đặt lại mật khẩu. Tài khoản ở trạng
+   thái `awaiting_invite`, chưa có phiên đăng nhập. Đăng ký bằng email (từ 26/12/2026) không còn link xác minh riêng:
+   `verified_at` để trống cho tới khi nhập đúng mã gửi tới chính email đó.
 2. Hệ thống tạo mã gắn email đó (dùng 1 lần, hạn 24 giờ, kèm gói Khách mời) và gửi email; đặt cookie `wyckoff_activate`
    (HttpOnly, 24 giờ, chỉ gửi kèm `/api/auth/activate*`, token loại `activate` trong `auth_tokens`, chỉ lưu bản băm).
    Giao diện chuyển tới `/kich-hoat`.
@@ -243,7 +262,14 @@ Roadmap #98, làm ngày 01/12/2026. DNSE cho phép hiển thị dữ liệu real
    tham số bị bỏ khỏi URL ngay để tải lại không mở lại.
 4. Đăng nhập lần sau (Google hoặc mật khẩu) khi chưa nhập mã: gửi mã mới (mã cũ chưa dùng bị thu hồi), về `/kich-hoat`.
 
-Mã admin tạo bằng `scripts/invite.py` cũng dán được ở `/kich-hoat`. Ô mã mời ở trang đăng ký và nút "Xin mã mời qua
+**Email chưa được chứng minh** (đăng ký bằng email, Facebook): chỉ nhận mã gắn đúng email đó; mã `scripts/invite.py` không gắn
+email chỉ dùng được với tài khoản đã xác minh (Google, link đặt lại mật khẩu). Đăng ký lại một email chưa ai chứng minh thì
+mật khẩu mới thay mật khẩu cũ, gỡ liên kết Facebook, phiên, link và cookie kích hoạt của lần trước (`Auth.signup`,
+`Account.unproven`), nên người đăng ký trước bằng email của người khác không giữ được đường vào.
+
+**Không lộ email đã có tài khoản:** đăng ký bằng email đã có tài khoản cũng sang `/kich-hoat` với cookie `activate_decoy`; mọi
+route trả lời như email mới, không mã nào đúng, còn thư gửi đi là "đã có tài khoản" kèm link đăng nhập
+(`test_email_da_co_tai_khoan_tra_ket_qua_giong_nhau`). Ô mã mời ở trang đăng ký và nút "Xin mã mời qua
 email" đã bỏ; route xin mã và duyệt của #59 vẫn chạy cho yêu cầu cũ.
 
 **Giới hạn:** `WYCKOFF_INVITE_CAP` (mặc định 100, `0` là không giới hạn) là số tài khoản đã kích hoạt, không tính admin,
@@ -263,13 +289,13 @@ bước mã.
 | `POST /api/auth/activate` `{code, versions?, share?}` | Kích hoạt; sai mã 400 `invite_invalid`, hết chỗ 409 `invite_cap_full`, chưa đồng ý điều khoản 409 `consent_required` | 5 lần sai cho một tài khoản trong 15 phút, 30 lần mỗi IP |
 | `POST /api/auth/activate/resend` `{confirm: true}` | Gửi mã mới; `{sent, full}` | 1 email mỗi phút, 5 email mỗi giờ cho một tài khoản; 10 lần mỗi IP trong 1 giờ |
 
-Đăng nhập, xác minh, đặt lại mật khẩu, đăng ký bằng Google trả `{activation_required: true, full, authenticated: false}`
+Đăng ký trả `{sent, activation_required: true, full}`. Đăng nhập, xác minh, đặt lại mật khẩu, đăng ký bằng Google trả `{activation_required: true, full, authenticated: false}`
 khi còn bước mã mời.
 
 **Email:** mọi email tài khoản (mã mời, xác minh, đặt lại mật khẩu, đã có tài khoản) gửi hai phần chữ thường và HTML
-theo mẫu ở `wyckoff/email_templates.py`: đầu thư Mamola, mã trong ô lớn, nút bấm kèm link chép được, hạn dùng, chân thư
+theo mẫu ở `wyckoff/email_templates.py`: đầu thư Paper2Pro, mã trong ô lớn, nút bấm kèm link chép được, hạn dùng, chân thư
 "email tự động", link điều khoản và quyền riêng tư; CSS inline, không ảnh ngoài, mọi chữ đưa vào đều escape. Tiêu đề email
-mã mời có sẵn mã (`WYK-XXXX-XXXX là mã mời kích hoạt tài khoản Mamola`).
+mã mời có sẵn mã (`WYK-XXXX-XXXX là mã mời kích hoạt tài khoản Paper2Pro`); thư này không có nút, chỉ có mã và địa chỉ đăng nhập.
 
 ## Đăng nhập bằng Google
 

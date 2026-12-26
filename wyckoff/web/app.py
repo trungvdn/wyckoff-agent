@@ -75,7 +75,8 @@ from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
 from wyckoff.web.auth import (valid_email, ACTIVATE_TTL, COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES,
                               MAX_PASSWORD_CHARS, MFA_TTL, PENDING_TTL, REQUEST_INVITE_HOURS, Account, ActivationError, Auth,
-                              IdentityError, InviteRequest, SignupError, has_password, normalize_email)
+                              IdentityError, InviteRequest, SignupError, has_password, normalize_email,
+                              INVALID_INVITE, check_signup)
 from wyckoff import email_templates
 from wyckoff import facebook_oauth, google_oauth
 from wyckoff import mfa as mfa_lib
@@ -1192,10 +1193,28 @@ def create_app(settings: Settings | None = None,
              email_templates.activation_code(settings.public_url, code, ACTIVATE_TTL // 3600, guest_line()))
         return "sent"
 
+    def set_activate_cookie(response: Response, token: str) -> None:
+        response.set_cookie(ACTIVATE_COOKIE, token, max_age=ACTIVATE_TTL, path=ACTIVATE_PATH, httponly=True,
+                            samesite="lax", secure=settings.auth_cookie_secure)
+
+    def send_decoy(tasks: BackgroundTasks, account: Account) -> str:
+        """Như `send_activation` cho email đã có tài khoản: cùng kết quả, cùng nhịp chờ, nhưng gửi thư báo đã có tài khoản."""
+        full = invite_full()
+        if limiter.blocked(f"decoy-mail:{account.login}", 1, 60) or limiter.blocked(f"decoy-mail-h:{account.login}", 5, 3600):
+            return "full" if full else "wait"
+        limiter.hit(f"decoy-mail:{account.login}", 1, 60)
+        limiter.hit(f"decoy-mail-h:{account.login}", 5, 3600)
+        send_exists(tasks, account)
+        return "full" if full else "sent"
+
+    def decoy_account(request: Request) -> Account | None:
+        """Cookie kích hoạt của lần đăng ký bằng email đã có tài khoản: trang nhập mã trả lời y như email mới để không lộ
+        email nào đã đăng ký, nhưng không mã nào đúng."""
+        return auth.peek_token(request.cookies.get(ACTIVATE_COOKIE) or "", "activate_decoy")
+
     def start_activation(response: Response, tasks: BackgroundTasks, account: Account) -> dict[str, Any]:
-        """Tài khoản vừa chứng minh email nhưng chưa kích hoạt: đặt cookie cho trang /kich-hoat và gửi mã."""
-        response.set_cookie(ACTIVATE_COOKIE, auth.issue_token(account, "activate"), max_age=ACTIVATE_TTL,
-                            path=ACTIVATE_PATH, httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+        """Tài khoản chờ mã mời: đặt cookie cho trang /kich-hoat và gửi mã."""
+        set_activate_cookie(response, auth.issue_token(account, "activate"))
         outcome = send_activation(tasks, account)
         return {**session_view(None), "authenticated": False, ACTIVATION_REQUIRED: True, "full": outcome == "full"}
 
@@ -1219,6 +1238,10 @@ def create_app(settings: Settings | None = None,
         """Trang Kích hoạt: email (che bớt) đã nhận mã, đã đủ chỗ chưa. Không có cookie hay hết hạn thì 401."""
         require_accounts()
         throttle(f"token-ip:{client_ip(request)}", 30, 900)
+        decoy = decoy_account(request)
+        if decoy is not None:
+            return {"email": mask_email(decoy.email or decoy.login), "full": invite_full(), "hours": ACTIVATE_TTL // 3600,
+                    "consent": False}
         account, _ = activation_account(request)
         return {"email": mask_email(account.email or ""), "full": invite_full(), "hours": ACTIVATE_TTL // 3600,
                 "consent": bool(consents.pending(account.login))}
@@ -1227,8 +1250,12 @@ def create_app(settings: Settings | None = None,
     def activate_resend(body: ConfirmBody, request: Request, tasks: BackgroundTasks) -> dict[str, Any]:
         require_accounts()
         throttle(f"resend-ip:{client_ip(request)}", 10, 3600)
-        account, _ = activation_account(request)
-        outcome = send_activation(tasks, account)
+        decoy = decoy_account(request)
+        if decoy is not None:
+            outcome = send_decoy(tasks, decoy)
+        else:
+            account, _ = activation_account(request)
+            outcome = send_activation(tasks, account)
         if outcome == "wait":
             raise HTTPException(429, "Mã vừa được gửi. Chờ một phút rồi thử lại, và kiểm tra cả hộp thư Spam.")
         return {"sent": outcome == "sent", "full": outcome == "full"}
@@ -1238,7 +1265,16 @@ def create_app(settings: Settings | None = None,
         """Nhập mã mời: đúng thì tài khoản vào nhóm thử nghiệm (#98) và đăng nhập luôn."""
         require_accounts()
         throttle(f"activate-ip:{client_ip(request)}", 30, 900)
+        decoy = decoy_account(request)
+        if decoy is not None:
+            key = f"decoy-fail:{decoy.login}"
+            wait = limiter.blocked(key, MAX_FAILURES, LOCK_SECONDS * 15)
+            if wait:
+                raise HTTPException(429, f"Nhập sai quá nhiều lần. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
+            limiter.hit(key, MAX_FAILURES, LOCK_SECONDS * 15)
+            raise CodedError(400, INVALID_INVITE, "invite_invalid")
         account, token = activation_account(request)
+        proven = account.verified_at is not None
         need_consent = bool(consents.pending(account.login))
         if need_consent and body.versions != {d.slug: d.version for d in legal_docs.values()}:
             raise CodedError(409, "Đọc và đồng ý điều khoản trước khi kích hoạt. Tải lại trang nếu văn bản vừa có bản mới.",
@@ -1248,7 +1284,7 @@ def create_app(settings: Settings | None = None,
         if wait:
             raise HTTPException(429, f"Nhập sai quá nhiều lần. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
         try:
-            account = auth.activate(account, body.code, cap=settings.invite_cap)
+            account = auth.activate(account, body.code, cap=settings.invite_cap, token=token)
         except ActivationError as exc:
             if exc.code == "invalid":
                 limiter.hit(key, MAX_FAILURES, LOCK_SECONDS * 15)
@@ -1263,6 +1299,8 @@ def create_app(settings: Settings | None = None,
             if body.share:
                 shares.signed_up(body.share)
         auth.consume_token(token, "activate")
+        if not proven:   # mã gửi tới email vừa chứng minh email
+            telemetry.track_event("email_verified", account.login, method="code")
         telemetry.track_event("account_activated", account.login)
         clear_activate_cookie(response)
         grant_guest(account)
@@ -1404,8 +1442,9 @@ def create_app(settings: Settings | None = None,
     # Đăng ký tài khoản (#34) ----------------------------------------------------
 
     @app.post("/api/auth/signup", status_code=202)
-    def auth_signup(body: SignupBody, request: Request, tasks: BackgroundTasks) -> dict[str, Any]:
-        """Luôn trả cùng một kết quả dù email đã có tài khoản hay chưa; email đã có thì gửi thư báo thay vì tạo mới."""
+    def auth_signup(body: SignupBody, request: Request, response: Response, tasks: BackgroundTasks) -> dict[str, Any]:
+        """Luôn trả cùng một kết quả dù email đã có tài khoản hay chưa; email đã có thì gửi thư báo thay vì tạo mới. Chế độ
+        mã mời: gửi thẳng mã mời tới email và sang trang nhập mã, nhập đúng thì email coi như đã xác minh."""
         require_accounts()
         if settings.signup_mode == "off":
             raise HTTPException(403, "Đăng ký đang tạm đóng.")
@@ -1414,11 +1453,24 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(409, "Văn bản điều khoản đã có bản mới. Tải lại trang để đọc bản hiện hành.")
         trial = trial_of(request)   # đăng ký từ phiên chơi thử (#88): không cần mã mời
         try:
-            # #98: không nhập mã lúc đăng ký nữa; ở chế độ mã mời, xác minh email xong mới nhận mã tự gửi
-            account, existed = auth.signup(body.email, body.password, None)
+            check_signup(body.email, body.password)
+            # Trước khi ghi: đăng ký lại một email chưa xác minh thay mật khẩu của lần trước
+            throttle(f"mail:{normalize_email(body.email)}", 3, 900, "Đã gửi nhiều email tới địa chỉ này.")
+            account, existed = auth.signup(body.email, body.password, None, awaiting=invite_gate())
         except SignupError as exc:
             raise HTTPException(422, str(exc)) from None
-        throttle(f"mail:{account.login}", 3, 900, "Đã gửi nhiều email tới địa chỉ này.")
+        if invite_gate():
+            if not account.unproven:
+                set_activate_cookie(response, auth.issue_token(account, "activate_decoy"))
+                return {"sent": True, ACTIVATION_REQUIRED: True, "full": send_decoy(tasks, account) == "full"}
+            if not existed:
+                telemetry.track_event("signup", account.login, method="email", from_trial=trial is not None)
+                if body.share:
+                    shares.signed_up(body.share)
+            consents.accept(account.login, body.versions)
+            if trial is not None:
+                trials.mark_signup(trial, account.login)   # nhận dữ liệu chơi thử khi nhập đúng mã
+            return {"sent": True, ACTIVATION_REQUIRED: True, "full": start_activation(response, tasks, account)["full"]}
         if not existed:
             telemetry.track_event("signup", account.login, method="email", from_trial=trial is not None)
             consents.accept(account.login, body.versions)

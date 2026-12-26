@@ -11,7 +11,7 @@ import smtplib
 import ssl
 from dataclasses import dataclass, field
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
 from typing import Protocol
 
 logger = logging.getLogger(__name__)
@@ -65,6 +65,7 @@ class SmtpMailer:
         msg["From"] = formataddr(("Paper2Pro", self.sender))
         msg["To"] = to
         msg["Subject"] = subject
+        msg["Date"] = formatdate()   # thiếu Date thì bộ lọc thư rác trừ điểm; smtplib không tự thêm
         msg["Message-ID"] = make_msgid(domain=self.sender.split("@")[-1])
         msg["Auto-Submitted"] = "auto-generated"   # email tự động: máy chủ thư không gửi trả lời tự động
         msg.set_content(body)

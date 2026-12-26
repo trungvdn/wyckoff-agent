@@ -9,7 +9,7 @@ import { LOGIN_HREF } from "@/lib/market";
 export const metadata: Metadata = { title: "Đăng ký" };
 
 /** /dang-ky: tạo tài khoản bằng email (#34). Chế độ đăng ký (mã mời, mở, đóng) do máy chủ quyết định. Chế độ mã mời
- *  (#98): không nhập mã ở đây; xác minh email xong mã tự gửi tới email, nhập ở /kich-hoat (mã cũ `?invite=` cũng dán ở đó).
+ *  (#98): không nhập mã ở đây; đăng ký xong mã tự gửi tới email, nhập ở /kich-hoat (mã cũ `?invite=` cũng dán ở đó).
  *  `?chia-se=`: token thẻ chia sẻ giải đấu dẫn tới đây (#86), gửi kèm khi đăng ký để đếm lượt. */
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ "chia-se"?: string | string[] }> }) {
   const params = await searchParams;

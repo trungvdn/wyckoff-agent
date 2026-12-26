@@ -19,7 +19,7 @@ Nhà đầu tư mới nhập một cái tên ở trang Bắt đầu (`/bat-dau`)
 | `/dau-tu-gia-lap/*` | Hàng chào "Chào {tên}!" trên hàng tab (`web/components/trial/TrialBar.tsx`): giờ giữ dữ liệu, ba nhãn mục mở thêm khi đăng ký (Học: khóa học đầu tư; Chơi: thử thách, giải đấu; Thị trường: VN-Index, vĩ mô) và nút Đăng ký miễn phí; link nhỏ Đăng nhập ở cạnh nút |
 | Form Đặt lệnh | Dòng nhắc dưới nút Đặt lệnh: lệnh chơi thử khớp sau phiên (từ 15:10), không khớp trong phiên; link Đăng ký để khớp trong phiên (khớp trong phiên chỉ cho tài khoản đã đăng ký, `live_orders` loại `trial:%`) |
 | Trang khác, gồm Thị trường (`/thi-truong/*`) | `proxy.ts` chuyển tới `/dang-ky` |
-| `/dang-ky` | Không cần mã mời; dòng giới thiệu nói lệnh đã đặt sẽ chuyển sang tài khoản; link "Quay lại chơi thử" |
+| `/dang-ky` | Đăng ký xong nhập mã gửi tới email ở `/kich-hoat`; dòng giới thiệu nói lệnh đã đặt sẽ chuyển sang tài khoản; link "Quay lại chơi thử" |
 | `/dang-nhap` | Thêm link "Chơi thử Đầu tư giả lập" khi máy chủ bật chơi thử |
 
 Người chưa đăng nhập mở `/` hoặc `/dau-tu-gia-lap` thì tới `/bat-dau` (khi bật chơi thử); trang khác vẫn tới `/dang-nhap`. Đang chơi thử mà mở `/bat-dau` thì tới `/dau-tu-gia-lap`; đã đăng nhập thì về trang Hôm nay (`/`).

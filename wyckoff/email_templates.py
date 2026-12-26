@@ -88,17 +88,18 @@ def _text(paragraphs: list[str], public_url: str) -> str:
 
 
 def activation_code(public_url: str, code: str, hours: int, guest: str | None = None) -> Email:
-    """Mã mời tự gửi tới email vừa xác minh (#98). `guest`: câu về gói khách mời đi kèm, nếu có."""
-    url = f"{public_url}/kich-hoat"
-    intro = f"Cảm ơn bạn đã đăng ký {BRAND}. Để hoàn tất, hãy dán mã mời dưới đây vào màn hình Kích hoạt tài khoản."
+    """Mã mời tự gửi ngay khi đăng ký (#98); nhập đúng mã cũng là xác minh email. `guest`: câu về gói khách mời đi kèm.
+    Không có nút: người nhận chỉ cần chép mã về màn hình đang mở, và thư có mã, ít link thì ít bị xếp vào Spam."""
+    intro = f"Cảm ơn bạn đã đăng ký {BRAND}. Để hoàn tất, hãy nhập mã mời dưới đây vào màn hình đang mở."
     note = f"Mã dùng một lần, chỉ dùng được với email này và hết hạn sau {hours} giờ."
-    after = [guest] if guest else []
-    foot = "Nếu bạn không đăng ký, hãy bỏ qua email này; tài khoản sẽ không được kích hoạt."
+    reopen = f"Đã đóng màn hình nhập mã? Đăng nhập tại {public_url}/dang-nhap để nhận mã mới."
+    after = [reopen, *([guest] if guest else [])]
+    foot = "Nếu bạn không đăng ký, hãy bỏ qua email này và không đưa mã cho ai; tài khoản sẽ không được kích hoạt."
     return Email(
         subject=f"{code} là mã mời kích hoạt tài khoản {BRAND}",
-        text=_text([intro, f"Mã mời: {code}", note, f"Mở lại màn hình kích hoạt: {url}", *after, foot], public_url),
+        text=_text([intro, f"Mã mời: {code}", note, *after, foot], public_url),
         html=_layout(public_url, preheader=f"Mã mời của bạn: {code}. {note}", heading="Mã mời kích hoạt tài khoản",
-                     paragraphs=[intro], code=code, code_caption="Mã mời của bạn", button=("Mở màn hình kích hoạt", url),
+                     paragraphs=[intro], code=code, code_caption="Mã mời của bạn",
                      after=[note, *after], footnote=foot))
 
 

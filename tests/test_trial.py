@@ -123,10 +123,7 @@ def test_dang_ky_tu_phien_choi_thu_kich_hoat_bang_ma_tu_gui_va_nhan_du_lieu(tmp_
     start(c, "Lan")
     o = demo_order(c)
     r = c.post("/api/auth/signup", json={"email": "lan@vidu.vn", "password": PW, "versions": VERSIONS, "confirm": True})
-    assert r.status_code == 202
-    assert c.get("/api/paper").status_code == 200                       # chưa xác minh: vẫn chơi thử tiếp
-    r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
-    assert r.status_code == 200 and r.json()["activation_required"] is True
+    assert r.status_code == 202 and r.json()["activation_required"] is True
     assert c.get("/api/paper").status_code == 200                       # chưa nhập mã: vẫn chơi thử tiếp
     r = activate(c, mailer)
     assert r.json()["trial_claimed"] is True and r.json()["username"] == "lan@vidu.vn"
@@ -136,12 +133,11 @@ def test_dang_ky_tu_phien_choi_thu_kich_hoat_bang_ma_tu_gui_va_nhan_du_lieu(tmp_
 
 
 def test_khong_co_phien_choi_thu_van_qua_buoc_ma_moi(tmp_path, db_url):
-    """#98: đăng ký không nhập mã; xác minh email xong vẫn phải nhập mã mời mới có phiên đăng nhập."""
+    """#98: đăng ký xong vẫn phải nhập mã mời gửi tới email mới có phiên đăng nhập."""
     c, mailer = site(tmp_path, db_url)
     r = c.post("/api/auth/signup", json={"email": "lan@vidu.vn", "password": PW, "versions": VERSIONS, "confirm": True})
-    assert r.status_code == 202
-    r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
-    assert r.json()["activation_required"] is True and r.json()["authenticated"] is False
+    assert r.status_code == 202 and r.json()["activation_required"] is True
+    assert c.get("/api/auth/session").json()["authenticated"] is False
 
 
 def test_dang_nhap_tu_phien_choi_thu(tmp_path, db_url):
@@ -168,7 +164,6 @@ def test_so_do_tuan_dem_phien_choi_thu(tmp_path, db_url):
     start(c, "Lan")
     demo_order(c)
     c.post("/api/auth/signup", json={"email": "lan@vidu.vn", "password": PW, "versions": VERSIONS, "confirm": True})
-    c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
     activate(c, mailer)
     c.cookies.clear()                                                   # phiên thứ hai không đăng ký
     start(c, "Minh")
