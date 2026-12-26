@@ -2,10 +2,12 @@
 
 // Ngành so với VN-Index: trục ngang 60 phiên, trục dọc 20 phiên (điểm %), cỡ chấm theo GTGD phiên đã đóng, chọn hoặc rê một
 // ngành thì hiện đường đi 15 phiên. Số từ `/api/market/structure` (`rotation`), GTGD từ `/api/market/breadth`.
+import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtChange, fmtCompactVnd, fmtInt, fmtRatio, fmtSignedInt } from "@/lib/format";
+import { SECTOR_STAGES_HREF } from "@/lib/market";
 import type { MarketBreadth, MarketStructure, SectorRotationRow } from "@/lib/types";
 import { Band, ChartTip, linePath, TipRow } from "./chartKit";
 import { niceRange, PanelEmpty, PanelError, tone, useSize } from "./parts";
@@ -104,7 +106,8 @@ export function SectorRotation({ structure, breadth, tag, onRetry }: {
   return (
     <Band id="nganh" tag={tag}
       title={rows.length ? `${strong ? fmtInt(strong) : "Không có ngành nào"} trong ${fmtInt(rows.length)} ngành khỏe hơn VN-Index ở cả 60 và 20 phiên` : "Ngành so với VN-Index"}
-      lead="Bên phải là ngành khỏe hơn VN-Index trong 60 phiên, phía trên là khỏe hơn trong 20 phiên gần đây. Chọn một ngành để xem đường đi 15 phiên vừa qua.">
+      lead="Bên phải là ngành khỏe hơn VN-Index trong 60 phiên, phía trên là khỏe hơn trong 20 phiên gần đây. Chọn một ngành để xem đường đi 15 phiên vừa qua."
+      aside={<Link href={SECTOR_STAGES_HREF} className="inline-flex min-h-10 items-center text-[13px] font-semibold text-fg-2 underline underline-offset-4 hover:text-fg">Giai đoạn Wyckoff theo ngành</Link>}>
       {structure.error && !structure.data ? <PanelError message={structure.error} onRetry={onRetry} />
         : structure.loading && !rows.length ? <Skeleton className="h-[510px]" />
         : !rows.length ? <PanelEmpty>Chưa đủ lịch sử giá để so các ngành.</PanelEmpty> : (

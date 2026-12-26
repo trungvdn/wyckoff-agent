@@ -150,21 +150,41 @@ def drawdowns(ic: pd.Series, min_pct: float = DRAWDOWN_MIN_PCT) -> list[dict[str
     return out
 
 
+def _join(close: pd.DataFrame, index: pd.DataFrame | None) -> tuple[pd.DataFrame, pd.Series, pd.Series] | None:
+    """(giá cổ phiếu, VN-Index cùng phiên, VN-Index đủ lịch sử), tới phiên mới nhất có ở cả hai nguồn; dưới hai phiên -> None."""
+    if close.empty or index is None or index.empty:
+        return None
+    ic_full = index["close"].dropna()
+    days = close.index.intersection(ic_full.index)
+    if len(days) < 2:
+        return None
+    ic_full = ic_full.loc[: days[-1]]
+    return close.loc[: days[-1]].ffill(limit=5).reindex(days), ic_full.reindex(days), ic_full
+
+
+def sector_rs(close: pd.DataFrame, shares: Mapping[str, int | None], index: pd.DataFrame | None, sectors: Iterable[Sector],
+              as_of: str) -> dict[str, tuple[float, float]]:
+    """Mã ngành -> thay đổi của ngành trừ VN-Index (điểm %) 60 và 20 phiên, chỉ dùng giá tới hết phiên `as_of`. Cùng số với bản đồ
+    sức mạnh ngành ở trang Thị trường khi cùng phiên."""
+    joined = _join(close.loc[:as_of], None if index is None else index.loc[:as_of])
+    if joined is None:
+        return {}
+    filled, ic, _ = joined
+    rows = _rotation(filled, ic, pd.Series({s: float(shares.get(s) or 0) for s in close.columns}), sectors)
+    return {r["id"]: (r["long"], r["short"]) for r in rows}
+
+
 def structure_view(close: pd.DataFrame, shares: Mapping[str, int | None], exchange_of: Mapping[str, str],
                    index: pd.DataFrame | None, sectors: Iterable[Sector] = ()) -> dict[str, Any]:
     """JSON cho `/api/market/structure`. `close`: kết quả `load_panel` (chỉ cổ phiếu); `index`: nến ngày VN-Index đủ lịch sử.
     Phiên cuối là phiên mới nhất có ở cả hai nguồn."""
     empty: dict[str, Any] = {"session_day": None, "largest": None, "windows": [], "distribution": {}, "breadth_rank": None,
                              "rotation": [], "drawdowns": [], "history_from": None}
-    if close.empty or index is None or index.empty:
+    joined = _join(close, index)
+    if joined is None:
         return empty
-    ic_full = index["close"].dropna()
-    days = close.index.intersection(ic_full.index)
-    if len(days) < 2:
-        return empty
-    ic_full = ic_full.loc[: days[-1]]
-    filled = close.loc[: days[-1]].ffill(limit=5).reindex(days)
-    ic = ic_full.reindex(days)
+    filled, ic, ic_full = joined
+    days = filled.index
     sh = pd.Series({s: float(shares.get(s) or 0) for s in close.columns})
     # Chỉ mã có giao dịch ở phiên cuối, có số cổ phiếu (cùng tập với đóng góp điểm của /api/market/breadth)
     hose = [s for s in close.columns if (exchange_of.get(s) or "").upper() == "HOSE" and sh[s] > 0

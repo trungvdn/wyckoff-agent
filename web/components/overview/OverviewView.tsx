@@ -1,19 +1,24 @@
 "use client";
 
 // Toàn cảnh Wyckoff `/toan-canh-wyckoff` (docs/wyckoff-overview.md): bản đồ chu kỳ, danh sách mã của vùng đang chọn, các mã
-// đổi trạng thái giữa hai lượt quét. Số liệu từ `/api/wyckoff/overview`, trang chỉ lọc theo vùng và phạm vi thanh khoản.
+// đổi trạng thái giữa hai lượt quét. Số liệu từ `/api/wyckoff/overview`, trang chỉ lọc theo vùng và phạm vi thanh khoản. Cuối trang
+// là tỷ lệ mã theo xu hướng qua 250 phiên và giai đoạn theo ngành (`/api/wyckoff/breadth`), tải và báo lỗi riêng.
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { UpgradeLink } from "@/components/billing/UpgradeLink";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { shortName } from "@/components/paper/board/boardModel";
 import { Seg, SECONDARY_BTN } from "@/components/reading/bits";
 import { cx } from "@/components/ui/Card";
+import { getWyckoffBreadth } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct, fmtPct2, fmtPrice, fmtRate } from "@/lib/format";
 import { readingHref } from "@/lib/market";
 import type { CycleZone, OverviewRow, Scope, WyckoffOverview } from "@/lib/overview";
+import type { WyckoffBreadth } from "@/lib/stageBreadth";
 import { WORKSPACE_FONT_CLASS } from "@/lib/workspaceFont";
 import { CycleMap } from "./CycleMap";
+import { SectorStages } from "./SectorStages";
+import { StageHistory } from "./StageHistory";
 
 const PAGE = 15;
 const tone = (v: number | null) => (v == null ? "text-muted" : v > 0 ? "text-pos" : v < 0 ? "text-neg" : "text-ref");
@@ -21,7 +26,7 @@ const tone = (v: number | null) => (v == null ? "text-muted" : v > 0 ? "text-pos
 const keepPhase = (text: string) => text.replace(/pha (\w)$/, "pha\u00a0$1");
 const zoneTitle = (z: CycleZone) => `${z.name.startsWith("Pha") ? `Accumulation, ${z.name.replace("Pha", "pha")}` : z.name}: ${z.hint.toLowerCase()}`;
 
-export function OverviewView({ data }: { data: WyckoffOverview }) {
+export function OverviewView({ data, breadth }: { data: WyckoffOverview; breadth: WyckoffBreadth | null }) {
   const [scope, setScope] = useState<Scope>("liquid");
   const [zone, setZone] = useState("acc_c");
   const lists = useRef<HTMLDivElement>(null);
@@ -74,8 +79,37 @@ export function OverviewView({ data }: { data: WyckoffOverview }) {
           <MyPlans plans={data.plans} />
         </div>
       </div>
+      <Breadth initial={breadth} scope={scope} />
       <p className="m-0 text-xs text-muted">Mô tả trạng thái theo phương pháp Wyckoff, không phải khuyến nghị mua bán. Giá tính bằng nghìn đồng, đã điều chỉnh.</p>
     </Frame>
+  );
+}
+
+function Breadth({ initial, scope }: { initial: WyckoffBreadth | null; scope: Scope }) {
+  const [data, setData] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  // Mở thẳng link có #nganh: nội dung đến sau khung chờ nên trình duyệt không tự cuộn tới neo
+  useEffect(() => { if (window.location.hash === "#nganh") document.getElementById("nganh")?.scrollIntoView(); }, []);
+  async function retry() {
+    if (busy) return;
+    setBusy(true);
+    setData(await getWyckoffBreadth().catch(() => null));
+    setBusy(false);
+  }
+  if (!data) {
+    return (
+      <section id="nganh" aria-labelledby="breadth-h" className="scroll-mt-20 border-t xl:scroll-mt-32 border-line pt-5">
+        <h2 id="breadth-h" className="m-0 text-[17px] font-semibold">Tỷ lệ mã theo xu hướng và theo ngành</h2>
+        <p role="alert" className="mt-2 mb-3 max-w-[68ch] text-[13.5px] text-fg-2">Chưa tải được phần này. Bản đồ và danh sách phía trên vẫn đúng với lượt quét gần nhất.</p>
+        <button type="button" aria-disabled={busy} onClick={retry} className={cx(SECONDARY_BTN, "aria-disabled:opacity-60")}>{busy ? "Đang tải lại" : "Thử lại"}</button>
+      </section>
+    );
+  }
+  return (
+    <>
+      <div className="border-t border-line pt-5"><StageHistory days={data.history} scope={scope} compare={data.compare_sessions} liquidBn={data.liquid_bn} asOf={data.as_of} /></div>
+      <div className="border-t border-line pt-5"><SectorStages data={data} scope={scope} /></div>
+    </>
   );
 }
 

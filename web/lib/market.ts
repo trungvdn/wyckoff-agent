@@ -126,6 +126,8 @@ export function practiceHref(symbol: string, tab: string, chart: string, lessonI
 export const SCREENER_HREF = "/loc-co-phieu";
 /** Toàn cảnh Wyckoff: vị trí mọi mã trong chu kỳ (docs/wyckoff-overview.md) */
 export const OVERVIEW_HREF = "/toan-canh-wyckoff";
+/** Bảng giai đoạn theo ngành trong Toàn cảnh Wyckoff */
+export const SECTOR_STAGES_HREF = `${OVERVIEW_HREF}#nganh`;
 /** Thử nắm giữ: mua một mã rồi giữ thì trước đây phải chịu những gì (docs/holding-test.md) */
 export const HOLDING_HREF = "/thu-nam-giu";
 /** Mở với mã đang xem; mã DEMO quá ngắn để tính nên về mã mặc định của trang. */
