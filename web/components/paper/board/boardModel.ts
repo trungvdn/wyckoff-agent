@@ -42,6 +42,6 @@ export function pickRows(rows: PaperBoardRow[], filter: BoardFilter, query: stri
   });
 }
 
-/** Tên ngắn cho cột mã: bỏ loại hình doanh nghiệp ở đầu. "Công ty Cổ phần Tập đoàn Hòa Phát" -> "Tập đoàn Hòa Phát". */
+/** Tên ngắn cho cột mã: bỏ loại hình doanh nghiệp ở đầu và cuối. "Công ty Cổ phần Tập đoàn Hòa Phát" -> "Tập đoàn Hòa Phát". */
 export const shortName = (name: string | null) =>
-  (name ?? "").replace(/^(Tổng Công ty Cổ phần|Tổng Công ty|Công ty Cổ phần|Công ty TNHH|CTCP|Ngân hàng Thương mại Cổ phần|Ngân hàng TMCP)\s+/i, "");
+  (name ?? "").replace(/^(?:(?:Tổng Công ty Cổ phần|Tổng Công ty|Công ty Cổ phần|Công ty TNHH|CTCP|Ngân hàng Thương mại Cổ phần|Ngân hàng TMCP)\s+(?:[-–]\s+)?)+/i, "").replace(/\s+[-–]\s+(Công ty Cổ phần|CTCP)$/i, "");

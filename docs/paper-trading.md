@@ -747,6 +747,9 @@ cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; g
 - **Ngăn chi tiết** (`BoardInspector`): giá, 60 nến ngày từ `GET /api/paper/candles/{mã}` (chỉ phiên đã đóng, đọc `cache/`, không
   chạy phân tích) với nét đứt là giá hiện tại, thước biên độ, 3 bước giá, thống kê phiên, nút Mua, Bán. Số trong phiên lấy từ
   chính dòng của bảng. Nến giữ 10 phút ở trình duyệt, chờ 120ms mới tải để lướt bằng phím không gọi thừa.
+  Ô NN mua nền xanh, NN bán nền đỏ; vạch đậm dài theo khối lượng, chung một thang (26/12/2026).
+  Mã đang giữ có thẻ Đang giữ (`HeldTag`) ở ngăn chi tiết và chấm `HeldDot` trên các dòng của bảng. Ở Tiêu điểm, tên công ty giãn hết
+  phần trống của cột Mã (bảng từ 1100px cột chiếm 22%), hết chỗ mới cắt; chấm Đang giữ nằm giữa mã và tên.
 - **Lọc nhanh:** Tăng, Giảm, Đứng giá, Trần sàn, KL vượt TB20, NN mua ròng, NN bán ròng, kèm số mã. Trừ Tất cả, bộ lọc bỏ mã còn
   giá phiên trước để không trộn hai phiên. Đây là lọc theo số liệu, không xếp hạng hay gợi ý mã.
 - **Chân bảng:** trong phiên ghi số mã trực tiếp và số mã còn giá phiên trước, ngoài phiên ghi "Cuối phiên". Mở rộng giá trực

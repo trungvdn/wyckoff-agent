@@ -55,3 +55,13 @@ export const Balance = memo(function Balance({ bid, offer }: { bid: number | nul
     </span>
   );
 });
+
+/** Chấm Đang giữ trên các dòng của bảng, cùng màu với thẻ ở ngăn chi tiết; không dùng xanh, đỏ của giá. */
+export const HeldDot = () => (
+  <span role="img" aria-label="Đang giữ" title="Đang giữ" className="size-1.5 shrink-0 rounded-full bg-attn" />
+);
+
+/** Thẻ Đang giữ ở ngăn chi tiết. */
+export const HeldTag = ({ className }: { className?: string }) => (
+  <span className={cx("inline-flex h-5 items-center rounded bg-attn px-1.5 text-xs font-semibold whitespace-nowrap text-on-attn", className)}>Đang giữ</span>
+);

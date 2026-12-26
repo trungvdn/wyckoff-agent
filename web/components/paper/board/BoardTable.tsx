@@ -10,7 +10,7 @@ import { fmtBoardChange, fmtBoardPrice, fmtChangePct, fmtCompactShares, fmtDate,
 import type { PaperBoardLevel, PaperBoardRow, PaperPriceState } from "@/lib/types";
 import { DASH, FlashCell, useFlash } from "../BoardFlash";
 import { shortName, tone, type Send, type Sort, type SortKey } from "./boardModel";
-import { Balance, BandTrack, Spark } from "./BoardMarks";
+import { Balance, BandTrack, HeldDot, Spark } from "./BoardMarks";
 
 const CELL = "px-1.5 text-right whitespace-nowrap";
 const DENSE = "px-[2.5px] text-right whitespace-nowrap";
@@ -18,6 +18,7 @@ const EDGE = "border-l border-line";
 const MID = "@max-[640px]:hidden";                                             // ẩn trên điện thoại
 const SPARK = "@max-[860px]:hidden @max-[640px]:table-cell";
 const WIDE = "@max-[960px]:hidden";
+const NAME_COL = "@min-[1100px]:w-[22%]";                                     // bảng rộng: phần trống dồn cho tên công ty
 const ROOMY = "@max-[800px]:hidden";                                          // còn xem được ở ngăn chi tiết
 const HEAD = "sticky z-20 bg-sunken font-medium text-muted";
 
@@ -45,7 +46,7 @@ export function BoardTable({ rows, full, sort, onSort, selected, watched, sparks
     <th scope="col" title={title} className={cx(HEAD, top, pad, "h-8 border-b border-line", cls)}>{label}</th>;
   const symbolHead = (
     <th scope="col" rowSpan={full ? 2 : 1} aria-sort={sort.key === "symbol" ? (sort.desc ? "descending" : "ascending") : "none"}
-      className={cx(HEAD, "top-0 left-0 z-30 h-8 border-b border-line pl-9 text-left", full && "align-bottom")}>
+      className={cx(HEAD, "top-0 left-0 z-30 h-8 border-b border-line pl-9 text-left", full ? "align-bottom" : NAME_COL)}>
       <button type="button" onClick={() => onSort("symbol")}
         className={cx("cursor-pointer rounded py-1.5 hover:text-fg focus-visible:outline-2 focus-visible:outline-pos", sort.key === "symbol" && "font-semibold text-fg")}>
         Mã <span aria-hidden="true" className={cx("text-[8px]", sort.key !== "symbol" && "invisible")}>{sort.desc ? "▼" : "▲"}</span>
@@ -108,6 +109,13 @@ export function BoardTable({ rows, full, sort, onSort, selected, watched, sparks
   );
 }
 
+/** Tên công ty giãn hết phần trống của cột Mã, hết chỗ mới cắt. Chữ đặt absolute để tên dài không đẩy rộng cột. */
+const CompanyName = ({ name, className }: { name: string | null; className?: string }) => (
+  <span className={cx("relative h-4 flex-1", className)} title={name ?? undefined}>
+    <span className="absolute inset-0 truncate text-xs leading-4 text-muted">{shortName(name)}</span>
+  </span>
+);
+
 /** Một ô giá bấm được: sang Đặt lệnh với giá này. `qty` có thì nằm chung ô (Tiêu điểm). */
 const PriceCell = memo(function PriceCell({ price, side, qty, state, symbol, onSend, refPrice, className }: {
   price: number | null; side: "mua" | "bán"; qty?: number | null; state: PaperPriceState | null; symbol: string; onSend: Send; refPrice: number | null; className?: string;
@@ -167,10 +175,12 @@ const Row = memo(function Row({ r, full, spark, watched, selected, onSelect, onS
           </button>
           {r.stale ? (
             <span className="text-xs text-sev-warn" title={`Chưa có giá phiên mới, đang hiện phiên ${fmtDate(r.session)}`}><span className="sr-only">Giá phiên trước, ngày </span>{fmtDateShort(r.session)}</span>
-          ) : r.held ? (full ? <span role="img" aria-label="Đang giữ" title="Đang giữ" className="size-1.5 rounded-full bg-attn" />
-            : <span className="rounded bg-raised px-1 text-xs text-fg-2 group-hover:bg-sunken">Đang giữ</span>
-          ) : !full && (
-            <span className={cx("w-[76px] truncate text-xs text-muted", WIDE)}>{shortName(r.name)}</span>
+          ) : full ? r.held && <HeldDot /> : (
+            <>
+              {/* Dòng không giữ vẫn chừa chỗ của chấm để tên các dòng thẳng hàng */}
+              {r.held ? <HeldDot /> : <span aria-hidden="true" className="size-1.5 shrink-0" />}
+              <CompanyName name={r.name} className={cx("min-w-[64px]", WIDE)} />
+            </>
           )}
         </span>
       </th>
