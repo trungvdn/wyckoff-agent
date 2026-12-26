@@ -143,6 +143,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 | 108 | Thử nắm giữ | Trang `/thu-nam-giu` ở menu Công cụ: mua một mã vào từng phiên trong lịch sử rồi giữ 1 tháng tới 2 năm thì có lúc lỗ tới đâu, bao nhiêu lần quá mức chịu được, so với VN-Index, lúc muốn bán có bán được không; số tiền nhập chỉ ở trình duyệt ([chi tiết](holding-test.md)) | 24/12/2026 | [#371](https://github.com/trungvdn/wyckoff-agent/pull/371) |
 | 107 | Xác định lại sự kiện Spring | Đo 4.993 Spring thì 75,5% lệch với định nghĩa đã viết. Quy tắc chặt (`revision.spring_strict`): cú xuyên phải thủng đáy cũ của range, xác nhận từ phiên sau phiên lấy lại hỗ trợ (phiên cầu, close vượt high phiên lấy lại, hoặc Test), có phiên cung mạnh thì chỉ Test xác nhận, close lại dưới hỗ trợ thì phải lấy lại lần nữa ([định nghĩa](event-definitions.md#spring)). Giả thuyết H10 **không được chấp nhận**: chỉ hơn phiên cùng vị trí 0,21 điểm % sau 20 phiên, không hơn placebo ([kết quả](h10-preregistration.md)). Vẫn bật ở dashboard theo quyết định của người dùng, chỉ để nhãn khớp định nghĩa; Hồ sơ Wyckoff ghi rõ kiểm chứng chưa ủng hộ. Kèm sửa ngày bác bỏ của Spring bị thay, cú thủng đáy ngay sau xác nhận không có nhãn, dựng lại bài tập đánh dấu Spring | 25/12/2026 | [#380](https://github.com/trungvdn/wyckoff-agent/pull/380), [#381](https://github.com/trungvdn/wyckoff-agent/pull/381), [#382](https://github.com/trungvdn/wyckoff-agent/pull/382) |
 | 7 | Độ rộng thị trường và ngành | Hai phần mới ở [Toàn cảnh Wyckoff](wyckoff-overview.md#tỷ-lệ-giai-đoạn): tỷ lệ mã Markup, Markdown qua 250 phiên dưới đường VN-Index, tính lại bằng một bộ quy tắc sau mỗi lượt quét; số mã từng giai đoạn của 24 ngành kèm RS 60, 20 phiên. RS theo ngành ở trang Thị trường đã có từ 23/12/2026 (#16) | 25/12/2026 | [#383](https://github.com/trungvdn/wyckoff-agent/pull/383) |
+| 11 | Dữ liệu dòng tiền: khối ngoại | Giá trị khối ngoại mua, bán theo phiên từ DNSE, gồm thỏa thuận: phần Khối ngoại ở trang Thị trường (tổng HOSE, cột ròng 20 phiên, 5 mã mua ròng và 5 mã bán ròng nhiều nhất), thẻ Khối ngoại ở trang cổ phiếu (ròng 1, 5, 20, 60 phiên, chuỗi phiên cùng chiều). Chỉ mô tả, không vào pha, độ tin cậy, backtest hay LLM. Số có từ 08/04/2026, job 16:30 trên VM bù dần phiên cũ vì DNSE giới hạn số lần gọi ([chi tiết](data-source.md#khối-ngoại)) | 26/12/2026 | – |
 
 ## Tiếp theo
 
@@ -192,7 +193,7 @@ Mọi tín hiệu ở trên đều dựa vào range và sự kiện, nên các v
 |---|---|---|---|---|
 | 9 | Mô phỏng chiến lược | Danh mục có T+2, giá trần/sàn, thanh khoản; rổ mã đúng theo từng thời điểm | L | Sau H9 |
 | 23 | Giới hạn tần suất và CSP | Giới hạn `/api/ask`, CSP (tách từ #10; đăng nhập đã xong, mới chỉ có khóa tạm khi sai mật khẩu) | S | Bắt buộc trước khi mở ra Internet, nhất là khi đã có dữ liệu danh mục |
-| 11 | Dữ liệu dòng tiền | Giao dịch khối ngoại và tự doanh | M | Chưa kiểm tra vnstock có cung cấp không |
+| 11 | Dữ liệu dòng tiền: tự doanh | Giao dịch tự doanh theo mã và toàn sàn. Khối ngoại đã xong ngày 26/12/2026; điều kiện lọc cổ phiếu theo khối ngoại làm sau khi có đủ lịch sử | M | DNSE không có số tự doanh; FHSC, SSI có nhưng cần khóa và chấp thuận cho hiển thị với người dùng ([data-source.md](data-source.md#khối-ngoại)) |
 
 ## Chưa nên làm
 

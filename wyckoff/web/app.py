@@ -98,7 +98,8 @@ from wyckoff.realtime import RealtimeHub, RealtimeLog, in_session, realtime_bar
 from wyckoff.paper.exits import preview_extra
 from wyckoff.data.cache import cache_path, load_cache
 from wyckoff.data.fetcher import drop_incomplete_today
-from wyckoff import fundamentals
+from wyckoff import foreign_flow, fundamentals
+from wyckoff.foreign_flow import ForeignStore
 from wyckoff import telemetry
 from wyckoff import r2
 from wyckoff.paper.calendar import is_trading_day, load_holidays, previous_trading_day
@@ -2270,6 +2271,37 @@ def create_app(settings: Settings | None = None,
                             paper_cfg.margin_symbols, index, load_sectors())
         breadth_cache.update(key=key, view=view)
         return view
+
+    foreign_store = ForeignStore(db)     # khối ngoại (#11, docs/data-source.md#khối-ngoại): chỉ đọc, scripts/sync_foreign.py ghi
+    foreign_cache: dict[str, Any] = {}
+
+    @app.get("/api/market/foreign")
+    def market_foreign() -> dict[str, Any]:
+        """Khối ngoại mua, bán toàn HOSE theo phiên (đồng, gồm thỏa thuận) và 5 mã mua ròng, bán ròng nhiều nhất phiên cuối.
+        Chỉ lấy phiên đã tải đủ mã. Đệm theo lần đồng bộ; không có dữ liệu người dùng."""
+        version = foreign_store.version()
+        if foreign_cache.get("key") != version:
+            days = foreign_store.market_days()
+            rows = foreign_store.day_rows(days[-1]["day"]) if days else []
+            gap = foreign_flow.latest_gap([d["day"] for d in days], paper_holidays)
+            foreign_cache.update(key=version, view=foreign_flow.market_view(days, rows, {s: i.name for s, i in symbol_names.items()}, gap))
+        return foreign_cache["view"]
+
+    @app.get("/api/stocks/{symbol}/foreign")
+    def stock_foreign(symbol: str) -> dict[str, Any]:
+        """Khối ngoại của một mã: số ròng 1, 5, 20, 60 phiên, chuỗi phiên cùng chiều, từng phiên. DEMO dùng số tổng hợp."""
+        sym = _symbol(symbol)
+        require_demo([sym])
+        if sym == DEMO_SYMBOL:
+            df = load_ohlcv(sym, "1D", store.cfg).iloc[-foreign_flow.SESSIONS_SHOWN:]
+            days = foreign_flow.demo_days((f"{t:%Y-%m-%d}", c, v) for t, c, v in zip(df.index, df["close"], df["volume"], strict=True))
+            return {**foreign_flow.stock_view(sym, days, days[0].day if days else None), "synthetic": True}
+        df = None if is_index(sym, store.cfg) else load_cache(cache_path(settings.cache_dir, sym))
+        if df is None or df.empty:
+            raise HTTPException(404, f"Mã {sym} chưa có trong dữ liệu.")
+        days, since = foreign_store.days(sym, first_day=f"{df.index[0]:%Y-%m-%d}")
+        gap = foreign_flow.latest_gap([d.day for d in days], paper_holidays)
+        return {**foreign_flow.stock_view(sym, days, since, gap), "synthetic": False}
 
     structure_cache: dict[str, Any] = {}
 

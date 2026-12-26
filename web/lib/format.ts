@@ -127,6 +127,17 @@ export function fmtCompactVnd(vnd: Num, lower = false): string {
   return fmtMoney(vnd);
 }
 
+/** Giá trị mua bán ròng có dấu, một chữ số thập phân để so theo cột: 24818661200 -> "+24,8 Tỷ"; -463800000000 -> "-463,8 Tỷ";
+ *  3250000 -> "+3,3 Tr"; 0 -> "0 đ" (Khối ngoại, #11). */
+export function fmtNetVnd(vnd: Num): string {
+  if (vnd == null) return "—";
+  const a = Math.abs(vnd);
+  const sign = vnd > 0 ? "+" : "";
+  if (a >= 1e9) return `${sign}${P1.format(vnd / 1e9)}${NBSP}Tỷ`;
+  if (a >= 1e6) return `${sign}${P1.format(vnd / 1e6)}${NBSP}Tr`;
+  return fmtMoney(vnd, true);
+}
+
 /** Lãi lỗ rút gọn cùng một đơn vị cho cả dãy hẹp (biểu đồ bậc thang trên điện thoại): 620000 -> "+0,62 Tr"; -1610000 -> "-1,61 Tr"; 0 -> "0 Tr". */
 export function fmtSignedMillions(vnd: Num): string {
   if (vnd == null) return "—";

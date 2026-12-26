@@ -51,6 +51,62 @@ python scripts/check_dnse_data.py HPG FPT VNINDEX     # khóa, độ phủ, đ�
 python scripts/check_dnse_data.py --all --since 2025-01-01
 ```
 
+## Khối ngoại
+
+Từ 26/12/2026 (#11). Giá trị nhà đầu tư nước ngoài mua, bán theo phiên, lấy từ `GET /price/{mã}/foreign-trading` của DNSE Open API
+bằng khóa market data `WYCKOFF_DNSE_MD_*` (`wyckoff/data/dnse_foreign.py`), lưu Postgres (`wyckoff/foreign_flow.py`), hiện ở
+phần Khối ngoại của trang Thị trường và thẻ Khối ngoại ở tab Tổng quan trang cổ phiếu. Chỉ mô tả: không vào pha, sự kiện,
+độ tin cậy, backtest hay payload LLM.
+
+**Số đo ngày 26/12/2026** (khóa production):
+
+| Điểm | Kết quả |
+|---|---|
+| Dạng dữ liệu | Mỗi lần gọi một mã, khoảng tối đa 24 giờ; các lần cập nhật trong phiên, mới nhất trước, `total*` cộng dồn cả phiên nên chỉ cần `limit=1` |
+| Phạm vi số | Gộp khớp lệnh, lô lẻ và thỏa thuận, nguồn không tách được |
+| Độ khớp | Cổ phiếu HOSE phiên 25/12/2026: mua 1.355,4 tỷ, bán 1.845,5 tỷ, ròng -490,1 tỷ đồng; VIC -463,8 tỷ. Bằng số báo chí đăng |
+| Lịch sử | Từ 08/04/2026; phiên 07/04/2026 rỗng ở mọi mã thử |
+| Giờ chốt | HOSE khoảng 15:33, HNX và UPCoM còn cập nhật tới khoảng 16:11 |
+| Chỉ số | VNINDEX trả rỗng, nên tổng HOSE là tổng của từng mã |
+| Room | Trường room trước 23/09/2026 lẫn số của mã khác, nên không lưu |
+| Giới hạn | Header báo 100.000, nhưng trả 429 `OA-400` sau khoảng 10.000 lần gọi trong ngày (6.000 lần cuối trong khoảng 5 phút); hơn 30 phút sau vẫn 429, không có `Retry-After`. Các đường khác của cùng khóa không bị ảnh hưởng |
+
+**Lưu trữ.** `foreign_days` mỗi mã mỗi phiên một dòng: cổ phiếu và đồng, số nguyên; mã không có giao dịch khối ngoại vẫn có dòng số 0.
+`foreign_sessions` ghi số mã đã hỏi và số mã lỗi của phiên; tổng HOSE chỉ hiện phiên lỗi không quá 1% số mã. Sàn của mã lấy
+theo chính phiên đó, nên mã từ HNX chuyển sang chỉ vào tổng HOSE từ 28/12/2026. Danh sách mã lấy theo niêm yết hiện tại, nên tổng
+HOSE của phiên cũ thiếu mã đã rời sàn từ đó tới nay. Phiên trước, cửa sổ 5, 20, 60 phiên và chuỗi phiên không nối qua phiên
+thiếu số (`latest_gap`); ngày nghỉ đột xuất chưa có trong `config/holidays.yaml` cũng bị coi là phiên thiếu. So các phiên bằng giá trị, không bằng khối
+lượng, vì khối lượng của nguồn chưa điều chỉnh còn `cache/` thì đã điều chỉnh.
+
+**Đồng bộ.** `scripts/sync_foreign.py` hỏi mọi cổ phiếu HOSE và mã có nến trong `cache/`, 4 luồng: khoảng 500 lần gọi mỗi phiên,
+từ 28/12/2026 khoảng 750 vì 298 mã HNX chuyển sang HOSE. Phiên dưới 150 mã có khối ngoại thì coi là nguồn chưa đủ số và không ghi;
+danh sách niêm yết dưới 300 mã HOSE thì dừng với mã thoát 1.
+
+```bash
+python scripts/sync_foreign.py --dry-run     # tải phiên gần nhất và in, không ghi
+python scripts/sync_foreign.py               # 5 phiên gần nhất, chỉ hỏi mã chưa có số
+python scripts/sync_foreign.py --backfill    # phiên mới trước, rồi bù dần về 08/04/2026
+python scripts/sync_foreign.py --refresh 2026-12-25   # hỏi lại mọi mã của một phiên rồi ghi đè, khi số đã lưu bị thiếu
+```
+
+Mỗi lượt dừng ở `--max-calls` (mặc định 5.000, khoảng 10 phiên) để không chạm giới hạn của DNSE; giới hạn tính chung cho mọi máy
+dùng cùng khóa. Hết hạn mức giữa chừng thì phiên đang tải không được ghi, các phiên đã ghi giữ nguyên. Mã thoát 1 chỉ khi phiên
+gần nhất chưa đủ số.
+
+Trên VM, job chạy 16:30 thứ Hai–thứ Sáu trong container `api` và tự bù phiên cũ: cửa sổ 60 phiên đủ sau khoảng 6 tối, toàn bộ
+lịch sử sau khoảng 3 đến 4 tuần. Cài một lần, sau khi image mới đã chạy:
+
+```bash
+sudo cp deploy/wyckoff-foreign.service deploy/wyckoff-foreign.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-foreign.timer
+sudo systemctl start wyckoff-foreign.service      # chạy lượt đầu ngay
+journalctl -u wyckoff-foreign -n 30
+```
+
+**Điều khoản.** Như giá, điều khoản DNSE hạn chế đưa dữ liệu cho bên thứ ba; xin chấp thuận thì xin cả số khối ngoại.
+
+**Tự doanh** chưa có: DNSE không cung cấp. FHSC và SSI có trong API nhưng cần khóa riêng và điều khoản cũng cấm cung cấp cho bên thứ ba.
+
 ## Chỉ số cơ bản
 
 Tab Thông tin của Đầu tư giả lập cần tên công ty, ngành, số cổ phiếu lưu hành, EPS (`docs/paper-trading.md#tab-thông-tin`).

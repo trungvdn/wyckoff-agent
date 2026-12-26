@@ -342,6 +342,7 @@ let schedule = datatable(job: string, at: timespan, weekdays: bool, grace: times
     "paper", time(15:10), true, 45m,
     "paper", time(16:40), true, 45m,
     "scan", time(16:15), true, 45m,
+    "foreign", time(16:30), true, 45m,
     "alerts", time(16:25), true, 45m,
     "contest-rank", time(17:00), true, 45m,
     "macro", time(16:40), false, 45m,

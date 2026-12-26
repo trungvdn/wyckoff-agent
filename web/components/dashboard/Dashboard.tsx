@@ -11,6 +11,7 @@ import { WS_CHART, WS_FOOT, WS_HEAD } from "@/lib/workspaceGrid";
 import { WorkspaceSide } from "./ChartFocus";
 import { DiagnosisPanel } from "./DiagnosisPanel";
 import { EventLog } from "./EventLog";
+import { ForeignPanel } from "./ForeignPanel";
 import { ExplanationProvider } from "./ExplanationContext";
 import { LearnModeProvider } from "./LearnMode";
 import { PriceChart } from "./PriceChart";
@@ -53,7 +54,7 @@ export function Dashboard({ data, pending = false }: { data: Analysis; pending?:
         <div className={cx(WS_FOOT, dim)}>
           <AnalysisTabs
             tabs={[
-              { id: "tong-quan", label: "Tổng quan", panel: <IntelligencePanel data={data} /> },
+              { id: "tong-quan", label: "Tổng quan", panel: <div className="flex flex-col gap-3"><IntelligencePanel data={data} /><ForeignPanel symbol={data.symbol} /></div> },
               { id: "kich-ban", label: "Kịch bản", panel: <ScenarioBoard data={data} /> },
               { id: "ai", label: "Hỏi Agent", panel: <AskAgent key={`${data.symbol}-${data.timeframe}`} symbol={data.symbol} tf={data.timeframe} suggestions={suggestQuestions(data)} /> },
             ]}

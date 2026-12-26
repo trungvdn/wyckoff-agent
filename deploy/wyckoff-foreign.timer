@@ -1,0 +1,13 @@
+# Lịch cho wyckoff-foreign.service (#11): 16:30 giờ Việt Nam từ thứ Hai đến thứ Sáu. DNSE còn cập nhật số của UPCoM tới khoảng
+# 16:11 nên không chạy sớm hơn 16:15. Mỗi lần chạy lấy phiên mới trước rồi bù dần các phiên cũ còn thiếu (khoảng 10 phiên, giới hạn
+# của DNSE); VM tắt thì chạy bù khi bật lại.
+[Unit]
+Description=Wyckoff: lịch tải khối ngoại sau phiên
+
+[Timer]
+OnCalendar=Mon..Fri 16:30 Asia/Ho_Chi_Minh
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

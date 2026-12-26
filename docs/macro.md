@@ -29,7 +29,7 @@ Không thêm mục menu. Mảng này nằm trong app hiện tại để dùng ch
 | Cán cân thương mại | Tháng | Cục Thống kê | Tổng |
 | PMI sản xuất | Tháng | S&P Global, nhập tay ([PMI](#pmi)); chưa có văn bản đồng ý | Trung bình |
 
-Giao dịch khối ngoại để ở #11.
+Giao dịch khối ngoại ở tab VN-Index của trang Thị trường (#11, [data-source.md](data-source.md#khối-ngoại)).
 
 ### Thế giới
 

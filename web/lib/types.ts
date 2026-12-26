@@ -1007,8 +1007,36 @@ export interface MarketBreadth {
   /** Hiệu suất cùng kỳ: VN-Index và ngày đầu từng cửa sổ, ngày cuối `to` (phiên mới nhất); thiếu ở số đệm cũ */
   perf?: { index: Record<PerfWindow, number | null>; to: string; windows: Partial<Record<PerfWindow, { sessions: number; from: string }>> };
   brief: MarketBrief | null;
-  /** Chưa có nguồn khối ngoại toàn thị trường: luôn null cho tới khi có API */
-  foreign: null;
+}
+
+/** Khối ngoại (#11, wyckoff/foreign_flow.py): tiền là số nguyên đồng, gồm cả thỏa thuận; `net` = mua trừ bán. */
+export interface ForeignTotal { buy: number; sell: number; net: number }
+export interface ForeignSession extends ForeignTotal { t: string }
+export interface ForeignFlowBase {
+  available: boolean;
+  session_day: string | null;
+  last: ForeignTotal | null;
+  prev: (ForeignTotal & { day: string }) | null;
+  /** Cộng dồn 5, 20, 60 phiên; null khi chưa đủ phiên */
+  windows: Record<"5" | "20" | "60", ForeignTotal | null>;
+  /** Chuỗi phiên ròng cùng chiều tới phiên cuối; null khi phiên cuối ròng bằng 0. `at_least`: chạm phiên đầu có số, có thể dài hơn */
+  streak: { side: "buy" | "sell"; sessions: number; net: number; at_least: boolean } | null;
+  /** Phiên giao dịch gần nhất thiếu số; `prev`, `windows`, `streak` chỉ tính trên các phiên sau đó. null khi liền nhau */
+  gap: string | null;
+  /** Tối đa 60 phiên, cũ trước mới sau */
+  sessions: ForeignSession[];
+}
+/** `GET /api/stocks/{mã}/foreign` */
+export interface StockForeign extends ForeignFlowBase { symbol: string; since: string | null; synthetic: boolean }
+/** `GET /api/market/foreign`: toàn HOSE */
+export interface MarketForeign extends ForeignFlowBase {
+  exchange: string;
+  top_buy: { symbol: string; name: string | null; net: number }[];
+  top_sell: { symbol: string; name: string | null; net: number }[];
+  buyers: number;
+  sellers: number;
+  /** Số mã chưa tải được ở phiên cuối (tối đa 1% số mã, quá thì phiên đó không hiện) */
+  missing: number;
 }
 
 /** Một mốc so sánh của `/api/market/structure`: các mảng cùng độ dài với `t`, đơn vị % so với phiên gốc `from`. */

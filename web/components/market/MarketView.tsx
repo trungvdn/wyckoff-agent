@@ -4,7 +4,7 @@
 // 1. Thanh chỉ số: điểm, thay đổi, trạng thái phiên, xu hướng, liên kết tới từng phần; ghim dưới menu từ 1280px.
 // 2. Chỉ số (IndexStory): VN-Index so với cổ phiếu trung vị, hoặc biểu đồ kỹ thuật (MarketChart) kèm Nhận định (SessionNotes).
 // 3. Dải số của phiên (trong ngày, thanh khoản, độ rộng, mã trên SMA50), chỉ ở chế độ So với số đông.
-// 4. Cổ phiếu (StockSwarm, đổi sang bản đồ nhiệt + tác động), Ngành (SectorRotation), Đợt giảm
+// 4. Cổ phiếu (StockSwarm, đổi sang bản đồ nhiệt + tác động), Ngành (SectorRotation), Khối ngoại (ForeignFlow), Đợt giảm
 //    (DrawdownCompare), Xu hướng (TrendOutlook: mốc giá, điều kiện, thanh khoản, lịch công bố).
 // Mỗi thẻ ghi phiên của số liệu ("Trong phiên · 10:24", "Cuối ngày · 18/12", "Phiên trước · 17/12"): số trong phiên lấy từ
 // thanh chỉ số (`/api/market/indices-intraday`), số toàn thị trường từ `/api/market/breadth` (phiên đã đóng), phân tích kỹ
@@ -24,6 +24,7 @@ import { MARKET_FONT_CLASS } from "@/lib/marketFont";
 import { FEED_DOT, FEED_LABEL, feedState, type FeedState } from "@/lib/marketSession";
 import type { BreadthState, MarketBreadth, MarketIndexCard, MarketOverview, MarketSessionLiquidity, MarketStructure } from "@/lib/types";
 import { DrawdownCompare } from "./DrawdownCompare";
+import { ForeignFlow } from "./ForeignFlow";
 import { IndexStory, type StoryMode } from "./IndexStory";
 import { hasSavedChart, MarketChart, type LiveBar, type RangeId } from "./MarketChart";
 import { LiquidityPanel } from "./MarketFlow";
@@ -37,13 +38,14 @@ import { TrendOutlook } from "./TrendOutlook";
 import { INDEX_NAME, TREND } from "./trend";
 import { useMarketData, type Load } from "./useMarketData";
 
-type SectionId = "movers" | "flow" | "drawdown" | "trend";
+type SectionId = "movers" | "flow" | "foreign" | "drawdown" | "trend";
 const SECTION_LABEL: Record<SectionId, string> = {
-  movers: "Cổ phiếu phía sau chỉ số", flow: "Ngành so với VN-Index",
+  movers: "Cổ phiếu phía sau chỉ số", flow: "Ngành so với VN-Index", foreign: "Khối ngoại mua, bán",
   drawdown: "Các đợt giảm", trend: "Xu hướng, thanh khoản, lịch công bố",
 };
 const ANCHORS: { id: string; label: string; section?: SectionId }[] = [
   { id: "chi-so", label: "Chỉ số" }, { id: "co-phieu", label: "Cổ phiếu", section: "movers" }, { id: "nganh", label: "Ngành", section: "flow" },
+  { id: "khoi-ngoai", label: "Khối ngoại", section: "foreign" },
   { id: "dot-giam", label: "Đợt giảm", section: "drawdown" }, { id: "xu-huong", label: "Xu hướng", section: "trend" },
 ];
 const STORY_KEY = "p2p.market.story.v1";
@@ -208,7 +210,7 @@ function SectionNav({ hidden }: { hidden: ReadonlySet<SectionId> }) {
             e.preventDefault();
             document.getElementById(a.id)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
           }}
-          className={cx("inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium whitespace-nowrap no-underline transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-pos", at === a.id ? "bg-raised text-fg" : "text-muted hover:text-fg")}>
+          className={cx("inline-flex h-9 items-center rounded-lg px-2 text-sm font-medium whitespace-nowrap no-underline min-[1500px]:px-3 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-pos", at === a.id ? "bg-raised text-fg" : "text-muted hover:text-fg")}>
           {a.label}
         </a>
       ))}
@@ -489,6 +491,7 @@ export function MarketView({ data }: { data: MarketOverview }) {
         {!hidden.has("flow") && (
           <SectorRotation structure={m.structure} breadth={b} tag={<DataTag scope={structureScope} />} onRetry={retryBreadth} />
         )}
+        {!hidden.has("foreign") && <ForeignFlow foreign={m.foreign} tag={<DataTag scope={scopeOf(m.foreign.data?.session_day)} />} onRetry={retryBreadth} />}
         {!hidden.has("drawdown") && <DrawdownCompare structure={m.structure} onRetry={retryBreadth} />}
         {!hidden.has("trend") && (
           <TrendOutlook d={d} now={snap.value ?? d.close} tag={<DataTag scope={techScope} />}

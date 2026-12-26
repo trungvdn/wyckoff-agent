@@ -58,7 +58,6 @@ def test_breadth_view_counts_and_contribution():
     ids = {r["id"] for r in v["sectors"]}
     assert ids == {"bank", "other"}
     assert len(v["history"]) == 60 and v["health"]["above_ma"]["200"]["n"] == 3
-    assert v["foreign"] is None
     assert v["brief"] and v["brief"]["title"] and all("text" in b for b in v["brief"]["items"])
     # Thêm cho trang VN-Index V3: đường giá nhỏ, khối lượng tương đối, GTGD lịch sử, sức mạnh tương đối của ngành
     assert len(s["AAA"]["k"]) == 20 and s["AAA"]["k"][-1] == s["AAA"]["c"]
