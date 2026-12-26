@@ -98,7 +98,7 @@ function Footer({ d }: { d: MacroOverview }) {
       <Drawer open={open} onClose={() => setOpen(false)} title="Nguồn dữ liệu và phương pháp" subtitle="FRED (Fed St. Louis) · chỉ số đã công bố tới hôm nay">
         <DrawerSection title="Phương pháp">
           <ul className="m-0 flex flex-col gap-1.5 pl-4">
-            <li>Chuỗi ngày (lãi suất, lợi suất, tỷ giá, giá dầu, VIX) dùng quan sát từng phiên; xem theo tháng là bình quân tháng, tháng đang chạy là tạm tính.</li>
+            <li>Chuỗi ngày (lãi suất, lợi suất, tỷ giá, giá dầu) dùng quan sát từng phiên; xem theo tháng là bình quân tháng, tháng đang chạy là tạm tính.</li>
             <li>Lãi suất, lợi suất đổi bằng bps (1 điểm % = 100 bps); giá tài sản đổi bằng %. Thiếu số thì để “—”, không điền 0.</li>
             <li>Chỉ số USD là Broad Dollar Index của Fed, không phải DXY. Chênh lệch lợi suất chỉ tính ngày cả hai kỳ hạn cùng có số.</li>
             <li>Ngày lưu số là ngày hệ thống đồng bộ, có thể muộn hơn giờ công bố gốc.</li>

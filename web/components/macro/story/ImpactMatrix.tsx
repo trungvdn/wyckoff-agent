@@ -85,7 +85,7 @@ function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion;
         </div>
 
         <table className="w-full table-fixed border-separate border-spacing-0 max-wide:hidden">
-          <caption className="sr-only">Mười ba nhóm ngành và mười hai yếu tố vĩ mô</caption>
+          <caption className="sr-only">{d.sectors.length} nhóm ngành và {d.factors.length} yếu tố vĩ mô</caption>
           <colgroup><col className="w-[16%]" /></colgroup>
           <thead>
             <tr className="text-left text-[13px] text-muted"><td /><th scope="colgroup" colSpan={split} className="px-2 pb-1 font-medium">Trong nước</th><th scope="colgroup" colSpan={d.factors.length - split} className="px-3 pb-1 font-medium">Từ thế giới</th></tr>

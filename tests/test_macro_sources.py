@@ -8,6 +8,8 @@ from datetime import date
 import pytest
 
 from wyckoff import macro_sources as ms
+from wyckoff.macro import SERIES
+from wyckoff.macro_view import CATALOG, INDICATORS
 
 
 def fake_get(pages: dict[str, bytes]):
@@ -187,6 +189,14 @@ def test_fred_bo_ngay_khong_co_so_va_doi_cpi_ve_cuoi_thang():
     obs = ms.fetch_fred("K", "2026-01-01", get)
     assert {(o.series, o.period, o.value) for o in obs if o.series in ("us_10y", "us_cpi_index")} == {
         ("us_10y", "2026-11-17", 4.10), ("us_cpi_index", "2026-10-31", 337.48)}
+
+
+def test_khong_dung_chuoi_fred_co_ban_quyen():
+    """Bốn chuỗi mà ghi chú trên FRED có chữ Copyright (docs/macro.md#bản-quyền, #84): không tải, không có trong danh mục."""
+    assert not {"VIXCLS", "ECBDFR", "PCOPPUSDM", "PIORECRUSDM"} & set(ms.FRED_SERIES)
+    gone = {"vix", "ecb_rate", "copper", "iron_ore"}
+    assert not gone & set(SERIES) and not gone & set(INDICATORS)
+    assert {b for k in CATALOG["world"] for b in INDICATORS[k].base} <= set(ms.FRED_SERIES.values())
 
 
 def test_so_thang_cham():

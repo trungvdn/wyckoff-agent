@@ -68,7 +68,7 @@ export interface WorldImpact {
   /** chiều số học của biến động (vượt ngưỡng) — khác `effect` là tác động kinh tế dự kiến tới Việt Nam */
   direction: "up" | "down" | "flat"; change: number | null; change_kind: MacroChangeKind; freq: MacroFreq;
   effect: ImpactEffect; effect_label: string; short: string; flow: string[]; sector_list: string[]; threshold: number;
-  level: 1 | 2 | 3; horizon: Horizon | "level"; value: number; unit: string;
+  level: 1 | 2 | 3; horizon: Horizon; value: number; unit: string;
   period: string; source: string | null; stale: boolean;
   vn: {
     key: string; name: string; value: number; unit: string; period: string; freq: MacroFreq; sync: WorldSync;
@@ -93,34 +93,33 @@ export const WORLD_GROUPS: { key: WorldGroup; label: string }[] = [
   { key: "fx", label: "Tiền tệ và tỷ giá" },
   { key: "growth", label: "Tăng trưởng và việc làm" },
   { key: "inflation", label: "Lạm phát" },
-  { key: "commodities", label: "Hàng hóa và rủi ro" },
+  { key: "commodities", label: "Giá dầu" },
 ];
 
 const GROUP_OF: Record<string, WorldGroup> = {
-  us_fed_rate: "monetary", ecb_rate: "monetary",
+  us_fed_rate: "monetary",
   us_3m: "yields", us_2y: "yields", us_10y: "yields", us_10y2y: "yields", us_10y3m: "yields",
   usd_broad: "fx", eur_usd: "fx", usd_cny: "fx", usd_jpy: "fx",
   us_unrate: "growth", us_nfp: "growth", us_gdp_qoq: "growth",
   us_cpi_yoy: "inflation", us_core_cpi_yoy: "inflation", us_core_pce_yoy: "inflation",
-  brent: "commodities", wti: "commodities", copper: "commodities", iron_ore: "commodities", vix: "commodities",
+  brent: "commodities", wti: "commodities",
 };
 export const worldGroup = (key: string): WorldGroup => GROUP_OF[key] ?? "commodities";
 
 /** Mã quốc tế hiển thị cạnh tên (tìm kiếm theo mã); Broad USD Index của Fed không phải DXY. */
 export const WORLD_CODE: Record<string, string> = {
-  us_fed_rate: "EFFR", ecb_rate: "ECB DFR", us_3m: "US3M", us_2y: "US2Y", us_10y: "US10Y", us_10y2y: "10Y–2Y",
+  us_fed_rate: "EFFR", us_3m: "US3M", us_2y: "US2Y", us_10y: "US10Y", us_10y2y: "10Y–2Y",
   us_10y3m: "10Y–3M", usd_broad: "USD Broad", eur_usd: "EUR/USD", usd_cny: "USD/CNY", usd_jpy: "USD/JPY",
   us_unrate: "UNRATE", us_nfp: "NFP", us_gdp_qoq: "US GDP", us_cpi_yoy: "US CPI", us_core_cpi_yoy: "Core CPI",
-  us_core_pce_yoy: "Core PCE", brent: "Brent", wti: "WTI", copper: "Copper", iron_ore: "Iron Ore", vix: "VIX",
+  us_core_pce_yoy: "Core PCE", brent: "Brent", wti: "WTI",
 };
 /** Tên tiếng Anh để tìm kiếm. */
 const WORLD_EN: Record<string, string> = {
-  us_fed_rate: "fed funds rate", ecb_rate: "ecb deposit rate", us_3m: "treasury bill 3 month", us_2y: "treasury yield 2 year",
+  us_fed_rate: "fed funds rate", us_3m: "treasury bill 3 month", us_2y: "treasury yield 2 year",
   us_10y: "treasury yield 10 year", us_10y2y: "yield spread curve", us_10y3m: "yield spread curve", usd_broad: "dollar index",
   eur_usd: "euro", usd_cny: "yuan renminbi", usd_jpy: "yen", us_unrate: "unemployment rate", us_nfp: "nonfarm payrolls jobs",
   us_gdp_qoq: "gross domestic product growth", us_cpi_yoy: "consumer price inflation", us_core_cpi_yoy: "core inflation",
-  us_core_pce_yoy: "personal consumption expenditures", brent: "crude oil", wti: "crude oil", copper: "copper metal",
-  iron_ore: "iron ore steel", vix: "volatility fear",
+  us_core_pce_yoy: "personal consumption expenditures", brent: "crude oil", wti: "crude oil",
 };
 
 const strip = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();

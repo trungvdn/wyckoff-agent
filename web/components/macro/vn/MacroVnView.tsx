@@ -19,6 +19,7 @@ import type { MacroCalendarEntry, MacroOverview } from "@/lib/types";
 import { smoothScrollTo } from "@/lib/scroll";
 import { useWide } from "@/lib/useWide";
 import { Agenda } from "../story/Agenda";
+import { FredNotice } from "../story/FredNotice";
 import { CalendarRail, ImpactLines, type RailItem } from "../story/Brief";
 import { TradeChart } from "../story/Charts";
 import { GrowthPath, Hero } from "../story/Hero";
@@ -256,6 +257,7 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
       <div {...pane("lich")}>
         {seen.has("lich") && <Agenda region="vn" stamp={stamp} rid={rid} focus={event} onPick={pick} />}
       </div>
+      <FredNotice className="mt-4" />
     </main>
   );
 }

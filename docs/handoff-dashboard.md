@@ -489,7 +489,7 @@ Chưa đưa pha Wyckoff của chỉ số vào trang vì ngưỡng detector chưa
 
 Tab trong `/thi-truong` (`app/thi-truong/layout.tsx`, `components/market/MarketTabShell.tsx`): **VN-Index** (`/thi-truong`), **Vĩ mô Việt Nam** (`/thi-truong/vi-mo`), **Thế giới** (`/thi-truong/the-gioi`). Menu Thị trường sáng ở cả ba trang. Mã nguồn `components/macro/`, định dạng ở `lib/macro.ts`, số liệu từ `wyckoff/macro_view.py` ([macro.md](macro.md#giao-diện)). Mọi người dùng đã đăng nhập, không phân gói.
 
-Bố cục hiện hành là [Vĩ mô 2.0](macro.md#vĩ-mô-20) (`components/macro/story/`): đầu trang chung và năm tab Tổng quan, Chỉ số, Bản đồ nhiệt, Tác động, Lịch. Bảng dưới là đặc tả bản đầu, giữ để tra cứu; chỗ nào khác thì theo Vĩ mô 2.0.
+Bố cục hiện hành là [Vĩ mô 2.0](macro.md#vĩ-mô-20) (`components/macro/story/`): đầu trang chung và năm tab Tổng quan, Chỉ số, Bản đồ nhiệt, Tác động, Lịch; cuối trang là thông báo FRED bắt buộc (`FredNotice.tsx`, có ở mọi tab, câu tiếng Anh không sửa chữ, [macro.md](macro.md#bản-quyền)). Bảng dưới là đặc tả bản đầu, giữ để tra cứu; chỗ nào khác thì theo Vĩ mô 2.0.
 
 | Khối | Nội dung | Ghi chú |
 |---|---|---|

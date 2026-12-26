@@ -114,15 +114,14 @@ WB_HISTORY = "https://api.worldbank.org/v2/country/VN/indicator/{indicator}?form
 WB_SERIES = {"NY.GDP.MKTP.KD.ZG": ("vn_gdp_annual", 1.0), "NY.GDP.MKTP.CD": ("vn_gdp_usd", 1e-9)}
 FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
 FRED_KEY_ENV = "WYCKOFF_FRED_API_KEY"
+# Chỉ thêm chuỗi mà ghi chú (`notes`) trên FRED không có chữ "Copyright" (docs/macro.md#bản-quyền)
 FRED_SERIES = {"DFF": "us_fed_rate", "DGS2": "us_2y", "DGS10": "us_10y", "CPIAUCSL": "us_cpi_index",
                "DCOILBRENTEU": "brent", "DTWEXBGS": "usd_broad", "DCOILWTICO": "wti", "DEXUSEU": "eur_usd",
                "DEXCHUS": "usd_cny", "DEXJPUS": "usd_jpy", "DGS3MO": "us_3m", "UNRATE": "us_unrate",
-               "VIXCLS": "vix", "CPILFESL": "us_core_cpi_index", "PCEPILFE": "us_core_pce_index",
-               "PAYEMS": "us_payrolls", "A191RL1Q225SBEA": "us_gdp_qoq", "ECBDFR": "ecb_rate",
-               "PCOPPUSDM": "copper", "PIORECRUSDM": "iron_ore"}
+               "CPILFESL": "us_core_cpi_index", "PCEPILFE": "us_core_pce_index", "PAYEMS": "us_payrolls",
+               "A191RL1Q225SBEA": "us_gdp_qoq"}
 # FRED ghi ngày đầu kỳ, kho lưu ngày cuối kỳ (tháng, quý)
-FRED_MONTHLY = {"us_cpi_index", "us_unrate", "us_core_cpi_index", "us_core_pce_index", "us_payrolls", "copper",
-                "iron_ore"}
+FRED_MONTHLY = {"us_cpi_index", "us_unrate", "us_core_cpi_index", "us_core_pce_index", "us_payrolls"}
 FRED_QUARTERLY = {"us_gdp_qoq"}
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4}
 

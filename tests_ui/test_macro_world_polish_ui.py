@@ -12,7 +12,7 @@ from wyckoff.db import open_database
 from wyckoff.macro import MacroStore, Observation
 
 DAYS = ("2026-10-01", "2026-10-02", "2026-11-02", "2026-11-03")
-WORLD = ("us_fed_rate", "us_2y", "us_10y", "us_3m", "brent", "usd_broad", "wti", "eur_usd", "usd_jpy", "vix", "copper")
+WORLD = ("us_fed_rate", "us_2y", "us_10y", "us_3m", "brent", "usd_broad", "wti", "eur_usd", "usd_jpy", "usd_cny")
 
 
 @pytest.fixture(scope="module")

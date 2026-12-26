@@ -36,7 +36,7 @@ PCT_YEARS = 5
 PCT_MIN = {"D": 250, "M": 24, "Q": 8}   # phân vị cần ít nhất ngần này quan sát trong cửa sổ 5 năm
 SPARK_DAYS = 66          # khoảng 3 tháng phiên giao dịch
 # Lãi suất, lợi suất: thay đổi viết bằng bps. Tỷ lệ khác (thất nghiệp, CPI so cùng kỳ) viết bằng điểm %.
-RATE_KEYS = {"us_fed_rate", "ecb_rate", "us_3m", "us_2y", "us_10y", "us_10y2y", "us_10y3m", "vn_refi_rate",
+RATE_KEYS = {"us_fed_rate", "us_3m", "us_2y", "us_10y", "us_10y2y", "us_10y3m", "vn_refi_rate",
              "vn_interbank_on"}
 AGG_LABEL = {"avg": "Bình quân tháng", "end": "Cuối tháng", "sum": "Tổng tháng"}
 
@@ -207,7 +207,6 @@ USD_MOVE = 1.0           # %: chỉ số USD đổi từ 1% trong 1 tháng
 UNRATE_MOVE = 0.3        # điểm %: thất nghiệp Mỹ đổi từ 0,3 điểm % trong 3 tháng
 CPI_MOVE = 0.3           # điểm %: CPI Mỹ so cùng kỳ đổi từ 0,3 điểm % trong 3 tháng
 OIL_MOVE = 10.0          # %: Brent đổi từ 10% trong 1 tháng
-VIX_HIGH, VIX_LOW = 25.0, 15.0
 STALE = ("late", "stale")
 
 STATE_LABEL = {"support": "Hỗ trợ", "pressure": "Gây áp lực", "neutral": "Trung tính"}
@@ -310,9 +309,6 @@ def _monetary(c: dict[str, dict], fed_rows: list[dict], day: str, next_fomc: dic
     parts = [f"Lãi suất quỹ liên bang hiệu dụng {_val(fed)} ngày {_date(fed['latest']['period'])}"]
     if chg3 is not None:
         parts.append(f"{_bps(chg3)} so với 3 tháng trước")
-    ecb = c.get("ecb_rate")
-    if _ok(ecb):
-        parts.append(f"ECB {_val(ecb)}")
     text = ", ".join(parts) + "."
     if next_fomc:
         text += f" Quyết định FOMC tiếp theo: {fomc_when(next_fomc)}."
@@ -321,8 +317,7 @@ def _monetary(c: dict[str, dict], fed_rows: list[dict], day: str, next_fomc: dic
              "tương tự; còn lại trung tính. Lãi suất USD cao thường làm chênh lệch lãi suất USD–VND bất lợi cho VND.")
     strength = abs(moves[-1]["change"]) / FED_MOVE if moves else abs(chg3 or 0) / FED_MOVE
     return _group("monetary", "Chính sách tiền tệ", state, head, text, "us_fed_rate",
-                  [k for k in ("us_fed_rate", "ecb_rate") if _ok(c.get(k))], basis, strength,
-                  fed["latest"]["period"], _stale(fed))
+                  ["us_fed_rate"], basis, strength, fed["latest"]["period"], _stale(fed))
 
 
 def _yields(c: dict[str, dict]) -> dict | None:
@@ -424,38 +419,19 @@ def _inflation(c: dict[str, dict]) -> dict | None:
 
 
 def _commodities(c: dict[str, dict]) -> dict | None:
-    brent, vix = c.get("brent"), c.get("vix")
-    if not _ok(brent) and not _ok(vix):
+    brent = c.get("brent")
+    if not _ok(brent):
         return None
-    votes, parts, heads, strength = [], [], [], 0.0
-    if _ok(brent):
-        m1 = _h(brent, "1m")
-        parts.append(f"Brent {_val(brent)}" + (f" ({_pct(m1)} trong 1 tháng)" if m1 is not None else ""))
-        if m1 is not None and abs(m1) >= OIL_MOVE:
-            votes.append("pressure" if m1 > 0 else "support")
-            heads.append(f"Dầu Brent {'tăng' if m1 > 0 else 'giảm'} {_pct(abs(m1)).lstrip('+')} trong 1 tháng")
-            strength = max(strength, abs(m1) / OIL_MOVE)
-    if _ok(vix):
-        v = vix["latest"]["value"]
-        parts.append(f"VIX {vn_num(v, 2)}")
-        if v >= VIX_HIGH:
-            votes.append("pressure")
-            heads.append(f"VIX ở mức cao {vn_num(v, 1)}: tâm lý né rủi ro")
-            strength = max(strength, v / VIX_HIGH)
-        elif v <= VIX_LOW:
-            votes.append("support")
-            heads.append(f"VIX thấp {vn_num(v, 1)}: tâm lý thị trường ổn định")
-            strength = max(strength, VIX_LOW / max(v, 1))
-    state = votes[0] if votes and len(set(votes)) == 1 else "neutral"
-    head = heads[0] if len(heads) == 1 or (heads and state != "neutral") else \
-        ("Tín hiệu trái chiều giữa giá dầu và VIX" if heads else "Giá dầu và VIX ít biến động")
+    m1 = _h(brent, "1m")
+    state, head = "neutral", "Giá dầu ít biến động"
+    if m1 is not None and abs(m1) >= OIL_MOVE:
+        state = "pressure" if m1 > 0 else "support"
+        head = f"Dầu Brent {'tăng' if m1 > 0 else 'giảm'} {_pct(abs(m1)).lstrip('+')} trong 1 tháng"
+    text = f"Brent {_val(brent)}" + (f" ({_pct(m1)} trong 1 tháng)" if m1 is not None else "") + "."
     basis = (f"Dầu Brent tăng từ {vn_num(OIL_MOVE, 0)}% trong 1 tháng gây áp lực (chi phí nhiên liệu, lạm phát nhập khẩu), giảm "
-             f"tương tự là hỗ trợ; VIX từ {vn_num(VIX_HIGH, 0)} là né rủi ro (áp lực), tới {vn_num(VIX_LOW, 0)} là ổn định (hỗ "
-             "trợ). Hai tín hiệu ngược chiều thì trung tính.")
-    lead = "brent" if _ok(brent) else "vix"
-    return _group("commodities", "Hàng hóa và rủi ro", state, head, "; ".join(parts) + ".", lead,
-                  [k for k in ("brent", "wti", "copper", "iron_ore", "vix") if _ok(c.get(k))], basis, strength,
-                  (brent or vix)["latest"]["period"], _stale(c.get(lead)))
+             "tương tự là hỗ trợ; còn lại trung tính.")
+    return _group("commodities", "Giá dầu", state, head, text, "brent", [k for k in ("brent", "wti") if _ok(c.get(k))], basis,
+                  abs(m1 or 0) / OIL_MOVE, brent["latest"]["period"], _stale(brent))
 
 
 MIN_GROUPS = 4        # ít hơn 4 nhóm có số còn mới thì chưa kết luận trạng thái chung
@@ -525,7 +501,7 @@ def headline(shorts: list[str]) -> str:
     return out
 
 
-ACRONYMS = {"USD", "Fed", "VIX", "CPI", "GDP", "ECB", "PCE", "NFP"}
+ACRONYMS = {"USD", "Fed", "CPI", "GDP", "PCE", "NFP"}
 
 
 def _fmt_delta(x: float, c: dict) -> str:
@@ -543,7 +519,7 @@ def _delta(g: dict, cards: dict[str, dict], fed_rows: list[dict], day: str) -> d
     """Diễn biến gọn của nhóm cho Tổng quan: cụm từ ngắn (`short`), chỉ số dẫn, thay đổi kèm khoảng (`delta`)."""
     lead = cards.get(g["lead"]) or {}
     name = {"us_fed_rate": "Lãi suất Fed", "us_10y": "Lợi suất TP Mỹ 10 năm", "usd_broad": "Chỉ số USD rộng",
-            "us_unrate": "Thất nghiệp Mỹ", "us_cpi_yoy": "CPI Mỹ", "brent": "Dầu Brent", "vix": "VIX"}.get(g["lead"], g["lead"])
+            "us_unrate": "Thất nghiệp Mỹ", "us_cpi_yoy": "CPI Mỹ", "brent": "Dầu Brent"}.get(g["lead"], g["lead"])
     h = "1m"
     if g["key"] == "monetary":
         moves = fed_moves(fed_rows, day)
@@ -564,18 +540,10 @@ def _delta(g: dict, cards: dict[str, dict], fed_rows: list[dict], day: str) -> d
     elif g["key"] == "inflation":
         h = "3m"
         short = {"pressure": "Lạm phát Mỹ tăng tốc", "support": "Lạm phát Mỹ hạ nhiệt"}.get(g["state"], "Lạm phát Mỹ ít đổi")
-    elif g["lead"] == "vix":
-        h = "level"
-        v = (lead.get("latest") or {}).get("value", 0)
-        short = "VIX ở mức cao" if v >= VIX_HIGH else "VIX thấp" if v <= VIX_LOW else "VIX trung bình"
     else:
         x1 = _h(lead, "1m")
         short = ("Giá dầu ít đổi" if x1 is None or abs(x1) < OIL_MOVE else "Giá dầu tăng mạnh" if x1 > 0
                  else "Giá dầu giảm mạnh")
-    if h == "level":
-        v = lead.get("latest", {}).get("value")
-        return {"short": short, "lead_name": name,
-                "delta": {"text": vn_num(v, 2) if v is not None else "—", "h": "mức", "dir": None}}
     x = _h(lead, h) if lead else None
     return {"short": short, "lead_name": name,
             "delta": {"text": _fmt_delta(x, lead) if x is not None else "—", "h": {"1m": "1T", "3m": "3T"}[h],
@@ -623,15 +591,6 @@ IMPACT: list[Impact] = [
      "pressure": "Hàng không, vận tải, logistics, nhựa và hóa chất khi giá dầu tăng.",
      "change_if": "Brent đảo chiều quá 10% trong một tháng, hoặc OPEC+ thay đổi sản lượng.",
      "links": [("CPI Việt Nam", "/thi-truong/vi-mo?muc=chi-so&chi-so=vn_cpi_yoy")]},
-    {"key": "vix", "factor": "VIX", "lead": "vix", "horizon": "level", "move": VIX_HIGH, "vn": None,
-     "channel": "Khẩu vị rủi ro, dòng vốn ngoại",
-     "sectors": "Cổ phiếu vốn hóa lớn khối ngoại sở hữu nhiều, chứng khoán",
-     "mechanism": "VIX cao là tâm lý né rủi ro trên thị trường Mỹ, thường đi kèm dòng vốn rút khỏi thị trường mới nổi; VIX thấp "
-                  "là tâm lý ổn định.",
-     "benefit": "Nhóm phòng thủ (tiện ích, hàng tiêu dùng thiết yếu) thường ít biến động hơn khi VIX cao.",
-     "pressure": "Cổ phiếu khối ngoại sở hữu nhiều và nhóm chứng khoán khi VIX tăng mạnh.",
-     "change_if": f"VIX vượt {vn_num(VIX_HIGH, 0)} (né rủi ro) hoặc về dưới {vn_num(VIX_LOW, 0)} (ổn định).",
-     "links": [("VN-Index tổng quan thị trường", "/thi-truong")]},
     {"key": "cny", "factor": "USD/CNY", "lead": "usd_cny", "horizon": "1m", "move": 1.0, "vn": None,
      "channel": "Cạnh tranh hàng Trung Quốc, giá nguyên liệu nhập",
      "sectors": "Thép, dệt may, hàng tiêu dùng, nguyên liệu nhập từ Trung Quốc",
@@ -640,24 +599,6 @@ IMPACT: list[Impact] = [
      "benefit": "Doanh nghiệp nhập nguyên liệu từ Trung Quốc khi nhân dân tệ yếu đi.",
      "pressure": "Ngành cạnh tranh trực tiếp với hàng Trung Quốc (thép, dệt may) khi nhân dân tệ yếu đi.",
      "change_if": "USD/CNY đảo chiều quá 1% trong một tháng, hoặc Ngân hàng Nhân dân Trung Quốc đổi tỷ giá tham chiếu.",
-     "links": []},
-    {"key": "copper", "factor": "Giá đồng", "lead": "copper", "horizon": "3m", "move": 10.0, "vn": None,
-     "channel": "Giá nguyên liệu kim loại màu",
-     "sectors": "Dây cáp điện, thiết bị điện, xây lắp điện",
-     "mechanism": "Đồng là nguyên liệu chính của dây cáp điện và thiết bị điện: giá đồng tăng làm tăng chi phí đầu vào, giá "
-                  "giảm thì ngược lại.",
-     "benefit": "Doanh nghiệp có tồn kho đồng giá thấp khi giá tăng; nhóm dùng nhiều đồng khi giá giảm.",
-     "pressure": "Doanh nghiệp dây cáp, thiết bị điện không chuyển được chi phí sang giá bán khi giá đồng tăng.",
-     "change_if": "Giá đồng đảo chiều quá 10% trong ba tháng.",
-     "links": []},
-    {"key": "iron_ore", "factor": "Giá quặng sắt", "lead": "iron_ore", "horizon": "3m", "move": 10.0, "vn": None,
-     "channel": "Giá nguyên liệu luyện thép",
-     "sectors": "Thép, xây dựng, vật liệu xây dựng",
-     "mechanism": "Quặng sắt là chi phí đầu vào chính của thép lò cao: giá quặng tăng làm tăng giá thành thép, giá giảm thì "
-                  "ngược lại.",
-     "benefit": "Doanh nghiệp thép có tồn kho quặng giá thấp khi giá tăng; nhóm dùng nhiều thép khi giá giảm.",
-     "pressure": "Doanh nghiệp thép lò cao không chuyển được chi phí sang giá bán khi giá quặng tăng.",
-     "change_if": "Giá quặng sắt đảo chiều quá 10% trong ba tháng.",
      "links": []},
 ]
 
@@ -676,18 +617,9 @@ IMPACT_EFFECT: dict[str, dict[str, Any]] = {
     "oil": {"up": "mixed", "down": "mixed", "short": "Chi phí nhiên liệu",
             "flow": {"up": ["Giá dầu tăng", "Chi phí nhiên liệu tăng", "Áp lực CPI, lợi cho dầu khí"],
                      "down": ["Giá dầu giảm", "Chi phí nhiên liệu giảm", "Lợi cho vận tải, bất lợi cho dầu khí"]}},
-    "vix": {"up": "pressure", "down": "support", "short": "Khẩu vị rủi ro",
-            "flow": {"up": ["VIX cao", "Nhà đầu tư né rủi ro", "Dòng vốn rút khỏi thị trường mới nổi"],
-                     "down": ["VIX thấp", "Tâm lý ổn định", "Dòng vốn ít biến động"]}},
     "cny": {"up": "mixed", "down": "mixed", "short": "Cạnh tranh hàng Trung Quốc",
             "flow": {"up": ["Nhân dân tệ yếu đi", "Hàng Trung Quốc rẻ hơn", "Nguyên liệu nhập rẻ, cạnh tranh gay gắt"],
                      "down": ["Nhân dân tệ mạnh lên", "Hàng Trung Quốc đắt hơn", "Bớt cạnh tranh, nguyên liệu nhập đắt"]}},
-    "copper": {"up": "mixed", "down": "mixed", "short": "Giá nguyên liệu",
-               "flow": {"up": ["Giá đồng tăng", "Chi phí dây cáp, thiết bị điện tăng", "Biên lợi nhuận chịu áp lực"],
-                        "down": ["Giá đồng giảm", "Chi phí đầu vào giảm", "Tồn kho giá cao bị giảm giá trị"]}},
-    "iron_ore": {"up": "mixed", "down": "mixed", "short": "Giá nguyên liệu",
-                 "flow": {"up": ["Quặng sắt tăng", "Giá thành thép tăng", "Biên lợi nhuận thép chịu áp lực"],
-                          "down": ["Quặng sắt giảm", "Giá thành thép giảm", "Tồn kho giá cao bị giảm giá trị"]}},
 }
 EFFECT_LABEL = {"support": "Hỗ trợ", "pressure": "Gây áp lực", "mixed": "Phân hóa", "neutral": "Trung tính"}
 SYNC_DAYS = 7          # hai chuỗi theo ngày lệch hơn 7 ngày quan sát thì cảnh báo, không coi là đồng kỳ
@@ -713,8 +645,6 @@ def sync_check(world_period: str, world_freq: str, vn_period: str, vn_freq: str)
 
 
 def _move_text(c: dict, h: str) -> tuple[str, float | None]:
-    if h == "level":
-        return f"{vn_num(c['latest']['value'], 2)} điểm", c["latest"]["value"]
     x = _h(c, h)
     if x is None:
         return "Chưa đủ số để so", None
@@ -727,9 +657,9 @@ def _move_text(c: dict, h: str) -> tuple[str, float | None]:
 def impact(cards: dict[str, dict], vn_cards: dict[str, dict],
            rows_of: Callable[[str], list[dict]] | None = None) -> list[dict[str, Any]]:
     """Bảng "Thế giới ảnh hưởng gì đến Việt Nam?": chỉ dòng có số. Mức cần theo dõi theo |biến động| so với ngưỡng của
-    Bức tranh vĩ mô: từ 2 lần ngưỡng là Cao, từ 1 lần là Vừa, còn lại Thấp (VIX: theo mức so với 25 và 15).
+    Bức tranh vĩ mô: từ 2 lần ngưỡng là Cao, từ 1 lần là Vừa, còn lại Thấp.
 
-    Mỗi dòng một chuỗi (đồng và quặng sắt tách hai dòng). `effect` là tác động kinh tế dự kiến (`IMPACT_EFFECT`), khác
+    Mỗi dòng một chuỗi. `effect` là tác động kinh tế dự kiến (`IMPACT_EFFECT`), khác
     chiều số học `direction`. Chỉ số Việt Nam đặt cạnh kèm `sync` (lệch ngày quan sát); `rows_of(key)` cho số thế giới
     tại ngày quan sát của chỉ số Việt Nam (`at_vn`) khi cùng tần suất ngày."""
     out = []
@@ -738,13 +668,9 @@ def impact(cards: dict[str, dict], vn_cards: dict[str, dict],
         if not _ok(c):
             continue
         text, x = _move_text(c, spec["horizon"])
-        if spec["horizon"] == "level":
-            level = 3 if x >= VIX_HIGH * 1.2 else 2 if x >= VIX_HIGH else 1
-            direction = "up" if x >= VIX_HIGH else "down" if x <= VIX_LOW else "flat"
-        else:
-            r = abs(x) / spec["move"] if x is not None else 0
-            level = 3 if r >= 2 else 2 if r >= 1 else 1
-            direction = "flat" if x is None or r < 1 else "up" if x > 0 else "down"
+        r = abs(x) / spec["move"] if x is not None else 0
+        level = 3 if r >= 2 else 2 if r >= 1 else 1
+        direction = "flat" if x is None or r < 1 else "up" if x > 0 else "down"
         eff = IMPACT_EFFECT[spec["key"]]
         effect = eff[direction] if direction in ("up", "down") else "neutral"
         # chiều số học của biến động (kể cả dưới ngưỡng) để chọn chuỗi truyền dẫn
@@ -772,7 +698,7 @@ def impact(cards: dict[str, dict], vn_cards: dict[str, dict],
                     "short": eff["short"], "flow": eff["flow"][raw_dir], "effect": effect,
                     "effect_label": EFFECT_LABEL[effect], "threshold": spec["move"],
                     "links": [{"label": a, "href": b} for a, b in spec["links"]],
-                    "move": text, "change": x if spec["horizon"] != "level" else None, "direction": direction,
+                    "move": text, "change": x, "direction": direction,
                     "level": level, "horizon": spec["horizon"], "value": c["latest"]["value"], "unit": c["unit"],
                     "change_kind": c["change_kind"], "period": c["latest"]["period"], "freq": c["freq"],
                     "source": c.get("source"), "stale": _stale(c), "vn": vn_ref})

@@ -48,7 +48,7 @@ _TONES_OK = TONES + ("neutral",)
 _TOPIC = {
     "vn_refi_rate": "rates", "vn_interbank_on": "rates", "vn_rediscount_rate": "rates", "vn_interbank_1w": "rates",
     "vn_interbank_1m": "rates", "vn_deposit_12m": "rates", "vn_central_rate": "money", "vn_usd_avg": "money",
-    "vn_gdp_yoy": "growth", "vn_exports": "growth", "vn_trade_balance": "growth", "vn_imports": "growth", "vn_pmi": "growth",
+    "vn_gdp_yoy": "growth", "vn_exports": "growth", "vn_trade_balance": "growth", "vn_imports": "growth",
     "vn_cpi_yoy": "inflation",
     "us_fed_rate": "rates", "us_2y": "rates", "us_10y": "rates", "usd_broad": "money", "eur_usd": "money",
     "brent": "growth", "wti": "growth",

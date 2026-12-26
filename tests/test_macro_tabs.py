@@ -162,7 +162,7 @@ def test_o_tac_dong_theo_trang_thai():
     assert mi.cell("export", "usd", fact("active", "down"))["effect"] == mi.PRESSURE
     assert mi.cell("export", "usd", fact("idle", "flat"))["effect"] == mi.WATCH
     assert mi.cell("export", "usd", fact("stale", "flat"))["effect"] == mi.UNKNOWN
-    assert mi.cell("export", "copper", fact("active", "up")) is None
+    assert mi.cell("export", "oil", fact("active", "up")) is None
     assert mi.cell("bank", "monetary", fact("active", "flat"))["effect"] == mi.MIXED
 
 
@@ -179,14 +179,14 @@ def test_bang_tac_dong_tu_so_that(client, db):
 
 def test_yeu_to_the_gioi_theo_nguong(store):
     put(store, [Observation("usd_broad", d, v, "fred", published=d) for d, v in (("2026-11-10", 100.0), ("2026-12-10", 102.5))]
-               + [Observation("vix", d, v, "fred", published=d) for d, v in (("2026-12-09", 20.0), ("2026-12-10", 21.0))])
-    cards = {k: mv.card(store, k, "2026-12-11") for k in ("usd_broad", "vix")}
+               + [Observation("brent", d, v, "fred", published=d) for d, v in (("2026-11-10", 80.0), ("2026-12-10", 82.0))])
+    cards = {k: mv.card(store, k, "2026-12-11") for k in ("usd_broad", "brent")}
     for c in cards.values():
         c["world"] = mw.metric(store, c, "2026-12-11")
     f = mi.external(mw.impact(cards, {}))
     assert (f["usd"]["state"], f["usd"]["dir"], f["usd"]["move"]) == ("active", "up", "+2,50%")
     assert f["usd"]["note"] == "Ngưỡng theo dõi 1%, đã vượt" and f["usd"]["flow"][0] == "Áp lực tỷ giá USD/VND"
-    assert f["vix"]["state"] == "idle" and f["vix"]["move"] == "21,00"
+    assert f["oil"]["state"] == "idle" and f["oil"]["move"] == "+2,50%" and f["oil"]["note"].endswith("chưa vượt")
 
 
 # --- Lịch ------------------------------------------------------------------------------------------------------------

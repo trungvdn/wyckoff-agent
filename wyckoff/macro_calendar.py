@@ -29,7 +29,7 @@ AHEAD = 60          # số ngày tới của phần Sắp công bố
 BACK = 30           # số ngày qua của phần Vừa công bố
 WORLD_AHEAD, WORLD_BACK = 90, 45   # trang Thế giới: bộ lọc Tuần này, Tuần tới, Tùy chỉnh cần khoảng dài hơn
 
-# Lịch phát hành FRED -> chỉ số (docs/macro.md#lịch-công-bố). Chuỗi ngày (lãi suất, lợi suất, tỷ giá, dầu, VIX) có số
+# Lịch phát hành FRED -> chỉ số (docs/macro.md#lịch-công-bố). Chuỗi ngày (lãi suất, lợi suất, tỷ giá, dầu) có số
 # mỗi ngày làm việc nên không đưa vào lịch.
 FRED_RELEASES = {10: "us_cpi_yoy", 50: "us_unrate", 54: "us_pce", 53: "us_gdp", 9: "us_retail", 46: "us_ppi"}
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")

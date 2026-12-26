@@ -105,9 +105,9 @@ export function GrowthPath({ path }: { path: MacroStory["path"] }) {
 
 /** Tên ngắn trên biểu đồ; tên đủ hiện ở dòng đọc số khi rê chuột, focus. */
 const SHORT: Record<string, string> = {
-  us_fed_rate: "Fed", ecb_rate: "ECB", us_3m: "Mỹ 3 tháng", us_2y: "Mỹ 2 năm", us_10y: "Mỹ 10 năm", us_10y2y: "10N trừ 2N", us_10y3m: "10N trừ 3T",
+  us_fed_rate: "Fed", us_3m: "Mỹ 3 tháng", us_2y: "Mỹ 2 năm", us_10y: "Mỹ 10 năm", us_10y2y: "10N trừ 2N", us_10y3m: "10N trừ 3T",
   usd_broad: "Chỉ số USD", eur_usd: "EUR/USD", usd_cny: "USD/CNY", usd_jpy: "USD/JPY", us_unrate: "Thất nghiệp", us_nfp: "Việc làm mới", us_gdp_qoq: "GDP Mỹ",
-  us_cpi_yoy: "CPI", us_core_cpi_yoy: "CPI lõi", us_core_pce_yoy: "PCE lõi", brent: "Brent", wti: "WTI", copper: "Đồng", iron_ore: "Quặng sắt", vix: "VIX",
+  us_cpi_yoy: "CPI", us_core_cpi_yoy: "CPI lõi", us_core_pce_yoy: "PCE lõi", brent: "Brent", wti: "WTI",
 };
 const HIGH = 80, LOW = 20;   // cùng mốc với câu kết luận (HIGH, LOW ở wyckoff/macro_story.py)
 const REACH = 28;            // px: chạm cách chấm tới mức này vẫn nhận

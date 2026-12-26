@@ -21,10 +21,10 @@ GROUPS: dict[str, list[tuple[str, tuple[str, ...]]]] = {
            ("Lãi suất và tỷ giá", ("vn_refi_rate", "vn_rediscount_rate", "vn_interbank_on", "vn_interbank_1w",
                                    "vn_interbank_1m", "vn_deposit_12m", "vn_central_rate", "vn_usd_avg")),
            ("Thương mại", ("vn_exports", "vn_imports", "vn_trade_balance"))],
-    "world": [("Lãi suất và lợi suất", ("us_fed_rate", "ecb_rate", "us_10y", "us_2y", "us_3m", "us_10y2y", "us_10y3m")),
+    "world": [("Lãi suất và lợi suất", ("us_fed_rate", "us_10y", "us_2y", "us_3m", "us_10y2y", "us_10y3m")),
               ("Tiền tệ", ("usd_broad", "eur_usd", "usd_jpy", "usd_cny")),
               ("Kinh tế Mỹ", ("us_cpi_yoy", "us_core_cpi_yoy", "us_core_pce_yoy", "us_unrate", "us_nfp", "us_gdp_qoq")),
-              ("Hàng hóa và rủi ro", ("brent", "wti", "copper", "iron_ore", "vix"))],
+              ("Giá dầu", ("brent", "wti"))],
 }
 # Tên gọn cho danh sách và bản đồ nhiệt; không có trong bảng thì dùng tên đầy đủ của chỉ số
 SHORT = {
@@ -34,17 +34,17 @@ SHORT = {
     "vn_interbank_1w": "Liên ngân hàng 1 tuần", "vn_interbank_1m": "Liên ngân hàng 1 tháng",
     "vn_deposit_12m": "Huy động 12 tháng", "vn_central_rate": "Tỷ giá trung tâm", "vn_usd_avg": "USD/VND bình quân",
     "vn_exports": "Xuất khẩu", "vn_imports": "Nhập khẩu", "vn_trade_balance": "Cán cân thương mại",
-    "us_fed_rate": "Lãi suất Fed", "ecb_rate": "Lãi suất ECB", "us_10y": "Lợi suất Mỹ 10 năm",
+    "us_fed_rate": "Lãi suất Fed", "us_10y": "Lợi suất Mỹ 10 năm",
     "us_2y": "Lợi suất Mỹ 2 năm", "us_3m": "Lợi suất Mỹ 3 tháng", "us_10y2y": "10 năm trừ 2 năm",
     "us_10y3m": "10 năm trừ 3 tháng", "usd_broad": "Chỉ số USD", "us_cpi_yoy": "CPI Mỹ", "us_core_cpi_yoy": "CPI lõi Mỹ",
     "us_core_pce_yoy": "PCE lõi Mỹ", "us_unrate": "Thất nghiệp Mỹ", "us_nfp": "Việc làm mới Mỹ", "us_gdp_qoq": "GDP Mỹ",
-    "brent": "Dầu Brent", "wti": "Dầu WTI", "copper": "Giá đồng", "iron_ore": "Quặng sắt",
+    "brent": "Dầu Brent", "wti": "Dầu WTI",
 }
 # Thay đổi viết bằng bps (1 điểm % = 100 bps): lãi suất, lợi suất
 RATES = {"vn_refi_rate", "vn_rediscount_rate", "vn_interbank_on", "vn_interbank_1w", "vn_interbank_1m", "vn_deposit_12m",
-         "us_fed_rate", "ecb_rate", "us_10y", "us_2y", "us_3m", "us_10y2y", "us_10y3m"}
+         "us_fed_rate", "us_10y", "us_2y", "us_3m", "us_10y2y", "us_10y3m"}
 # Vẽ bậc thang: mức giữ nguyên giữa hai lần đổi
-STAIRS = {"vn_refi_rate", "vn_rediscount_rate", "us_fed_rate", "ecb_rate"}
+STAIRS = {"vn_refi_rate", "vn_rediscount_rate", "us_fed_rate"}
 WINDOWS = (1, 3, 5, 10, 0)      # năm; 0 là toàn bộ lịch sử đã lưu
 MIN_COMPARE = 13               # ít kỳ hơn thì không đưa vào ô "So với"
 RECENT = 6                      # số kỳ ở bảng "Các kỳ gần nhất"

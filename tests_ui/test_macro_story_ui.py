@@ -32,6 +32,19 @@ def test_hai_trang_cung_bon_tab(page: Page, story_data, path: str) -> None:
     expect(page.get_by_role("region", name="Các chỉ số chính")).to_be_visible()
 
 
+@pytest.mark.parametrize("path", ["vi-mo", "the-gioi"])
+def test_thong_bao_fred_o_moi_tab(page: Page, story_data, path: str) -> None:
+    """FRED API bắt buộc hiện nguyên văn câu này (docs/macro.md#bản-quyền, #84)."""
+    page.goto(f"/thi-truong/{path}")
+    notice = page.get_by_role("complementary", name="Thông báo về nguồn FRED")
+    for tab in TABS:
+        page.get_by_role("tab", name=tab, exact=True).click()
+        expect(notice).to_contain_text(
+            "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.")
+    expect(notice.get_by_role("link", name="Điều khoản FRED API")).to_have_attribute(
+        "href", "https://fred.stlouisfed.org/docs/api/terms_of_use.html")
+
+
 def test_dau_trang_ke_ky_sap_cong_bo_va_ghim_cong_tac(page: Page, story_data) -> None:
     page.goto("/thi-truong/vi-mo")
     expect(page.get_by_role("heading", level=1)).to_have_text("Vĩ mô Việt Nam")
