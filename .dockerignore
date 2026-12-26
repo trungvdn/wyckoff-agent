@@ -18,6 +18,7 @@
 !scripts/purge_ticks.py
 !scripts/contest.py
 !scripts/pulse_settle.py
+!scripts/sync_foreign.py
 !scripts/feedback_overdue.py
 !scripts/paper_verify.py
 !scripts/macro_summary_remote.py

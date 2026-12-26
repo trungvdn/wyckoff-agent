@@ -209,7 +209,7 @@ def breadth_view(close: pd.DataFrame, volume: pd.DataFrame, exchange_of: Mapping
     (cột close, volume) từ cache, để đối chiếu đóng góp, đếm phiên phân phối và viết câu tóm tắt."""
     if close.empty:
         return {"session_day": None, "stocks": [], "scopes": {}, "sectors": [], "history": [], "health": None,
-                "contribution": None, "brief": None, "foreign": None}
+                "contribution": None, "brief": None}
     vn30_set = {s.upper() for s in vn30}
     sector_of = {s: (sec.id, sec.label) for sec in sectors for s in sec.symbols}
     session_ts = close.index.max()
@@ -388,9 +388,7 @@ def breadth_view(close: pd.DataFrame, volume: pd.DataFrame, exchange_of: Mapping
            "health": health, "contribution": contribution, "ma_windows": list(MA_WINDOWS),
            "sector_windows": SECTOR_WINDOWS, "index_change": index_change,
            "perf": {"index": index_perf, "to": session_day,
-                    "windows": {k: {"sessions": PERF_WINDOWS[k], "from": f"{ts:%Y-%m-%d}"} for k, ts in perf_start.items()}},
-           # Chưa có nguồn khối ngoại toàn thị trường: DNSE chỉ trả nước ngoài theo từng mã đang nghe trong phiên (#89)
-           "foreign": None}
+                    "windows": {k: {"sessions": PERF_WINDOWS[k], "from": f"{ts:%Y-%m-%d}"} for k, ts in perf_start.items()}}}
     out["brief"] = market_brief(out, index)
     return out
 

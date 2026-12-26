@@ -1,8 +1,7 @@
 "use client";
 
-// Dòng tiền: thanh khoản trong phiên so cùng giờ (`/api/market/session`), thanh
-// khoản 20 phiên và theo sàn, khối ngoại. Số 20 phiên do `/api/market/breadth` tính (phiên đã đóng trong cache/). Khối ngoại toàn thị trường chưa có nguồn: thẻ nói gọn là chưa khả dụng, không thay
-// bằng số 0.
+// Thanh khoản trong phiên so cùng giờ (`/api/market/session`), thanh khoản 20 phiên và theo sàn (`/api/market/breadth`,
+// phiên đã đóng trong cache/). Khối ngoại có phần riêng ở ForeignFlow.tsx.
 import { Droplets } from "lucide-react";
 import { useState } from "react";
 import { cx } from "@/components/ui/Card";
@@ -11,7 +10,7 @@ import type { MarketBreadth, MarketSession, MarketSessionLiquidity } from "@/lib
 import type { Load } from "./useMarketData";
 import { DataTag, Method, niceTicks, Panel, PanelEmpty, PanelError, PanelSkeleton, Segmented, useSize, type DataScope } from "./parts";
 
-/** Thanh khoản 20 phiên (GTGD HOSE ước tính kèm trung bình), theo sàn, và khối ngoại (chưa khả dụng). */
+/** Thanh khoản trong phiên và 20 phiên (GTGD HOSE ước tính kèm trung bình), theo sàn. */
 type LiqTab = "intraday" | "history";
 type Cmp = NonNullable<MarketSessionLiquidity["compare"]>;
 
@@ -224,7 +223,6 @@ export function LiquidityPanel({ breadth, scope, session, liveScope, onRetry }: 
           </div>
         </div>
       )}
-      <p className="m-0 border-t border-line pt-2.5 text-[13px] text-muted"><span className="font-medium text-fg-2">Khối ngoại:</span> chưa có nguồn dữ liệu toàn thị trường.</p>
     </Panel>
   );
 }

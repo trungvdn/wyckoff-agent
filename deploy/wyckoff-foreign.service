@@ -1,0 +1,14 @@
+# Tải khối ngoại mua, bán của phiên từ DNSE (#11), chạy trong container api đang chạy. Kích hoạt bởi wyckoff-foreign.timer.
+# Cài đặt: docs/data-source.md#khối-ngoại.
+#   sudo cp deploy/wyckoff-foreign.service deploy/wyckoff-foreign.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-foreign.timer
+[Unit]
+Description=Wyckoff: tải khối ngoại sau phiên
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/sync_foreign.py --backfill
+TimeoutStartSec=20min
