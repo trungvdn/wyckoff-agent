@@ -8,7 +8,7 @@ import { SupportEntry } from "@/components/common/SupportEntry";
 import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 import { newPlayRef, reportPlay } from "@/lib/games/arcade";
-import { ASK, RULES, readBest, saveBest } from "@/lib/games/composite";
+import { ASK, HINTS, OUT_HINT, RULES, readBest, saveBest } from "@/lib/games/composite";
 import { MAX_SEEDS, STEPS, hitsOf, isHit, makeCase, pickRun, rankOf, seedsOf, type Case } from "@/lib/games/compositeCases";
 import type { Receipt } from "../arcade/SeedReceipt";
 import { Footprint } from "./art";
@@ -143,7 +143,7 @@ export function CompositeGame() {
   const missed = tell && !out && !isHit(k, mine, step), marked = out ? STEPS.length : step + (tell ? 1 : 0);
   const marks = k.steps.slice(0, marked).flatMap((x, i) => (x.truth < 0 ? [] : [{ bar: x.truth, step: i, hit: isHit(k, mine, i) }]));
   const ask = out
-    ? { title: "Hết giờ", hint: k.steps[LAST].truth < 0 ? "Vụ này chưa có Spring, ba dấu kia đã hiện." : "Bốn dấu đúng đã hiện trên biểu đồ." }
+    ? { title: "Hết giờ", hint: k.steps[LAST].truth < 0 ? OUT_HINT.none : OUT_HINT.spring }
     : ASK[step];
 
   return (
@@ -178,9 +178,14 @@ export function CompositeGame() {
             );
           })}
         </ol>
-        <div className="flex min-h-12 flex-col justify-center max-[389px]:min-h-[66px]">
+        <div className="flex min-h-12 flex-col justify-center">
           <h2 ref={question} tabIndex={-1} className="m-0 text-lg leading-tight font-bold text-fg focus:outline-none">{ask.title}</h2>
-          <p className="m-0 text-[15px] leading-snug text-fg-2">{ask.hint}</p>
+          {/* Mọi gợi ý nằm chồng trong một ô lưới, chỉ gợi ý đang dùng hiện: máy nào có phông rộng hơn làm câu dài xuống dòng thì ô vẫn
+              cao như nhau ở mọi bước, bàn chơi không nhảy */}
+          <p className="m-0 grid text-[15px] leading-snug text-fg-2 [&>span]:col-start-1 [&>span]:row-start-1">
+            <span>{ask.hint}</span>
+            {HINTS.map((h) => <span key={h} aria-hidden className="invisible">{h}</span>)}
+          </p>
         </div>
       </div>
 

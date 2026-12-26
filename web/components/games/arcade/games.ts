@@ -1,7 +1,7 @@
-// 10 trò chơi của Sảnh chơi (#103): tên, thời lượng, thưởng và cách ghi kỷ lục. Thưởng tối đa mỗi ván là trần của server (wyckoff/arcade.py:
-// PLAY_MAX; Dự Đoán Phiên Mai, Vòng Quay, Bản Lĩnh Vào Lệnh chấm ở server), điều kiện Giọt Sương khớp DEW_* cùng file.
+// 11 trò chơi của Sảnh chơi (#103): tên, thời lượng, thưởng và cách ghi kỷ lục. Thưởng tối đa mỗi ván là trần của server (wyckoff/arcade.py:
+// PLAY_MAX; Dự Đoán Phiên Mai, Vòng Quay, Bản Lĩnh Vào Lệnh, La Bàn Dòng Tiền chấm ở server), điều kiện Giọt Sương khớp DEW_* cùng file.
 import { fmtInt, fmtPct2 } from "@/lib/format";
-import { COMPOSITE_GAME_HREF, CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, ORDER_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
+import { COMPASS_GAME_HREF, COMPOSITE_GAME_HREF, CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, ORDER_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
 import type { GameId, GameStat } from "@/lib/games/arcade";
 
 export type GameInfo = {
@@ -20,6 +20,8 @@ export const GAMES: GameInfo[] = [
     record: (s) => (s.plays ? `Thắng ${fmtInt(s.wins)} trên ${fmtInt(s.plays)} trận` : null), challenge: { level: "Khó", cta: "Tìm đối thủ", dew: "thắng một trong ba bot" } },
   { id: "cycle", name: "Vòng Quay Khủng Hoảng", skill: "Giữ danh mục qua 8 quý của chu kỳ kinh tế.", minutes: 3, reward: "25 mỗi ván", href: CYCLE_GAME_HREF,
     record: (s) => (s.best != null ? `Kỷ lục ${fmtPct2(s.best)}, ${fmtInt(s.plays)} ván` : null), challenge: { level: "Khó", cta: "Vào chu kỳ", dew: "giữ vốn, hơn Chia đều, ít sụt giảm" } },
+  { id: "compass", name: "La Bàn Dòng Tiền", skill: "Đọc tin, đoán tiền rời nhóm nào, tới nhóm nào.", minutes: 3, reward: "tối đa 100", href: COMPASS_GAME_HREF,
+    record: best(" điểm", "ván"), challenge: { level: "Vừa", cta: "Chơi ngay", dew: "đạt từ 65 điểm" } },
   { id: "pulse", name: "Dự Đoán Phiên Mai", skill: "Gieo 10 hạt theo khả năng của phiên tới.", minutes: 1, reward: "30 mỗi phiên", href: PULSE_GAME_HREF,
     record: (s) => (s.plays ? `${fmtInt(s.plays)} phiếu, hái ${fmtInt(s.seeds)} Hạt Mầm` : null) },
   { id: "replay", name: "Bắt Nhịp Sóng Wyckoff", skill: "Giá vượt biên: đi tiếp hay quay lại?", minutes: 2, reward: "tối đa 50", href: REPLAY_GAME_HREF,

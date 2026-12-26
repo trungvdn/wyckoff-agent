@@ -7,9 +7,9 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Không dùng tiền thật, không khuyến nghị mua bán (bất biến 6): trò chơi chỉ rèn mắt đọc cung cầu theo Wyckoff và kỷ luật. Màn hình chơi ghi rõ "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán".
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
-- **Kết quả sau mỗi lượt**: từ 23/12/2026 hiện ngay trên bàn chơi (Bắt Nhịp Sóng, Thám Tử, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô, Vòng Quay, Bản Lĩnh Vào Lệnh, Composite Man). Dự Đoán Phiên Mai chấm sau phiên hôm sau.
+- **Kết quả sau mỗi lượt**: từ 23/12/2026 hiện ngay trên bàn chơi (Bắt Nhịp Sóng, Thám Tử, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô, Vòng Quay, Bản Lĩnh Vào Lệnh, Composite Man, La Bàn Dòng Tiền). Dự Đoán Phiên Mai chấm sau phiên hôm sau.
 
-## Mười ba trò chơi
+## Mười bốn trò chơi
 
 | # | Trò chơi | Nội dung | Trạng thái |
 |---|---|---|---|
@@ -24,10 +24,11 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 12 | Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? | Đọc tin, cắm cờ đoán thuyền ngành nào nổi, thuyền nào chìm theo thứ nó thu và trả, tránh tin nhiễu, rồi thả sóng qua 5 chặng, [mục dưới](#tín-hiệu-vĩ-mô) | Đang mở, `/tro-choi/tin-hieu-vi-mo` |
 | 13 | Thử Thách Bản Lĩnh Vào Lệnh | Cầu thang giá: mua hoặc bán đủ 8 thùng hàng trước khi chuông reo, mỗi nhịp chọn trả thêm để khớp ngay hay đứng chờ giá tốt hơn, [mục dưới](#thử-thách-bản-lĩnh-vào-lệnh) | Đang mở, `/tro-choi/ban-linh-vao-lenh` |
 | 3 | Thám tử Composite Man | Năm vụ, mỗi vụ lần theo SC, AR, ST, Spring đúng thứ tự trên biểu đồ mô phỏng trong 45 giây, có vụ không có Spring, [mục dưới](#thám-tử-composite-man) | Đang mở, `/tro-choi/tham-tu-composite-man` |
+| 14 | La Bàn Dòng Tiền | Money Flow Compass: đọc tin nóng, đặt 10 đồng xu lên 6 nhóm tài sản qua 4 pha của chu kỳ, đón hai nhóm tiền chảy về, [mục dưới](#la-bàn-dòng-tiền) | Đang mở, `/tro-choi/la-ban-dong-tien` |
 | 4 | Đọc vị dòng tiền | Giá bị che, chỉ thấy khối lượng và biên độ nến: đoán phiên tiếp theo cung hay cầu thắng | Sắp ra mắt |
 | 5 | Giữ vững tay chèo | Đặt cắt lỗ, chốt lãi trước khi tua nến, xem quy tắc tự đặt giữ được tài khoản không | Sắp ra mắt |
 
-Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Dự Đoán Phiên Mai, Vòng Quay Khủng Hoảng, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô, Thám tử Composite Man (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
+Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Dự Đoán Phiên Mai, Vòng Quay Khủng Hoảng, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô, Thám tử Composite Man, La Bàn Dòng Tiền (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
 
 ## Bắt Nhịp Sóng Wyckoff
 
@@ -652,6 +653,79 @@ Hạt Mầm cộng qua `POST /api/games/plays` (`game = "composite"`, `PLAY_MAX`
 | `web/app/tro-choi/tham-tu-composite-man/page.tsx` | Trang |
 | `tests_ui/test_composite_ui.py` | Chơi trọn một ván trên máy tính và điện thoại, hết giờ |
 
+## La Bàn Dòng Tiền
+
+Money Flow Compass. Trang `/tro-choi/la-ban-dong-tien`, game id `compass`. Mockup chơi được duyệt ngày 26/12/2026 (dải tranh bốn pha chọn bản "Mỏng còn nửa"), nhánh `feat/103-la-ban-dong-tien`. Người chơi đọc tin rồi đặt 10 đồng xu lên 6 nhóm tài sản qua 4 pha của một chu kỳ kinh tế hư cấu. Luồng: **sảnh → (đọc tin, đặt xu, chốt, kim quay, điểm của pha) × 4 → tổng kết**, khoảng 3 phút.
+
+### Luật
+
+- **6 nhóm:** Chứng khoán (gồm ngân hàng), Nhà đất, Vật liệu, Bán lẻ, Điện nước, Tiền và vàng. Mỗi xu là 10% vốn, tối đa 5 xu một nhóm, đủ 10 xu mới chốt được. Sang pha mới xu vẫn nằm ở chỗ cũ, muốn đổi thì lấy về rồi đặt lại.
+- **4 pha cố định thứ tự:** Phục hồi → Tăng trưởng → Tạo đỉnh → Suy thoái. Tên pha, hai nhóm pha đó thường đẩy và hai tin nền hiện sẵn, giống nhau ở mọi ván.
+- **Tin nóng** (`HOTS`, 32 tin, mỗi pha 8) mới quyết định hai nhóm tiền chảy về, nên thuộc lòng "pha nào nhóm nấy" không đủ. Mỗi tin có tiêu đề, một câu mô tả và bài học hiện sau khi chốt. Tin của 3 ván gần nhất không bốc lại.
+- **Lợi suất** = lợi suất nền của pha + sức đẩy của tin nóng + nhiễu ±1,0 điểm %. Khoảng cách giữa nhóm thứ hai và thứ ba luôn hơn hai lần nhiễu nên nhiễu không đổi được đáp án.
+- **Chỉ số chung** mô phỏng: Chứng khoán 40%, Nhà đất 20%, Vật liệu 15%, Bán lẻ 15%, Điện nước 10%, không có Tiền và vàng. Không dùng VN-Index vì tin là hư cấu.
+- **Server giữ ván** (`compass_runs`): bốc cả bốn pha lúc bắt đầu; lợi suất, nhóm dẫn dắt, bài học chỉ trả về sau khi chốt. Tải lại trang thì chơi tiếp đúng pha đang dở; bắt đầu ván mới thì ván dở bị bỏ, không thưởng.
+
+### Chấm điểm, danh hiệu, thưởng
+
+Mỗi pha tối đa 100 điểm (`judge`, tính bằng số nguyên):
+
+| Phần | Điểm | Cách tính |
+|---|---|---|
+| Hơn chỉ số chung | 50 | Phần quỹ đi được từ chỉ số chung tới mức trung bình của hai nhóm mạnh nhất; thua chỉ số chung thì 0 |
+| Đúng nơi tiền tới | 30 | 3 điểm mỗi xu nằm ở hai nhóm mạnh nhất |
+| Giữ vốn | 20 | Trừ 4 điểm mỗi xu nằm ở nhóm giảm từ 10% trở lên |
+
+Điểm ván là trung bình bốn pha, cũng là số **Hạt Mầm** (tối đa 100, tối đa 3 ván có thưởng mỗi ngày theo giờ Việt Nam). Là Thử thách Thực chiến nên có [Giọt Sương](#giọt-sương):
+
+| Danh hiệu | Từ điểm | Giọt Sương |
+|---|---|---|
+| Bậc Thầy Luân Chuyển | 85 | 3 |
+| Người Dẫn Dòng | 75 | 2 |
+| Người Theo Kịp Dòng | 65 | 1 |
+| Người Lỡ Dòng | 0 | 0 |
+
+Đo cân bằng (3.000 ván mô phỏng mỗi cách chơi, 26/12/2026):
+
+| Cách chơi | Điểm trung bình | Đạt 65 / 75 / 85 (% số ván) |
+|---|---|---|
+| Đặt 5 và 5 xu đúng hai nhóm dẫn dắt | 100 | 100 / 100 / 100 |
+| Nhóm được tin nóng đẩy, cùng một nhóm pha thường đẩy | 85 | 96 / 84 / 52 |
+| Chỉ thuộc lòng hai nhóm của pha | 62 | 42 / 19 / 3 |
+| Dồn vào Tiền và vàng, Điện nước cả ván | 48 | |
+| Bấm bừa | 31 | |
+| Chia đều | 27 | |
+
+### Giao diện
+
+Màu chủ đề `game-compass`, mặt la bàn sơn mài dùng token `--color-compass-*`, tranh dùng `--color-art-*` như Sảnh:
+
+- **Mặt la bàn** (`Compass`): trống đồng ở giữa, sáu đĩa quanh vành, mỗi đĩa có nút + và −, chồng xu và %. Chốt xong kim quay 1,5 giây về nhóm mạnh nhất, xu chảy từ hai nhóm yếu sang hai nhóm mạnh. Vị trí tính bằng % khung (container query); chiều cao khung phải đặt rõ, để tự động thì cỡ mặt trống tính ra 0.
+- **Dải bốn pha** (`PhaseStrip`): tranh triền ruộng từ bình minh tới đêm mưa, cao 58px (máy tính), 44px (máy tính bảng), 35px (điện thoại); người chơi đi bộ sang pha kế, pha đã xong có con dấu điểm.
+- **Cột tin và kết quả** (`Briefing`): tin nóng, hai tin nền; chốt xong là điểm của pha, quỹ so với chỉ số chung, ba thanh điểm và bài học. Nút chốt dính đáy trên điện thoại.
+- **Phím tắt:** 1 tới 6 đặt xu, Shift + số lấy lại, Enter để chốt và sang pha.
+- Giảm chuyển động: kim, người đi bộ về chỗ ngay, không có xu chảy.
+
+### API
+
+| Route | Việc |
+|---|---|
+| `GET /api/games/compass` | Sảnh: `rewards_left`, `daily_rewards`, `best`, `active` (ván dở), `titles` |
+| `POST /api/games/compass/start` | Ván mới, trả tin pha 1 |
+| `POST /api/games/compass/{id}/place` | Thân `{round, coins}` (`round` 1 tới 4, `coins` là số xu từng nhóm); trả `history`, tin pha sau, `finished` ở pha 4, `dew`, `dew_note`, `bonus`. Dữ liệu sai hoặc ván không có: 422; pha đã chốt: 409 |
+
+### File
+
+| File | Vai trò |
+|---|---|
+| `wyckoff/compass_game.py` | Pha, tin nóng, bốc ván, chấm điểm, danh hiệu, bảng `compass_runs`, `CompassStore` |
+| `wyckoff/web/compass_routes.py` | Route `/api/games/compass*` |
+| `web/lib/games/compass.ts`, `web/lib/compass.test.mjs` | Kiểu dữ liệu, nhóm, đặt xu, phím tắt, đường triền ruộng; test (`npm run test:unit`) |
+| `web/components/games/compass/` | `CompassGame` (điều phối), `CompassLobby`, `Compass`, `PhaseStrip`, `Briefing`, `CompassSummary`, `art.ts` (tranh), `styles.ts` |
+| `web/app/tro-choi/la-ban-dong-tien/page.tsx` | Trang |
+| `tests/test_compass_game.py` | Bốc ván, khoảng cách nhóm, chấm điểm, không lộ đáp án, cân bằng cách chơi, thưởng, API |
+| `tests_ui/test_compass_ui.py` | Chơi trọn ván ở năm cỡ màn hình, chơi tiếp ván dở, lỗi mạng; `WYCKOFF_UI_SHOTS=<thư mục>` để chụp ảnh từng màn |
+
 ## Sảnh Gieo Hạt
 
 Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo-hat`. Trang `/tro-choi` (`GamesHub` dựng `web/components/games/arcade/ArcadeLobby.tsx`), menu Trò chơi giữ nguyên. Đề bài muốn ví lưu `localStorage`; người dùng duyệt giữ ở server để không sửa tay được số dư, đổi quà và Bảng Vàng có ý nghĩa.
@@ -663,15 +737,15 @@ Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo
 - **5 cấp bậc** theo tổng tích lũy (`LEVELS`): 0 Hạt Giống Mới Gieo, 400 Mầm Xanh Tập Sự, 1.200 Cây Non Vững Vàng, 3.000 Nhà Đầu Tư Bản Lĩnh, 7.000 Cổ Thụ Thị Trường. Mỗi cấp một huy hiệu riêng (`LevelEmblem.tsx`, tranh ở `art/emblems.ts`), khung và loài cây khác nhau, cùng loài với cây mốc trên [ruộng](#ruộng-bậc-thang).
 - **Rương Quà**: nhận thưởng đủ mọi nhiệm vụ trong ngày thì mở rương nhận thêm `CHEST_SEEDS` (20) Hạt Mầm, một lần mỗi ngày; server chốt ở `ArcadeStore.chest` / `claim("chest")` (dòng `chest` trong `game_quest_claims`, `chest` trong `/api/games/lobby`), thẻ `QuestsCard` ở Sảnh. Đổi mức thưởng ở `CHEST_SEEDS`. 
 - **Chuỗi ngày chơi**: số ngày liên tiếp (giờ Việt Nam) có lượt chơi (`game_plays`) hay phiếu dự đoán (`pulse_votes`), tính tới hôm nay hoặc hôm qua nếu hôm nay chưa chơi.
-- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20, 60, 50, 45) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20, 10, 10, 10). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai, Vòng Quay, Bản Lĩnh Vào Lệnh và Đấu Trường (trận với bot) do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8, Bản Lĩnh Vào Lệnh trong giao dịch của nhịp cuối.
+- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20, 60, 50, 45) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20, 10, 10, 10). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai, Vòng Quay, Bản Lĩnh Vào Lệnh, La Bàn Dòng Tiền và Đấu Trường (trận với bot) do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8, Bản Lĩnh Vào Lệnh trong giao dịch của nhịp cuối, La Bàn Dòng Tiền trong giao dịch chốt pha 4.
 - Trình duyệt giữ bản sao ví trong `useSeedWallet` (`web/lib/games/arcade.ts`); trò chơi gọi `reportPlay` rồi hiện dòng xác nhận `SeedReceipt` (đã cộng, tổng ví, hoặc đã đủ ván có thưởng hôm nay).
 
 ### Giọt Sương
 
-Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. **Chỉ nhận từ Thử thách Thực chiến** (`DEW_GAMES`): Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, Thử Thách Bản Lĩnh Vào Lệnh. Tưới cây, nhiệm vụ hằng ngày, Rương Quà, quà khởi nghiệp và 6 trò Luyện tập nhanh (Dự Đoán Phiên Mai, Bắt Nhịp Sóng, Thám Tử Báo Cáo Tài Chính, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô) chỉ cho Hạt Mầm. Thám Tử bỏ Giọt Sương từ 09/12/2026 (người dùng chốt), `wyckoff/redflag_answers.py` (đáp án để chấm lại) bị xóa.
+Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. **Chỉ nhận từ Thử thách Thực chiến** (`DEW_GAMES`): Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, Thử Thách Bản Lĩnh Vào Lệnh, La Bàn Dòng Tiền. Tưới cây, nhiệm vụ hằng ngày, Rương Quà, quà khởi nghiệp và 6 trò Luyện tập nhanh (Dự Đoán Phiên Mai, Bắt Nhịp Sóng, Thám Tử Báo Cáo Tài Chính, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô) chỉ cho Hạt Mầm. Thám Tử bỏ Giọt Sương từ 09/12/2026 (người dùng chốt), `wyckoff/redflag_answers.py` (đáp án để chấm lại) bị xóa.
 
 - Sổ riêng `game_dew` (chỉ thêm dòng, `ref` duy nhất theo người dùng): dương là nhận, âm là đổi quà (`source = 'store'`). `wallet()` trả `dew` (khả dụng), `dew_total` (tổng đã nhận), `dew_today`, `dew_cap`.
-- **Bậc thưởng 1 tới 3**, server chấm lại, không tin điểm trình duyệt tự báo: Đấu Trường thắng bot Tập sự, Kỷ luật, Composite Man (`DEW_BOT_TIER`; `detail` có `scenarioId`, `bot`, `picks`, chấm lại bằng `duel_net.judge`, cả Hạt Mầm); Vòng Quay danh hiệu Người Sống Sót, Nhà Quản Lý Quỹ, Bậc Thầy (`DEW_CYCLE_TIER`, hạng Bài Học không có); Bản Lĩnh Vào Lệnh mỗi phiên đạt một Giọt Sương. Chơi lại bộ đã biết đáp án (`practice`) không có.
+- **Bậc thưởng 1 tới 3**, server chấm lại, không tin điểm trình duyệt tự báo: Đấu Trường thắng bot Tập sự, Kỷ luật, Composite Man (`DEW_BOT_TIER`; `detail` có `scenarioId`, `bot`, `picks`, chấm lại bằng `duel_net.judge`, cả Hạt Mầm); Vòng Quay danh hiệu Người Sống Sót, Nhà Quản Lý Quỹ, Bậc Thầy (`DEW_CYCLE_TIER`, hạng Bài Học không có); Bản Lĩnh Vào Lệnh mỗi phiên đạt một Giọt Sương; La Bàn Dòng Tiền từ 65, 75, 85 điểm (`DEW_COMPASS_TIER`). Chơi lại bộ đã biết đáp án (`practice`) không có.
 - **Trần**: mỗi trò một lần có thưởng mỗi ngày, tối đa `DEW_DAILY_CAP` = 3 Giọt Sương mỗi ngày (giờ Việt Nam), `grant_dew` ghi trong giao dịch. Kết quả trả `dew_note`: `not_met`, `game_done`, `day_cap`, `duplicate`.
 - **Giới hạn đã biết**: đáp án Thám Tử nằm trong bản build của trình duyệt, nên server chỉ chặn kết quả khai khống, không chặn người đọc mã nguồn; trần mỗi ngày là lớp bảo vệ còn lại. Muốn chặt hơn thì chuyển hồ sơ về server (như Vòng Quay).
 - **Cửa hàng** trừ Giọt Sương, danh mục và giá ở `STORE`, xem [Đổi quà](#đổi-quà). Đổi quà không trừ Hạt Mầm nên không tụt cấp.
@@ -680,11 +754,11 @@ Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. **Chỉ 
 
 ### Bố cục
 
-Trang tràn ngang màn hình (`isWideFramePage`), nội dung trong khung 1.440px. `GamesHub.tsx` (server) dựng danh sách giải cho tab Thi đấu, phần còn lại là client (`ArcadeLobby`). Trang chia 5 tab (`GameSubNav.tsx`: vạch chân tab đang chọn trượt bằng `layoutId` của framer-motion, bên phải là ví Hạt Mầm, Giọt Sương, chuỗi ngày; badge số quà nhiệm vụ chưa nhận trên tab Sảnh chơi; `role="tablist"`, mũi tên trái phải chuyển tab, hàng tab cuộn ngang ở màn hẹp): **Sảnh chơi** (ruộng, Việc hôm nay, 9 trò chơi, Bảng Vàng tuần, Sắp ra mắt), **Bảng xếp hạng**, **Thi đấu**, **Đổi quà** (cửa hàng), **Túi đồ** (món đã đổi, badge số món đang có). Tab ghi vào `?muc=` (`sanh` bỏ trống, `bang-xep-hang`, `thi-dau`, `doi-qua`, `tui-do`; `web/components/games/arcade/tabs.ts`; link cũ `?muc=tro-choi` về Sảnh chơi) nên tải lại hay chia sẻ link vẫn mở đúng tab. Các tab giữ trong DOM, ẩn bằng `hidden`, nên đổi tab không gọi lại API; tab vừa hiện trượt vào 220ms (`animate-game-tab-in`). Ngoài mũi tên trái phải, Home, End về tab đầu, tab cuối. Giao diện Game Hub (07/12/2026) dùng bề mặt `game-card` / `game-card-hi` (viền gradient, bóng đổ sâu) và token `--color-game-*` ở `web/app/globals.css` (xem mục Giao diện Game Hub).
+Trang tràn ngang màn hình (`isWideFramePage`), nội dung trong khung 1.440px. `GamesHub.tsx` (server) dựng danh sách giải cho tab Thi đấu, phần còn lại là client (`ArcadeLobby`). Trang chia 5 tab (`GameSubNav.tsx`: vạch chân tab đang chọn trượt bằng `layoutId` của framer-motion, bên phải là ví Hạt Mầm, Giọt Sương, chuỗi ngày; badge số quà nhiệm vụ chưa nhận trên tab Sảnh chơi; `role="tablist"`, mũi tên trái phải chuyển tab, hàng tab cuộn ngang ở màn hẹp): **Sảnh chơi** (ruộng, Việc hôm nay, 11 trò chơi, Bảng Vàng tuần, Sắp ra mắt), **Bảng xếp hạng**, **Thi đấu**, **Đổi quà** (cửa hàng), **Túi đồ** (món đã đổi, badge số món đang có). Tab ghi vào `?muc=` (`sanh` bỏ trống, `bang-xep-hang`, `thi-dau`, `doi-qua`, `tui-do`; `web/components/games/arcade/tabs.ts`; link cũ `?muc=tro-choi` về Sảnh chơi) nên tải lại hay chia sẻ link vẫn mở đúng tab. Các tab giữ trong DOM, ẩn bằng `hidden`, nên đổi tab không gọi lại API; tab vừa hiện trượt vào 220ms (`animate-game-tab-in`). Ngoài mũi tên trái phải, Home, End về tab đầu, tab cuối. Giao diện Game Hub (07/12/2026) dùng bề mặt `game-card` / `game-card-hi` (viền gradient, bóng đổ sâu) và token `--color-game-*` ở `web/app/globals.css` (xem mục Giao diện Game Hub).
 
 - **Ruộng bậc thang** (`FieldHero.tsx`): số cây (Hạt Mầm tích lũy), còn bao nhiêu cây thì lên cấp, nút Tưới ruộng (+`WATER_SEEDS` = 5 Hạt Mầm, dòng sổ `source = 'water'`; tính vào cấp bậc, không tính Bảng Vàng tuần và chuỗi ngày chơi), xem [mục riêng](#ruộng-bậc-thang).
 - **Việc hôm nay** (`QuestsCard`, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15, và Rương Quà, trên một hàng 4 cột. Chưa làm có link Làm ngay; làm xong có nút Nhận thưởng (một lần mỗi ngày, bảng `game_quest_claims`), bấm thì 10 hạt bay về ví ở hàng tab (`CoinFlight.tsx`, `animate-game-fly`), số dư và ruộng cập nhật lúc hạt tới. Mỗi ô giữ chỗ cho nút nên đổi trạng thái không nhảy layout.
-- **Chơi gì bây giờ?** (`GameShowcase`, danh sách ở `games.ts`): lọc theo thời lượng (Tất cả, 1–2, 3, 4–5 phút). Ba **Thử thách Thực chiến** ở thẻ lớn (độ khó, 1–3 Giọt Sương và cách đạt), bảy trò luyện nhanh ở hàng nhỏ. Mỗi trò một tranh (`art/covers.ts`) có một chi tiết cử động khi rê, thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân từ `stats`; Dự Đoán Phiên Mai hiện giờ chốt hoặc giờ mở phiếu.
+- **Chơi gì bây giờ?** (`GameShowcase`, danh sách ở `games.ts`): lọc theo thời lượng (Tất cả, 1–2, 3, 4–5 phút). Bốn **Thử thách Thực chiến** ở thẻ lớn (độ khó, 1–3 Giọt Sương và cách đạt), bảy trò luyện nhanh ở hàng nhỏ. Mỗi trò một tranh (`art/covers.ts`) có một chi tiết cử động khi rê, thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân từ `stats`; Dự Đoán Phiên Mai hiện giờ chốt hoặc giờ mở phiếu.
 - **Bảng Vàng tuần này** (`WeeklyTop.tsx`): top 5 từ `board` của `/api/games/lobby`, nút Xem mọi bảng mở tab Bảng xếp hạng.
 - **Đổi quà** (`GiftStore`), **Túi đồ** (`InventoryTab`): xem [Đổi quà](#đổi-quà) và [Túi đồ](#túi-đồ). Luật của hai món tiện ích ở server:
   - **Khiên Bảo Vệ Chuỗi**: hôm qua không chơi, hôm kia có chơi (hoặc đã được khiên giữ) thì lần mở ví kế tiếp tự trừ một khiên (`game_items`, `ref = 'freeze:<ngày lỡ>'`), ngày đó tính như có chơi trong chuỗi. Lỡ từ hai ngày liên tiếp thì khiên không cứu và không bị trừ. Chuỗi của người khác trên Bảng Vàng chỉ được giữ sau khi chính họ mở ví.

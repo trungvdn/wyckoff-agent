@@ -66,7 +66,7 @@ def test_ruong_va_bo_loc(gl_browser, web_url, api_url, free_state, size, scheme)
         assert mark["x"] >= 0 and mark["x"] + mark["width"] <= size[0] and mark["y"] + mark["height"] <= hero["y"] + hero["height"]
         _no_overflow(page)
         big, small = page.get_by_role("list", name="Thử thách có Giọt Sương"), page.get_by_role("list", name="Luyện nhanh")
-        expect(big.get_by_role("listitem")).to_have_count(3)
+        expect(big.get_by_role("listitem")).to_have_count(4)
         expect(small.get_by_role("listitem")).to_have_count(7)
         page.get_by_role("button", name="4–5 phút").click()
         expect(big).to_have_count(0)

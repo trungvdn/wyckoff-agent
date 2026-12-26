@@ -228,7 +228,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
       { title: "Năm tab", body: "Sảnh chơi (ruộng, nhiệm vụ, danh sách trò chơi), Bảng xếp hạng, Thi đấu, Đổi quà, Túi đồ." },
       {
         title: "Hạt Mầm",
-        body: "Hạt Mầm là điểm kinh nghiệm dùng chung cho mọi trò, người mới nhận 50 hạt. Hạt chỉ tăng, được cộng khi chơi, làm nhiệm vụ, tưới cây và chốt phiếu dự đoán; cấp bậc tính theo tổng Hạt Mầm, từ Hạt Giống Mới Gieo tới Cổ Thụ Thị Trường. Giọt Sương là tài nguyên quý hiếm để đổi quà, chỉ nhận khi vượt Thử thách Thực chiến (Thử Thách Bản Lĩnh Vào Lệnh, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng), tối đa 3 mỗi ngày.",
+        body: "Hạt Mầm là điểm kinh nghiệm dùng chung cho mọi trò, người mới nhận 50 hạt. Hạt chỉ tăng, được cộng khi chơi, làm nhiệm vụ, tưới cây và chốt phiếu dự đoán; cấp bậc tính theo tổng Hạt Mầm, từ Hạt Giống Mới Gieo tới Cổ Thụ Thị Trường. Giọt Sương là tài nguyên quý hiếm để đổi quà, chỉ nhận khi vượt Thử thách Thực chiến (Thử Thách Bản Lĩnh Vào Lệnh, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, La Bàn Dòng Tiền), tối đa 3 mỗi ngày.",
       },
       {
         title: "Nhiệm vụ hằng ngày",

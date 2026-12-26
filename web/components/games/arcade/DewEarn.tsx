@@ -1,6 +1,6 @@
 "use client";
 
-// Hai khối cuối tab Đổi quà (#103): ba Thử thách cho Giọt Sương kèm số đã nhận hôm nay, và Sổ Giọt Sương (mỗi lần nhận, mỗi lần đổi, số còn lại).
+// Hai khối cuối tab Đổi quà (#103): bốn Thử thách cho Giọt Sương kèm số đã nhận hôm nay, và Sổ Giọt Sương (mỗi lần nhận, mỗi lần đổi, số còn lại).
 import Link from "next/link";
 import { useState } from "react";
 import { cx } from "@/components/ui/Card";
@@ -12,7 +12,7 @@ import { GAMES } from "./games";
 import { ACTION, HEAD, HEADING } from "./styles";
 
 /** Điều kiện nhận giọt, khớp DEW_* ở wyckoff/arcade.py */
-const HOW: Record<string, string> = { order: "Mỗi phiên đạt được 1 giọt", duel: "1, 2 hoặc 3 giọt theo bot bạn thắng", cycle: "1 đến 3 giọt theo danh hiệu" };
+const HOW: Record<string, string> = { order: "Mỗi phiên đạt được 1 giọt", duel: "1, 2 hoặc 3 giọt theo bot bạn thắng", cycle: "1 đến 3 giọt theo danh hiệu", compass: "1, 2 hoặc 3 giọt từ 65, 75, 85 điểm" };
 const SHORT = 4;
 
 export function DewEarn({ wallet, today }: { wallet: SeedWallet; today: Record<string, number> }) {

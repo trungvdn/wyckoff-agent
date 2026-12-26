@@ -468,6 +468,8 @@ def test_api(tmp_path, db_url):
     assert c.post("/api/games/items/magnifier/use").status_code == 409
     assert c.get("/api/games/wallet").json()["dew"] == 0
     assert c.post("/api/games/plays", json={"game": "x", "ref": "a", "seeds": 1}).status_code == 422
+    for game in ("cycle", "order", "compass"):                    # trò do server chấm: không tự báo điểm được
+        assert c.post("/api/games/plays", json={"game": game, "ref": "a", "score": 100, "won": True, "seeds": 1}).status_code == 422
     c.post("/api/games/plays", json={"game": "governor", "ref": "g", "score": 20, "seeds": 0})
     board = c.get("/api/games/boards/governor").json()
     assert board["players"] == 1 and board["rows"][0]["me"] and board["rows"][0]["best"] == 20

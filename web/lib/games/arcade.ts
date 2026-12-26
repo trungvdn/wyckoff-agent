@@ -4,7 +4,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { getSeedWallet, reportGamePlay } from "@/lib/api";
 
-export type GameId = "pulse" | "replay" | "redflag" | "duel" | "cycle" | "valuation" | "governor" | "signal" | "order" | "composite";
+export type GameId = "pulse" | "replay" | "redflag" | "duel" | "cycle" | "valuation" | "governor" | "signal" | "order" | "composite" | "compass";
 export type LevelIcon = "seed" | "sprout" | "sapling" | "tree" | "oak";
 
 export type SeedWallet = {

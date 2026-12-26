@@ -2,7 +2,7 @@
 
 // Sảnh Gieo Hạt (Paper2Pro Arcade, #103). Trang tràn ngang màn hình (isWideFramePage), nội dung nằm trong khung 1440px.
 // Chia 5 tab (`GameSubNav`: vạch chân trượt bằng layoutId, ví, badge quà chưa nhận; ghi `?muc=`):
-// - Sảnh chơi: ruộng bậc thang (`FieldHero`), Việc hôm nay, 10 trò chơi, Bảng Vàng tuần, Sắp ra mắt.
+// - Sảnh chơi: ruộng bậc thang (`FieldHero`), Việc hôm nay, 11 trò chơi, Bảng Vàng tuần, Sắp ra mắt.
 // - Bảng xếp hạng: danh sách loại bảng, bấm vào thì hiện một bảng (`BoardsTab`). Thi đấu: thẻ giải đấu (`contest`).
 //   Đổi quà: quà bằng Giọt Sương, mục tiêu, sổ giọt (`GiftStore`). Túi đồ: món đã đổi, kích hoạt, trang bị (`InventoryTab`), badge số món đang có.
 // Mọi tab giữ trong DOM (ẩn bằng `hidden`) nên đổi tab không tải lại hay mất trạng thái xác nhận đổi quà; tab vừa hiện

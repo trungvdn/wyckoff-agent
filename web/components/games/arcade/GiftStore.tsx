@@ -1,6 +1,6 @@
 "use client";
 
-// Tab Đổi quà của Sảnh Gieo Hạt (#103): số dư Giọt Sương và mục tiêu đang tích, 22 món xếp theo nhóm có bộ lọc, ba Thử thách để kiếm giọt và Sổ
+// Tab Đổi quà của Sảnh Gieo Hạt (#103): số dư Giọt Sương và mục tiêu đang tích, 22 món xếp theo nhóm có bộ lọc, bốn Thử thách để kiếm giọt và Sổ
 // Giọt Sương. Bấm vào món mở hộp xem thử (`GiftDialog`). Món chỉ dùng trong mục Trò chơi, không đổi ra tiền hay gói dịch vụ; đổi quà không trừ Hạt Mầm.
 // docs/games.md#đổi-quà.
 import { useRef, useState } from "react";

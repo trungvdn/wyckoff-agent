@@ -1,6 +1,6 @@
 "use client";
 
-// Chơi gì bây giờ? (#103, tab Sảnh chơi): ba Thử thách Thực chiến có Giọt Sương ở thẻ lớn, bảy trò luyện nhanh ở hàng nhỏ, lọc theo thời gian
+// Chơi gì bây giờ? (#103, tab Sảnh chơi): bốn Thử thách Thực chiến có Giọt Sương ở thẻ lớn, bảy trò luyện nhanh ở hàng nhỏ, lọc theo thời gian
 // đang có. Mỗi trò một tranh (art/covers.ts) có một chi tiết cử động khi rê; cả thẻ là một link. Kỷ lục do server trả (`stats`).
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -38,18 +38,18 @@ export function GameShowcase({ stats, pulse, failed }: { stats: Record<GameId, G
           ))}
         </div>
       </div>
-      <p className="m-0 mt-0.5 max-w-[70ch] text-[15px] text-fg-2">Ba thử thách có Giọt Sương, bảy trò luyện nhanh. Trò nào cũng tính điểm hạng.</p>
+      <p className="m-0 mt-0.5 max-w-[70ch] text-[15px] text-fg-2">Bốn thử thách có Giọt Sương, bảy trò luyện nhanh. Trò nào cũng tính điểm hạng.</p>
 
       {challenges.length > 0 && (
-        <ul aria-label="Thử thách có Giọt Sương" className="m-0 mt-5.5 grid list-none grid-cols-1 gap-x-6 gap-y-7 p-0 sm:grid-cols-2 lg:grid-cols-3">
+        <ul aria-label="Thử thách có Giọt Sương" className="m-0 mt-5.5 grid list-none grid-cols-1 gap-x-6 gap-y-7 p-0 sm:grid-cols-2 xl:grid-cols-4">
           {challenges.map((g) => (
-            <li key={g.id} className={CARD}>
+            <li key={g.id} className={cx(CARD, "flex flex-col")}>
               <GameCover id={g.id} className="aspect-[5/3] rounded-[14px]" />
               <h3 className="m-0 mt-3.5 text-[19px] leading-tight font-bold tracking-[-0.01em] text-balance"><Link href={g.href} className={COVER_LINK}>{g.name}</Link></h3>
               <p className="m-0 text-[15px] text-fg-2">{g.skill}</p>
               <Meta g={g} className="mt-1.5" />
               <p className="m-0 mt-1.5 text-[15px] font-semibold text-dew tabular-nums">1–3 Giọt Sương <span className="font-normal text-fg-2">khi {g.challenge?.dew}</span></p>
-              <div className="mt-3 flex items-center justify-between gap-3 text-sm text-muted tabular-nums">
+              <div className="mt-auto flex items-center justify-between gap-3 pt-3 text-sm text-muted tabular-nums">
                 <span>{record(g)}</span>
                 <span aria-hidden className={cx(ACTION, "group-hover:border-pos group-hover:bg-pos group-hover:text-on-pos")}>{g.challenge?.cta}</span>
               </div>

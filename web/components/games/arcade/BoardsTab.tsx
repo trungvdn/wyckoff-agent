@@ -9,7 +9,7 @@
 // (top 20, kèm dòng của mình nếu ngoài top) để badge hạng ở cột trái có ngay. Tên là biệt danh của mục Giải đấu.
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowRight, ChartCandlestick, Crosshair, Crown, FileSearch, Flame, Footprints, Landmark, Radio, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon,
+  ArrowRight, ChartCandlestick, Compass, Crosshair, Crown, FileSearch, Flame, Footprints, Landmark, Radio, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { getGameBoard } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
 import type { BoardRow, GameBoard, GameBoardInfo, GameId } from "@/lib/games/arcade";
-import { COMPOSITE_GAME_HREF, CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF, ORDER_GAME_HREF } from "@/lib/market";
+import { COMPASS_GAME_HREF, COMPOSITE_GAME_HREF, CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF, ORDER_GAME_HREF } from "@/lib/market";
 import { AvatarFrame } from "./AvatarFrame";
 import { LevelEmblem } from "./LevelEmblem";
 
@@ -36,6 +36,7 @@ const GAME_UI: Record<GameId, { icon: LucideIcon; color: string; href: string }>
   signal: { icon: Radio, color: "var(--color-game-signal)", href: SIGNAL_GAME_HREF },
   order: { icon: Crosshair, color: "var(--color-game-order)", href: ORDER_GAME_HREF },
   composite: { icon: Footprints, color: "var(--color-game-composite)", href: COMPOSITE_GAME_HREF },
+  compass: { icon: Compass, color: "var(--color-game-compass)", href: COMPASS_GAME_HREF },
 };
 const WEEKLY_UI = { icon: Crown, color: "var(--color-medal-gold)", href: PULSE_GAME_HREF };
 
