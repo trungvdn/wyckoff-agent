@@ -14,6 +14,7 @@ import type { FeedbackInput } from "./feedback";
 import type { DuelRoom, DuelRoundResponse } from "./games/duel";
 import type { DuelOrder } from "./games/duelClassic";
 import type { ArcadeLobby, GameBoard, InventoryItem, PlayResult, SeedWallet } from "./games/arcade";
+import type { CompassHome, CompassPlaced, CompassRun, Coins } from "./games/compass";
 import type { CycleHome, CycleRun, PhaseId, ShockChoice, Weights } from "./games/cycle";
 import type { OrderHome, OrderPlaced, OrderRun } from "./games/order";
 import type { PulsePlots, PulsePractice, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
@@ -831,6 +832,19 @@ export function startCycle() {
 /** Chốt tỷ trọng một quý kèm pha đoán; server tính NAV, trả kết quả quý và bản tin quý sau, hoặc `shock` đang chờ chọn (409 khi quý đã chốt). */
 export function allocateCycle(id: string, quarter: number, weights: Weights, guess: PhaseId | null) {
   return request<CycleRun>(`${base()}/api/games/cycle/${enc(id)}/allocate`, jsonBody("POST", { quarter, weights, guess }));
+}
+
+/** La Bàn Dòng Tiền: màn mở đầu, ván mới, chốt 10 đồng xu của pha `round` (1 tới 4). */
+export function getCompass(signal?: AbortSignal) {
+  return request<CompassHome>(`${base()}/api/games/compass`, { cache: "no-store", signal });
+}
+
+export function startCompass() {
+  return request<CompassRun>(`${base()}/api/games/compass/start`, jsonBody("POST", {}));
+}
+
+export function placeCompass(id: string, round: number, coins: Coins) {
+  return request<CompassPlaced>(`${base()}/api/games/compass/${enc(id)}/place`, jsonBody("POST", { round, coins }));
 }
 
 /** Chọn cách xử lý cú sốc giữa quý; quá 10 giây theo giờ server thì server coi là giữ nguyên. */

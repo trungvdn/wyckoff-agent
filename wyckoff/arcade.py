@@ -6,15 +6,14 @@ Hai chỉ số của mục Trò chơi, tách bạch như XP và Gems:
   `wyckoff/pulse.py`), dùng để xếp 5 cấp bậc `LEVELS`, Cây Hạt Mầm, Bảng Vàng. Đổi quà không trừ Hạt Mầm (các dòng âm
   `source = 'store'` của bản cũ bị bỏ qua). Người chơi mới nhận `WELCOME_SEEDS` một lần (`ref = 'welcome'`).
 - **Giọt Sương** (tài nguyên quý hiếm để đổi quà): sổ riêng `game_dew` (dương: nhận, âm: đổi quà), chỉ nhận được từ
-  **Thử thách Thực chiến** (`DEW_GAMES`: Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, Thám Tử Báo Cáo Tài Chính, Bản Lĩnh Vào Lệnh chấm ở
-  `wyckoff/order_drill.py`) và do server chấm
-  lại: mỗi trò +1 tới +3 theo bậc kết quả (`DEW_TIERS`), tối đa một lần có thưởng mỗi trò mỗi ngày và `DEW_DAILY_CAP`
+  **Thử thách Thực chiến** (`DEW_GAMES`: Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, Bản Lĩnh Vào Lệnh chấm ở `wyckoff/order_drill.py`, La Bàn
+  Dòng Tiền chấm ở `wyckoff/compass_game.py`) và do server chấm lại: mỗi trò +1 tới +3 theo bậc kết quả (`DEW_TIERS`), tối đa một lần có thưởng mỗi trò mỗi ngày và `DEW_DAILY_CAP`
   Giọt Sương mỗi ngày. Tưới cây, nhiệm vụ, Rương Quà, quà khởi nghiệp và các trò luyện tập chỉ cho Hạt Mầm. Người chơi có
   từ trước ngày ra mắt nhận `LEGACY_DEW` Giọt Sương một lần (migration 3).
 - **Lượt chơi** (`game_plays`): mỗi ván của các trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô) gửi kết quả
   lên `POST /api/games/plays`; server kẹp Hạt Mầm theo trần mỗi ván `PLAY_MAX` và số ván có thưởng mỗi ngày
-  `DAILY_PLAYS`, `ref` của ván do trình duyệt sinh nên gửi lại không cộng hai lần. Vòng Quay, Bản Lĩnh Vào Lệnh ghi lượt chơi
-  ở server (`record_play` trong giao dịch của `CycleStore`, `OrderStore`). Kết quả các trò chạy ở trình duyệt là tự báo, nên trần thưởng là
+  `DAILY_PLAYS`, `ref` của ván do trình duyệt sinh nên gửi lại không cộng hai lần. Vòng Quay, Bản Lĩnh Vào Lệnh, La Bàn Dòng Tiền
+  ghi lượt chơi ở server (`record_play` trong giao dịch của `CycleStore`, `OrderStore`, `CompassStore`). Kết quả các trò chạy ở trình duyệt là tự báo, nên trần thưởng là
   giới hạn duy nhất; trò cần chống gian lận thật (Dự Đoán Phiên Mai, Vòng Quay) do server chấm.
 - **Rương Quà** (`CHEST_SEEDS`, mã `chest` trong `game_quest_claims`): nhận thưởng đủ mọi nhiệm vụ trong ngày thì mở rương nhận thêm một lần mỗi ngày (`chest` trong `/api/games/lobby`).
 - **Nhiệm vụ hôm nay** (`QUESTS`, bảng `game_quest_claims`): server tự xét đã làm chưa từ `pulse_votes`, `game_plays`
@@ -56,14 +55,16 @@ from wyckoff.db import Database, sql_step
 WELCOME_SEEDS = 50
 LEGACY_DEW = 3              # quà chuyển đổi một lần cho người đã chơi trước khi có Giọt Sương
 DEW_DAILY_CAP = 3           # Giọt Sương nhận tối đa mỗi ngày (giờ Việt Nam)
-DEW_GAMES = ("duel", "cycle", "order")     # Thám Tử chỉ cho Hạt Mầm (người dùng chốt 09/12/2026)
+DEW_GAMES = ("duel", "cycle", "order", "compass")     # Thám Tử chỉ cho Hạt Mầm (người dùng chốt 09/12/2026)
 DEW_BOT_TIER = {"novice": 1, "disciplined": 2, "composite": 3}      # thắng bot nào thì được bấy nhiêu Giọt Sương
 DEW_CYCLE_TIER = {"master": 3, "manager": 2, "survivor": 1}         # danh hiệu Vòng Quay (title_of), "lesson" không có
+DEW_COMPASS_TIER = {"master": 3, "leader": 2, "follower": 1}        # danh hiệu La Bàn Dòng Tiền (điểm từ 85, 75, 65), "missed" không có
 CYCLE_RULES = 2             # bản luật của Vòng Quay (cycle_game.RULES), ghi ở `detail` của lượt chơi
 REPLAY_RULES = 2            # bản luật của Bắt Nhịp Sóng (replay_bank.RULES); luật 1 chấm tối đa 50 điểm, luật 2 tính bằng mét
 DUEL_RULES = 2              # bản luật của Đấu Trường Nến Mù (duel_net.RULES); luật 1 là tất tay nên % không so được
 REDFLAG_RULES = 2           # bản luật của Thám Tử (RULES ở web/lib/games/redflag.ts); luật 2 ghim bằng chứng, khó hơn luật 1
 ORDER_RULES = 2             # bản luật của Bản Lĩnh Vào Lệnh (order_drill.RULES); luật 1 chấm lệnh theo 4 trụ cột
+COMPASS_RULES = 1           # bản luật của La Bàn Dòng Tiền (compass_game.RULES)
 SIGNAL_RULES = 2            # bản luật của Tín Hiệu Vĩ Mô (RULES ở web/lib/games/macroSignal.ts)
 # Lượt theo luật cũ (Vòng Quay gần như ván nào cũng lãi trên 100%; Tín Hiệu Vĩ Mô tính điểm tới hơn 1.000, luật mới tối đa 45)
 # không tính vào kỷ lục, bảng xếp hạng; dòng cũ giữ nguyên
@@ -72,6 +73,7 @@ COMPARABLE = (f"((game <> 'cycle' OR strpos(detail, '\"rules\": {CYCLE_RULES}') 
               f"AND (game <> 'duel' OR strpos(detail, '\"rules\": {DUEL_RULES}') > 0) "
               f"AND (game <> 'redflag' OR strpos(detail, '\"rules\": {REDFLAG_RULES}') > 0) "
               f"AND (game <> 'order' OR strpos(detail, '\"rules\": {ORDER_RULES}') > 0) "
+              f"AND (game <> 'compass' OR strpos(detail, '\"rules\": {COMPASS_RULES}') > 0) "
               f"AND (game <> 'signal' OR strpos(detail, '\"rules\": {SIGNAL_RULES}') > 0))")
 WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
 LEVELS = (
@@ -82,7 +84,7 @@ LEVELS = (
     (4, 3000, "Nhà Đầu Tư Bản Lĩnh", "tree"),
     (5, 7000, "Cổ Thụ Thị Trường", "oak"),
 )
-GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation", "governor", "signal", "order", "composite")
+GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation", "governor", "signal", "order", "composite", "compass")
 # Trò chạy ở trình duyệt: trần Hạt Mầm mỗi ván và số ván có thưởng mỗi ngày
 PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60, "governor": 50, "signal": 45, "composite": 50}
 DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10, "governor": 10, "signal": 10, "composite": 10}
@@ -141,12 +143,13 @@ STORE = (
 )
 STORE_BY_ID = {g.id: g for g in STORE}
 DEW_BOOK_ROWS = 200         # số dòng gần nhất của Sổ Giọt Sương trả về trong lobby
-DEW_GAME_NAMES = {"duel": "Đấu Trường Nến Mù", "cycle": "Vòng Quay", "order": "Bản Lĩnh Vào Lệnh", "redflag": "Thám Tử Báo Cáo Tài Chính"}
+DEW_GAME_NAMES = {"duel": "Đấu Trường Nến Mù", "cycle": "Vòng Quay", "order": "Bản Lĩnh Vào Lệnh", "compass": "La Bàn Dòng Tiền", "redflag": "Thám Tử Báo Cáo Tài Chính"}
 DEW_DETAIL = {
     # trò -> (khóa trong `detail` của lượt chơi, giá trị -> chữ ở Sổ Giọt Sương)
     "duel": ("bot", {"novice": "thắng bot Tập sự", "disciplined": "thắng bot Kỷ luật", "composite": "thắng Composite Man"}),
     "cycle": ("title", {"master": "Bậc Thầy Chu Kỳ", "manager": "Nhà Quản Lý Quỹ Bản Lĩnh", "survivor": "Người Sống Sót Qua Bão"}),
     "order": ("passed", {1: "đạt một phiên", 2: "đạt hai phiên", 3: "đạt cả ba phiên"}),
+    "compass": ("title", {"master": "Bậc Thầy Luân Chuyển", "leader": "Người Dẫn Dòng", "follower": "Người Theo Kịp Dòng"}),
 }
 TIMED_HOURS = {"double_seeds": 24, "whale_radar": 24 * 7}
 SOON_GAMES = {
@@ -168,6 +171,7 @@ BOARD_GAMES = (
     ("signal", "Tín Hiệu Vĩ Mô", "Hạt Mầm"),
     ("composite", "Thám tử Composite Man", "Hạt Mầm"),
     ("order", "Thử Thách Bản Lĩnh Vào Lệnh", "điểm"),
+    ("compass", "La Bàn Dòng Tiền", "điểm"),
     ("pulse", "Dự Đoán Phiên Mai", "Hạt Mầm"),
 )
 

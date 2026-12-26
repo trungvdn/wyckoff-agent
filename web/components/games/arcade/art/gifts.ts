@@ -1,4 +1,4 @@
-// Tranh các món quà ở tab Đổi quà (#103), cùng bộ tranh phẳng với 10 trò chơi (`covers.ts`): sáng từ trái trên, nhân vật đội nón lá,
+// Tranh các món quà ở tab Đổi quà (#103), cùng bộ tranh phẳng với 11 trò chơi (`covers.ts`): sáng từ trái trên, nhân vật đội nón lá,
 // màu là token `--color-art-*` ở app/arcade.css. Lớp `m-*` chuyển động khi rê vào món (app/arcade.css). Dùng qua `GiftArt.tsx`.
 type Xy = [number, number, number];
 const S = (bg: string, b: string, box = "-86 0 572 260") => `<svg viewBox="${box}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect x="-300" y="-60" width="1000" height="400" fill="${bg}"/>${b}</svg>`;

@@ -127,6 +127,7 @@ from wyckoff.web.game_routes import game_router
 from wyckoff.web.pulse_routes import pulse_router
 from wyckoff.web.cycle_routes import cycle_router
 from wyckoff.web.order_routes import order_router
+from wyckoff.web.compass_routes import compass_router
 from wyckoff.web.arcade_routes import arcade_router
 from wyckoff.replay_bank import ReplayBank
 from wyckoff.duel import DuelRules
@@ -134,6 +135,7 @@ from wyckoff.duel_bank import DuelBank
 from wyckoff.duel_rooms import DuelRoomStore
 from wyckoff.arcade import ArcadeStore
 from wyckoff.cycle_game import CycleStore
+from wyckoff.compass_game import CompassStore
 from wyckoff.order_drill import OrderStore
 from wyckoff.certificates import EXAMS, CertificateStore, load_scenarios, quiz_bank
 from wyckoff.pulse import MarketReader, PulseStore
@@ -3767,6 +3769,9 @@ def create_app(settings: Settings | None = None,
     # Bản Lĩnh Vào Lệnh (#103, wyckoff/order_drill.py): cầu thang giá, server giữ diễn biến và khớp từng nhịp
     app.state.order_drill = OrderStore(db, lambda: datetime.now(tz))
     app.include_router(order_router(store=app.state.order_drill, current_user=current_user, throttle=throttle))
+    # La Bàn Dòng Tiền (#103): server bốc tin nóng và lợi suất 4 pha, chấm chỗ đặt xu, ghi thưởng (docs/games.md)
+    app.state.compass = CompassStore(db, lambda: datetime.now(tz))
+    app.include_router(compass_router(store=app.state.compass, current_user=current_user, throttle=throttle))
     # Sảnh Gieo Hạt (#103, wyckoff/arcade.py): ví Hạt Mầm dùng chung, nhiệm vụ hôm nay, cửa hàng, Bảng Vàng tuần
     app.state.arcade = ArcadeStore(db, lambda: datetime.now(tz), names=contests.displays, duel_bank=app.state.duel_bank,
                                    duel_rules=lambda: DuelRules.from_paper(paper_cfg), replay_bank=app.state.replay_bank)

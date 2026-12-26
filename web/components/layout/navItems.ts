@@ -16,7 +16,7 @@ import type { MouseEvent } from "react";
 import { onMarketTabClick } from "@/lib/marketTabNav";
 import { onPaperTabClick } from "@/components/paper/PaperTabShell";
 import {
-  COMPOSITE_GAME_HREF, CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, VALUATION_GAME_HREF, GOVERNOR_GAME_HREF, SIGNAL_GAME_HREF, GAMES_HREF, isGamePage, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, fundamentalHref, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
+  COMPASS_GAME_HREF, COMPOSITE_GAME_HREF, CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, VALUATION_GAME_HREF, GOVERNOR_GAME_HREF, SIGNAL_GAME_HREF, GAMES_HREF, isGamePage, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, fundamentalHref, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
   JOURNEY_HREF, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, OVERVIEW_HREF, HOLDING_HREF, holdingHref, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_PORTFOLIO_HREF,
   PAPER_HISTORY_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, readingHref, TODAY_HREF,
   WATCHLIST_HREF,
@@ -182,6 +182,7 @@ export function buildNav(c: NavContext): NavGroup[] {
               { href: GOVERNOR_GAME_HREF, label: "Thống Đốc Ngân Hàng", active: p === GOVERNOR_GAME_HREF },
               { href: SIGNAL_GAME_HREF, label: "Tín Hiệu Vĩ Mô", active: p === SIGNAL_GAME_HREF },
               { href: COMPOSITE_GAME_HREF, label: "Thám tử Composite Man", active: p === COMPOSITE_GAME_HREF },
+              { href: COMPASS_GAME_HREF, label: "La Bàn Dòng Tiền", active: p === COMPASS_GAME_HREF },
             ],
           },
         },
