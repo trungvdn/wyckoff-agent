@@ -183,7 +183,7 @@ def price_state(price: float | None, ref: float | None, floor: float | None, cei
 def summary(bal: Balance, capital: int, closes: Callable[[str], float | None], *,
             marks: Callable[[str, float | None], LiveMark | None] | None = None,
             today_fills: list[FillRow] | None = None,
-            exchange_of: Callable[[str], str | None] = lambda s: None) -> dict[str, Any]:
+            exchange_of: Callable[..., str | None] = lambda s, day=None: None) -> dict[str, Any]:
     """Thẻ tài sản và danh mục. Giá cổ phiếu theo đóng cửa gần nhất trong cache; thiếu giá thì tính theo giá vốn.
 
     `marks`: giá của phiên mới nhất của mã (`LiveMark`: trực tiếp, đã lưu, hoặc đóng cửa so với đóng cửa phiên trước),
@@ -191,7 +191,7 @@ def summary(bal: Balance, capital: int, closes: Callable[[str], float | None], *
     chiếu − tiền mua trong phiên (gồm phí) + tiền bán trong phiên (sau phí, thuế). `today_fills`: lệnh khớp các phiên
     gần đây; mỗi mã lấy lệnh cùng phiên với giá (`mark.session`, None là mọi lệnh truyền vào), lệnh của phiên sau đó
     được trừ khỏi số cổ phiếu cuối phiên. Tổng lãi lỗ trong phiên là `None` khi một mã cần tính không có giá, để không
-    hiện con số thiếu. `exchange_of`: sàn của mã để tính trần, sàn và trạng thái giá (`price_state`)."""
+    hiện con số thiếu. `exchange_of(mã, phiên)`: sàn của mã ở phiên của giá để tính trần, sàn và trạng thái giá (`price_state`)."""
     fills = today_fills or []
     recent = {f.symbol for f in fills}
     rows, stock_value, day_total, day_known = [], 0, 0, marks is not None
@@ -228,7 +228,7 @@ def summary(bal: Balance, capital: int, closes: Callable[[str], float | None], *
             else:
                 day_total += day
         ref = mark.ref if mark else None
-        ex = exchange_of(sym) if ref else None
+        ex = exchange_of(sym, mark.session) if mark and ref else None
         floor, ceiling = price_band(ref, ex) if ref and ex else (None, None)
         unrealized = (value - p.cost_vnd) if p.quantity and price is not None else None
         rows.append({"symbol": sym, "quantity": p.quantity, "available": p.available, "pending": p.pending,
@@ -271,7 +271,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                  csv_file: Callable[[bytes, str], Response],
                  accounts: Callable[[], list[dict[str, Any]]] = lambda: [],
                  live: Callable[[], PaperLive | None] = lambda: None,
-                 exchange_of: Callable[[str], str | None] = lambda s: None,
+                 exchange_of: Callable[..., str | None] = lambda s, day=None: None,
                  name_of: Callable[[str], str | None] = lambda s: None,
                  index_closes: Callable[[], tuple[str | None, Closes]] = lambda: (None, []),
                  board_source: Callable[[], dict[str, Any]] = lambda: {"session_day": None, "rows": []},
@@ -611,10 +611,11 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             raise list_error(exc) from None
 
     @r.get("/api/paper/board")
-    def paper_board(group: Literal["all", "vn30", "hnx30", "hose", "hnx", "upcom", "held", "list"] = "all",
+    def paper_board(group: Literal["all", "vn30", "vn100", "hose", "upcom", "held", "list", "hnx", "hnx30"] = "all",
                     account: str | None = None, list_ref: str | None = Query(default=None, alias="list")) -> dict[str, Any]:
-        """Tab Bảng giá: giá cuối phiên kiểu bảng điện, lọc theo nhóm; `held`: mã tài khoản đang xem đang giữ; `hnx30`: rổ
-        `hnx30_symbols` của config/paper.yaml (cột Danh mục ở tab Đặt lệnh).
+        """Tab Bảng giá: giá cuối phiên kiểu bảng điện, lọc theo nhóm; `held`: mã tài khoản đang xem đang giữ; `vn100`: rổ
+        `vn100_symbols` của config/paper.yaml. `hnx`, `hnx30` chỉ còn cho trang mở từ trước 28/12/2026 (HNX ngừng giao dịch cổ
+        phiếu): không có mã nào.
         Không trả số lượng, giá vốn: chỉ cờ `held` để tô dòng và lọc."""
         mine, now = my_store(account), clock()
         try:
@@ -623,7 +624,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             raise closed(exc) from None
         data = board_source()
         vn30 = set(cfg.margin_symbols)
-        hnx30 = set(cfg.hnx30_symbols)
+        vn100 = set(cfg.vn100_symbols)
         in_list: set[str] = set()
         if group == "list":      # danh mục tự tạo (?list=<id>) hoặc Nắm giữ (?list=held)
             if list_ref == HELD_ID:
@@ -636,7 +637,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             else:
                 raise HTTPException(422, "Thiếu danh mục (tham số list).")
         picked = [row for row in data["rows"]
-                  if group == "all" or (group == "vn30" and row["symbol"] in vn30) or (group == "hnx30" and row["symbol"] in hnx30)
+                  if group == "all" or (group == "vn30" and row["symbol"] in vn30) or (group == "vn100" and row["symbol"] in vn100)
                   or (group == "list" and row["symbol"] in in_list)
                   or (group == "held" and row["symbol"] in held) or (row["exchange"] or "").lower() == group]
         depth = board_depth(picked)

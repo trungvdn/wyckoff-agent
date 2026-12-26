@@ -8,7 +8,9 @@ import pandas as pd
 from wyckoff.data.dnse_instruments import fetch_stocks, parse_stocks
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from sync_liquid import median_value_bn  # noqa: E402
+from sync_liquid import group_of, median_value_bn  # noqa: E402
+
+from wyckoff.symbols import SymbolInfo  # noqa: E402
 
 ROWS = [
     {"symbol": "HPG", "marketId": "STO", "securityGroupId": "ST", "name": "CTCP Tập đoàn Hòa Phát"},
@@ -42,3 +44,8 @@ def test_median_value_bn():
     f = pd.DataFrame({"time": pd.date_range("2026-10-01", periods=20), "close": 10.0, "volume": 100_000.0})
     assert median_value_bn(f, 20, 15) == 1.0           # 10.000 đ × 100.000 cp = 1 tỷ
     assert median_value_bn(f.head(10), 20, 15) is None  # chưa đủ phiên
+
+
+def test_ma_tu_hnx_sang_hose_van_xet_thanh_khoan():
+    assert group_of(SymbolInfo("SHS", "HOSE", "SHS", "", "HNX", "2026-12-28")) == "HNX"
+    assert group_of(SymbolInfo("HPG", "HOSE", "HPG")) == "HOSE" and group_of(SymbolInfo("ACV", "UPCOM", "ACV")) == "UPCOM"

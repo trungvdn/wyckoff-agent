@@ -28,7 +28,7 @@ khóa chỉ sửa `.env` (và Key Vault khi lên Azure). Khóa không còn nằm
 | Điểm | Kết quả |
 |---|---|
 | Lịch sử | Một lần gọi trả trọn lịch sử: cổ phiếu từ 03/2012, VNINDEX từ 01/2010, VN30 từ 05/2020; dưới 1 giây mỗi lần |
-| Chỉ số | Gửi `type=INDEX`; `type=STOCK` với VNINDEX trả 400 `invalid symbol`. Có cả VN30, HNX30; HNX-Index là mã `HNX` (gửi `HNXINDEX` trả 400). Nến 1 phút có đủ cho chỉ số (thẻ chỉ số của Bảng giá, kiểm tra 28/11/2026) |
+| Chỉ số | Gửi `type=INDEX`; `type=STOCK` với VNINDEX trả 400 `invalid symbol`. Có cả VN30, HNX30; HNX-Index là mã `HNX` (gửi `HNXINDEX` trả 400), VN100 và UPCoM-Index là `VN100`, `UPCOM` (kiểm tra 26/12/2026). Nến 1 phút có đủ cho chỉ số (thẻ chỉ số của Bảng giá, kiểm tra 28/11/2026) |
 | Điều chỉnh giá | Đã điều chỉnh. Tỉ lệ close `cache/`/DNSE của 19 mã trong năm 2026 nằm trong 0,9991–1,0005, khớp hoàn toàn từ 08/2023 |
 | Khối lượng | Cổ phiếu khớp 1:1; VNINDEX khoảng 0,92–0,93 lần `cache/` (định nghĩa khối lượng chỉ số khác) |
 | Tần suất | 40 lần gọi liên tiếp trong 6,4 giây, không bị chặn; 320 mã khoảng 1 phút |
@@ -79,11 +79,28 @@ Dò lại ngày 28/11/2026 (vnstock 6.0.0): `vnstock` 6 vẫn có dữ liệu c�
 `GET /instruments` (khóa `WYCKOFF_DNSE_MD_*`, phân trang `page`, `pageSize`) trả 2.141 dòng; cổ phiếu có `securityGroupId` = `ST`, `marketId` STO = HOSE (412), STX = HNX (299), UPX = UPCOM (806), còn lại là chứng quyền, ETF, trái phiếu, phái sinh (`wyckoff/data/dnse_instruments.py`, đo 29/11/2026).
 
 ```bash
-python scripts/sync_symbols.py --from-dnse [--dry-run]   # tên, sàn HNX và UPCOM vào config/symbols.csv
+python scripts/sync_symbols.py --from-dnse [--dry-run] [--moved-at 2026-12-28]   # mã đổi sàn, tên và mã UPCOM vào config/symbols.csv
 python scripts/sync_liquid.py [--measure-only|--dry-run] # đo thanh khoản, tải nến mã đạt ngưỡng vào cache/
 ```
 
 Chỉ tải nến mã đạt ngưỡng: trung vị giá trị khớp (đóng cửa × khối lượng) 20 phiên gần nhất từ 0,5 tỷ đồng mỗi phiên, có đủ 15 phiên. Đo 29/11/2026: HNX 190 mã đo được, 46 đạt; UPCOM 266 đo được, 45 đạt (ngưỡng 1 tỷ chỉ còn 33 và 31). Mã tụt dưới ngưỡng không bị gỡ; chạy lại `sync_liquid.py` mỗi tháng để thêm mã mới. Sau đó `sync_cache.py` tự cập nhật hằng ngày vì đọc mọi mã trong `cache/`.
+
+### HNX chuyển sang HOSE
+
+Từ 28/12/2026 cổ phiếu niêm yết trên HNX giao dịch ở HOSE: phiên cuối trên HNX là 23/12/2026, ngày 24 và 25/12 các mã này
+ngừng giao dịch, giá tham chiếu ngày 28/12 là giá đóng cửa 23/12, biên độ ±7%, bước giá và loại lệnh theo HOSE. HNX-Index,
+HNX30 ngừng tính. UPCoM vẫn do HNX vận hành.
+
+- `config/symbols.csv` có thêm hai cột `old_exchange`, `moved_at`: 298 mã là `HOSE,...,HNX,2026-12-28`. BNA giữ `HNX` vì DNSE
+  không còn trả mã này và chưa có tin về sàn mới; mã không có dữ liệu giá nên không hiện trong app.
+- Trần, sàn của một phiên tính theo sàn **của phiên đó** (`SymbolInfo.exchange_on(ngày)`): Bảng giá, Danh mục giả lập còn hiện
+  giá phiên 23/12 thì vẫn là ±10%, Thử nắm giữ đếm chuỗi giảm hết biên độ theo từng phiên.
+- `sync_symbols.py --from-dnse` chuyển sàn các mã đã có trước (ghi `moved_at`, mặc định ngày chạy), rồi mới ghép danh sách
+  UPCOM. Sàn trả danh sách rỗng thì script dừng, không ghi gì: bản trước 26/12/2026 sẽ xóa mọi mã HNX khi DNSE trả 0 mã.
+- `sync_liquid.py` vẫn xét mã từ HNX theo ngưỡng thanh khoản riêng (`--exchange HNX`, theo `old_exchange`).
+- Quy tắc của HNX trong code (biên độ, bước giá, giờ phiên, loại lệnh) giữ lại cho phiên và lệnh trước 28/12/2026.
+- Thẻ chỉ số thay HNX30, HNXINDEX bằng VN100, UPCOMINDEX ([Thẻ chỉ số](paper-trading.md#thẻ-chỉ-số)); bộ lọc cũ chọn sàn HNX
+  giữ nguyên và có lời giải thích ([screener.md](screener.md#sàn-hnx-trong-bộ-lọc-cũ)).
 
 Hiện dùng: tên và sàn từ `config/symbols.csv`; số cổ phiếu lưu hành từ file Excel niêm yết của sàn, thiếu thì từ FHSC;
 ngành và EPS nhập tay ở `config/fundamentals.csv`, thiếu thì từ FHSC (`python scripts/sync_fundamentals.py --fetch`,

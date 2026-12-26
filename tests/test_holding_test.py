@@ -112,6 +112,21 @@ def test_luc_muon_ban():
     assert upcom["sessions"] == 0 and upcom["day"] is None and upcom["change_pct"] is None      # -7% chưa hết biên độ 15%
 
 
+def test_bien_do_theo_san_cua_tung_phien():
+    """Mã chuyển HNX sang HOSE: -7% ở thời HNX (biên độ 10%) chưa hết biên độ, sau khi chuyển thì có."""
+    c = [100.0] * 200
+    for _ in range(3):
+        c.append(c[-1] * 0.93)
+    c += [c[-1]] * 100
+    c += [c[-1] * 0.93] * 100
+    days = view(bars(c))["data"]["days"]
+    on = lambda moved: lambda d: "HNX" if d < moved else "HOSE"   # noqa: E731
+    got = view(bars(c), exchange_on=on(days[250]))["data"]["exit"]["limit"]
+    assert (got["pct"], got["sessions"], got["day"]) == (6.5, 1, days[303])
+    none = view(bars(c), exchange_on=on("2100-01-01"))["data"]["exit"]["limit"]
+    assert (none["pct"], none["sessions"], none["day"]) == (9.3, 0, None)
+
+
 def test_thoi_gian_giu_la_thi_bao_loi():
     with pytest.raises(ValueError):
         view(bars(walk(400, 8)), sessions=33)

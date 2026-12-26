@@ -137,7 +137,7 @@ Kiểm tra trước khi nhận lệnh, dùng lại `check_order` và `tick_size`
 |---|---|
 | Khối lượng | Lô chẵn, bội số của 100. Lô lẻ chưa làm |
 | Bước giá | HOSE: dưới 10.000đ bước 10đ; 10.000 – 49.950đ bước 50đ; từ 50.000đ bước 100đ. HNX, UPCOM: 100đ |
-| Trần, sàn | Giá tham chiếu là giá đóng cửa phiên trước; biên HOSE ±7%, HNX ±10%, UPCOM ±15% (cùng `BANDS` của `wyckoff/realtime.py`). Ngày đầu niêm yết và ngày giao dịch không hưởng quyền lấy giá tham chiếu từ `secdef` của DNSE |
+| Trần, sàn | Giá tham chiếu là giá đóng cửa phiên trước; biên HOSE ±7%, HNX ±10%, UPCOM ±15% (cùng `BANDS` của `wyckoff/realtime.py`). Cổ phiếu HNX giao dịch ở HOSE từ 28/12/2026; quy tắc HNX trong bảng này chỉ còn cho phiên trước đó ([chi tiết](data-source.md#hnx-chuyển-sang-hose)). Ngày đầu niêm yết và ngày giao dịch không hưởng quyền lấy giá tham chiếu từ `secdef` của DNSE |
 | Loại lệnh | LO mọi sàn; ATO chỉ HOSE; ATC HOSE, HNX. MTL (lệnh thị trường, trước gọi là MP) HOSE, HNX từ 25/12/2026, chỉ nhận trong đợt khớp lệnh liên tục ([chi tiết](#lệnh-thị-trường-mtl)). UPCOM chỉ có LO |
 | Lệnh mua | Tiền khả dụng ≥ giá đặt × khối lượng + phí mua. Đủ thì phong tỏa số tiền này. MTL, ATO, ATC phong tỏa theo giá trần |
 | Lệnh bán | Cổ phiếu khả dụng (đã qua T+2, chưa phong tỏa) ≥ khối lượng. Đủ thì phong tỏa số cổ phiếu này |
@@ -720,7 +720,7 @@ khả dụng âm, nên lệnh sau không vay thêm được.
 
 ## Bảng giá
 
-Tab đầu tiên (28/11/2026). Route `GET /api/paper/board?group=vn30|hnx30|hose|hnx|upcom|held&account=<mã giải>` (`hnx30`: rổ `hnx30_symbols` của `config/paper.yaml`, cho cột Danh mục ở tab Đặt lệnh) (mặc định
+Tab đầu tiên (28/11/2026). Route `GET /api/paper/board?group=vn30|vn100|hose|upcom|held&account=<mã giải>` (`vn100`: rổ `vn100_symbols` của `config/paper.yaml`, cho cột Danh mục ở tab Đặt lệnh) (mặc định
 cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; giao diện `web/components/paper/PaperBoardView.tsx`.
 
 - **Giá cuối phiên** từ nến ngày trong `cache/` (chỉ đọc hai dòng cuối mỗi file, đệm theo thời điểm sửa file; kết quả cả bảng
@@ -771,8 +771,8 @@ cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; g
   nháy. Dòng và mức giá là `memo` (dòng so bằng chữ ký JSON), ô chỉ nhận số và chuỗi nên chỉ ô có số đổi vẽ lại; lớp nháy
   gắn thẳng vào DOM, không thêm lượt render. Bật giảm chuyển động của hệ điều hành thì không nháy. Tải lại không đổi vị
   trí cuộn (dòng giữ key theo mã).
-- **Nhóm:** VN30 (rổ cấp Margin `margin_symbols`), HOSE, HNX, UPCOM (theo sàn); mã đang giữ nằm trong danh mục Nắm giữ của nút Danh mục (không còn nút riêng, 29/11/2026).
-  HNX, UPCOM chỉ có mã đủ thanh khoản (29/11/2026: trung vị giá trị khớp 20 phiên từ 0,5 tỷ đồng mỗi phiên, `LIQUID_*` ở `wyckoff/paper/board.py`; HNX 46, UPCOM 45 mã), nên khi chọn hai nhóm này có dấu ? giải thích ngưỡng; xem [Mã HNX, UPCOM](data-source.md#mã-hnx-upcom). Route chỉ trả cờ `held`, không số lượng,
+- **Nhóm:** VN30 (rổ cấp Margin `margin_symbols`), VN100 (`vn100_symbols`), HOSE, UPCOM (theo sàn; nhóm HNX bỏ từ 28/12/2026, mã cũ nằm trong HOSE); mã đang giữ nằm trong danh mục Nắm giữ của nút Danh mục (không còn nút riêng, 29/11/2026).
+  UPCOM và các mã từ HNX sang chỉ có mã đủ thanh khoản (29/11/2026: trung vị giá trị khớp 20 phiên từ 0,5 tỷ đồng mỗi phiên, `LIQUID_*` ở `wyckoff/paper/board.py`; HNX 46, UPCOM 45 mã), nên khi chọn HOSE hoặc UPCOM có dấu ? giải thích; xem [Mã HNX, UPCOM](data-source.md#mã-hnx-upcom). Route chỉ trả cờ `held`, không số lượng,
   giá vốn.
 - **Tìm và sắp xếp** ở trình duyệt: đầu mã hoặc tên công ty (không dấu cũng được), bấm tiêu đề Mã, Giá, +/- (%), Tổng KL,
   So TB20, NN ròng để sắp; mã thiếu số luôn ở cuối.
@@ -784,14 +784,13 @@ cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; g
 
 ### Thẻ chỉ số
 
-Dải 4 chỉ số VNINDEX, VN30, HNX30, HNXINDEX trên khung Bảng giá (28/11/2026; từ 22/12/2026 gộp thành một dải thấp, có thanh
+Dải 4 chỉ số VNINDEX, VN30, VN100, UPCOMINDEX trên khung Bảng giá (28/11/2026; HNX30, HNXINDEX ngừng tính từ 28/12/2026 nên thay bằng VN100, UPCOMINDEX; từ 22/12/2026 gộp thành một dải thấp, có thanh
 độ rộng trần, tăng, đứng, giảm, sàn; dưới 1280px thì vuốt ngang). Route `GET /api/market/indices-intraday`
 (không theo tài khoản, người chơi thử gọi được), tính ở `wyckoff/market_indices.py`; giao diện
 `web/components/paper/IndexCards.tsx`.
 
-- **Đường điểm và khối lượng:** nến 1 phút DNSE `/price/ohlc` với `type=INDEX` (`dnse_minutes(kind="INDEX")`; HNXINDEX
-  gửi mã `HNX`, gửi `HNXINDEX` thì DNSE báo `invalid symbol`), gộp thành nến 5 phút. VNINDEX, VN30 bắt đầu 09:15 (ATO),
-  HNX30, HNX từ 09:00; nến cuối 14:45. Trục giờ 09:00–15:00 bỏ giờ nghỉ trưa. Điểm tham chiếu là đóng cửa phiên trước
+- **Đường điểm và khối lượng:** nến 1 phút DNSE `/price/ohlc` với `type=INDEX` (`dnse_minutes(kind="INDEX")`; UPCOMINDEX
+  gửi mã `UPCOM`), gộp thành nến 5 phút. VNINDEX, VN30, VN100 bắt đầu 09:15 (ATO), UPCOM từ 09:00; nến cuối 14:45. Trục giờ 09:00–15:00 bỏ giờ nghỉ trưa. Điểm tham chiếu là đóng cửa phiên trước
   từ nến ngày DNSE. Khối lượng là số của DNSE, thấp hơn số của sàn khoảng 7% ([data-source.md](data-source.md)).
 - **Phiên vẽ:** hôm nay từ 09:00 nếu là ngày giao dịch, còn lại phiên liền trước; hôm nay chưa có nến nào (nghỉ lễ chưa
   có trong `config/holidays.yaml`) thì lùi về phiên trước. `session_status` là `live` trong 09:00–15:00, còn lại
@@ -824,13 +823,13 @@ Dải 4 chỉ số VNINDEX, VN30, HNX30, HNXINDEX trên khung Bảng giá (28/11
   qua đăng xuất. Nến cả ngày nằm ở server (đệm `IndexIntraday`, lệnh khớp ở `realtime_ticks`), mỗi lần gọi trả đủ từ
   đầu phiên nên không có khoảng đứt khi nạp lại.
 - **Độ rộng thị trường** (tăng, trong đó trần; đứng; giảm, trong đó sàn) đếm trên dòng của Bảng giá (`board()`, giá cuối
-  phiên trong `cache/`): VNINDEX đếm mã HOSE, HNXINDEX mã HNX, VN30 rổ `margin_symbols`, HNX30 rổ `hnx30_symbols` của
-  `config/paper.yaml` (rổ lúc soạn, chưa đối chiếu HNX). Trong phiên độ rộng vẫn là của phiên trước; chú thích dưới
+  phiên trong `cache/`): VNINDEX đếm mã HOSE, UPCOMINDEX mã UPCOM, VN30 rổ `margin_symbols`, VN100 rổ `vn100_symbols` của
+  `config/paper.yaml` (100 mã theo DNSE ngày 26/12/2026, cập nhật tay khi sàn đổi rổ). Chưa có số thì thẻ hiện `—`, không hiện 0. Trong phiên độ rộng vẫn là của phiên trước; chú thích dưới
   cụm thẻ ghi phiên đó.
 - **Giá trị giao dịch** là ước tính (`≈ … tỷ`): tổng đóng cửa × khối lượng các mã trong rổ, giá đã điều chỉnh nên có
   thể lệch số của sàn; DNSE không trả giá trị của chỉ số. Chỉ có khi phiên của bảng giá trùng phiên của đường điểm,
   còn lại `—`.
-- **Lọc nhanh:** bấm tên chỉ số đặt nhóm của Bảng giá: VNINDEX → HOSE, VN30 → VN30, HNX30 và HNXINDEX → HNX.
+- **Lọc nhanh:** bấm tên chỉ số đặt nhóm của Bảng giá: VNINDEX → HOSE, VN30 → VN30, VN100 → VN100, UPCOMINDEX → UPCOM.
 - Số theo `web/lib/format.ts`: điểm kiểu Việt Nam `1.653,90`, thay đổi `+24,22 (+1,49%)` (`fmtSignedDec2`, `fmtPct2`),
   khối lượng `579,2 tr CP`, giá trị `≈ 9.166,69 tỷ` (`fmtCompactVnd` chữ thường theo yêu cầu). Thẻ giữ chiều cao cố
   định khi đang tải và khi lỗi.
@@ -1158,7 +1157,7 @@ Người dùng chốt ngày 22/11/2026:
 | Cách khớp ở giai đoạn 1 | Tạm thời sau phiên theo nến 1 phút; khớp trong phiên chờ thỏa thuận dữ liệu với DNSE |
 | Vốn, phí, thuế, thanh khoản | 100.000.000 đồng (sửa ngày 22/11/2026, trước là 500.000.000 đồng); phí 0,15% mỗi chiều; thuế bán 0,1%; khớp tối đa 10% khối lượng mỗi phút |
 | Lô lẻ, lệnh điều kiện | Chưa làm |
-| Lệnh thị trường | Lúc đầu chưa làm. Ngày 25/12/2026 duyệt làm MTL cho HOSE, HNX; MOK, MAK, PLO của HNX chưa làm |
+| Lệnh thị trường | Lúc đầu chưa làm. Ngày 25/12/2026 duyệt làm MTL cho HOSE, HNX; MOK, MAK, PLO của HNX chưa làm (từ 28/12/2026 cổ phiếu HNX ở HOSE nên không cần nữa) |
 | Tiền bán | Tạm thời chờ T+2 như đặc tả, chưa cho mua ngay bằng tiền bán |
 | Phân quyền | Mọi người dùng, không phân gói |
 | Biểu đồ | TradingView Lightweight Charts; đổi sang Advanced Charts khi được cấp phép |

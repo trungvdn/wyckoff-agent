@@ -9,7 +9,7 @@ Mục tiêu: người dùng tự mở một giải nhỏ cho nhóm bạn (lớp 
 | Đề xuất ban đầu | Đánh giá | Đề xuất chỉnh |
 |---|---|---|
 | Hai thể thức: Lợi nhuận và Wyckoff & Kỷ luật | Giữ | Thể thức 2 đổi công thức điểm (mục [Mamola Score](#mamola-score)) |
-| Khớp lệnh realtime, HOSE, HNX, UPCoM, phí 0,15%, thuế 0,1%, "T+2.5" | Giữ, sửa chữ | Dùng nguyên bộ khớp của #85: lệnh LO, MTL khớp trong phiên khi bật `WYCKOFF_PAPER_LIVE`, ATO/ATC sau phiên; HNX, UPCoM chỉ các mã đủ thanh khoản có trong `cache/`. Ghi "T+2, cổ phiếu và tiền về 13:00" như `config/paper.yaml`, không ghi T+2.5 |
+| Khớp lệnh realtime, HOSE, UPCoM (HNX tới 23/12/2026), phí 0,15%, thuế 0,1%, "T+2.5" | Giữ, sửa chữ | Dùng nguyên bộ khớp của #85: lệnh LO, MTL khớp trong phiên khi bật `WYCKOFF_PAPER_LIVE`, ATO/ATC sau phiên; HNX, UPCoM chỉ các mã đủ thanh khoản có trong `cache/`. Ghi "T+2, cổ phiếu và tiền về 13:00" như `config/paper.yaml`, không ghi T+2.5 |
 | Phạt "gồng lỗ quá -10% không cắt lỗ" | Bỏ | Mâu thuẫn nguyên tắc "quyết định bán thuộc về người dùng" và kết quả #14 (cắt lỗ cố định chưa vượt giữ tiếp). Thay bằng tuân thủ **quy tắc bán do chính người chơi đặt** |
 | Thưởng điểm khi gắn lý do vào lệnh (20%) | Đổi | Chọn nhãn cho mọi lệnh là lấy đủ điểm, không đo gì. Lý do vào lệnh hiện là dữ liệu riêng, "không vào bảng giải" (`wyckoff/paper/reasons.py`). Chuyển thành huy hiệu, không vào điểm |
 | Phạt mua quá 30% vốn một mã | Giữ một cách | Chủ giải chọn: chặn cứng ở OMS (`max_symbol_weight`, #86 đã thiết kế, chưa làm) **hoặc** trừ điểm; không làm cả hai |

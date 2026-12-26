@@ -60,7 +60,7 @@ export function TrialShowcase({ capital }: { capital: number | null }) {
             </span>
           </div>
           <span className="flex items-center gap-1.5 text-xs text-muted">
-            <span className="size-1.5 rounded-full bg-pos" aria-hidden="true" />Giá HOSE · HNX · UPCoM, khớp theo nến phút thật sau phiên
+            <span className="size-1.5 rounded-full bg-pos" aria-hidden="true" />Giá HOSE · UPCoM, khớp theo nến phút thật sau phiên
           </span>
         </header>
 

@@ -64,8 +64,9 @@ VALUE_UNIT = 1e9        # `grossTradeAmount` tính bằng tỷ đồng (SHS 25/1
 # Thẻ chỉ số của Bảng giá: kênh `market_index` (tin `T: "mi"`, 5 giây một lần: điểm, tham chiếu, cao, thấp, tổng KL cổ
 # phiếu, tổng giá trị tỷ đồng, số mã tăng giảm của sàn) và nến phút đang hình thành `ohlc.1` (tin `T: "b"`,
 # `type: INDEX`). Thử 30/11/2026 10:38 (production): VNINDEX 1.647,6, tham chiếu 1.653,9, KL 142.902.388, giá trị
-# 2.959,92 tỷ; nến phút REST lúc đó vẫn chưa có nến nào của hôm nay. HNXINDEX gửi mã `HNX` như REST.
-INDEX_SYMBOLS = ("VNINDEX", "VN30", "HNX30", "HNX")
+# 2.959,92 tỷ; nến phút REST lúc đó vẫn chưa có nến nào của hôm nay. Từ 28/12/2026 VN100, UPCOM thay HNX30, HNX (ngừng
+# tính): tên như REST, DNSE nhận đăng ký mọi tên kênh nên phải xem trong phiên mới biết có tin; không có thì thẻ dùng REST.
+INDEX_SYMBOLS = ("VNINDEX", "VN30", "VN100", "UPCOM")
 INDEX_CHANNELS = tuple(f"market_index.{s}.json" for s in INDEX_SYMBOLS)
 INDEX_OHLC_CHANNEL = "ohlc.1.json"
 INDEX_LEASE_SECONDS = 90   # thẻ gọi lại 30 giây một lần: ba lần lỡ mới bỏ đăng ký

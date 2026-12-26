@@ -43,8 +43,9 @@ export interface RangeField extends FieldBase {
 }
 export interface SetField extends FieldBase {
   type: "set";
-  /** Rỗng với `sector`: lấy từ dữ liệu (ScanData.sectors) */
-  options: { id: string; label: string }[];
+  /** Rỗng với `sector`: lấy từ dữ liệu (ScanData.sectors). `retired`: không còn mã nào mang giá trị này, chỉ đọc được từ bộ
+   *  lọc và link cũ, không hiện để chọn mới */
+  options: { id: string; label: string; retired?: boolean }[];
 }
 export interface EventField extends FieldBase {
   type: "event";
@@ -105,7 +106,7 @@ export const FIELDS: Record<RangeId, RangeField> & Record<SetId, SetField> & Rec
   value20: { type: "range", group: "liquidity", label: "Giá trị giao dịch trung bình 20 phiên", short: "GTGD TB20", unit: "tỷ", hint: "Mỗi phiên trao tay bao nhiêu tiền", domain: [0.01, 1000], log: true },
   vol_ratio: { type: "range", group: "liquidity", label: "Khối lượng so với ngày thường", short: "KL so TB20", unit: "lần", hint: "Phiên cuối so với trung bình 20 phiên", domain: [0, 5] },
   turnover_pct: { type: "range", group: "liquidity", label: "GTGD trên vốn hóa", unit: "%", hint: "Mỗi phiên trao tay bao nhiêu phần trăm vốn hóa", domain: [0.001, 5], log: true },
-  exchange: { type: "set", group: "profile", label: "Sàn", hint: "HOSE, HNX, UPCOM", options: same(["HOSE", "HNX", "UPCOM"]) },
+  exchange: { type: "set", group: "profile", label: "Sàn", hint: "HOSE, UPCOM", options: [{ id: "HOSE", label: "HOSE" }, { id: "HNX", label: "HNX", retired: true }, { id: "UPCOM", label: "UPCOM" }] },
   sector: { type: "set", group: "profile", label: "Ngành", hint: "Cùng cách chia ngành với trang Thị trường", options: [] },
   cap: { type: "range", group: "profile", label: "Vốn hóa", unit: "tỷ", hint: "Cổ phiếu lưu hành nhân giá đóng cửa", domain: [50, 500_000], log: true },
   close: { type: "range", group: "profile", label: "Giá", unit: "nghìn đ", hint: "Giá đóng cửa đã điều chỉnh", domain: [1, 250], log: true },
@@ -130,6 +131,11 @@ export const EMPTY_FILTERS: Filters = { v: 2, conds: [] };
 export const isRange = (c: Cond): c is RangeCond => FIELDS[c.id].type === "range";
 export const isSet = (c: Cond): c is SetCond => FIELDS[c.id].type === "set";
 export const isEvent = (c: Cond): c is EventCond => c.id === "event";
+
+/** Bộ lọc lưu từ trước còn chọn sàn HNX: từ 28/12/2026 cổ phiếu niêm yết trên HNX giao dịch ở HOSE nên không còn mã nào khớp.
+ *  Bộ lọc giữ nguyên, giao diện giải thích và để người dùng tự đổi (`hnxToHose`). */
+export const hasHnx = (c: Cond): c is SetCond => c.id === "exchange" && c.in.includes("HNX");
+export const hnxToHose = (c: SetCond): SetCond => ({ ...c, in: [...new Set(c.in.map((x) => (x === "HNX" ? "HOSE" : x)))] });
 
 export function newCond(id: CondId): Cond {
   const type = FIELDS[id].type;

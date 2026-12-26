@@ -31,8 +31,8 @@ type BoardTab = PaperBoardGroup | "watch";
 
 const GROUPS: { id: BoardTab; label: string }[] = [
   { id: "vn30", label: "VN30" },
+  { id: "vn100", label: "VN100" },
   { id: "hose", label: "HOSE" },
-  { id: "hnx", label: "HNX" },
   { id: "upcom", label: "UPCOM" },
   { id: "watch", label: "Theo dõi" },
 ];
@@ -56,10 +56,15 @@ export function inBoardSession(asOf: string | null | undefined): boolean {
   return day >= 1 && day <= 5 && minute >= 9 * 60 && minute < 15 * 60 + 5;
 }
 
-/** Giải thích vì sao HNX, UPCOM không đủ mọi mã niêm yết (ngưỡng do server trả, scripts/sync_liquid.py). */
-function liquidityNote(d: PaperBoard): ReactNode {
+/** Giải thích vì sao UPCOM không đủ mọi mã niêm yết (ngưỡng do server trả, scripts/sync_liquid.py); ở HOSE thì nói rõ cổ
+ *  phiếu HNX cũ nằm đâu và vì sao có mã không thấy. */
+function liquidityNote(d: PaperBoard, group: BoardTab): ReactNode {
   const l = d.liquidity;
   if (!l) return null;
+  if (group === "hose") {
+    return <>Từ 28/12/2026 cổ phiếu sàn HNX chuyển sang giao dịch trên HOSE nên nằm trong nhóm này. Trong số đó bảng chỉ có các mã đủ
+      thanh khoản: trung vị giá trị khớp {fmtInt(l.sessions)} phiên từ {fmtDec1(l.min_value_bn)} tỷ đồng mỗi phiên.</>;
+  }
   return <>Bảng chỉ có các mã đủ thanh khoản: trung vị giá trị khớp {fmtInt(l.sessions)} phiên gần nhất từ {fmtDec1(l.min_value_bn)} tỷ
     đồng mỗi phiên. Mã thưa giao dịch (nhất là UPCOM) không có trong bảng nên không đặt lệnh giả lập được; danh sách xét lại định kỳ.</>;
 }
@@ -69,7 +74,7 @@ function emptyText(group: BoardTab, query: string, listId?: string | null): stri
   if (group === "list") return listId === "held" ? "Tài khoản chưa nắm giữ cổ phiếu nào." : "Danh mục chưa có mã nào.";
   if (group === "watch") return "Chưa theo dõi mã nào. Bấm ngôi sao cạnh mã ở bất kỳ nhóm nào để thêm vào đây.";
   if (group === "held") return "Tài khoản chưa nắm giữ cổ phiếu nào.";
-  if (group === "hnx" || group === "upcom") return "Chưa có mã nào đủ thanh khoản của sàn này.";
+  if (group === "upcom") return "Chưa có mã nào đủ thanh khoản của sàn này.";
   return "Chưa có dữ liệu giá.";
 }
 
@@ -336,7 +341,9 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
                 có cho rổ VN30 và các mã đang được giữ trong tài khoản giả lập, là ảnh chụp lúc đóng cửa phiên; ô &ldquo;-&rdquo; là
                 chưa có số liệu. So TB20 là Tổng KL so với trung bình 20 phiên trước. Trong phiên, mã ghi ngày cạnh tên là mã chưa có giá hôm nay: số của phiên đó, không tính vào các bộ lọc nhanh. Chỉ để tham khảo khi đặt lệnh giả lập, không phải khuyến nghị.
               </HelpTip>
-            {d.liquidity?.groups.includes(fetchGroup) && <HelpTip term="Mã đủ thanh khoản" icon>{liquidityNote(d)}</HelpTip>}
+            {d.liquidity && (group === "hose" || d.liquidity.groups.includes(fetchGroup)) && (
+              <HelpTip term={group === "hose" ? "Cổ phiếu từ HNX" : "Mã đủ thanh khoản"} icon float>{liquidityNote(d, group)}</HelpTip>
+            )}
             <div className="ml-auto flex items-center gap-2 max-sm:w-full [&>button]:shrink-0">
               <div data-board-search="" className="min-w-0 max-sm:flex-1">
                 <SearchInput label="Tìm mã hoặc tên công ty" placeholder={phone ? "Tìm mã, tên công ty" : "Tìm mã, công ty (phím /)"} value={query} onChange={setQuery} className="sm:w-56" />

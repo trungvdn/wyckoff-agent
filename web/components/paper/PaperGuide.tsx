@@ -107,7 +107,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
       </>
     ),
     steps: [
-      { title: "Chọn mã ở Bảng giá", body: "Tab Bảng giá có giá các mã theo nhóm VN30, HOSE, HNX, UPCOM. Bấm một dòng để đưa mã đó sang form đặt lệnh." },
+      { title: "Chọn mã ở Bảng giá", body: "Tab Bảng giá có giá các mã theo nhóm VN30, VN100, HOSE, UPCOM. Bấm một dòng để đưa mã đó sang form đặt lệnh." },
       { title: "Đặt lệnh đầu tiên", body: "Tab Đặt lệnh (mở bằng menu Đầu tư giả lập trên thanh menu): chọn Mua, nhập giá và khối lượng (bội số của 100), bấm Đặt lệnh, xem lại rồi xác nhận." },
       { title: "Theo dõi lệnh", body: "Tab Sổ lệnh liệt kê lệnh đang chờ, đã khớp, đã hủy. Lệnh LO đang chờ có nút Sửa và Hủy." },
       { title: "Xem kết quả", body: "Tab Tài sản vẽ tổng tài sản theo phiên so với VN-Index; tab Lịch sử ghi các lần chốt và lãi lỗ đã chốt. Sổ lệnh và Lịch sử tải được CSV để mở bằng Excel." },
@@ -138,7 +138,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
     icon: ArrowLeftRight,
     intro: "Lệnh giả lập đi qua cùng các kiểm tra như sàn thật, rồi khớp theo giá khớp thật của thị trường từ lúc bạn đặt.",
     steps: [
-      { title: "Chọn loại lệnh", body: "LO (giới hạn) dùng mọi sàn. MTL (lệnh thị trường, trước gọi là MP) có ở HOSE và HNX, chỉ nhận trong đợt khớp lệnh liên tục tới 14:30, trừ nghỉ trưa. ATO chỉ có ở HOSE, ATC ở HOSE và HNX; UPCOM chỉ có LO." },
+      { title: "Chọn loại lệnh", body: "LO (giới hạn) dùng mọi sàn. MTL (lệnh thị trường, trước gọi là MP) chỉ có ở HOSE, chỉ nhận trong đợt khớp lệnh liên tục tới 14:30, trừ nghỉ trưa. ATO, ATC cũng chỉ có ở HOSE; UPCOM chỉ có LO." },
       {
         title: "Nhập giá đúng bước giá",
         body: "Giá nhập theo nghìn đồng và phải đúng bước giá của sàn. Giá sai bước hoặc ngoài trần sàn thì form báo ngay trên nút Đặt lệnh.",

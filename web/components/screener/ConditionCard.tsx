@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 import {
-  EVENT_MAX, FIELDS, hasEvent, isActive, isEvent, isRange, isSet, numValue, parseNumber, setValue,
+  EVENT_MAX, FIELDS, hasEvent, hasHnx, hnxToHose, isActive, isEvent, isRange, isSet, numValue, parseNumber, setValue,
   type Cond, type EventCond, type FilterContext, type FunnelStep, type SetCond,
 } from "@/lib/screener";
 import { fieldLabel, type TextContext } from "@/lib/screenerText";
@@ -31,10 +31,23 @@ function Option({ on, count, dot, onClick, children }: { on: boolean; count: num
   );
 }
 
+/** Bộ lọc cũ còn chọn sàn HNX: nói vì sao không có mã nào và cho đổi bằng một lần bấm. */
+function HnxNote({ cond, onEdit }: { cond: SetCond; onEdit: EditCond }) {
+  return (
+    <p className="mt-2 mb-0 text-xs leading-relaxed text-fg-2">
+      Từ 28/12/2026 cổ phiếu HNX chuyển sang HOSE nên HNX không còn mã nào.{" "}
+      <button type="button" onClick={() => onEdit(hnxToHose(cond))}
+        className="cursor-pointer rounded font-medium text-attn underline underline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-attn max-wide:-my-2.5 max-wide:inline-flex max-wide:min-h-10 max-wide:items-center">
+        {cond.in.includes("HOSE") ? "Bỏ HNX" : "Đổi sang HOSE"}
+      </button>
+    </p>
+  );
+}
+
 function SetBody({ cond, rows, onEdit }: { cond: SetCond; rows: ScanRow[]; onEdit: EditCond }) {
   return (
     <div className="mt-1.5 flex flex-wrap gap-1.5">
-      {FIELDS[cond.id].options.map((o) => (
+      {FIELDS[cond.id].options.filter((o) => !o.retired || cond.in.includes(o.id)).map((o) => (
         <Option key={o.id} on={cond.in.includes(o.id)} count={rows.filter((r) => setValue(r, cond.id) === o.id).length}
           dot={cond.id === "stage_group" ? STAGE_DOT[o.id as keyof typeof STAGE_DOT] : undefined} onClick={() => onEdit({ ...cond, in: flip(cond.in, o.id) })}>
           {o.label}
@@ -156,6 +169,7 @@ export function ConditionCard({ step, total, ctx, text, held, onEdit, onRemove }
         : isEvent(cond) ? <EventBody cond={cond} rows={input} onEdit={onEdit} />
           : isSet(cond) ? (cond.id === "sector" ? <SectorBody cond={cond} rows={input} sectors={text.sectors} onEdit={onEdit} /> : <SetBody cond={cond} rows={input} onEdit={onEdit} />)
             : <FlagNote cond={cond} ctx={ctx} held={held} />}
+      {hasHnx(cond) && <HnxNote cond={cond} onEdit={onEdit} />}
       <FlowBar total={total} input={input.length} output={output.length} />
       <div className="mt-1 flex justify-between text-xs text-muted tabular-nums">
         <span>còn <b className="font-semibold text-fg">{fmtInt(output.length)}</b> mã</span>

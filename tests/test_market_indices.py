@@ -62,7 +62,7 @@ def test_dem_trong_phien_va_giu_sau_phien():
     src = Source()
     idx = IndexIntraday(src.minutes, src.ref)
     day, data = idx.series(LIVE)
-    assert day == DAY and len(src.calls) == 4 and {s for s, _ in src.calls} == {"VNINDEX", "VN30", "HNX30", "HNX"}
+    assert day == DAY and len(src.calls) == 4 and {s for s, _ in src.calls} == {"VNINDEX", "VN30", "VN100", "UPCOM"}
     idx.series(LIVE + timedelta(seconds=30))
     assert len(src.calls) == 4                                   # còn trong TTL
     idx.series(LIVE + timedelta(seconds=90))
@@ -91,7 +91,7 @@ def test_hom_nay_chua_co_nen_thi_lui_phien():
 
 
 def test_lui_rieng_tung_chi_so_roi_tu_ve_hom_nay(tmp_path):
-    """09:20: HNX đã có nến, VNINDEX chưa (HOSE từ 09:15, DNSE trễ): VNINDEX vẽ phiên trước kèm cờ, số và KL của phiên đó,
+    """09:20: UPCoM đã có nến, VNINDEX chưa (HOSE từ 09:15, DNSE trễ): VNINDEX vẽ phiên trước kèm cờ, số và KL của phiên đó,
     giá trị ước tính có vì bảng giá cũng là phiên trước; nến hôm nay về thì tự chuyển, phiên trước gọi DNSE một lần."""
     seed(tmp_path)
     from wyckoff.paper.board import board
@@ -100,14 +100,14 @@ def test_lui_rieng_tung_chi_so_roi_tu_ve_hom_nay(tmp_path):
     src = Source({prev: [bar(prev, 14, 40, 1630.0, 700), bar(prev, 14, 45, 1645.0, 300)]})
     src.days[DAY] = []
 
-    class Hnx(Source):
+    class Upcom(Source):
         def minutes(self, sym: str, day: date) -> list[MinuteBar]:
             src.calls.append((sym, day))
-            if sym in ("HNX", "HNX30") and day == DAY:
-                return [bar(DAY, 9, 1, 228.7)]
+            if sym == "UPCOM" and day == DAY:
+                return [bar(DAY, 9, 1, 119.7)]
             return list(src.days.get(day, []))
 
-    idx = IndexIntraday(Hnx().minutes, src.ref)
+    idx = IndexIntraday(Upcom().minutes, src.ref)
     early = datetime.combine(DAY, time(9, 20), TZ)
     b = {**b, "session_day": prev.isoformat(), "rows": [{**r, "session": prev.isoformat()} for r in b["rows"]]}
     out = indices_view(idx, b, {}, early)
@@ -116,7 +116,7 @@ def test_lui_rieng_tung_chi_so_roi_tu_ve_hom_nay(tmp_path):
     assert out["session_day"] == DAY.isoformat() and out["session_status"] == "live"
     assert vn["previous_session"] and vn["points_day"] == prev.isoformat() and vn["current_index"] == 1645.0
     assert vn["total_volume"] == 1000 and vn["total_value"] is not None
-    assert not cards["HNXINDEX"]["previous_session"] and cards["HNXINDEX"]["points_day"] == DAY.isoformat()
+    assert not cards["UPCOMINDEX"]["previous_session"] and cards["UPCOMINDEX"]["points_day"] == DAY.isoformat()
     before = sum(1 for s, d in src.calls if d == prev)
     src.days[DAY] = [bar(DAY, 9, 15, 1660.0)]
     vn = indices_view(idx, b, {}, early + timedelta(minutes=2))["indices"][0]
@@ -127,18 +127,19 @@ def test_lui_rieng_tung_chi_so_roi_tu_ve_hom_nay(tmp_path):
 def test_view_so_va_do_rong_theo_ro(tmp_path):
     seed(tmp_path)
     from wyckoff.paper.board import board
-    b = board(tmp_path, ["HPG", "PVS", "OLD"], {"HPG": "HOSE", "PVS": "HNX", "OLD": "HOSE"})
+    b = board(tmp_path, ["HPG", "PVS", "OLD"], {"HPG": "HOSE", "PVS": "UPCOM", "OLD": "HOSE"})
     src = Source()
-    out = indices_view(IndexIntraday(src.minutes, src.ref), b, {"vn30": ["HPG"], "hnx30": ["PVS"]}, AFTER)
+    out = indices_view(IndexIntraday(src.minutes, src.ref), b, {"vn30": ["HPG"], "vn100": ["HPG", "OLD"]}, AFTER)
     items = {x["id"]: x for x in out["indices"]}
-    assert out["session_status"] == "closed" and [x["id"] for x in out["indices"]] == ["VNINDEX", "VN30", "HNX30",
-                                                                                        "HNXINDEX"]
+    assert out["session_status"] == "closed" and [x["id"] for x in out["indices"]] == ["VNINDEX", "VN30", "VN100",
+                                                                                        "UPCOMINDEX"]
     vn = items["VNINDEX"]
     assert (vn["ref_index"], vn["current_index"], vn["change"], vn["change_pct"]) == (1640.0, 1648.0, 8.0, 0.49)
     assert vn["total_volume"] == 1500 and [p["t"] for p in vn["points"]] == ["09:15", "09:20"]
     assert vn["breadth"]["ceilings"] == 1 and vn["breadth"]["advances"] == 1          # OLD phiên cũ không đếm
     assert vn["total_value"] == round(28.85 * 1000 * 14_858_100)
-    assert items["HNX30"]["breadth"]["declines"] == 1 and items["HNXINDEX"]["group"] == "hnx"
+    assert items["VN100"]["breadth"]["ceilings"] == 1 and items["VN100"]["group"] == "vn100"
+    assert items["UPCOMINDEX"]["breadth"]["declines"] == 1 and items["UPCOMINDEX"]["group"] == "upcom"
     assert items["VN30"]["group"] == "vn30" and items["VNINDEX"]["group"] == "hose"
     mon = date(2026, 11, 30)
     src.days[mon] = [bar(mon, 9, 15, 1660.0)]
@@ -227,19 +228,19 @@ def test_view_nen_ngay_theo_chi_so():
 
 def test_chua_co_diem_van_tra_tham_chieu():
     """HOSE khớp liên tục từ 09:15 và nến phút chỉ số DNSE về trễ: VNINDEX chưa có điểm nhưng vẫn có tham chiếu để thẻ
-    hiện điểm phiên trước và nét đứt, các chỉ số HNX đã có điểm thì phiên không lùi."""
+    hiện điểm phiên trước và nét đứt, UPCoM đã có điểm thì phiên không lùi."""
     early = datetime.combine(DAY, time(9, 20), TZ)
 
-    class Hnx(Source):
+    class Upcom(Source):
         def minutes(self, sym: str, day: date) -> list[MinuteBar]:
-            return [bar(DAY, 9, 1, 228.7)] if sym in ("HNX", "HNX30") else []
+            return [bar(DAY, 9, 1, 119.7)] if sym == "UPCOM" else []
 
-    out = indices_view(IndexIntraday(Hnx().minutes, Hnx().ref), {"rows": [], "session_day": None}, {}, early)
+    out = indices_view(IndexIntraday(Upcom().minutes, Upcom().ref), {"rows": [], "session_day": None}, {}, early)
     cards = {c["id"]: c for c in out["indices"]}
     assert out["session_day"] == DAY.isoformat() and out["session_status"] == "live"
     vn = cards["VNINDEX"]
     assert vn["points"] == [] and vn["current_index"] is None and vn["ref_index"] == 1640.0 and not vn["stale"]
-    assert cards["HNXINDEX"]["current_index"] == 228.7
+    assert cards["UPCOMINDEX"]["current_index"] == 119.7
 
 
 # --- V4.2: biên độ thật của phiên tách khỏi đường đóng cửa 5 phút -------------------------------------------------

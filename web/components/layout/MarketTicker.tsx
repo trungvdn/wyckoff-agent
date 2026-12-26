@@ -1,6 +1,6 @@
 "use client";
 
-// Dải chỉ số trên cùng (menu ngang kiểu IBKR, 05/12/2026): VNINDEX, VN30, HNX30, HNXINDEX với điểm, thay đổi và %, bên
+// Dải chỉ số trên cùng (menu ngang kiểu IBKR, 05/12/2026): VNINDEX, VN30, VN100, UPCOMINDEX với điểm, thay đổi và %, bên
 // phải là trạng thái phiên. Dùng chung API và bộ nhớ đệm với thẻ chỉ số của Bảng giá (`/api/market/indices-intraday`,
 // lib/marketIntradayCache.ts) nên đổi trang không gọi lại ngay; yêu cầu gộp chung với trang VN-Index (`fetchMarketIndices`)
 // nên hai nơi luôn cùng một bản số. Trong phiên tự tải lại 30 giây một lần. Chấm trạng thái chỉ xanh khi số liệu đang tươi

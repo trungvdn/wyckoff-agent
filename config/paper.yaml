@@ -15,7 +15,10 @@ tape_symbols: [ACB, BCM, BID, BVH, CTG, FPT, GAS, GVR, HDB, HPG, LPB, MBB, MSN, 
 # Bảng giá (docs/paper-trading.md#bảng-giá): nghe thêm 3 bước giá và nước ngoài cả phiên cho tape_symbols và mã
 # đang giữ, lưu ảnh chụp cuối phiên để mọi người dùng thấy sau khi đóng cửa.
 board_depth: true
-# Thẻ chỉ số trên Bảng giá: rổ HNX30 để đếm độ rộng thị trường của thẻ HNX30. Rổ lúc soạn (28/11/2026, theo hiểu
-# biết, chưa đối chiếu HNX): sửa khi rổ đổi.
-hnx30_symbols: [BVS, CAP, CEO, DHT, DTD, DVM, DXP, HUT, IDC, IDV, L14, L18, LAS, LHC, MBS,
-                NTP, NVB, PLC, PSI, PVB, PVC, PVI, PVS, SHS, SLS, TIG, TMB, TNG, VC3, VCS]
+# Bảng giá: rổ VN100 cho nhóm VN100 và độ rộng thị trường của thẻ VN100. Lấy từ trường `indexName` của DNSE
+# /instruments ngày 26/12/2026: sửa khi rổ đổi (HOSE xét lại vào tháng 1 và tháng 7).
+vn100_symbols: [ACB, ANV, BAF, BCM, BID, BMP, BSI, BSR, BVH, BWE, CII, CMG, CTD, CTG, CTR, CTS, DBC, DCM, DGW, DIG, DPM,
+                DSE, DXG, EIB, EVF, FPT, FRT, FTS, GAS, GEE, GEX, GMD, GVR, HAG, HCM, HDB, HDG, HHV, HPG, HSG, HT1, KBC,
+                KDC, KDH, KOS, LPB, MBB, MCH, MSB, MSN, MWG, NAB, NKG, NLG, NT2, NVL, OCB, PAN, PC1, PDR, PHR, PLX, PNJ,
+                POW, PVD, PVT, REE, SAB, SBT, SHB, SIP, SJS, SSB, SSI, STB, TAL, TCB, TCH, TCX, TPB, VCB, VCG, VCI, VCK,
+                VGC, VHC, VHM, VIB, VIC, VIX, VJC, VND, VNM, VPB, VPI, VPL, VPX, VRE, VSC, VTP]

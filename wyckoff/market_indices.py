@@ -1,7 +1,8 @@
-"""Thẻ 4 chỉ số trên tab Bảng giá của Đầu tư giả lập (#85, docs/paper-trading.md#thẻ-chỉ-số): VNINDEX, VN30, HNX30,
-HNXINDEX, mỗi thẻ có đường điểm trong phiên, cột khối lượng, điểm tham chiếu và độ rộng thị trường.
+"""Thẻ 4 chỉ số trên tab Bảng giá của Đầu tư giả lập (#85, docs/paper-trading.md#thẻ-chỉ-số): VNINDEX, VN30, VN100,
+UPCOMINDEX, mỗi thẻ có đường điểm trong phiên, cột khối lượng, điểm tham chiếu và độ rộng thị trường. HNX30, HNXINDEX
+ngừng tính từ 28/12/2026 (cổ phiếu HNX chuyển sang HOSE), thay bằng VN100, UPCOMINDEX.
 
-- Đường điểm và khối lượng: nến 1 phút DNSE `/price/ohlc` (`type=INDEX`; HNXINDEX gửi mã `HNX`), gộp thành nến
+- Đường điểm và khối lượng: nến 1 phút DNSE `/price/ohlc` (`type=INDEX`; UPCOMINDEX gửi mã `UPCOM`), gộp thành nến
   `BUCKET_MIN` phút. Khối lượng chỉ số của DNSE khoảng 0,92–0,93 lần số trong `cache/` (docs/data-source.md).
 - Điểm tham chiếu: đóng cửa phiên trước, từ nến ngày DNSE.
 - Độ rộng (tăng, trần, đứng, giảm, sàn) và giá trị giao dịch ước tính: đếm trên dòng của tab Bảng giá (`board()`, giá
@@ -39,14 +40,14 @@ class IndexSpec:
     id: str          # tên hiển thị, khóa trong JSON
     dnse: str        # mã gửi DNSE
     group: str       # nhóm lọc của Bảng giá khi bấm tên chỉ số
-    basket: str      # rổ đếm độ rộng: sàn (HOSE, HNX) hoặc danh sách (vn30, hnx30)
+    basket: str      # rổ đếm độ rộng: sàn (HOSE, UPCOM) hoặc danh sách (vn30, vn100)
 
 
 INDICES = (
     IndexSpec("VNINDEX", "VNINDEX", "hose", "HOSE"),
     IndexSpec("VN30", "VN30", "vn30", "vn30"),
-    IndexSpec("HNX30", "HNX30", "hnx", "hnx30"),
-    IndexSpec("HNXINDEX", "HNX", "hnx", "HNX"),
+    IndexSpec("VN100", "VN100", "vn100", "vn100"),
+    IndexSpec("UPCOMINDEX", "UPCOM", "upcom", "UPCOM"),
 )
 
 MinuteFetch = Callable[[str, date], list[MinuteBar]]
@@ -311,7 +312,7 @@ def _point(p: Mapping[str, Any]) -> dict[str, Any]:
 def indices_view(intraday: IndexIntraday, board: Mapping[str, Any], baskets: Mapping[str, Iterable[str]],
                  now: datetime, live_source: LiveSource | None = None) -> dict[str, Any]:
     """JSON cho `/api/market/indices-intraday`. `board`: kết quả `board()` (giá cuối phiên trong cache/); `baskets`: rổ
-    theo tên (`vn30`, `hnx30`). `live_source(mã DNSE, ngày)`: ảnh chụp kênh `market_index` và nến phút `ohlc.1` của
+    theo tên (`vn30`, `vn100`). `live_source(mã DNSE, ngày)`: ảnh chụp kênh `market_index` và nến phút `ohlc.1` của
     luồng WebSocket DNSE (`RealtimeHub.index_live`); có số của hôm nay thì điểm, +/-, Tổng KL, giá trị (số thật của
     sàn) và độ rộng (của cả rổ, trong phiên) lấy từ luồng, đường điểm là REST nối thêm nến của luồng."""
     day, data = intraday.series(now)

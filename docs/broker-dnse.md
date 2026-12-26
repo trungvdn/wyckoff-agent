@@ -288,7 +288,7 @@ nhật ký chứng minh khi DNSE hỏi:
 3. **Hai lớp:** bắt buộc cho admin trước khi bật realtime trên Azure (#78).
 4. **Kết nối theo yêu cầu:** server chỉ mở WebSocket tới DNSE khi có phiên admin đang xem, đóng khi không còn ai xem.
 5. **Không lưu, không chia sẻ:** nến realtime không ghi vào `cache/`, database, không vào trình quét, cảnh báo hay trang
-   nào khác. Ngoại lệ do người dùng chọn ngày 30/11/2026: 4 chỉ số (VNINDEX, VN30, HNX30, HNX) trên thẻ chỉ số của Bảng
+   nào khác. Ngoại lệ do người dùng chọn ngày 30/11/2026: 4 chỉ số (VNINDEX, VN30, VN100, UPCOM; tới 27/12/2026 là HNX30, HNX thay cho hai mã sau) trên thẻ chỉ số của Bảng
    giá và trang Hôm nay hiện cho **mọi người dùng**, kể cả người chơi thử ([Chỉ số realtime](#chỉ-số-realtime)); người
    dùng tự xác nhận điều khoản khóa market data của DNSE cho phép hiển thị lại. Nến cổ phiếu, Bước giá: admin và thành
    viên kích hoạt bằng mã mời (#98).
@@ -404,13 +404,16 @@ Azure: Key Vault, compose, Access, sau #78.
 
 Thẻ chỉ số ở Bảng giá (docs/paper-trading.md#thẻ-chỉ-số) dùng hai kênh của cùng kết nối `RealtimeHub` (30/11/2026):
 
-- `market_index.{VNINDEX|VN30|HNX30|HNX}.json`, `symbols: []`: tin `T: "mi"` mỗi 5 giây. `valueIndexes` điểm,
+- `market_index.{VNINDEX|VN30|VN100|UPCOM}.json`, `symbols: []`: tin `T: "mi"` mỗi 5 giây. `valueIndexes` điểm,
   `priorValueIndexes` tham chiếu, `highestValueIndexes` / `lowestValueIndexes` cao, thấp, `totalVolumeTraded` KL cổ
   phiếu (= khớp lệnh `contauctAccTrdVol` + thỏa thuận `blkTrdAccTrdVol`), `grossTradeAmount` giá trị **tỷ đồng**,
   `fluctuationUp/Down/SteadinessIssueCount` số mã tăng, giảm, đứng, `fluctuationUpper/LowerLimitIssueCount` trần, sàn
   (VN30 không gửi hai trường này), giờ ở `transactTime` `{Seconds, Nanos}`.
 - `ohlc.1.json` với 4 mã chỉ số: tin `T: "b"`, `resolution: "1"`, `type: "INDEX"`, nến phút đang hình thành (`time` đầu
   phút, `volume` KL trong phút tới lúc gửi), khoảng 1 tin mỗi giây; chỉ có phút hiện tại, không có phút đã qua.
+
+VN100, UPCOM thay HNX30, HNX từ 28/12/2026. Thử thứ Bảy 26/12/2026: đăng ký được cả hai, nhưng DNSE cũng báo đăng ký được với
+tên mã không có thật, nên chỉ biết chắc có tin khi xem trong phiên. Không có tin thì thẻ dùng nến phút REST (REST có đủ hai mã).
 
 Thử ngày 30/11/2026 10:38 bằng khóa production (40 giây, 47 tin): VNINDEX 1.647,6, tham chiếu 1.653,9, KL 142.902.388,
 giá trị 2.959,92 tỷ, 116 tăng, 146 giảm, 59 đứng; nến phút REST `/price/ohlc` lúc đó chưa có nến nào của hôm nay.

@@ -70,6 +70,8 @@ paths:
 - Biên độ so với giá tham chiếu một nguồn: `BANDS_PCT` (HOSE 7%, HNX 10%, UPCoM 15%; `wyckoff/paper/rules.py`, cùng
   `BANDS` của `wyckoff/realtime.py`). Trần làm tròn **xuống**, sàn làm tròn **lên** theo bước giá của chính mức đó
   (`price_band`).
+- Cổ phiếu HNX giao dịch ở HOSE từ 28/12/2026: quy tắc HNX chỉ còn cho phiên trước đó. Trần, sàn của một phiên cũ tính theo
+  sàn của phiên đó (`SymbolInfo.exchange_on(ngày)`), không theo sàn hiện tại (`docs/data-source.md#hnx-chuyển-sang-hose`).
 - Lô chẵn 100 cổ phiếu (`LOT`); khối lượng không phải bội số 100 thì từ chối, lô lẻ chưa hỗ trợ. Gợi ý khối lượng tối
   đa thì làm tròn xuống (`round_lot`).
 - Loại lệnh theo sàn (`kind_supported`): LO, MTL, ATO, ATC; lệnh không có giá (MTL, ATO, ATC) tính phong tỏa theo giá trần.

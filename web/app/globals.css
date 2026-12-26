@@ -138,7 +138,7 @@
   --color-toggle-thumb: #FFFFFF;  /* nút tròn của nút gạt, trắng ở mọi bộ màu */
   /* Màu nhận diện nhóm ở cột Danh mục của tab Đặt lệnh (PaperWatchPanel): nút nhóm đang chọn, vạch đầu danh sách */
   --color-list-vn30: #2DD4BF;    /* VN30 */
-  --color-list-hnx30: #60A5FA;   /* HNX30 */
+  --color-list-vn100: #60A5FA;   /* VN100 */
   --color-list-watch: #F59E0B;   /* Theo dõi */
   --color-list-held: #A78BFA;    /* Nắm giữ */
   --color-list-own: #94A3B8;     /* danh mục người dùng tự tạo */
@@ -967,7 +967,7 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-toggle-off: #CBD5E1;
     --color-toggle-thumb: #FFFFFF;
     --color-list-vn30: #0F766E;
-    --color-list-hnx30: #2563EB;
+    --color-list-vn100: #2563EB;
     --color-list-watch: #B45309;
     --color-list-held: #7C3AED;
     --color-list-own: #475569;

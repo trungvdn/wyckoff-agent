@@ -4,8 +4,8 @@ theo ngành, độ rộng lịch sử, sức khỏe thị trường và câu tó
 Nguồn duy nhất là nến ngày trong `cache/` (giá đã điều chỉnh, nghìn đồng), cùng nguồn với tab Bảng giá, nên mọi số là của
 **phiên đã đóng** mới nhất trong cache (`session_day`), không phải số trong phiên. Không gọi mạng, không có dữ liệu người dùng.
 
-- Phạm vi: HOSE, VN30 (rổ `margin_symbols` của config/paper.yaml), HNX, UPCOM (hai sàn sau chỉ có mã đủ thanh khoản được
-  đồng bộ, `scripts/sync_liquid.py`). Mỗi mã thuộc đúng một sàn theo `config/symbols.csv` nên không đếm trùng; VN30 là tập
+- Phạm vi: HOSE, VN30 (rổ `margin_symbols` của config/paper.yaml), UPCOM (UPCOM và mã HNX chuyển sang HOSE từ 28/12/2026
+  chỉ có mã đủ thanh khoản được đồng bộ, `scripts/sync_liquid.py`). Mỗi mã thuộc đúng một sàn theo `config/symbols.csv` nên không đếm trùng; VN30 là tập
   con của HOSE.
 - Trạng thái giá phiên: trần, tăng, tham chiếu, giảm, sàn so với đóng cửa phiên liền trước; trần, sàn theo biên độ và
   bước giá của sàn (`price_band`). Giá đã điều chỉnh nên ngày không hưởng quyền có thể lệch nhẹ với bảng điện.
@@ -56,7 +56,7 @@ MIN_COVERAGE = 0.8      # phiên mới nhất cần ít nhất 80% số mã củ
 DIST_LOOKBACK = 25              # phiên phân phối: cửa sổ đếm
 DIST_DROP_PCT = 0.2             # phiên phân phối: mức giảm tối thiểu, %
 TOP_CONTRIB = 10
-SCOPES = ("HOSE", "VN30", "HNX", "UPCOM")
+SCOPES = ("HOSE", "VN30", "UPCOM")
 STATES = ("ceiling", "up", "unchanged", "down", "floor")
 EPS = 1e-9
 

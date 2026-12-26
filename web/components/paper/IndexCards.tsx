@@ -1,6 +1,6 @@
 "use client";
 
-// Dải 4 chỉ số trên tab Bảng giá (#85, docs/paper-trading.md#thẻ-chỉ-số): VNINDEX, VN30, HNX30, HNXINDEX từ
+// Dải 4 chỉ số trên tab Bảng giá (#85, docs/paper-trading.md#thẻ-chỉ-số): VNINDEX, VN30, VN100, UPCOMINDEX từ
 // /api/market/indices-intraday (wyckoff/market_indices.py). Mỗi ô: điểm và thay đổi, đường điểm 09:00–15:00 (bỏ giờ nghỉ
 // trưa) bằng SVG với nét đứt tại tham chiếu và cột khối lượng, hàng dưới là độ rộng (thanh trần, tăng, đứng, giảm, sàn),
 // giá trị, trạng thái phiên và công tắc Phút | Ngày (nến ngày 60 phiên từ `/api/market/indices-daily`). Bấm tên chỉ số
@@ -32,7 +32,7 @@ const CELL = "flex w-[336px] shrink-0 snap-start flex-col gap-1.5 border-l borde
 const NBSP = String.fromCharCode(160);
 // Khung biểu đồ của từng thẻ, chọn bằng công tắc Phút | Ngày (mặc định Phút)
 type ChartMode = "minute" | "day";
-const IDS: MarketIndexCard["id"][] = ["VNINDEX", "VN30", "HNX30", "HNXINDEX"];
+const IDS: MarketIndexCard["id"][] = ["VNINDEX", "VN30", "VN100", "UPCOMINDEX"];
 
 // Trục giờ: 09:00–11:30 (150 phút) nối thẳng 13:00–15:00 (120 phút), tổng 270 đơn vị
 export const MORNING = 150;
@@ -183,6 +183,7 @@ function IndexCard({ card, bucket, active, onPick, mode, onMode, candles, dailyF
     ? `${card.id}${prev ? ` phiên trước ${fmtDate(card.points_day)}` : ""} ${fmtPrice(card.current_index)} điểm, ${fmtSignedDec2(card.change)} (${fmtPct2(card.change_pct)}) so với tham chiếu ${fmtPrice(card.ref_index)}`
     : atRef ? `${card.id}: chưa có điểm trong phiên, tham chiếu ${fmtPrice(card.ref_index)} điểm`
       : `${card.id}: chưa có dữ liệu trong phiên`;
+  const counted = card.breadth_session != null;   // chưa có số mã tăng giảm (luồng mới có nến phút): hiện "—", không hiện 0
   const span = { advances: b.advances - b.ceilings, declines: b.declines - b.floors };   // số tăng, giảm đã gồm trần, sàn
   return (
     <article aria-label={card.id} className={cx(CELL, active && "shadow-[inset_0_2px_0_var(--color-attn)]")}>
@@ -190,7 +191,7 @@ function IndexCard({ card, bucket, active, onPick, mode, onMode, candles, dailyF
         <div className="flex w-[148px] shrink-0 flex-col font-mono tabular-nums">
           <div className="flex items-baseline justify-between gap-2">
           <button type="button" onClick={() => onPick(card.group)} aria-pressed={active}
-            title={`Lọc bảng giá theo ${card.group === "vn30" ? "rổ VN30" : `sàn ${card.group.toUpperCase()}`}`}
+            title={`Lọc bảng giá theo ${card.group.startsWith("vn") ? "rổ" : "sàn"} ${card.group.toUpperCase()}`}
             className="relative w-fit cursor-pointer rounded font-sans text-[13px] leading-5 font-semibold text-fg-2 underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] max-sm:before:-inset-y-3 hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-pos">
             {card.id}
           </button>
@@ -218,13 +219,13 @@ function IndexCard({ card, bucket, active, onPick, mode, onMode, candles, dailyF
       <div className="flex h-5 items-center gap-2 font-mono text-xs whitespace-nowrap tabular-nums"
         title={card.source === "realtime" && card.breadth_session
           ? "Số mã tăng, đứng, giảm trong phiên (DNSE)" : `Đếm trên giá cuối phiên${card.breadth_session ? ` ${fmtDate(card.breadth_session)}` : ""} các mã của bảng`}>
-        <span className="text-pos" title={`${fmtInt(b.advances)} mã tăng, trong đó ${fmtInt(b.ceilings)} mã trần`}><span aria-hidden="true">▲</span><span className="sr-only">Tăng </span>{fmtInt(b.advances)}</span>
+        <span className="text-pos" title={counted ? `${fmtInt(b.advances)} mã tăng, trong đó ${fmtInt(b.ceilings)} mã trần` : "Chưa có số mã tăng"}><span aria-hidden="true">▲</span><span className="sr-only">Tăng </span>{counted ? fmtInt(b.advances) : "—"}</span>
         <span aria-hidden="true" className="flex h-1 min-w-8 flex-1 gap-px overflow-hidden rounded-full bg-line">
           {([["bg-ceiling", b.ceilings], ["bg-pos", span.advances], ["bg-ref", b.unchanged], ["bg-neg", span.declines], ["bg-floor", b.floors]] as const)
             .map(([cls, n]) => n > 0 && <span key={cls} className={cls} style={{ flexGrow: n, flexBasis: 0 }} />)}
         </span>
-        <span className="sr-only">Đứng giá {fmtInt(b.unchanged)}, trần {fmtInt(b.ceilings)}, sàn {fmtInt(b.floors)}</span>
-        <span className="text-neg" title={`${fmtInt(b.declines)} mã giảm, trong đó ${fmtInt(b.floors)} mã sàn`}><span aria-hidden="true">▼</span><span className="sr-only">Giảm </span>{fmtInt(b.declines)}</span>
+        {counted && <span className="sr-only">Đứng giá {fmtInt(b.unchanged)}, trần {fmtInt(b.ceilings)}, sàn {fmtInt(b.floors)}</span>}
+        <span className="text-neg" title={counted ? `${fmtInt(b.declines)} mã giảm, trong đó ${fmtInt(b.floors)} mã sàn` : "Chưa có số mã giảm"}><span aria-hidden="true">▼</span><span className="sr-only">Giảm </span>{counted ? fmtInt(b.declines) : "—"}</span>
         <span className="text-fg-2" title={`${card.value_estimated ? "Giá trị ước tính: tổng giá đóng cửa × khối lượng các mã trong rổ" : "Tổng giá trị giao dịch trong phiên (khớp lệnh và thỏa thuận, DNSE)"}${card.total_volume == null ? "" : `. Khối lượng ${fmtCompactShares(card.total_volume)}${NBSP}CP`}`}>
           {card.total_value == null ? "—" : `${card.value_estimated ? `≈${NBSP}` : ""}${fmtCompactVnd(Math.round(card.total_value / 1e9) * 1e9, true)}`}
         </span>

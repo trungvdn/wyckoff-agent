@@ -46,7 +46,7 @@ export function HeroSection({ cta, capital }: { cta: LandingCtas; capital: numbe
           <details className="p2p-about mt-5 text-sm leading-relaxed text-muted">
             <summary className={`cursor-pointer font-medium text-fg-2 hover:text-path-4 ${FOCUS}`}>Paper2Pro hoạt động thế nào?</summary>
             <p className="mt-2 max-w-[54ch]">
-            Hệ sinh thái khép kín giúp bạn nắm vững nền tảng, thực chiến giao dịch theo bảng giá HOSE, HNX, UPCOM bằng vốn ảo
+            Hệ sinh thái khép kín giúp bạn nắm vững nền tảng, thực chiến giao dịch theo bảng giá HOSE, UPCOM bằng vốn ảo
             không rủi ro, và quản trị danh mục bài bản trước khi xuống tiền thật.
             </p>
             <div className="sm:hidden">{benefits}</div>

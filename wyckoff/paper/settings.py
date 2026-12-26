@@ -14,9 +14,14 @@ DEFAULT_PATH = ROOT / "config" / "paper.yaml"
 # Rổ VN30 lúc soạn (26/11/2026, theo hiểu biết, chưa đối chiếu HOSE): mã lưu lệnh khớp cả phiên cho Bước giá (#89)
 VN30 = ("ACB", "BCM", "BID", "BVH", "CTG", "FPT", "GAS", "GVR", "HDB", "HPG", "LPB", "MBB", "MSN", "MWG", "PLX",
         "SAB", "SHB", "SSB", "SSI", "STB", "TCB", "TPB", "VCB", "VHM", "VIB", "VIC", "VJC", "VNM", "VPB", "VRE")
-# Rổ HNX30 lúc soạn (28/11/2026, theo hiểu biết, chưa đối chiếu HNX): chỉ dùng đếm độ rộng trên thẻ HNX30 của Bảng giá
-HNX30 = ("BVS", "CAP", "CEO", "DHT", "DTD", "DVM", "DXP", "HUT", "IDC", "IDV", "L14", "L18", "LAS", "LHC", "MBS",
-         "NTP", "NVB", "PLC", "PSI", "PVB", "PVC", "PVI", "PVS", "SHS", "SLS", "TIG", "TMB", "TNG", "VC3", "VCS")
+# Rổ VN100 theo DNSE `/instruments` (`indexName`) ngày 26/12/2026: nhóm VN100 của Bảng giá và độ rộng trên thẻ VN100
+VN100 = ("ACB", "ANV", "BAF", "BCM", "BID", "BMP", "BSI", "BSR", "BVH", "BWE", "CII", "CMG", "CTD", "CTG", "CTR",
+         "CTS", "DBC", "DCM", "DGW", "DIG", "DPM", "DSE", "DXG", "EIB", "EVF", "FPT", "FRT", "FTS", "GAS", "GEE",
+         "GEX", "GMD", "GVR", "HAG", "HCM", "HDB", "HDG", "HHV", "HPG", "HSG", "HT1", "KBC", "KDC", "KDH", "KOS",
+         "LPB", "MBB", "MCH", "MSB", "MSN", "MWG", "NAB", "NKG", "NLG", "NT2", "NVL", "OCB", "PAN", "PC1", "PDR",
+         "PHR", "PLX", "PNJ", "POW", "PVD", "PVT", "REE", "SAB", "SBT", "SHB", "SIP", "SJS", "SSB", "SSI", "STB",
+         "TAL", "TCB", "TCH", "TCX", "TPB", "VCB", "VCG", "VCI", "VCK", "VGC", "VHC", "VHM", "VIB", "VIC", "VIX",
+         "VJC", "VND", "VNM", "VPB", "VPI", "VPL", "VPX", "VRE", "VSC", "VTP")
 
 
 @dataclass(frozen=True)
@@ -36,8 +41,8 @@ class PaperConfig:
     # cho `tape_symbols` và mã đang giữ, lưu ảnh chụp cuối phiên để mọi người thấy sau khi đóng cửa; tắt thì chỉ mã có
     # người mở Bước giá mới có
     board_depth: bool = True
-    # Thẻ chỉ số trên Bảng giá (wyckoff/market_indices.py): rổ HNX30 để đếm độ rộng (rổ VN30 dùng margin_symbols)
-    hnx30_symbols: tuple[str, ...] = HNX30
+    # Nhóm và thẻ chỉ số VN100 trên Bảng giá (wyckoff/market_indices.py); rổ VN30 dùng margin_symbols
+    vn100_symbols: tuple[str, ...] = VN100
     # Margin của tài khoản Tập luyện (wyckoff/paper/margin.py, docs/paper-trading.md#margin); tài khoản giải luôn tắt
     margin_symbols: tuple[str, ...] = VN30   # mã được cấp margin
     margin_ratio_pct: float = 50.0           # tỷ lệ cho vay trên giá trị cổ phiếu được cấp margin
@@ -64,8 +69,8 @@ def load_paper_config(path: str | Path | None = DEFAULT_PATH) -> PaperConfig:
         raise ValueError(f"Khóa không hợp lệ trong {path}: {', '.join(sorted(unknown))}")
     if "tape_symbols" in raw:
         raw["tape_symbols"] = tuple(str(x).upper() for x in raw["tape_symbols"] or ())
-    if "hnx30_symbols" in raw:
-        raw["hnx30_symbols"] = tuple(str(x).upper() for x in raw["hnx30_symbols"] or ())
+    if "vn100_symbols" in raw:
+        raw["vn100_symbols"] = tuple(str(x).upper() for x in raw["vn100_symbols"] or ())
     if "margin_symbols" in raw:
         raw["margin_symbols"] = tuple(str(x).upper() for x in raw["margin_symbols"] or ())
     cfg = replace(cfg, **raw)

@@ -18,7 +18,7 @@ def _frames(n: int = 260):
     rng = np.random.default_rng(3)
     cols = {"AAA": 10.0, "BBB": 20.0, "CCC": 50.0, "DDD": 30.0}
     close = pd.DataFrame({s: p * np.cumprod(1 + rng.normal(0, 0.01, n)) for s, p in cols.items()}, index=idx).round(2)
-    # Phiên cuối: AAA tăng trần, BBB đứng giá, CCC giảm, DDD (HNX) tăng
+    # Phiên cuối: AAA tăng trần, BBB đứng giá, CCC giảm, DDD (UPCOM) tăng
     close.iloc[-1] = [round(close["AAA"].iloc[-2] * 1.069, 2), close["BBB"].iloc[-2],
                       round(close["CCC"].iloc[-2] * 0.98, 2), round(close["DDD"].iloc[-2] * 1.01, 2)]
     volume = pd.DataFrame(1_000_000.0, index=idx, columns=close.columns)
@@ -36,14 +36,14 @@ def test_price_state_uses_band():
 
 def test_breadth_view_counts_and_contribution():
     close, volume, index = _frames()
-    ex = {"AAA": "HOSE", "BBB": "HOSE", "CCC": "HOSE", "DDD": "HNX"}
+    ex = {"AAA": "HOSE", "BBB": "HOSE", "CCC": "HOSE", "DDD": "UPCOM"}
     shares = {"AAA": 1_000_000, "BBB": 2_000_000, "CCC": 500_000, "DDD": None}
     sectors = (Sector("bank", "Ngân hàng", ("AAA", "BBB")),)
     v = breadth_view(close, volume, ex, {}, shares, ["AAA"], index, sectors)
     assert v["session_day"] == f"{close.index[-1]:%Y-%m-%d}"
     hose = v["scopes"]["HOSE"]
     assert (hose["ceiling"], hose["unchanged"], hose["down"], hose["total"]) == (1, 1, 1, 3)
-    assert v["scopes"]["HNX"]["up"] == 1 and v["scopes"]["VN30"]["total"] == 1
+    assert v["scopes"]["UPCOM"]["up"] == 1 and v["scopes"]["VN30"]["total"] == 1
     # Đóng góp chỉ tính HOSE có số cổ phiếu; tổng = VNI_ref × Δvốn hóa / vốn hóa tham chiếu
     s = {x["s"]: x for x in v["stocks"]}
     assert s["DDD"]["ctb"] is None
@@ -75,7 +75,7 @@ def test_breadth_view_counts_and_contribution():
 def test_hieu_suat_cung_ky_cua_ma_nganh_chi_so():
     """P1-9: 1, 20, 60 phiên của mã, ngành, VN-Index cùng ngày đầu, ngày cuối và cùng công thức."""
     close, volume, index = _frames()
-    ex = {"AAA": "HOSE", "BBB": "HOSE", "CCC": "HOSE", "DDD": "HNX"}
+    ex = {"AAA": "HOSE", "BBB": "HOSE", "CCC": "HOSE", "DDD": "UPCOM"}
     shares = {"AAA": 1_000_000, "BBB": 2_000_000, "CCC": 500_000, "DDD": None}
     v = breadth_view(close, volume, ex, {}, shares, [], index, (Sector("bank", "Ngân hàng", ("AAA", "BBB")),))
     w = v["perf"]["windows"]
