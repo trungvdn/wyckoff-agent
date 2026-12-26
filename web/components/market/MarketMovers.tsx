@@ -18,7 +18,7 @@ import { DataTag, Method, Panel, PanelEmpty, PanelError, Segmented, STATE_META, 
 import { useQuickView } from "./QuickView";
 
 const SCOPE_OPTIONS: { id: BreadthScope; label: string }[] = [
-  { id: "HOSE", label: "HOSE" }, { id: "VN30", label: "VN30" }, { id: "HNX", label: "HNX" }, { id: "UPCOM", label: "UPCoM" },
+  { id: "HOSE", label: "HOSE" }, { id: "VN30", label: "VN30" }, { id: "UPCOM", label: "UPCoM" },
 ];
 type SizeBy = "cap" | "val" | "eq";
 const SIZE_OPTIONS: { id: SizeBy; label: string; title: string }[] = [

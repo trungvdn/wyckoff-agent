@@ -124,7 +124,7 @@ export function LiquidityPanel({ breadth, scope, session, liveScope, onRetry }: 
   const hist = (b?.history ?? []).filter((h) => h.value > 0).slice(-20);
   const avg = b?.health?.value_avg20 ?? null;
   const max = Math.max(1, ...hist.map((h) => h.value), avg ?? 0);
-  const ex = (["HOSE", "HNX", "UPCOM"] as const).map((k) => ({ k, v: b?.scopes[k]?.value ?? 0, n: b?.scopes[k]?.total ?? 0 }));
+  const ex = (["HOSE", "UPCOM"] as const).map((k) => ({ k, v: b?.scopes[k]?.value ?? 0, n: b?.scopes[k]?.total ?? 0 }));
   const sum = ex.reduce((a, x) => a + x.v, 0);
   const cur = hover != null ? hist[hover] : hist.at(-1);
   const cmp: Cmp | null = liq?.compare ?? null;
@@ -140,7 +140,7 @@ export function LiquidityPanel({ breadth, scope, session, liveScope, onRetry }: 
         options={[{ id: "intraday", label: "Trong phiên", title: "Khối lượng cộng dồn so với cùng giờ" }, { id: "history", label: "20 phiên", title: "Giá trị giao dịch 20 phiên" }]} />}
       method={<Method>{tab === "intraday"
         ? `Khối lượng khớp lệnh của VN-Index (cổ phiếu) theo nến phút chỉ số DNSE, cộng dồn từ 09:15 theo khung 5 phút. Ba số so sánh lấy tại cùng một mốc: khung 5 phút đã chạy xong gần nhất (khung đang chạy chưa đủ khối lượng nên không đem chia). Trung bình là của ${liq?.sessions ?? 20} phiên trước có dữ liệu tại mốc đó (cần ít nhất 10 phiên). "Khối lượng hiện tại" là số mới nhất, gồm khung đang chạy, chỉ để xem. Chưa có giá trị giao dịch theo thời điểm.`
-        : "Giá trị khớp lệnh HOSE ước tính = Σ giá đóng cửa × khối lượng khớp của các mã có dữ liệu, chưa gồm thỏa thuận. Đường nét đứt là trung bình 20 phiên trước phiên gần nhất. HNX, UPCoM chỉ gồm mã đủ thanh khoản được theo dõi (từ 0,5 tỷ đồng/phiên), nên thấp hơn số của sàn."}</Method>}>
+        : "Giá trị khớp lệnh HOSE ước tính = Σ giá đóng cửa × khối lượng khớp của các mã có dữ liệu, chưa gồm thỏa thuận. Đường nét đứt là trung bình 20 phiên trước phiên gần nhất. UPCoM và các mã từ HNX chuyển sang HOSE (28/12/2026) chỉ gồm mã đủ thanh khoản được theo dõi (từ 0,5 tỷ đồng/phiên), nên thấp hơn số của sàn."}</Method>}>
       {tab === "intraday" ? (
         session.loading && !ses ? <PanelSkeleton rows={8} className="flex-1" /> : session.error && !ses ? <PanelError message={session.error} onRetry={onRetry} /> :
         !hasIntraday || !liq ? <PanelEmpty>Chưa có khối lượng trong phiên. Số xuất hiện sau khi phiên mở cửa lúc 09:15; xem tab 20 phiên.</PanelEmpty> : (

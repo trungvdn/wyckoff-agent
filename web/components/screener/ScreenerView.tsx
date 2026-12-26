@@ -16,7 +16,7 @@ import { ApiError, deleteFilter, getScan, setFilterNotify } from "@/lib/api";
 import { fmtDate, fmtDateShort, fmtInt } from "@/lib/format";
 import { SCREENER_HREF } from "@/lib/market";
 import {
-  DEFAULT_SORT, EMPTY_FILTERS, PRESETS, SORT_OPTIONS, START_PRESET, addCond, canon, decodeFilters, encodeFilters, firstDir, funnel, isActive, matches,
+  DEFAULT_SORT, EMPTY_FILTERS, PRESETS, SORT_OPTIONS, START_PRESET, addCond, canon, decodeFilters, encodeFilters, firstDir, funnel, hasHnx, hnxToHose, isActive, matches,
   needsRules, normalizeFilters, removeCond, replaceCond, sortRows, type Cond, type CondId, type FilterContext, type Filters, type Sort, type SortKey,
 } from "@/lib/screener";
 import { comparable, compareSessions, countMatches } from "@/lib/screenerHistory";
@@ -339,6 +339,9 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null, init
 
   const stale = asOf ? view.rows.filter((r) => r.as_of < asOf).length : 0;
   const few = asOf != null && active.length > 0 && rows.length <= FEW_ROWS;
+  // Bộ lọc cũ chỉ chọn sàn HNX: không còn mã nào từ 28/12/2026, giải thích thay vì gợi ý nới khoảng
+  const hnx = active.find(hasHnx);
+  const hnxOnly = hnx?.in.length === 1 ? hnx : undefined;
   const hints = !few ? [] : active
     .map((c) => {
       const next = removeCond(filters, c.id);
@@ -597,8 +600,9 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null, init
             </div>
           ) : rows.length === 0 ? (
             <div className="flex min-h-[320px] flex-1 flex-col items-start justify-center gap-3 px-5 py-8 text-fg-2">
-              <p className="m-0 text-base font-semibold text-fg">{active.length > 1 ? `Không có mã nào khớp cả ${active.length} điều kiện` : "Không có mã nào khớp điều kiện này"}</p>
-              <p className="m-0 text-[13px]">{hints.length ? "Bỏ một điều kiện dưới đây, hoặc nới rộng khoảng đang chọn." : "Nới rộng khoảng đang chọn hoặc bỏ bớt điều kiện."}</p>
+              <p className="m-0 text-base font-semibold text-fg">{hnxOnly ? "Sàn HNX không còn cổ phiếu nào" : active.length > 1 ? `Không có mã nào khớp cả ${active.length} điều kiện` : "Không có mã nào khớp điều kiện này"}</p>
+              <p className="m-0 text-[13px]">{hnxOnly ? "Từ 28/12/2026 cổ phiếu HNX chuyển sang giao dịch trên HOSE. Đổi điều kiện Sàn sang HOSE để thấy các mã đó." : hints.length ? "Bỏ một điều kiện dưới đây, hoặc nới rộng khoảng đang chọn." : "Nới rộng khoảng đang chọn hoặc bỏ bớt điều kiện."}</p>
+              {hnxOnly && <Button onClick={() => setFilters(replaceCond(filters, hnxToHose(hnxOnly)))} className="h-9! text-[13px] max-sm:h-11!">Đổi sàn sang HOSE</Button>}
               <RelaxHints hints={hints} />
               <Button variant="ghost" onClick={() => setFilters(EMPTY_FILTERS)} className="h-9! text-[13px] max-sm:h-11!">Xóa hết điều kiện</Button>
             </div>

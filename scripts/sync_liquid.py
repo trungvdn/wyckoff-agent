@@ -1,4 +1,4 @@
-"""Chọn mã HNX, UPCOM đủ thanh khoản rồi tải nến ngày vào `cache/` (bảng giá Đầu tư giả lập).
+"""Chọn mã UPCOM và mã từ HNX chuyển sang HOSE đủ thanh khoản rồi tải nến ngày vào `cache/` (bảng giá Đầu tư giả lập).
 
     python scripts/sync_liquid.py --measure-only            # chỉ đo, ghi output/liquid/screen.csv, không tải
     python scripts/sync_liquid.py --dry-run                 # in mã đạt ngưỡng, chưa tải
@@ -7,6 +7,7 @@
 Thanh khoản = trung vị giá trị khớp (giá đóng cửa × khối lượng) của `--sessions` phiên gần nhất, tính bằng tỷ đồng.
 Mã phải có đủ `--min-sessions` phiên trong cửa sổ xét (mã mới niêm yết, tạm ngừng giao dịch bị loại). Mã đã có trong
 `cache/` không bị gỡ khi tụt dưới ngưỡng (tránh bảng giá nhấp nháy); chạy lại định kỳ (mỗi tháng) để thêm mã mới đạt.
+Cổ phiếu HNX ở HOSE từ 28/12/2026 vẫn xét theo ngưỡng này (nhóm `HNX`, theo `old_exchange` của `config/symbols.csv`).
 Từ đó `sync_cache.py` tự cập nhật hằng ngày vì nó đọc mọi mã có trong `cache/`. Chỉ GET, dùng khóa `WYCKOFF_DNSE_MD_*`.
 """
 from __future__ import annotations
@@ -29,12 +30,17 @@ from wyckoff.data.dnse_ohlc import dnse_ohlcv  # noqa: E402
 from wyckoff.data.loader import with_rate_limit_retry  # noqa: E402
 from wyckoff.paper.board import LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS  # noqa: E402
 from wyckoff.service import update_symbol  # noqa: E402
-from wyckoff.symbols import load_symbols  # noqa: E402
+from wyckoff.symbols import SymbolInfo, load_symbols  # noqa: E402
 
 MIN_VALUE_BN, SESSIONS = LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS   # một nguồn ở wyckoff/paper/board.py (giao diện đọc cùng số)
 MIN_SESSIONS = 15
 WORKERS = 3                 # DNSE chưa công bố giới hạn lượt gọi, giữ thấp như paper/job.py
 EXCHANGES = ("HNX", "UPCOM")
+
+
+def group_of(info: SymbolInfo) -> str:
+    """Nhóm xét thanh khoản: `HNX` là cả mã đã chuyển từ HNX sang HOSE, còn lại là sàn hiện tại."""
+    return "HNX" if info.exchange == "HOSE" and info.old_exchange == "HNX" else info.exchange
 
 
 def median_value_bn(frame: pd.DataFrame, sessions: int, min_sessions: int) -> float | None:
@@ -79,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     info = load_symbols()
-    todo = sorted(s for s, r in info.items() if r.exchange in args.exchange)
+    todo = sorted(s for s, r in info.items() if group_of(r) in args.exchange)
     if args.reuse and args.out.exists():
         with args.out.open(encoding="utf-8", newline="") as f:
             values = {r["symbol"]: (float(r["value_bn"]) if r["value_bn"] else None) for r in csv.DictReader(f)}
@@ -95,8 +101,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Đã ghi {args.out}")
 
     for ex in args.exchange:
-        vs = sorted((v for s, v in values.items() if v is not None and info[s].exchange == ex), reverse=True)
-        n_all = sum(1 for s in values if info[s].exchange == ex)
+        vs = sorted((v for s, v in values.items() if v is not None and group_of(info[s]) == ex), reverse=True)
+        n_all = sum(1 for s in values if group_of(info[s]) == ex)
         pct = ", ".join(f">={t}: {sum(1 for v in vs if v >= t)}" for t in (0.1, 0.5, 1, 2, 5, 10))
         print(f"{ex}: {n_all} mã, đo được {len(vs)} (tỷ đồng/phiên) | {pct}")
     if args.measure_only:

@@ -1,6 +1,6 @@
 # Phân ngành cho trang VN-Index (wyckoff/market_breadth.py): bản đồ nhiệt, dòng tiền theo ngành, câu tóm tắt.
 # Soạn tay 18/12/2026 theo tên công ty và ngành kinh doanh chính trong config/symbols.csv, chỉ các mã đang có nến trong
-# cache/ (HOSE và HNX, UPCOM đủ thanh khoản). Là dữ liệu tham chiếu, không phải chuẩn ICB của sàn: mã chưa có ở đây
+# cache/ (HOSE; UPCOM và mã từ HNX sang HOSE đủ thanh khoản). Là dữ liệu tham chiếu, không phải chuẩn ICB của sàn: mã chưa có ở đây
 # vào nhóm "Khác". Mỗi mã một ngành; trùng mã thì kiểm tra trong tests/test_market_breadth.py báo lỗi.
 sectors:
   - id: bank

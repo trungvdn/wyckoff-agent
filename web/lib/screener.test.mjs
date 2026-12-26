@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  EMPTY_FILTERS, FIELDS, FIELD_IDS, PRESETS, addCond, canon, decodeFilters, encodeFilters, funnel, histogram, isActive, matches, newCond, niceValue,
+  EMPTY_FILTERS, FIELDS, FIELD_IDS, PRESETS, addCond, canon, decodeFilters, encodeFilters, funnel, hasHnx, histogram, hnxToHose, isActive, matches, newCond, niceValue,
   normalizeFilters, numValue, parseNumber, passes, replaceCond, scaleOf, sortRows,
 } from "./screener.ts";
 
@@ -123,4 +123,18 @@ test("sắp xếp: giá trị trống luôn cuối, bằng nhau thì theo mã", 
   assert.equal(names(sortRows(rows, { key: "rs60", dir: 1 })), "C D B A");
   assert.equal(names(sortRows(rows, { key: "sector", dir: 1 }, new Map([["bank", "Ngân hàng"], ["steel", "Thép"]]))), "A B D C");
   assert.equal(names(sortRows(rows, { key: "stage_group", dir: 1 })), "D A B C");
+});
+
+test("bộ lọc cũ chọn sàn HNX giữ nguyên, đổi sang HOSE bằng tay", () => {
+  // Từ 28/12/2026 cổ phiếu HNX giao dịch ở HOSE: HNX không hiện để chọn mới nhưng bộ lọc đã lưu và link cũ vẫn đọc được
+  const f = decodeFilters("exchange:HNX;value20:5..");
+  const c = f.conds[0];
+  assert.deepEqual(c, { id: "exchange", in: ["HNX"] });
+  assert.equal(encodeFilters(f), "exchange:HNX;value20:5..");
+  assert.deepEqual(normalizeFilters({ v: 2, conds: [{ id: "exchange", in: ["UPCOM", "HNX"] }] }).conds, [{ id: "exchange", in: ["UPCOM", "HNX"] }]);
+  assert.deepEqual(FIELDS.exchange.options.filter((o) => !o.retired).map((o) => o.id), ["HOSE", "UPCOM"]);
+  assert.ok(hasHnx(c) && !hasHnx(f.conds[1]) && !hasHnx({ id: "exchange", in: ["HOSE"] }));
+  assert.equal(names([row("SHS")].filter((r) => matches(r, f))), "");
+  assert.equal(names([row("SHS")].filter((r) => matches(r, replaceCond(f, hnxToHose(c))))), "SHS");
+  assert.deepEqual(hnxToHose({ id: "exchange", in: ["HOSE", "HNX", "UPCOM"] }).in, ["HOSE", "UPCOM"]);
 });

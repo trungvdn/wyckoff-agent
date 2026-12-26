@@ -44,7 +44,7 @@ COURSES: dict[str, dict[str, str]] = {
         "provider": "Paper2Pro",
         "kind": "Khóa học",
         "level": "basic",
-        "description": "Bài học siêu nhỏ 3–5 phút cho người mới: cổ phiếu, sàn HOSE, HNX, UPCoM, VN30, cách đặt lệnh, "
+        "description": "Bài học siêu nhỏ 3–5 phút cho người mới: cổ phiếu, sàn HOSE, UPCoM, VN30, cách đặt lệnh, "
                        "đọc bảng giá và quản trị rủi ro, kèm ví dụ thực tế tại Việt Nam.",
     },
     "co-ban": {

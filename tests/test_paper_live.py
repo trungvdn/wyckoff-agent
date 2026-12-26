@@ -17,6 +17,7 @@ from wyckoff.paper.matching import Fill
 from wyckoff.paper.rules import buy_lock_vnd
 from wyckoff.paper.store import Balance, FillRow, OrderRejected, PaperStore, Position
 from wyckoff.realtime import Candle, Info, Trade
+from wyckoff.symbols import SymbolInfo
 from wyckoff.web.paper_routes import _order_dicts, price_state, summary
 
 
@@ -264,13 +265,23 @@ def test_lai_lo_trong_phien_theo_dong_cua_khi_khong_co_gia_truc_tiep():
     fills = [day_fill("HPG", "buy", 200, 20.2, "2026-11-26", fee=6_060, oid=1),
              day_fill("HPG", "buy", 100, 20.6, "2026-11-27", oid=2)]
     out = summary(bal, 30_000_000, {"HPG": 20.5}.get, marks=lambda s, c: mark, today_fills=fills,
-                  exchange_of=lambda s: "HOSE")
+                  exchange_of=lambda s, day=None: "HOSE")
     row = out["positions"][0]
     # 1.200 × 20,5 − 1.000 × 20,0 − (4.040.000 + 6.060) = 553.940
     assert row["day_pnl_vnd"] == 553_940 and out["day_pnl_vnd"] == 553_940
     assert row["day_pnl_pct"] == round(553_940 / 24_046_060 * 100, 2)
     assert (row["day_session"], out["day_session"], row["price_source"]) == ("2026-11-26", "2026-11-26", "close")
     assert (row["ref"], row["floor"], row["ceiling"], row["price_state"]) == (20.0, 18.6, 21.4, "up")
+
+
+def test_tran_san_danh_muc_theo_san_cua_phien():
+    """Mã chuyển HNX sang HOSE từ 28/12/2026: giá còn là của phiên 23/12 thì trần, sàn là biên độ HNX."""
+    shs = SymbolInfo("SHS", "HOSE", "SHS", "", "HNX", "2026-12-28")
+    bal = Balance(cash=0, locked=0, pending_cash=0, positions={
+        "SHS": Position("SHS", quantity=100, available=100, cost_vnd=1_150_000)})
+    got = [summary(bal, 2_000_000, {"SHS": 11.5}.get, marks=lambda s, c, d=day: LiveMark(11.5, 11.5, None, d, "close"),
+                   exchange_of=lambda s, day=None: shs.exchange_on(day))["positions"][0] for day in ("2026-12-23", "2026-12-28", None)]
+    assert [(r["floor"], r["ceiling"]) for r in got] == [(10.4, 12.6), (10.7, 12.3), (10.7, 12.3)]
 
 
 def test_dung_gia_thi_lai_lo_trong_phien_bang_0():

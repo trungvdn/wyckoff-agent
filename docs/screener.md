@@ -111,6 +111,13 @@ Sáu bộ để bắt đầu nhanh (`PRESETS` trong `web/lib/screener.ts`), đ�
 - Bộ lọc lưu dạng `{"v": 2, "conds": [...]}`. Bộ lưu trước 25/12/2026 (mỗi nhóm một trường, điều kiện số một phía) được đổi lúc đọc bằng `normalizeFilters` và cho đúng danh sách mã như trước; database chỉ đổi khi người dùng bấm Cập nhật.
 - Link chia sẻ có dạng `/loc-co-phieu?dk=value20:5..;stage_group:Markup;event:Spring@5!`. Dấu `!` là chỉ sự kiện đã xác nhận. Link chỉ chứa điều kiện, không có danh sách theo dõi hay mã đang giữ của người gửi. Phần không hợp lệ bị bỏ qua.
 
+### Sàn HNX trong bộ lọc cũ
+
+Từ 28/12/2026 cổ phiếu HNX giao dịch ở HOSE nên không còn mã nào thuộc sàn HNX. Hộp chọn sàn chỉ còn HOSE, UPCOM (`retired`
+trong `FIELDS.exchange` của `web/lib/screener.ts`). Bộ lọc đã lưu và link cũ có HNX vẫn đọc được và giữ nguyên điều kiện: thẻ
+điều kiện ghi lý do kèm nút Đổi sang HOSE (hoặc Bỏ HNX khi đã chọn cả HOSE), danh sách trống cũng ghi lý do thay vì gợi ý nới
+khoảng. Hệ thống không tự đổi bộ lọc của người dùng. `wyckoff/scan_filter.py` vẫn nhận giá trị HNX để khớp với giao diện.
+
 ## Lịch sử bộ lọc
 
 Trang chạy bộ lọc đang mở trên tối đa 30 phiên quét gần nhất để trả lời ba câu: mỗi phiên có bao nhiêu mã khớp, mã nào mới khớp, mã nào không còn khớp so với phiên quét liền trước.

@@ -3,8 +3,8 @@ import { HelpTip } from "@/components/ui/HelpTip";
 
 export const GLOSSARY = {
   ref: ["Giá tham chiếu", "Giá đóng cửa phiên giao dịch gần nhất. Giá trần và giá sàn của phiên tính từ giá này."],
-  ceiling: ["Giá trần", "Giá cao nhất được đặt trong phiên (HOSE +7%, HNX +10%, UPCoM +15% so với tham chiếu). Lệnh cao hơn trần bị từ chối."],
-  floor: ["Giá sàn", "Giá thấp nhất được đặt trong phiên (HOSE −7%, HNX −10%, UPCoM −15% so với tham chiếu). Lệnh thấp hơn sàn bị từ chối."],
+  ceiling: ["Giá trần", "Giá cao nhất được đặt trong phiên (HOSE +7%, UPCoM +15% so với tham chiếu). Lệnh cao hơn trần bị từ chối."],
+  floor: ["Giá sàn", "Giá thấp nhất được đặt trong phiên (HOSE −7%, UPCoM −15% so với tham chiếu). Lệnh thấp hơn sàn bị từ chối."],
   kind: ["Loại lệnh", "LO: lệnh giới hạn, chỉ khớp ở giá bạn đặt hoặc tốt hơn. MTL (trước gọi là MP): lệnh thị trường, khớp theo giá đang giao dịch; phần chưa khớp chờ như lệnh LO, cách giá vừa khớp một bước giá. ATO, ATC: khớp ở giá mở cửa, đóng cửa của phiên. MTL, ATO, ATC không cần nhập giá."],
   price: ["Đơn vị giá", "Giá nhập theo nghìn đồng một cổ phiếu, như bảng giá chứng khoán: 20,4 nghĩa là 20.400 đồng."],
   lot: ["Khối lượng", "Số cổ phiếu của lệnh, bội số của 100 (lô chẵn), tối thiểu 100. Nút − và + đổi mỗi lần 100 cổ phiếu."],

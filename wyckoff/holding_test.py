@@ -8,6 +8,7 @@ Hàm thuần. Mọi tỷ lệ là % (số âm là lỗ). Số tiền của ngư�
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -67,28 +68,29 @@ def _band(close: np.ndarray, n: int, fee: float, tax: float) -> list[list[float]
     return [[t, *(_r(v) for v in np.percentile(_net(close[t:t + m] / close[:m], fee, tax), [10, 90]))] for t in steps]
 
 
-def _exit(close: np.ndarray, days: list[str], value_vnd: np.ndarray, exchange: str, liquidity_pct: float) -> dict[str, Any]:
-    """Lúc muốn bán: tiền khớp mỗi phiên, chuỗi phiên giảm hết biên độ dài nhất, mức mất lớn nhất khi cổ phiếu chưa về."""
-    band = BANDS_PCT.get(exchange, BANDS_PCT["HOSE"])
-    limit = round(band * LIMIT_SHARE, 1)
+def _exit(close: np.ndarray, days: list[str], value_vnd: np.ndarray, exchange_on: Callable[[str], str], liquidity_pct: float) -> dict[str, Any]:
+    """Lúc muốn bán: tiền khớp mỗi phiên, chuỗi phiên giảm hết biên độ dài nhất, mức mất lớn nhất khi cổ phiếu chưa về.
+    Biên độ mỗi phiên theo sàn của mã ở phiên đó (`exchange_on`): mã từng chuyển sàn có hai mức trong lịch sử. `limit.pct`
+    là mức của phiên cuối chuỗi dài nhất; chưa có phiên nào thì là mức rộng nhất từng áp dụng."""
+    limits = [round(BANDS_PCT.get(exchange_on(d), BANDS_PCT["HOSE"]) * LIMIT_SHARE, 1) for d in days]
     run = best = end = 0
     for i, x in enumerate((close[1:] / close[:-1] - 1) * 100, start=1):
-        run = run + 1 if x <= -limit else 0
+        run = run + 1 if x <= -limits[i] else 0
         if run > best:
             best, end = run, i
     two = (close[SETTLE_SESSIONS:] / close[:-SETTLE_SESSIONS] - 1) * 100
     k = int(two.round(2).argmin())      # nhiều ngày cùng mức: lấy ngày sớm nhất
     traded = int(np.median(value_vnd[-LIQUID_SESSIONS:]))
     return {"traded_vnd": traded, "liquidity_pct": liquidity_pct, "per_session_vnd": int(traded * liquidity_pct / 100),
-            "limit": {"pct": limit, "sessions": best, "day": days[end] if best else None,
+            "limit": {"pct": limits[end] if best else max(limits), "sessions": best, "day": days[end] if best else None,
                       "change_pct": _r((close[end] / close[end - best] - 1) * 100) if best else None},
             "settle": {"sessions": SETTLE_SESSIONS, "day": days[k], "change_pct": _r(two[k])}}
 
 
 def holding_view(symbol: str, bars: pd.DataFrame, index: pd.DataFrame | None, sessions: int, *, name: str = "", exchange: str = "",
-                 fee_pct: float, sell_tax_pct: float, liquidity_pct: float) -> dict[str, Any]:
+                 fee_pct: float, sell_tax_pct: float, liquidity_pct: float, exchange_on: Callable[[str], str] | None = None) -> dict[str, Any]:
     """Số liệu cho trang `/thu-nam-giu`. `bars`, `index`: nến ngày đã đóng (giá nghìn đồng). Phiên cổ phiếu có giá mà VN-Index
-    thiếu nến thì dùng mức VN-Index gần nhất trước đó. Chưa đủ `MIN_ENTRIES` ngày mua: `available` là False, không có dãy số."""
+    thiếu nến thì dùng mức VN-Index gần nhất trước đó. `exchange_on(phiên)`: sàn của mã ở phiên đó, không truyền thì là `exchange`. Chưa đủ `MIN_ENTRIES` ngày mua: `available` là False, không có dãy số."""
     if sessions not in HORIZONS:
         raise ValueError(f"sessions phải là một trong {sorted(HORIZONS)}")
     df = bars[bars["close"] > 0]
@@ -120,4 +122,4 @@ def holding_view(symbol: str, bars: pd.DataFrame, index: pd.DataFrame | None, se
         # vị trí trong `ret` của ba lần mua có nút chọn sẵn
         "picks": {"worst": int(order[0]), "middle": int(order[round((len(order) - 1) / 2)]), "best": int(order[-1])},
         "windows": len(close) // sessions, "band": _band(close, sessions, fee_pct, sell_tax_pct),
-        "tolerance": _tolerance(ret, low), "exit": _exit(close, days, value, exchange, liquidity_pct)}}
+        "tolerance": _tolerance(ret, low), "exit": _exit(close, days, value, exchange_on or (lambda _: exchange), liquidity_pct)}}

@@ -11,7 +11,7 @@ Không gọi mạng; không có dữ liệu người dùng (cờ "đang giữ" d
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -20,11 +20,12 @@ from typing import Any
 from wyckoff.data.cache import cache_path
 from wyckoff.paper.rules import BANDS_PCT, price_band, to_vnd
 
-GROUPS = ("vn30", "hose", "hnx", "upcom", "held")
-# HNX, UPCOM chỉ đồng bộ mã đủ thanh khoản (scripts/sync_liquid.py): trung vị giá trị khớp `LIQUID_SESSIONS` phiên gần nhất
+GROUPS = ("vn30", "vn100", "hose", "upcom", "held")
+# UPCOM (và mã HNX chuyển sang HOSE từ 28/12/2026) chỉ đồng bộ mã đủ thanh khoản (scripts/sync_liquid.py): trung vị giá
+# trị khớp `LIQUID_SESSIONS` phiên gần nhất
 LIQUID_MIN_VALUE_BN = 0.5       # tỷ đồng mỗi phiên
 LIQUID_SESSIONS = 20
-LIQUID_GROUPS = ("hnx", "upcom")
+LIQUID_GROUPS = ("upcom",)
 
 
 @dataclass(frozen=True)
@@ -167,9 +168,11 @@ def sparks(cache_dir: str | Path, symbols: Iterable[str]) -> dict[str, list[floa
 
 
 def board(cache_dir: str | Path, symbols: Iterable[str], exchange_of: dict[str, str],
-          names: dict[str, str] | None = None, sector_of: dict[str, str] | None = None) -> dict[str, Any]:
+          names: dict[str, str] | None = None, sector_of: dict[str, str] | None = None,
+          exchange_on: Callable[[str, date], str | None] | None = None) -> dict[str, Any]:
     """Một dòng mỗi mã có nến trong `cache_dir`. `exchange_of`: sàn theo mã (HOSE, HNX, UPCOM); thiếu thì không có Trần,
-    Sàn. `names`: tên công ty cho ô tìm. `sector_of`: tên ngành theo mã (`config/sectors.yaml`) cho bản đồ nhiệt.
+    Sàn. `exchange_on(mã, phiên)`: sàn của mã ở phiên đang hiện, để Trần, Sàn của phiên trước khi chuyển sàn vẫn theo biên
+    độ sàn cũ; không truyền thì dùng `exchange_of`. `names`: tên công ty cho ô tìm. `sector_of`: tên ngành theo mã (`config/sectors.yaml`) cho bản đồ nhiệt.
     `session_day`: phiên mới nhất trong cả bảng; dòng có phiên cũ hơn (mã tạm ngừng, chưa đồng bộ) có `stale`."""
     rows = []
     for sym in sorted(set(symbols)):
@@ -180,8 +183,9 @@ def board(cache_dir: str | Path, symbols: Iterable[str], exchange_of: dict[str, 
         ref = tail.prev[1] if tail.prev else None
         ex = exchange_of.get(sym, "").upper() or None
         floor = ceiling = None
-        if ref and ex in BANDS_PCT:
-            floor, ceiling = price_band(ref, ex)
+        band_ex = (exchange_on(sym, day) or "").upper() if exchange_on else ex
+        if ref and band_ex in BANDS_PCT:
+            floor, ceiling = price_band(ref, band_ex)
         change = round(close - ref, 4) if ref else None
         avg, avg_next = volume_averages(cache_path(cache_dir, sym))
         rows.append({"symbol": sym, "name": (names or {}).get(sym), "exchange": ex, "session": day.isoformat(), "price": close, "ref": ref,

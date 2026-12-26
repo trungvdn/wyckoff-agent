@@ -3423,7 +3423,8 @@ def create_app(settings: Settings | None = None,
             return board_cache[1]
         syms = [s for s in cached_symbols(settings.cache_dir) if not is_index(s, store.cfg)]
         data = board(settings.cache_dir, syms, {s: i.exchange for s, i in symbol_names.items()},
-                     {s: i.name for s, i in symbol_names.items()}, {s: x.label for x in load_sectors() for s in x.symbols})
+                     {s: i.name for s, i in symbol_names.items()}, {s: x.label for x in load_sectors() for s in x.symbols},
+                     lambda s, day: symbol_names[s].exchange_on(day) if s in symbol_names else None)
         board_cache[:] = [now, data]
         return data
 
@@ -3552,7 +3553,7 @@ def create_app(settings: Settings | None = None,
             now = paper_clock()
             view = session_view(index_intraday(), market_volume(), now, live_source)
             cards = indices_view(index_intraday(), paper_board_source(),
-                                 {"vn30": paper_cfg.margin_symbols, "hnx30": paper_cfg.hnx30_symbols}, now, live_source)
+                                 {"vn30": paper_cfg.margin_symbols, "vn100": paper_cfg.vn100_symbols}, now, live_source)
             card = next((c for c in cards["indices"] if c["id"] == "VNINDEX"), None)
             same = card is not None and card["points_day"] == view["session_day"]
             # Sau đóng cửa vẫn trả nhận định của phiên vừa đóng: số toàn thị trường cuối ngày có thể chưa đồng bộ
@@ -3592,7 +3593,7 @@ def create_app(settings: Settings | None = None,
                     hub.ensure_running()
             live_source = hub.index_live
         return await asyncio.to_thread(lambda: indices_view(
-            index_intraday(), paper_board_source(), {"vn30": paper_cfg.margin_symbols, "hnx30": paper_cfg.hnx30_symbols},
+            index_intraday(), paper_board_source(), {"vn30": paper_cfg.margin_symbols, "vn100": paper_cfg.vn100_symbols},
             paper_clock(), live_source))
 
     def tape_symbols() -> set[str]:
@@ -3738,7 +3739,7 @@ def create_app(settings: Settings | None = None,
         sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file,
         live=lambda: app.state.paper_live, index_closes=paper_index_closes, board_source=paper_board_source,
         board_depth=paper_board_depth, sparks=paper_sparks, candles=paper_candles, lists=lambda: paper_lists.for_user(current_user()),
-        exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None),
+        exchange_of=lambda s, day=None: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange_on(day) if s in symbol_names else None),
         name_of=lambda s: (symbol_names[s].name or None) if s in symbol_names else None)
     app.include_router(paper_api)
 
@@ -3937,7 +3938,8 @@ def create_app(settings: Settings | None = None,
             index = None if index is None or index.empty else drop_incomplete_today(index)
         info = symbol_names.get(s)
         return holding_view(s, bars, index, sessions, name=info.name if info else "", exchange=info.exchange if info else "",
-                            fee_pct=paper_cfg.fee_pct, sell_tax_pct=paper_cfg.sell_tax_pct, liquidity_pct=paper_cfg.liquidity_pct)
+                            fee_pct=paper_cfg.fee_pct, sell_tax_pct=paper_cfg.sell_tax_pct, liquidity_pct=paper_cfg.liquidity_pct,
+                            exchange_on=info.exchange_on if info else None)
 
     # Trang Hôm nay (wyckoff/today.py, wyckoff/web/today_routes.py): gom số các route trên thành một phản hồi. Quyền theo gói
     # của từng phần kiểm ở đây vì middleware chỉ thấy đường dẫn /api/today

@@ -860,7 +860,7 @@ export interface MarketOverview {
 
 /** Trạng thái giá phiên của một mã so với tham chiếu (wyckoff/market_breadth.py). */
 export type BreadthState = "ceiling" | "up" | "unchanged" | "down" | "floor";
-export type BreadthScope = "HOSE" | "VN30" | "HNX" | "UPCOM";
+export type BreadthScope = "HOSE" | "VN30" | "UPCOM";
 
 /** Một mã trong `/api/market/breadth`: tên khóa ngắn để gói JSON nhỏ (khoảng 400 mã). Giá nghìn đồng, tiền đồng. */
 export interface BreadthStock {
@@ -1600,7 +1600,7 @@ export interface ScanRow {
   held: boolean;
   // Ghép lúc trả API (wyckoff/scan_listing.py), không lưu trong lượt quét
   name: string | null;
-  exchange: string | null; // HOSE, HNX, UPCOM
+  exchange: string | null; // HOSE, UPCOM (HNX tới hết phiên 23/12/2026)
   sector: string; // id trong ScanData.sectors; "other" khi chưa phân ngành
   cap: number | null; // vốn hóa, tỷ đồng
   turnover_pct: number | null; // GTGD trung bình 20 phiên chia vốn hóa
@@ -3227,7 +3227,7 @@ export interface PaperAssets {
 }
 
 /** Nhóm lọc của tab Bảng giá. */
-export type PaperBoardGroup = "all" | "vn30" | "hnx30" | "hose" | "hnx" | "upcom" | "held" | "list";
+export type PaperBoardGroup = "all" | "vn30" | "vn100" | "hose" | "upcom" | "held" | "list";
 
 /** Danh mục ở thanh Bảng giá (`/api/paper/lists`): `held` là Nắm giữ của hệ thống (khóa), còn lại do người dùng tạo. */
 export interface PaperBoardList {
@@ -3306,7 +3306,7 @@ export interface PaperBoard {
   rows: PaperBoardRow[];
   counts: { held: number };
   as_of: string;
-  /** Ngưỡng thanh khoản của nhóm chỉ đồng bộ mã đủ thanh khoản (HNX, UPCOM): trung vị giá trị khớp, tỷ đồng mỗi phiên. */
+  /** Ngưỡng thanh khoản của nhóm chỉ đồng bộ mã đủ thanh khoản (UPCOM): trung vị giá trị khớp, tỷ đồng mỗi phiên. */
   liquidity?: { groups: PaperBoardGroup[]; min_value_bn: number; sessions: number };
 }
 
@@ -3324,7 +3324,7 @@ export interface MarketIntraday5D {
 }
 
 export interface MarketIndexCard {
-  id: "VNINDEX" | "VN30" | "HNX30" | "HNXINDEX";
+  id: "VNINDEX" | "VN30" | "VN100" | "UPCOMINDEX";
   group: PaperBoardGroup;            // nhóm lọc Bảng giá khi bấm tên chỉ số
   ref_index: number | null;          // đóng cửa phiên trước
   current_index: number | null;

@@ -1,6 +1,6 @@
 "use client";
 
-// Cột mã bên trái trang Đặt lệnh: ô tìm mã, ô chọn nhóm (VN30, HNX30, Theo dõi, Nắm giữ, các danh mục tự tạo ở Bảng giá; mỗi
+// Cột mã bên trái trang Đặt lệnh: ô tìm mã, ô chọn nhóm (VN30, VN100, Theo dõi, Nắm giữ, các danh mục tự tạo ở Bảng giá; mỗi
 // nhóm một màu nhận diện, token `list-*`), rồi danh sách mã: khối lượng, nét giá 30 phiên, giá và % thay đổi lấy từ
 // /api/paper/board (cùng số với Bảng giá, màu theo `price_state` của API) và /api/paper/sparks. Bấm một mã thì đổi biểu đồ,
 // bước giá, phiếu lệnh. Tự tải lại 30 giây một lần khi trang đang hiện. Cột chỉ có từ 1360px nên màn hẹp hơn không gọi API; tab
@@ -18,28 +18,28 @@ import { LoadError } from "./LoadError";
 
 const REFRESH_MS = 30_000;
 
-type Tone = "vn30" | "hnx30" | "watch" | "held" | "own";
+type Tone = "vn30" | "vn100" | "watch" | "held" | "own";
 /** Class tĩnh của chấm màu nhóm (Tailwind cần tên class đầy đủ) */
 const TONE: Record<Tone, { dot: string }> = {
   vn30: { dot: "bg-list-vn30" },
-  hnx30: { dot: "bg-list-hnx30" },
+  vn100: { dot: "bg-list-vn100" },
   watch: { dot: "bg-list-watch" },
   held: { dot: "bg-list-held" },
   own: { dot: "bg-list-own" },
 };
 
-/** Một nhóm của cột: `vn30`, `hnx30`, `watch` (Theo dõi), `held` (Nắm giữ) hoặc danh mục tự tạo (`list:<id>`). */
+/** Một nhóm của cột: `vn30`, `vn100`, `watch` (Theo dõi), `held` (Nắm giữ) hoặc danh mục tự tạo (`list:<id>`). */
 interface Group { key: string; label: string; tone: Tone }
 
 const FIXED: Group[] = [
   { key: "vn30", label: "VN30", tone: "vn30" },
-  { key: "hnx30", label: "HNX30", tone: "hnx30" },
+  { key: "vn100", label: "VN100", tone: "vn100" },
   { key: "watch", label: "Theo dõi", tone: "watch" },
   { key: "held", label: "Nắm giữ", tone: "held" },
 ];
 
 function loadRows(key: string, account: string | null, signal: AbortSignal): Promise<PaperBoardRow[]> {
-  if (key === "vn30" || key === "hnx30" || key === "held") return getPaperBoard(key, account, signal).then((b) => b.rows);
+  if (key === "vn30" || key === "vn100" || key === "held") return getPaperBoard(key, account, signal).then((b) => b.rows);
   if (key === "watch") {
     return Promise.all([getPaperBoard("all", account, signal), getWatchedSymbols(signal)])
       .then(([b, w]) => { const s = new Set(w.symbols); return b.rows.filter((r) => s.has(r.symbol)); });

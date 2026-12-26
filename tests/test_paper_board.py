@@ -5,7 +5,8 @@ from pathlib import Path
 
 from tests.test_accounts import make, new_user
 from tests.test_paper_api import NOW
-from wyckoff.paper.board import board, finish_row, merge_depth, read_candles, read_tail, volume_averages
+from wyckoff.paper.board import _TAILS, board, finish_row, merge_depth, read_candles, read_tail, volume_averages
+from wyckoff.symbols import SymbolInfo
 from wyckoff.ticks import TickStore
 
 
@@ -42,6 +43,19 @@ def test_bang_gia_tran_san_theo_san_va_phien_cu(tmp_path):
     assert rows["OLD"]["exchange"] is None and rows["OLD"]["ceiling"] is None
 
 
+def test_tran_san_theo_san_cua_phien_khi_ma_chuyen_san(tmp_path):
+    """SHS chuyển HNX sang HOSE từ 28/12/2026: phiên 23/12 giữ biên độ 10% và bước giá HNX, phiên 28/12 là 7%."""
+    shs = SymbolInfo("SHS", "HOSE", "SHS", "", "HNX", "2026-12-28")
+    days = [("2026-12-22", 11.5, 1e6), ("2026-12-23", 11.5, 1e6)]
+    out = []
+    for rows in (days, [*days, ("2026-12-28", 11.6, 1e6)]):
+        write(tmp_path, "SHS", rows)
+        _TAILS.clear()                                          # hai lần ghi có thể cùng mtime
+        row = board(tmp_path, ["SHS"], {"SHS": shs.exchange}, exchange_on=lambda s, day: shs.exchange_on(day))["rows"][0]
+        out.append((row["session"], row["exchange"], row["floor"], row["ceiling"]))
+    assert out == [("2026-12-23", "HOSE", 10.4, 12.6), ("2026-12-28", "HOSE", 10.7, 12.3)]
+
+
 def test_api_loc_nhom_va_co_dang_giu(tmp_path, db_url):
     cache = tmp_path / "cache"
     seed(cache)
@@ -53,7 +67,11 @@ def test_api_loc_nhom_va_co_dang_giu(tmp_path, db_url):
     hpg = next(r for r in body["rows"] if r["symbol"] == "HPG")
     assert hpg["price_state"] == "ceiling" and hpg["vn30"] and not hpg["held"]
     assert [r["symbol"] for r in c.get("/api/paper/board?group=vn30").json()["rows"]] == ["HPG"]
-    assert [r["symbol"] for r in c.get("/api/paper/board?group=hnx30").json()["rows"]] == ["PVS"]   # rổ hnx30_symbols
+    assert [r["symbol"] for r in c.get("/api/paper/board?group=vn100").json()["rows"]] == ["HPG"]   # rổ vn100_symbols
+    pvs = next(r for r in c.get("/api/paper/board?group=hose").json()["rows"] if r["symbol"] == "PVS")   # HNX sang HOSE
+    assert (pvs["exchange"], pvs["floor"], pvs["ceiling"]) == ("HOSE", 27.0, 33.0)      # phiên 27/11: còn biên độ HNX
+    for old in ("hnx", "hnx30"):                                # trang mở từ trước khi đổi: không lỗi, không có mã
+        assert c.get(f"/api/paper/board?group={old}").json()["rows"] == []
     assert c.get("/api/paper/board?group=held").json()["rows"] == []
     assert c.get("/api/paper/board?group=abc").status_code == 422
     assert "quantity" not in hpg and "cost_vnd" not in hpg       # không lộ số lượng, giá vốn

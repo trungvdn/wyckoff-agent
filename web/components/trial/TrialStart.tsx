@@ -71,7 +71,7 @@ export function TrialStart({ capital, signupOpen }: { capital: number | null; si
             <span className="bg-gradient-to-r from-pos to-event bg-clip-text text-transparent">{fmtMillionWords(capital)} tiền ảo</span>
           </h1>
           <p className="m-0 max-w-[520px] text-base leading-relaxed text-fg-2 sm:text-[17px]">
-            Đặt lệnh mua bán cổ phiếu HOSE, HNX, UPCoM, khớp theo giá giao dịch thật, có phí, thuế và T+2 như tài khoản thật.
+            Đặt lệnh mua bán cổ phiếu HOSE, UPCoM, khớp theo giá giao dịch thật, có phí, thuế và T+2 như tài khoản thật.
             Sai thì làm lại, không mất đồng nào.
           </p>
 

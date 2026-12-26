@@ -18,7 +18,7 @@ Trang chỉ kể lại chuyện đã xảy ra. Không có dự báo, không xế
 ## Lúc muốn bán
 
 - **Số phiên để bán hết:** nếu chỉ chiếm phần thanh khoản cho phép của Đầu tư giả lập (10%) trong giá trị khớp trung vị 20 phiên gần nhất.
-- **Chuỗi giảm hết biên độ:** chuỗi phiên liền nhau có giá đóng cửa giảm từ 93% biên độ của sàn hiện tại trở lên (HOSE: từ 6,5%). Đây là ước lượng từ giá đóng cửa, không phải dữ liệu lệnh. Mã từng chuyển sàn vẫn tính theo sàn hiện tại.
+- **Chuỗi giảm hết biên độ:** chuỗi phiên liền nhau có giá đóng cửa giảm từ 93% biên độ của sàn tại phiên đó trở lên (HOSE: từ 6,5%; mã từ HNX sang HOSE dùng ±10% cho phiên trước 28/12/2026). Đây là ước lượng từ giá đóng cửa, không phải dữ liệu lệnh. Mã từng chuyển sàn vẫn tính theo sàn hiện tại.
 - **Cổ phiếu chưa về:** thay đổi giá tệ nhất sau 2 phiên, chưa trừ chi phí.
 
 ## Đọc số cho đúng
