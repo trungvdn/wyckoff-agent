@@ -8,10 +8,10 @@ max_open_orders: 50        # số lệnh chờ tối đa một lúc
 settle_days: 2             # T+2 theo ngày giao dịch
 settle_time: "13:00"       # giờ cổ phiếu, tiền về khả dụng ngày T+2
 # Bước giá (#89): mã lưu lệnh khớp cả phiên từ 09:00 dù không ai xem (cộng mã đang giữ, có lệnh chờ trong tài khoản giả
-# lập, mã có người mở Bước giá trong ngày). Rổ VN30 lúc soạn (26/11/2026, theo hiểu biết, chưa đối chiếu HOSE): sửa khi
-# rổ đổi. Chỉ chạy khi bật nến realtime (WYCKOFF_REALTIME=1).
-tape_symbols: [ACB, BCM, BID, BVH, CTG, FPT, GAS, GVR, HDB, HPG, LPB, MBB, MSN, MWG, PLX,
-               SAB, SHB, SSB, SSI, STB, TCB, TPB, VCB, VHM, VIB, VIC, VJC, VNM, VPB, VRE]
+# lập, mã có người mở Bước giá trong ngày). Rổ VN30 theo `indexName` của DNSE /instruments ngày 26/12/2026: sửa khi rổ
+# đổi, cùng lúc với `VN30` ở wyckoff/paper/settings.py (nhóm VN30, mã được cấp Margin). Chỉ chạy khi bật nến realtime (WYCKOFF_REALTIME=1).
+tape_symbols: [ACB, BID, BSR, CTG, FPT, GAS, GVR, HDB, HPG, LPB, MBB, MCH, MSN, MWG, SAB,
+               SHB, SSB, SSI, STB, TCB, TCX, VCB, VHM, VIB, VIC, VJC, VNM, VPB, VPL, VRE]
 # Bảng giá (docs/paper-trading.md#bảng-giá): nghe thêm 3 bước giá và nước ngoài cả phiên cho tape_symbols và mã
 # đang giữ, lưu ảnh chụp cuối phiên để mọi người dùng thấy sau khi đóng cửa.
 board_depth: true
