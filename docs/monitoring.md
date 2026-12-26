@@ -99,6 +99,7 @@ Cảnh báo `mamola-jobs` chạy mỗi giờ, báo khi có một trong ba:
   |---|---|
   | `paper` | thứ Hai–thứ Sáu 15:10 và 16:40 |
   | `scan` | thứ Hai–thứ Sáu 16:15 |
+  | `foreign` | thứ Hai–thứ Sáu 16:30 |
   | `alerts` | thứ Hai–thứ Sáu 16:25 |
   | `contest-rank` | thứ Hai–thứ Sáu 17:00 |
   | `macro` | hằng ngày 16:40 |
