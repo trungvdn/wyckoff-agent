@@ -147,12 +147,19 @@ Bản hiện hành từ 23/12/2026, mockup duyệt cùng ngày: [Mockup Vĩ mô 
 
 | Khối | Việt Nam | Thế giới |
 |---|---|---|
-| Kết luận | Một câu về tăng trưởng và lạm phát, đoạn dẫn nêu số | Một câu theo phân vị 5 năm, đoạn dẫn, biến động một tháng |
-| Biểu đồ cạnh kết luận | Đường đi GDP và CPI qua 12 quý, tua từng quý, nét đứt là trung vị 20 quý | Mọi chỉ số trên thang phân vị 5 năm 0–100, bấm chấm để mở biểu đồ |
+| Kết luận | Một câu về tăng trưởng và lạm phát, đoạn dẫn nêu số (điện thoại bỏ đoạn dẫn, dải KPI đã có đúng các số đó) | Một câu theo phân vị 5 năm, đoạn dẫn, biến động một tháng |
+| Dải KPI | Bốn trụ cột của `macro_insights.pillars`: trạng thái, số chính, thay đổi, kỳ dữ liệu, đường diễn biến, chỉ số thứ hai | Không có |
+| Biểu đồ mở đầu | Chu kỳ tăng trưởng và lạm phát: bốn vùng, đường đi 12 quý, tua từng quý | Mọi chỉ số trên thang phân vị 5 năm 0–100, bấm chấm để mở biểu đồ |
+| Nhóm ngành | Cạnh bản đồ chu kỳ: các ngành đang có yếu tố vượt ngưỡng, kèm yếu tố, chiều, lý do; bấm mở chuỗi tác động | Khối Kênh tác động rút gọn, bấm dòng sang tab Tác động |
 | Các chỉ số chính | Bảng theo thẻ của người dùng; chọn dòng thì hiện diễn biến 24 kỳ bên cạnh (màn hẹp: ngay dưới dòng). Cột vị trí trong 24 kỳ | Như bên trái, cột vị trí trong 5 năm |
 | Biểu đồ theo chủ đề | Xuất nhập khẩu và cán cân 24 tháng | Lãi suất tái cấp vốn so với Fed; lợi suất Mỹ 3 tháng, 2 năm, 10 năm hôm nay so với một năm trước |
-| Kênh tác động | Rút gọn, bấm dòng sang tab Tác động | Như bên trái |
 | Lịch | Ba kỳ vừa công bố, ba kỳ sắp tới | Như bên trái |
+
+Tổng quan Việt Nam làm lại ngày 27/12/2026 để đọc được tình hình trong vài giây, chỉ đổi giao diện, không đổi API:
+
+- **Dải KPI** (`vn/KpiStrip.tsx`): trạng thái (Tăng tốc, Hạ nhiệt...) do server chọn, rê chuột xem cách tính. Trụ cột không theo thẻ người dùng ghim; trụ cột chưa có số nào thì API bỏ, dải còn lại chia đều số ô. Số chậm cập nhật ghi ngày số dừng thay cho thay đổi, đường diễn biến màu xám.
+- **Chu kỳ** (`vn/CycleMap.tsx`): trung vị 20 quý của GDP và CPI chia khung thành bốn vùng. Tên vùng chỉ nói vị trí (tăng nhanh hay chậm, lạm phát cao hay thấp), không gọi là phục hồi, quá nóng hay đình lạm vì chưa có quy tắc nào đủ căn cứ cho kết luận đó. Vùng của quý đang xem được tô, mũi tên chỉ chiều đi, quý càng xa càng mờ.
+- **Nhóm ngành** (`vn/SectorPulse.tsx`): lấy nguyên các ô của tab Tác động (`/api/macro/impact`, cùng một lần tải). Một ngành có nhiều yếu tố thì hiện đủ, không gộp thành điểm; thứ tự ngành cố định, không phải xếp hạng.
 
 Bản đồ nhiệt là một tab riêng (`?muc=ban-do-nhiet`; đường dẫn cũ `?muc=chi-so&xem=ban-do-nhiet` vẫn mở được, `macroTabOf`). Bốn tab Chỉ số, Bản đồ nhiệt, Tác động, Lịch dùng chung component cho hai trang, tải số liệu riêng khi mở tab lần đầu. Mockup duyệt ngày 23/12/2026 trên cùng canvas.
 
@@ -173,10 +180,12 @@ Bản đồ nhiệt là một tab riêng (`?muc=ban-do-nhiet`; đường dẫn c
 - **Mức thay đổi:** thay đổi so với kỳ liền trước, chia cho độ lớn thay đổi thường gặp của chính chỉ số. Kỳ liền trước thiếu số thì không so.
 - Không ô nào dùng số về sau. Màu xanh dương và cam (`--color-heat-*`) chỉ nói cao, thấp, không nói tốt, xấu.
 - Câu tiêu đề đếm chỉ số ở vùng cao, bỏ chỉ số đang chậm cập nhật.
+- Chú giải là thang bảy bậc có tên vùng và mốc giữa hai bậc (`SCALE`); đổi mốc ở `level_of`, `move_of` thì sửa cả ở đây.
+- Kỳ mới nhất đóng khung xanh. Cột bên phải là ô của kỳ đó phóng to, cùng màu bậc; số chậm cập nhật chỉ có viền đứt.
 
 #### Tác động
 
-`ImpactMatrix.tsx`, `wyckoff/macro_impact.py`. Trên là chuỗi bốn bước (điều đã xảy ra, truyền qua, dẫn tới, chạm tới ngành) và điều kiện làm đánh giá đổi; dưới là bảng 12 nhóm ngành và 9 yếu tố (26/12/2026 bỏ VIX, giá đồng, quặng sắt và ngành Thiết bị điện vốn chỉ gắn với giá đồng, #84). Thứ tự ngành cố định, không phải xếp hạng.
+`ImpactMatrix.tsx`, `wyckoff/macro_impact.py`. Trên là chuỗi ba chặng nối bằng mũi tên: nguyên nhân (điều đã xảy ra), tác động (truyền qua, dẫn tới), nhóm ngành (chạm tới ngành), kèm điều kiện làm đánh giá đổi; dưới là bảng 12 nhóm ngành và 9 yếu tố (26/12/2026 bỏ VIX, giá đồng, quặng sắt và ngành Thiết bị điện vốn chỉ gắn với giá đồng, #84). Thứ tự ngành cố định, không phải xếp hạng.
 
 Yếu tố chưa vượt ngưỡng hiện vòng tròn, số chậm cập nhật hiện dấu hỏi. Chiều tác động lấy từ bảng cố định `LINKS`, là cơ chế kinh tế thường gặp chứ không phải kết quả kiểm định. Yếu tố đi xuống thì chiều ngược lại; lãi suất điều hành giữ nguyên ghi "hai chiều". Tỷ giá, USD/CNY đi lên nghĩa là VND, nhân dân tệ yếu đi.
 
@@ -197,7 +206,7 @@ Yếu tố chưa vượt ngưỡng hiện vòng tròn, số chậm cập nhật 
 
 #### Lịch
 
-`Agenda.tsx`, `wyckoff/macro_agenda.py`. Dòng thời gian hai làn Việt Nam và Mỹ (từ 30 ngày trước, ẩn ở màn hẹp), danh sách sắp công bố 60 ngày và vừa công bố 30 ngày. Bấm một dòng sắp công bố để xem ý nghĩa và 12 kỳ gần nhất. Hai ô chọn: kèm lịch khu vực kia, chỉ sự kiện lớn. Theo dõi chỉ đánh dấu trên trình duyệt. Quy tắc ngày ở [Lịch công bố](#lịch-công-bố).
+`Agenda.tsx`, `wyckoff/macro_agenda.py`. Dòng thời gian hai làn Việt Nam và Mỹ (từ 30 ngày trước, ẩn ở màn hẹp), danh sách sắp công bố 60 ngày và vừa công bố 30 ngày. Bấm một dòng sắp công bố để xem ý nghĩa và 12 kỳ gần nhất. Sự kiện lớn (`big` của API: lãi suất, lạm phát, GDP, việc làm) có vạch, nhãn, chữ và chấm to hơn các sự kiện còn lại. Hai ô chọn: kèm lịch khu vực kia, chỉ sự kiện lớn. Theo dõi chỉ đánh dấu trên trình duyệt. Quy tắc ngày ở [Lịch công bố](#lịch-công-bố).
 
 #### Trợ năng và test
 

@@ -88,6 +88,46 @@ def test_chon_dong_doi_bieu_do_va_tua_quy(page: Page, story_data) -> None:
     expect(page).to_have_url(re.compile(r"muc=chi-so&chi-so=vn_gdp_yoy"))
 
 
+def test_dai_kpi_va_vung_chu_ky(page: Page, story_data) -> None:
+    """Dải KPI chỉ gồm trụ cột đã có số (ở đây GDP, CPI) và mở được biểu đồ; bản đồ chu kỳ gọi tên vùng của quý đang xem."""
+    page.goto("/thi-truong/vi-mo")
+    now = page.get_by_role("region", name="Tình hình hiện tại theo trụ cột")
+    expect(now.get_by_role("listitem")).to_have_count(2)
+    growth = now.get_by_role("listitem").filter(has_text="Tăng trưởng kinh tế")
+    expect(growth).to_contain_text("7,20")                                   # quý cuối: 5 + 11 × 0,2
+    expect(growth).to_contain_text("Q4/2025")
+    expect(now.get_by_role("listitem").filter(has_text="Lạm phát")).to_contain_text("CPI so cùng kỳ")
+    cycle = page.get_by_role("region", name="Vị trí trong chu kỳ tăng trưởng và lạm phát")
+    expect(cycle).to_contain_text("Q4/2025 nằm ở vùng tăng nhanh")
+    expect(cycle).to_contain_text("So với Q3/2025: GDP tăng nhanh hơn")
+    page.locator("#macro-vn-quarter").focus()
+    page.keyboard.press("Home")
+    expect(cycle).to_contain_text("Q2/2023 nằm ở vùng tăng chậm")            # kỳ quý ở đây ghi tháng đầu quý nên quý I thiếu CPI
+    growth.get_by_role("button", name=re.compile("^GDP so cùng kỳ")).click()
+    expect(page).to_have_url(re.compile(r"muc=chi-so&chi-so=vn_gdp_yoy"))
+
+
+def test_nhom_nganh_o_tong_quan_mo_chuoi_tac_dong(page: Page, story_data) -> None:
+    """Ngành ở Tổng quan lấy từ bảng Tác động: bấm một ngành thì mở chuỗi của yếu tố đang chạm tới ngành đó. API giả
+    lập vì trạng thái yếu tố phụ thuộc ngày chạy test."""
+    fact = {"origin": "vn", "note": "", "flow": ["Truyền", "Dẫn"], "change_if": "Số đổi chiều."}
+    page.route(re.compile(r"/api/macro/impact"), lambda r: r.fulfill(json={
+        "factors": [{**fact, "key": "growth", "name": "Tăng trưởng", "state": "active", "dir": "up", "move": "GDP 7,20%", "happened": "GDP 7,20%"},
+                    {**fact, "key": "fx", "name": "Tỷ giá", "state": "stale", "dir": "flat", "move": "Chờ số mới", "happened": "Chưa đánh giá"}],
+        "sectors": [{"key": "park", "name": "Khu công nghiệp", "cells": {"growth": {"effect": "support", "why": "Nhu cầu thuê đất tăng."}}},
+                    {"key": "steel", "name": "Thép", "cells": {"fx": {"effect": "unknown", "why": "Số đã cũ."}}}],
+        "labels": {"support": "Hỗ trợ", "pressure": "Gây áp lực", "mixed": "Hai chiều", "watch": "Chưa vượt ngưỡng", "unknown": "Chưa đánh giá"}}))
+    page.goto("/thi-truong/vi-mo")
+    sectors = page.get_by_role("region", name="Đang chạm tới nhóm ngành nào")
+    expect(sectors.get_by_role("button", name=re.compile("^Khu công nghiệp"))).to_contain_text("Nhu cầu thuê đất tăng.")
+    expect(sectors).not_to_contain_text("Thép")
+    expect(sectors).to_contain_text("1 nhóm còn lại chưa có yếu tố vượt ngưỡng hoặc đang chờ số mới (Tỷ giá)")
+    sectors.get_by_role("button", name=re.compile("^Khu công nghiệp")).click()
+    chain = page.get_by_role("region", name="Chuỗi tác động")
+    expect(chain.get_by_role("heading", name="Chuỗi tác động của Tăng trưởng")).to_be_visible()
+    expect(chain.get_by_role("listitem").filter(has_text="Khu công nghiệp")).to_contain_text("Hỗ trợ")
+
+
 @pytest.mark.parametrize("path", ["vi-mo", "the-gioi"])
 def test_back_ve_tab_truoc(page: Page, story_data, path: str) -> None:
     page.goto(f"/thi-truong/{path}")

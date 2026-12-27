@@ -1,7 +1,8 @@
 "use client";
 
 // Tab Lịch, dùng chung hai trang Vĩ mô (docs/macro.md#lịch): dòng thời gian hai làn Việt Nam và Mỹ, dưới là danh sách sắp
-// công bố (bấm mở ý nghĩa, 12 kỳ gần nhất) và vừa công bố. Sự kiện, câu dẫn do API dựng (wyckoff/macro_agenda.py). Giờ Việt
+// công bố (bấm mở ý nghĩa, 12 kỳ gần nhất) và vừa công bố. Sự kiện lớn (`big` của API: lãi suất, lạm phát, GDP, việc làm)
+// có vạch bên trái, nhãn, chữ và chấm to hơn; sự kiện khác lùi xuống một bậc. Sự kiện, câu dẫn do API dựng (wyckoff/macro_agenda.py). Giờ Việt
 // Nam. Không có số dự báo. Theo dõi chỉ lưu ở trình duyệt này.
 import { Check, ChevronDown, Star } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -49,6 +50,10 @@ function Tick({ on, set, title, children }: { on: boolean; set: (v: boolean) => 
   );
 }
 
+/** Vạch bên trái của sự kiện lớn; mọi dòng chừa cùng lề nên ngày và tên vẫn thẳng cột. */
+const BAR = "relative pl-4 before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full";
+const BigTag = () => <span className="inline-flex h-5 shrink-0 items-center rounded border border-macro/50 px-1.5 text-xs font-semibold whitespace-nowrap text-macro">Sự kiện lớn</span>;
+
 export function Agenda({ region, stamp, rid, focus, onPick }: {
   region: MacroRegion; stamp: string; rid: string; onPick: (k: string) => void;
   /** sự kiện mở sẵn khi tới từ Tổng quan hoặc từ một chỉ số: mã sự kiện (`vn_cpi_yoy-2027-01-06`) hoặc mã dòng lịch */
@@ -94,6 +99,7 @@ function Board({ d, region, rid, focus, onPick }: { d: AgendaData; region: Macro
 
   const ok = (e: AgendaEvent) => (both || e.region === region) && (!big || e.big);
   const next = d.events.filter((e) => !e.past && ok(e)), past = d.events.filter((e) => e.past && ok(e)).reverse();
+  const title = (e: AgendaEvent) => (e.big ? "text-base font-semibold text-fg" : "text-[15px] font-medium text-fg-2");
   const where = (e: AgendaEvent) => (both ? `${LANE[e.region]}. ` : "");
   const star = (e: AgendaEvent) => {
     const k = watchKey(e), on = watch.includes(k);
@@ -106,19 +112,18 @@ function Board({ d, region, rid, focus, onPick }: { d: AgendaData; region: Macro
     );
   };
   return (
-    <div className="flex min-w-0 flex-col gap-8">
-      <section aria-labelledby={`${rid}-ag-h`} className="flex min-w-0 flex-col gap-3.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-          <h2 id={`${rid}-ag-h`} className="m-0 text-[22px] leading-tight font-semibold tracking-tight text-balance text-fg tabular-nums max-sm:text-xl">{d.lead[region]}</h2>
-          <p className="m-0 text-[13px] text-muted max-wide:hidden">Chấm đặc: đã công bố. Chấm rỗng: sắp công bố.</p>
+    <div className="mt-1 flex min-w-0 flex-col gap-7">
+      <section aria-labelledby={`${rid}-ag-h`} className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-1">
+          <h2 id={`${rid}-ag-h`} className="m-0 text-2xl leading-tight font-semibold tracking-tight text-balance text-fg tabular-nums max-sm:text-xl">{d.lead[region]}</h2>
+          <div className="flex flex-wrap gap-x-6 text-sm text-fg-2">
+            <Tick on={both} set={setBoth}>{region === "vn" ? "Kèm lịch Mỹ" : "Kèm lịch Việt Nam"}</Tick>
+            <Tick on={big} set={setBig} title="Quyết định lãi suất, lạm phát, GDP, việc làm">Chỉ sự kiện lớn</Tick>
+          </div>
         </div>
         <Timeline d={d} region={region} both={both} big={big} onEvent={show} />
       </section>
-      <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-fg-2">
-        <Tick on={both} set={setBoth}>{region === "vn" ? "Kèm lịch Mỹ" : "Kèm lịch Việt Nam"}</Tick>
-        <Tick on={big} set={setBig} title="Quyết định lãi suất, lạm phát, GDP, việc làm">Chỉ sự kiện lớn</Tick>
-      </div>
-      <div className="grid min-w-0 grid-cols-1 items-start gap-10 wide:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] wide:gap-14">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-9 wide:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] wide:gap-12">
         <section aria-labelledby={`${rid}-ag-next`} className="min-w-0">
           <h2 id={`${rid}-ag-next`} className="m-0 mb-3 text-lg font-semibold text-fg">Sắp công bố</h2>
           {next.length ? (
@@ -128,18 +133,18 @@ function Board({ d, region, rid, focus, onPick }: { d: AgendaData; region: Macro
                 const note = [e.prev ? `Kỳ trước ${val(e.prev.value, e)}` : "", e.estimated ? (e.off_day ? `Ngày ước tính, rơi vào ${e.off_day.toLowerCase()}` : "Ngày ước tính") : ""].filter(Boolean).join(". ");
                 const vs = e.spark.map((p) => p[1]);
                 return (
-                  <li key={e.id} id={`${rid}-ev-${e.id}`} className="scroll-my-24 border-t border-line">
+                  <li key={e.id} id={`${rid}-ev-${e.id}`} className={cx("scroll-my-24 border-t border-line", BAR, e.big && "before:bg-macro")}>
                     <div className="flex items-start gap-1 py-1">
                       <button type="button" aria-expanded={on} onClick={() => setOpen(on ? null : e.id)}
-                        className="group grid min-w-0 flex-1 cursor-pointer grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-x-3 rounded py-2.5 text-left focus-visible:outline-2 focus-visible:outline-macro md:grid-cols-[76px_minmax(0,1fr)_auto] md:gap-x-5">
-                        <span className="tabular-nums"><span className="block text-xl leading-tight font-semibold text-fg">{dm(e.date)}</span><span className="text-xs text-muted">{e.time ?? WEEKDAY[new Date(at(e.date)).getUTCDay()]}</span></span>
-                        <span><span className="block text-[15px] leading-snug font-semibold text-fg group-hover:text-macro">{e.name}</span><span className="text-[13px] leading-normal text-muted tabular-nums">{where(e)}{note || e.source}</span><span className={cx("block text-[13px] tabular-nums md:hidden", e.days === 0 ? "text-notice-warn" : "text-fg-2")}>{wait(e.days)}</span></span>
-                        <span className={cx("flex items-center gap-1.5 text-sm whitespace-nowrap tabular-nums", e.days === 0 ? "text-notice-warn" : "text-fg-2")}><span className="max-md:hidden">{wait(e.days)}</span><ChevronDown aria-hidden="true" className={cx("size-4 text-muted transition-transform duration-150", on && "rotate-180")} /></span>
+                        className="group grid min-w-0 flex-1 cursor-pointer grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-x-3 rounded py-2 text-left focus-visible:outline-2 focus-visible:outline-macro md:grid-cols-[76px_minmax(0,1fr)_auto] md:gap-x-5">
+                        <span className="tabular-nums"><span className={cx("block", e.big ? "text-[22px] leading-6 font-semibold text-fg" : "text-base leading-6 font-medium text-fg-2")}>{dm(e.date)}</span><span className="text-[13px] text-muted">{e.time ?? WEEKDAY[new Date(at(e.date)).getUTCDay()]}</span></span>
+                        <span><span className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className={cx("leading-6 group-hover:text-macro", e.big ? "text-[17px] font-semibold text-fg" : "text-[15px] font-medium text-fg-2")}>{e.name}</span>{e.big && <BigTag />}</span><span className="text-[13px] leading-normal text-muted tabular-nums">{where(e)}{note || e.source}</span><span className={cx("block text-[13px] tabular-nums md:hidden", e.days === 0 ? "text-notice-warn" : "text-fg-2")}>{wait(e.days)}</span></span>
+                        <span className={cx("flex h-6 items-center gap-1.5 text-sm whitespace-nowrap tabular-nums", e.days === 0 ? "font-semibold text-notice-warn" : e.big ? "font-medium text-fg" : "text-muted")}><span className="max-md:hidden">{wait(e.days)}</span><ChevronDown aria-hidden="true" className={cx("size-4 text-muted transition-transform duration-150", on && "rotate-180")} /></span>
                       </button>
                       <span className="mt-1.5">{star(e)}</span>
                     </div>
                     {on && (
-                      <div className="pr-11 pb-4.5 pl-[74px] text-sm leading-relaxed text-fg-2 md:pl-24">
+                      <div className="pr-11 pb-4.5 pl-[74px] text-[15px] leading-relaxed text-fg-2 md:pl-24">
                         {e.meaning && <p className="m-0 max-w-[60ch]">{e.meaning}</p>}
                         {vs.length > 1 && e.unit && e.card && (
                           <div className="mt-3"><Line e={e} w={256} h={64} main />
@@ -164,16 +169,17 @@ function Board({ d, region, rid, focus, onPick }: { d: AgendaData; region: Macro
                 const state = { missing: "Chờ số", held: "Đã họp", released: "Không lưu số", published: "Không có số" }[e.status ?? "published"];
                 const why = { missing: "Đã qua ngày dự kiến, nguồn chưa có số", held: "Quyết định lãi suất", released: "Đã công bố, trang không lưu số này", published: "" }[e.status ?? "published"];
                 return (
-                  <li key={e.id} id={`${rid}-ev-${e.id}`} className={cx("grid scroll-my-24 grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line py-3.5 transition-colors duration-150 md:grid-cols-[76px_minmax(0,1fr)_auto] md:gap-x-5", mark?.id === e.id && "bg-macro/10")}>
-                    <span className="text-[15px] font-semibold text-fg tabular-nums">{dm(e.date)}</span>
+                  <li key={e.id} id={`${rid}-ev-${e.id}`} className={cx("grid scroll-my-24 grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line py-3 transition-colors duration-150 md:grid-cols-[76px_minmax(0,1fr)_auto] md:gap-x-5", BAR, e.big && "before:bg-macro", mark?.id === e.id && "bg-macro/10")}>
+                    <span className={cx("leading-6 tabular-nums", e.big ? "text-lg font-semibold text-fg" : "text-base font-medium text-fg-2")}>{dm(e.date)}</span>
                     <span>
                       {e.card && has && e.region === region
-                        ? <button type="button" onClick={() => onPick(e.card!)} title="Mở biểu đồ" className="cursor-pointer rounded text-left text-[15px] leading-snug font-medium text-fg hover:text-macro hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-macro">{e.name}</button>
-                        : <span className="text-[15px] leading-snug font-medium text-fg">{e.name}</span>}
+                        ? <button type="button" onClick={() => onPick(e.card!)} title="Mở biểu đồ" className={cx("cursor-pointer rounded text-left leading-6 hover:text-macro hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-macro", title(e))}>{e.name}</button>
+                        : <span className={cx("leading-6", title(e))}>{e.name}</span>}
+                      {e.big && <span className="sr-only">. Sự kiện lớn</span>}
                       <span className="block text-[13px] leading-normal text-muted tabular-nums">{where(e)}{has ? `${e.metric ? `${e.metric}. ` : ""}${e.prev ? `Kỳ trước ${val(e.prev.value, e)}` : "Chưa có kỳ trước để so"}` : why}</span>
                     </span>
                     <span className="flex flex-col items-end gap-1">
-                      <span className={cx("whitespace-nowrap tabular-nums", has ? "text-[17px] font-semibold text-fg" : "text-sm text-muted")}>{has ? val(e.value, e) : state}</span>
+                      <span className={cx("whitespace-nowrap tabular-nums", !has ? "text-sm leading-6 text-muted" : e.big ? "text-xl leading-6 font-semibold text-fg" : "text-base leading-6 font-medium text-fg-2")}>{has ? val(e.value, e) : state}</span>
                       {has && <Line e={e} w={84} h={22} />}
                     </span>
                   </li>
@@ -205,29 +211,41 @@ function Timeline({ d, region, both, big, onEvent }: { d: AgendaData; region: Ma
     return { r, items };
   }), [d, big]);
   const weeks = Array.from({ length: Math.floor(total / 7) }, (_, i) => i * 7 - d.back + 7).filter((n) => Math.abs(n) > 5 && n < SPAN - 2);
+  const dot = (on: boolean) => (on ? "size-4 border-[3px]" : "size-2.5 border-2");
   return (
-    <div className="relative max-wide:hidden">
-      <span aria-hidden="true" className="absolute inset-y-0 w-px bg-notice-warn" style={{ left: x(0) }} />
-      <div aria-hidden="true" className="relative h-6 text-xs text-muted tabular-nums">
-        {weeks.map((n) => <span key={n} className="absolute" style={{ left: x(n) }}>{dm(new Date(today + n * DAY).toISOString().slice(0, 10))}</span>)}
-        <span className="absolute -translate-x-1/2 bg-bg px-1.5 font-semibold whitespace-nowrap text-notice-warn" style={{ left: x(0) }}>Hôm nay {dm(d.today)}</span>
+    <div className="rounded-xl bg-surface px-5 pt-4 pb-3 max-wide:hidden">
+      <div className="relative">
+        <span aria-hidden="true" className="absolute inset-y-0 w-px bg-notice-warn" style={{ left: x(0) }} />
+        <div aria-hidden="true" className="relative h-6 text-[13px] text-muted tabular-nums">
+          {weeks.map((n) => <span key={n} className="absolute" style={{ left: x(n) }}>{dm(new Date(today + n * DAY).toISOString().slice(0, 10))}</span>)}
+          <span className="absolute -translate-x-1/2 bg-surface px-1.5 font-semibold whitespace-nowrap text-notice-warn" style={{ left: x(0) }}>Hôm nay {dm(d.today)}</span>
+        </div>
+        {lanes.map(({ r, items }) => {
+          const main = r === region || both;
+          return (
+            <div key={r} role="group" aria-label={`Lịch ${LANE[r]}`} className="relative h-[90px] border-t border-line">
+              <span className={cx("absolute top-2.5 left-0 text-sm font-semibold", main ? "text-fg" : "text-muted")}>{LANE[r]}</span>
+              {items.map((i) => {
+                const major = i.list.some((e) => e.big), late = i.day > SPAN - 13;
+                return (
+                  <button key={i.day} type="button" onClick={() => onEvent(i.list.find((e) => e.big) ?? i.list[0])} aria-label={`${dm(i.list[0].date)}: ${i.list.map((e) => (e.big ? `${e.name}, sự kiện lớn` : e.name)).join(", ")}`} title={i.list.map((e) => e.name).join(", ")}
+                    className={cx("absolute z-1 cursor-pointer rounded text-[13px] leading-4 whitespace-nowrap transition-colors duration-150 hover:text-macro focus-visible:outline-2 focus-visible:outline-macro",
+                      late ? cx("text-right", major ? "-translate-x-[calc(100%-8px)]" : "-translate-x-[calc(100%-5px)]") : cx("text-left", major ? "-translate-x-2" : "-translate-x-[5px]"))}
+                    style={{ left: x(i.day), top: i.low ? 49 : 9 }}>
+                    <span className={cx("mb-0.5 flex h-4 items-center", late && "justify-end")}><span className={cx("rounded-full", dot(major), main ? "border-macro" : "border-macro-dim", i.list[0].past ? (main ? "bg-macro" : "bg-macro-dim") : "bg-surface")} /></span>
+                    <span className="bg-surface pr-0.5">{i.list.map((e, k) => <span key={e.id} className={cx(e.big && "font-semibold", !main ? "text-muted" : e.big ? "text-fg" : "text-muted")}>{k > 0 && ", "}{e.short}</span>)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
-      {lanes.map(({ r, items }) => {
-        const main = r === region || both;
-        return (
-          <div key={r} role="group" aria-label={`Lịch ${LANE[r]}`} className="relative h-[86px] border-t border-line">
-            <span className={cx("absolute top-2.5 left-0 text-[13px] font-semibold", main ? "text-fg" : "text-muted")}>{LANE[r]}</span>
-            {items.map((i) => (
-              <button key={i.day} type="button" onClick={() => onEvent(i.list[0])} aria-label={`${dm(i.list[0].date)}: ${i.list.map((e) => e.name).join(", ")}`} title={i.list.map((e) => e.name).join(", ")}
-                className={cx("absolute z-1 cursor-pointer rounded text-xs leading-tight whitespace-nowrap transition-colors duration-150 hover:text-macro focus-visible:outline-2 focus-visible:outline-macro", main ? "text-fg-2" : "text-muted", i.day > SPAN - 13 ? "-translate-x-[calc(100%-6px)] text-right" : "-translate-x-1.5 text-left")}
-                style={{ left: x(i.day), top: i.low ? 46 : 8 }}>
-                <span className={cx("mb-1 block size-3 rounded-full border-2", i.day > SPAN - 13 && "ml-auto", main ? "border-macro" : "border-macro-dim", i.list[0].past ? (main ? "bg-macro" : "bg-macro-dim") : "bg-bg")} />
-                <span className="bg-bg pr-0.5">{i.list.map((e) => e.short).join(", ")}</span>
-              </button>
-            ))}
-          </div>
-        );
-      })}
+      <ul className="m-0 flex list-none flex-wrap gap-x-6 gap-y-1 border-t border-line p-0 pt-2.5 text-[13px] text-muted">
+        <li className="flex items-center gap-2"><span aria-hidden="true" className={cx("rounded-full border-macro bg-macro", dot(true))} />Sự kiện lớn</li>
+        <li className="flex items-center gap-2"><span aria-hidden="true" className={cx("rounded-full border-macro bg-macro", dot(false))} />Sự kiện khác</li>
+        <li className="flex items-center gap-2"><span aria-hidden="true" className={cx("rounded-full border-macro", dot(true))} />Chấm rỗng: sắp công bố</li>
+      </ul>
     </div>
   );
 }

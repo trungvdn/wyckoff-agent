@@ -1,16 +1,29 @@
 "use client";
 
-// Màn đầu của Tổng quan vĩ mô: bên trái là kết luận bằng lời (server chọn theo quy tắc cố định, wyckoff/macro_story.py),
-// bên phải là biểu đồ chứng minh. Việt Nam: đường đi của tăng trưởng và lạm phát, kéo thanh để tua lại từng quý. Thế giới:
-// vị trí của từng chỉ số trong 5 năm. Vị trí cao hay thấp không có nghĩa tốt hay xấu nên chỉ dùng một màu.
+// Màn đầu của Tổng quan vĩ mô: kết luận bằng lời do server chọn theo quy tắc cố định (wyckoff/macro_story.py). Việt Nam:
+// `StoryLead` là một dải ngang trên dải KPI (vn/KpiStrip.tsx). Thế giới: `Hero` đặt kết luận cạnh bản đồ vị trí của từng chỉ
+// số trong 5 năm. Vị trí cao hay thấp không có nghĩa tốt hay xấu nên chỉ dùng một màu.
 import { useMemo, useState, type PointerEvent, type MouseEvent, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
-import { fmtDate, fmtDec2 } from "@/lib/format";
-import { macroPeriod } from "@/lib/macro";
+import { fmtDate } from "@/lib/format";
 import { WORLD_GROUPS, worldPeriod, worldValue } from "@/lib/macroWorld";
 import type { WorldGroup, WorldMetric } from "@/lib/macroWorld";
 import type { MacroFreq, MacroStory } from "@/lib/types";
-import { ChartEmpty, Tx, linePath, niceTicks, tickText, useWidth } from "./kit";
+import { ChartEmpty, Tx, useWidth } from "./kit";
+
+/** Kết luận một dòng, diễn giải bên cạnh: thấp để dải KPI và biểu đồ ngay dưới lên màn đầu. Điện thoại bỏ câu diễn giải:
+ *  dải KPI liền dưới đã có đúng các số đó. */
+export function StoryLead({ story, rid }: { story: MacroStory; rid: string }) {
+  return (
+    <section aria-labelledby={`${rid}-hero-h`} className="grid min-w-0 grid-cols-1 items-end gap-x-12 gap-y-2.5 wide:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <h2 id={`${rid}-hero-h`} className="m-0 text-[30px] leading-[1.18] font-semibold tracking-tight text-balance text-fg tabular-nums max-sm:text-2xl">{story.headline}</h2>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="m-0 max-w-[72ch] text-base leading-normal text-fg-2 tabular-nums max-sm:hidden">{story.lead}</p>
+        {story.caveat && <p className="m-0 text-sm text-notice-warn tabular-nums">{story.caveat}</p>}
+      </div>
+    </section>
+  );
+}
 
 export function Hero({ story, rid, extra, chart }: { story: MacroStory; rid: string; extra?: ReactNode; chart: ReactNode }) {
   return (
@@ -33,71 +46,6 @@ function PanelHead({ title, children }: { title: string; children: ReactNode }) 
       <h3 className="m-0 text-base font-semibold text-fg">{title}</h3>
       <p className="m-0 text-[13px] leading-snug text-muted">{children}</p>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------- Việt Nam: đường đi của tăng trưởng và lạm phát
-
-export function GrowthPath({ path }: { path: MacroStory["path"] }) {
-  const [ref, w] = useWidth();
-  const n = path?.points.length ?? 0;
-  const [picked, setPicked] = useState<number | null>(null);
-  const qi = Math.min(picked ?? n - 1, n - 1);
-  if (!path || n < 3) {
-    return <><PanelHead title="Đường đi của tăng trưởng và lạm phát">Mỗi điểm là một quý.</PanelHead>
-      <ChartEmpty className="h-[380px] max-sm:h-[320px]">Cần ít nhất ba quý liền nhau có đủ GDP và CPI để vẽ đường đi.</ChartEmpty></>;
-  }
-  const { points, median } = path;
-  const name = (i: number) => macroPeriod(points[i].period, "Q");
-  const now = points[qi];
-  const read = `${name(qi)}: GDP ${fmtDec2(now.gdp)}%, CPI ${fmtDec2(now.cpi)}%`;
-  const h = w < 500 ? 320 : 380, L = 36, R = 16, T = 26, B = 42;
-  const gx = niceTicks(Math.min(...points.map((p) => p.gdp), median.gdp), Math.max(...points.map((p) => p.gdp), median.gdp), w < 500 ? 4 : 5);
-  const gy = niceTicks(Math.min(...points.map((p) => p.cpi), median.cpi), Math.max(...points.map((p) => p.cpi), median.cpi), 4);
-  const span = (t: number[]) => t[t.length - 1] - t[0] || 1;
-  const X = (v: number) => L + ((v - gx.ticks[0]) / span(gx.ticks)) * (w - L - R);
-  const Y = (v: number) => h - B - ((v - gy.ticks[0]) / span(gy.ticks)) * (h - T - B);
-  const pts = points.map((p) => [X(p.gdp), Y(p.cpi)] as [number, number]);
-  // nhãn quý đầu và quý đang xem: đặt phía còn trống (trong khung), tránh đè đoạn đường kế bên
-  const label = (i: number, strong: boolean) => {
-    const [x, y] = pts[i], near = pts[i === 0 ? 1 : i - 1];
-    const up = near[1] >= y ? y - 14 > T : y + 24 > h - B;
-    const a = x > w - 90 ? "end" : x < L + 40 ? "start" : "middle";
-    return <Tx halo x={x} y={up ? y - 14 : y + 24} a={a} bold={strong} tone={strong ? "fill-fg" : "fill-fg-2"}>{name(i)}</Tx>;
-  };
-  return (
-    <>
-      <PanelHead title={`Đường đi của tăng trưởng và lạm phát qua ${n} quý`}>
-        Sang phải là tăng trưởng nhanh hơn, lên trên là lạm phát cao hơn. Nét đứt là trung vị {median.n} quý.
-      </PanelHead>
-      <div ref={ref} className="h-[380px] max-sm:h-[320px]">
-        {w > 0 && (
-          <svg width={w} height={h} role="img" aria-label={`Đường đi của GDP và CPI từ ${name(0)} tới ${name(n - 1)}. ${read}. Trung vị ${median.n} quý: GDP ${fmtDec2(median.gdp)}%, CPI ${fmtDec2(median.cpi)}%`}>
-            {gx.ticks.map((v) => <g key={v}><path d={`M${X(v)} ${T}V${h - B}`} className="stroke-grid" /><Tx x={X(v)} y={h - B + 18} a="middle">{tickText(v, gx.step)}%</Tx></g>)}
-            {gy.ticks.map((v) => <g key={v}><path d={`M${L} ${Y(v)}H${w - R}`} className="stroke-grid" /><Tx x={L - 8} y={Y(v) + 4} a="end">{tickText(v, gy.step)}</Tx></g>)}
-            <Tx x={0} y={12}>CPI bình quân quý, %</Tx>
-            <Tx x={w - R} y={h - 4} a="end">GDP so cùng kỳ</Tx>
-            <path d={`M${X(median.gdp)} ${T}V${h - B}M${L} ${Y(median.cpi)}H${w - R}`} strokeDasharray="4 4" className="stroke-faint" />
-            <path d={linePath(pts)} fill="none" strokeWidth={2} strokeLinejoin="round" className="stroke-macro-dim" />
-            <path d={linePath(pts.slice(0, qi + 1))} fill="none" strokeWidth={2.5} strokeLinejoin="round" className="stroke-macro" />
-            {pts.map(([x, y], i) => i !== qi && (
-              <circle key={i} cx={x} cy={y} r={4} strokeWidth={2} className={cx("stroke-surface", i < qi ? "fill-macro" : "fill-macro-dim")} />
-            ))}
-            <circle cx={pts[qi][0]} cy={pts[qi][1]} r={8} strokeWidth={2} className="fill-fg stroke-surface" />
-            {qi > 1 && label(0, false)}
-            {label(qi, true)}
-            {/* vùng bắt chuột rộng hơn chấm; bàn phím dùng thanh tua bên dưới */}
-            {pts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={14} fill="transparent" onPointerEnter={() => setPicked(i)} onClick={() => setPicked(i)} />)}
-          </svg>
-        )}
-      </div>
-      <div className="mt-4 flex items-center gap-x-5 gap-y-1 max-sm:flex-wrap">
-        <label htmlFor="macro-vn-quarter" className="shrink-0 text-[13px] text-muted">Tua theo quý</label>
-        <input id="macro-vn-quarter" type="range" min={0} max={n - 1} step={1} value={qi} aria-valuetext={read} onChange={(e) => setPicked(Number(e.target.value))}
-          className="h-8 min-w-0 flex-1 cursor-pointer accent-macro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-macro" />
-        <output htmlFor="macro-vn-quarter" className="w-[15.5rem] shrink-0 text-right text-sm font-medium text-fg tabular-nums max-sm:w-full max-sm:text-left">{read}</output>
-      </div>
-    </>
   );
 }
 

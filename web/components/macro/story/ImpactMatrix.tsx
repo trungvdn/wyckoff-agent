@@ -1,33 +1,23 @@
 "use client";
 
-// Tab Tác động, dùng chung hai trang Vĩ mô (docs/macro.md#tác-động): chuỗi từ số liệu tới ngành ở trên, bảng yếu tố và nhóm
-// ngành ở dưới. Trạng thái yếu tố, chiều tác động và lời giải thích do API chọn từ bảng cố định (wyckoff/macro_impact.py).
+// Tab Tác động, dùng chung hai trang Vĩ mô (docs/macro.md#tác-động): chuỗi nguyên nhân, tác động, nhóm ngành ở trên (các
+// bước nối nhau bằng mũi tên), bảng yếu tố và nhóm ngành ở dưới. Trạng thái yếu tố, chiều tác động và lời giải thích do API chọn từ bảng cố định (wyckoff/macro_impact.py).
 // Màn hẹp thay bảng bằng danh sách ngành, bấm một ngành mở ngay tại chỗ,
 // khối chuỗi tác động phía trên giữ nguyên để danh sách không nhảy.
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, ChevronDown } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getMacroImpact } from "@/lib/api";
-import { useOnce, type Effect, type ImpactData, type ImpactFactor, type ImpactSector } from "@/lib/macroLab";
+import { useOnce, type ImpactData, type ImpactFactor, type ImpactSector } from "@/lib/macroLab";
 import type { MacroRegion } from "@/lib/types";
+import { EFFECT_TEXT, EffectMark, LIVE_EFFECTS } from "./effects";
 
-const TEXT: Record<Effect, string> = { support: "text-pos", pressure: "text-neg", mixed: "text-fg-2", watch: "text-muted", unknown: "text-muted" };
-
-function Mark({ effect }: { effect: Effect }) {
-  if (effect === "support" || effect === "pressure") {
-    const Icon = effect === "support" ? ArrowUp : ArrowDown;
-    return <span aria-hidden="true" className={cx("inline-grid h-[26px] w-[30px] shrink-0 place-items-center rounded", effect === "support" ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}><Icon className="size-3.5" strokeWidth={2.5} /></span>;
-  }
-  if (effect === "mixed") return <span aria-hidden="true" className="text-base leading-none text-fg-2">±</span>;
-  if (effect === "watch") return <span aria-hidden="true" className="size-2 rounded-full border-[1.5px] border-muted" />;
-  return <span aria-hidden="true" className="text-sm text-muted">?</span>;
-}
-
-/** `focus`: yếu tố mở sẵn khi tới từ Tổng quan hoặc từ một chỉ số; `n` tăng mỗi lần bấm. */
-export function ImpactMatrix({ region, stamp, rid, focus }: { region: MacroRegion; stamp: string; rid: string; focus: { key: string; n: number } | null }) {
+/** `focus`: yếu tố (và ngành) mở sẵn khi tới từ Tổng quan hoặc từ một chỉ số; `n` tăng mỗi lần bấm. */
+type Focus = { key: string; sector?: string; n: number } | null;
+export function ImpactMatrix({ region, stamp, rid, focus }: { region: MacroRegion; stamp: string; rid: string; focus: Focus }) {
   const { data, error, retry } = useOnce(`impact:${stamp}`, getMacroImpact);
   if (error) {
     return (
@@ -36,18 +26,18 @@ export function ImpactMatrix({ region, stamp, rid, focus }: { region: MacroRegio
       </div>
     );
   }
-  if (!data) return <div role="status" aria-label="Đang tải bảng tác động" className="flex flex-col gap-8"><Skeleton className="h-[372px] min-[1400px]:h-[330px]" /><Skeleton className="h-[600px]" /></div>;
+  if (!data) return <div role="status" aria-label="Đang tải bảng tác động" className="flex flex-col gap-8"><Skeleton className="h-[420px]" /><Skeleton className="h-[600px]" /></div>;
   if (data.factors.every((f) => f.state === "empty")) return <p className="m-0 grid min-h-[320px] place-items-center rounded-lg bg-sunken px-6 text-center text-sm text-muted">Chưa có số liệu để nêu yếu tố nào đang tác động. Bảng hiện khi có số đầu tiên.</p>;
   return <Matrix d={data} region={region} rid={rid} focus={focus} />;
 }
 
-function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion; rid: string; focus: { key: string; n: number } | null }) {
+function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion; rid: string; focus: Focus }) {
   const valid = (k?: string | null) => (k && d.factors.some((f) => f.key === k) ? k : null);
   const [factor, setFactor] = useState<string | null>(() => valid(focus?.key) ?? (region === "vn" ? "growth" : "usd"));
-  const [sector, setSector] = useState<string | null>(null);
+  const [sector, setSector] = useState<string | null>(focus?.sector ?? null);
   const [row, setRow] = useState<string | null>(null);      // ngành đang mở trong danh sách màn hẹp
   const [seen, setSeen] = useState(focus?.n ?? 0);
-  if (focus && focus.n !== seen) { setSeen(focus.n); setFactor(valid(focus.key) ?? factor); setSector(null); }
+  if (focus && focus.n !== seen) { setSeen(focus.n); setFactor(valid(focus.key) ?? factor); setSector(focus.sector ?? null); }
   const pickFactor = (f: string, s: string | null = null) => { setFactor(f); setSector(s); };
   const pickSector = (s: string) => { setSector(s); setFactor(null); };
   /** Ngành đang mở ở trên đóng lại thì cuộn bù, để dòng vừa bấm đứng yên dưới ngón tay. */
@@ -60,7 +50,8 @@ function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion;
   const split = d.factors.findIndex((x) => x.origin === "world");
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <section aria-label="Chuỗi tác động" aria-live="polite" className="rounded-lg bg-surface p-6 max-sm:p-4 wide:min-h-[372px] min-[1400px]:min-h-[330px]">
+      {/* cao bằng chuỗi dài nhất của từng khoảng bề ngang: đổi cột thì bảng bên dưới không nhảy khỏi con trỏ */}
+      <section aria-label="Chuỗi tác động" aria-live="polite" className="flex flex-col rounded-xl bg-surface p-5 max-sm:p-4 wide:min-h-[420px] wide:max-xl:min-h-[462px]">
         <label className="mb-5 flex flex-col gap-1.5 text-[13px] text-muted wide:hidden">
           Yếu tố
           <select value={factor ?? ""} onChange={(e) => pickFactor(e.target.value)} className="h-11 rounded-md border border-line-strong bg-bg px-3 text-base text-fg focus-visible:outline-2 focus-visible:outline-macro">
@@ -76,11 +67,11 @@ function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion;
       <section aria-labelledby={`${rid}-mx-h`} className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div>
-            <h2 id={`${rid}-mx-h`} className="m-0 text-[22px] leading-tight font-semibold tracking-tight text-fg max-sm:text-xl">Yếu tố nào chạm tới ngành nào</h2>
+            <h2 id={`${rid}-mx-h`} className="m-0 text-2xl leading-tight font-semibold tracking-tight text-fg max-sm:text-xl">Yếu tố nào chạm tới ngành nào</h2>
             <p className="m-0 mt-1.5 text-sm text-muted"><span className="max-wide:hidden">Bấm tên cột để xem chuỗi tác động, bấm tên ngành để xem mọi yếu tố của ngành đó.</span><span className="wide:hidden">Bấm một ngành để xem lý do.</span></p>
           </div>
           <ul className="m-0 flex list-none flex-wrap items-center gap-x-5 gap-y-2 p-0 text-[13px] text-fg-2 max-wide:hidden">
-            {(["support", "pressure", "mixed", "watch", "unknown"] as const).map((e) => <li key={e} className="flex items-center gap-2"><Mark effect={e} />{d.labels[e]}</li>)}
+            {(["support", "pressure", "mixed", "watch", "unknown"] as const).map((e) => <li key={e} className="flex items-center gap-2"><EffectMark effect={e} />{d.labels[e]}</li>)}
           </ul>
         </div>
 
@@ -94,8 +85,8 @@ function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion;
               {d.factors.map((x, i) => (
                 <th key={x.key} scope="col" className={cx("border-b border-line p-0 align-bottom transition-colors duration-150", i === split && "border-l border-l-line-strong", factor === x.key && "bg-macro/15")}>
                   <button type="button" aria-pressed={factor === x.key} onClick={() => pickFactor(x.key)}
-                    className="flex h-16 w-full cursor-pointer flex-col justify-end gap-0.5 px-1 pb-2.5 text-center text-[13px] leading-tight font-semibold text-fg transition-colors duration-150 hover:text-macro focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro">
-                    {x.name}<span className="text-xs font-normal text-muted tabular-nums">{x.move}</span>
+                    className="flex h-16 w-full cursor-pointer flex-col justify-end gap-0.5 px-1 pb-2.5 text-center text-[13px] leading-tight font-semibold transition-colors duration-150 hover:text-macro focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro">
+                    <span className={x.state === "active" || factor === x.key ? "text-fg" : "text-muted"}>{x.name}</span><span className={cx("text-[13px] font-normal tabular-nums", x.state === "active" ? "text-fg-2" : "text-muted")}>{x.move}</span>
                   </button>
                 </th>
               ))}
@@ -106,7 +97,7 @@ function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion;
               <tr key={r.key} className={cx("transition-colors duration-150", sector === r.key && !factor && "bg-macro/15")}>
                 <th scope="row" className="border-b border-line p-0">
                   <button type="button" aria-pressed={sector === r.key && !factor} onClick={() => pickSector(r.key)}
-                    className="flex h-10 w-full cursor-pointer items-center text-left text-sm font-medium text-fg transition-colors duration-150 hover:text-macro focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro">{r.name}</button>
+                    className={cx("flex h-10 w-full cursor-pointer items-center text-left text-sm font-medium text-fg transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro", (sector !== r.key || factor) && "hover:text-macro")}>{r.name}</button>
                 </th>
                 {d.factors.map((x, i) => {
                   const c = r.cells[x.key];
@@ -114,7 +105,7 @@ function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion;
                     <td key={x.key} className={cx("border-b border-line p-0 text-center transition-colors duration-150", i === split && "border-l border-l-line-strong", factor === x.key && "bg-macro/15")}>
                       {c && (
                         <button type="button" onClick={() => pickFactor(x.key, r.key)} title={c.why} aria-label={`${r.name}, ${x.name}: ${d.labels[c.effect]}`}
-                          className="flex h-10 w-full cursor-pointer items-center justify-center transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro"><Mark effect={c.effect} /></button>
+                          className="flex h-10 w-full cursor-pointer items-center justify-center transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-macro"><EffectMark effect={c.effect} /></button>
                       )}
                     </td>
                   );
@@ -127,7 +118,7 @@ function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion;
         <ul className="m-0 list-none border-b border-line p-0 wide:hidden">
           {d.sectors.map((r) => {
             const open = row === r.key;
-            const live = d.factors.filter((x) => r.cells[x.key] && !["watch", "unknown"].includes(r.cells[x.key].effect));
+            const live = d.factors.filter((x) => r.cells[x.key] && LIVE_EFFECTS.has(r.cells[x.key].effect));
             return (
               <li key={r.key} className="border-t border-line">
                 <button type="button" aria-expanded={open} onClick={(e) => toggle(e.currentTarget, open ? null : r.key)}
@@ -135,7 +126,7 @@ function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion;
                   <span>
                     <span className="block text-[15px] font-semibold text-fg">{r.name}</span>
                     <span className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] text-fg-2">
-                      {live.length ? live.map((x) => <span key={x.key}>{x.name} <span className={TEXT[r.cells[x.key].effect]}>{d.labels[r.cells[x.key].effect]}</span></span>)
+                      {live.length ? live.map((x) => <span key={x.key} className="inline-flex items-center gap-1.5"><EffectMark effect={r.cells[x.key].effect} small />{x.name} <span className={EFFECT_TEXT[r.cells[x.key].effect]}>{d.labels[r.cells[x.key].effect]}</span></span>)
                         : <span className="text-muted">Chưa có yếu tố vượt ngưỡng</span>}
                     </span>
                   </span>
@@ -154,58 +145,84 @@ function Matrix({ d, region, rid, focus }: { d: ImpactData; region: MacroRegion;
   );
 }
 
-function Step({ label, big, children, last }: { label: string; big?: string; children?: React.ReactNode; last?: boolean }) {
+/** Một chặng của chuỗi: tên chặng, đường kẻ dẫn sang chặng sau, và các ô nằm trong chặng. */
+function Stage({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="relative">
+    <div className="flex min-w-0 flex-col gap-2.5">
+      <p className="m-0 flex items-center gap-3 text-[13px] font-semibold text-macro after:h-px after:flex-1 after:bg-line-strong">{name}</p>
+      <div className="grid min-w-0 flex-1 grid-cols-1 gap-8 wide:auto-cols-fr wide:grid-flow-col">{children}</div>
+    </div>
+  );
+}
+
+/** Một ô của chuỗi, mũi tên nằm giữa khe dẫn sang ô kế tiếp (màn hẹp: mũi tên chỉ xuống). */
+function Step({ label, big, note, lead }: { label: string; big: string; note?: string; lead?: boolean }) {
+  return (
+    <div className={cx("relative flex min-w-0 flex-col rounded-lg border p-4 wide:justify-center", lead ? "border-macro/50 bg-macro/10" : "border-line bg-sunken")}>
       <h3 className="m-0 mb-1.5 text-[13px] font-medium text-muted">{label}</h3>
-      {big && <p className="m-0 text-lg leading-snug font-semibold text-balance text-fg tabular-nums">{big}</p>}
-      {children}
-      {!last && <ChevronRight aria-hidden="true" className="absolute text-muted max-wide:-bottom-6 max-wide:left-0 max-wide:size-4 max-wide:rotate-90 wide:top-7 wide:-right-7 wide:size-5" />}
+      <p className={cx("m-0 leading-snug font-semibold text-balance text-fg tabular-nums", lead ? "text-[22px]" : "text-lg")}>{big}</p>
+      {note && <p className="m-0 mt-1.5 text-[13px] text-fg-2 tabular-nums">{note}</p>}
+      <span aria-hidden="true" className="absolute grid size-8 place-items-center text-macro max-wide:-bottom-8 max-wide:left-1/2 max-wide:-translate-x-1/2 max-wide:rotate-90 wide:top-1/2 wide:-right-8 wide:-translate-y-1/2"><ArrowRight strokeWidth={2.25} className="size-5" /></span>
     </div>
   );
 }
 
 function Chain({ f, d, on }: { f: ImpactFactor; d: ImpactData; on: string | null }) {
-  const hit = d.sectors.filter((x) => x.cells[f.key]);
+  const hit = d.sectors.filter((x) => x.cells[f.key]), live = f.state === "active";
   return (
     <>
-      <div className="grid grid-cols-1 gap-8 wide:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)] wide:gap-9">
-        <Step label="Điều đã xảy ra" big={f.happened}>{f.note && <p className="m-0 mt-1.5 text-[13px] text-muted tabular-nums">{f.note}</p>}</Step>
-        <Step label="Truyền qua" big={f.flow[0]} />
-        <Step label="Dẫn tới" big={f.flow[1]} />
-        <Step label="Chạm tới ngành" last>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-            {hit.map((x) => {
-              const c = x.cells[f.key];
-              return (
-                <li key={x.key} className={cx("-mx-2 rounded px-2 py-0.5 text-sm leading-normal", x.key === on && "bg-macro/15")}>
-                  <span className="font-semibold text-fg">{x.name}</span> <span className={TEXT[c.effect]}>{d.labels[c.effect]}</span>
-                  {!["watch", "unknown"].includes(c.effect) && <span className="block text-muted">{c.why}</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </Step>
+      <h2 className="m-0 mb-4 text-xl leading-tight font-semibold text-fg max-sm:text-lg">Chuỗi tác động của {f.name}</h2>
+      <div className="grid min-w-0 flex-1 grid-cols-1 gap-8 wide:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,2.1fr)]">
+        <Stage name="Nguyên nhân"><Step label="Điều đã xảy ra" big={f.happened} note={f.note} lead={live} /></Stage>
+        <Stage name="Tác động"><Step label="Truyền qua" big={f.flow[0]} /><Step label="Dẫn tới" big={f.flow[1]} /></Stage>
+        <Stage name="Nhóm ngành">
+          <div className="flex min-w-0 flex-col">
+            <h3 className="sr-only">Chạm tới ngành</h3>
+            {hit.length ? (
+              <ul className="m-0 grid min-w-0 flex-1 list-none grid-cols-1 gap-2.5 p-0 sm:auto-rows-fr sm:grid-cols-2">
+                {hit.map((x) => {
+                  const c = x.cells[f.key];
+                  return (
+                    <li key={x.key} className={cx("flex min-w-0 gap-3 rounded-lg border p-3", x.key === on ? "border-macro ring-1 ring-macro" : "border-line", "sm:last:odd:col-span-2")}>
+                      <span className="grid h-6 w-7.5 shrink-0 place-items-center"><EffectMark effect={c.effect} /></span>
+                      <span className="min-w-0 text-sm leading-snug">
+                        <span className="block text-[15px] font-semibold text-fg">{x.name}</span>
+                        <span className={cx("font-medium", EFFECT_TEXT[c.effect])}>{d.labels[c.effect]}</span>
+                        {LIVE_EFFECTS.has(c.effect) && <span className="mt-1 block text-[13px] text-fg-2">{c.why}</span>}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="m-0 grid flex-1 place-items-center rounded-lg bg-sunken p-4 text-center text-sm text-muted">Chưa có nhóm ngành nào trong bảng liên quan tới yếu tố này.</p>}
+          </div>
+        </Stage>
       </div>
-      <p className="m-0 mt-4.5 border-t border-line pt-3.5 text-sm leading-normal text-fg-2"><span className="text-muted">Đánh giá đổi khi:</span> {f.change_if}</p>
+      <p className="m-0 mt-4 border-t border-line pt-3.5 text-sm leading-normal text-fg"><span className="text-muted">Đánh giá đổi khi:</span> {f.change_if}</p>
     </>
   );
 }
 
 function WhyList({ s, d, onFactor }: { s: ImpactSector; d: ImpactData; onFactor?: (k: string) => void }) {
   return (
-    <ul className="m-0 grid list-none grid-cols-1 gap-x-10 gap-y-3 p-0 wide:grid-cols-2">
+    <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 wide:grid-cols-2">
       {d.factors.filter((x) => s.cells[x.key]).map((x) => {
         const c = s.cells[x.key];
         const body = (
           <>
-            <span className="font-semibold text-fg tabular-nums">{x.name} {x.move}</span> <span className={TEXT[c.effect]}>{d.labels[c.effect]}</span>
-            <span className="block text-muted">{c.why}</span>
+            <span className="grid h-6 w-7.5 shrink-0 place-items-center"><EffectMark effect={c.effect} /></span>
+            <span className="min-w-0 text-sm leading-snug">
+              <span className="block text-[15px] font-semibold text-fg tabular-nums">{x.name} <span className="text-sm font-normal text-fg-2">{x.move}</span></span>
+              <span className={cx("font-medium", EFFECT_TEXT[c.effect])}>{d.labels[c.effect]}</span>
+              <span className="mt-1 block text-[13px] text-fg-2">{c.why}</span>
+            </span>
           </>
         );
+        const cls = "flex w-full min-w-0 gap-3 rounded-lg border border-line p-3 text-left";
         return (
-          <li key={x.key} className="text-sm leading-normal">
-            {onFactor ? <button type="button" onClick={() => onFactor(x.key)} className="cursor-pointer rounded text-left hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-macro">{body}</button> : body}
+          <li key={x.key} className="flex min-w-0">
+            {onFactor ? <button type="button" title={`Xem chuỗi tác động của ${x.name}`} onClick={() => onFactor(x.key)} className={cx(cls, "cursor-pointer transition-colors duration-150 hover:border-line-strong hover:bg-raised focus-visible:outline-2 focus-visible:outline-macro")}>{body}</button>
+              : <div className={cls}>{body}</div>}
           </li>
         );
       })}
@@ -216,7 +233,7 @@ function WhyList({ s, d, onFactor }: { s: ImpactSector; d: ImpactData; onFactor?
 function SectorWhy({ s, d, onFactor }: { s: ImpactSector; d: ImpactData; onFactor: (k: string) => void }) {
   return (
     <>
-      <h2 className="m-0 mb-3.5 text-xl font-semibold text-fg">{s.name}: các yếu tố đang liên quan</h2>
+      <h2 className="m-0 mb-4 text-xl leading-tight font-semibold text-fg max-sm:text-lg">{s.name}: các yếu tố đang liên quan</h2>
       <WhyList s={s} d={d} onFactor={onFactor} />
     </>
   );
