@@ -15,7 +15,7 @@ import { fmtBoardPrice, fmtPct2, fmtRate } from "@/lib/format";
 import type { PaperChartData, RealtimeBar, SymbolItem } from "@/lib/types";
 import { useFlash } from "@/lib/useFlash";
 import { useRealtime } from "@/lib/useRealtime";
-import type { QuickKind } from "@/lib/quick";
+import type { QuickPanel } from "@/lib/quick";
 import { idleQueue } from "@/lib/whenIdle";
 import { LoadError } from "./LoadError";
 import { usePaperTrial } from "./PaperHeader";
@@ -113,7 +113,7 @@ function ChartHead({ symbol, chart, rt, dim, marginAllowed, onSelect, badge }: {
 /** Khóa cache biểu đồ theo (tài khoản, mã); "" là tập luyện. */
 const keyOf = (account: string | null, symbol: string) => `${account ?? ""}|${symbol}`;
 
-export const PaperChartPane = memo(function PaperChartPane({ symbol, account, held, switching, refresh, active, draft, marginAllowed, tabs, leading, hiddenOnPhone, onSelect }: {
+export const PaperChartPane = memo(function PaperChartPane({ symbol, account, held, switching, refresh, active, live, draft, marginAllowed, tabs, leading, hiddenOnPhone, onSelect }: {
   symbol: string;
   account: string | null;
   /** Mã đang giữ của tài khoản đang xem, nối bằng dấu phẩy (chuỗi để `memo` so được): tải trước biểu đồ lúc rảnh */
@@ -124,6 +124,8 @@ export const PaperChartPane = memo(function PaperChartPane({ symbol, account, he
   refresh: number;
   /** Tab Đặt lệnh đang hiện; ẩn thì tạm dừng hỏi giá */
   active: boolean;
+  /** Có luồng bước giá trực tiếp: popup Thông tin hiện thêm ô Khớp, Tổng KL, Tổng GT, nước ngoài */
+  live: boolean;
   /** Lệnh đang soạn ở phiếu, để vẽ đường kéo giá */
   draft: DraftStore;
   marginAllowed: boolean;
@@ -191,11 +193,11 @@ export const PaperChartPane = memo(function PaperChartPane({ symbol, account, he
   const headSymbol = chartError ? symbol : pane.chart?.symbol ?? symbol;
   // Số realtime đang hiện là của mã đang chọn mà lần hỏi gần nhất lỗi hoặc quá lâu chưa có số mới
   const rtStale = ready && realtime.stale;
-  // Popup phân tích nhanh; đóng thì trả con trỏ về nút đã mở
+  // Popup Thông tin, phân tích nhanh; đóng thì trả con trỏ về nút đã mở
   const trial = usePaperTrial();
   const sectionRef = useRef<HTMLElement>(null);
-  const [quick, setQuick] = useState<QuickKind | null>(null);
-  const quickRef = useRef<QuickKind | null>(null);
+  const [quick, setQuick] = useState<QuickPanel | null>(null);
+  const quickRef = useRef<QuickPanel | null>(null);
   useEffect(() => { quickRef.current = quick; });
   const closeQuick = useCallback(() => {
     const kind = quickRef.current;
@@ -221,7 +223,7 @@ export const PaperChartPane = memo(function PaperChartPane({ symbol, account, he
         ) : chartError ? (
           <div className="grid h-full place-items-center p-4"><LoadError message={chartError} onRetry={() => { setChartView(null); setAttempt((x) => x + 1); }} /></div>
         ) : <ChartSkeleton />}
-        {quick && active && <QuickAnalysis kind={quick} symbol={symbol} trial={trial} anchor={sectionRef} onClose={closeQuick} onSwitch={setQuick} />}
+        {quick && active && <QuickAnalysis kind={quick} symbol={symbol} trial={trial} live={live} anchor={sectionRef} onClose={closeQuick} onSwitch={setQuick} />}
         {/* Màn hẹp không đủ chỗ cho badge ở đầu khung: mất kết nối thì báo ngay trên biểu đồ, không đẩy bố cục */}
         {realtime.on && rtStale && !chartError && (
           <div role="status" className="pointer-events-none absolute inset-x-0 bottom-9 flex justify-center lg:hidden"><LiveBadge rt={pane.rt} stale className="bg-raised" /></div>

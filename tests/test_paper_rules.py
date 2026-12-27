@@ -357,7 +357,7 @@ def test_api_tong_quan_sua_xoa_quy_tac(tmp_path, db_url):
     c.post("/api/paper/rules", json={"symbol": "HPG", "kind": "profit_pct", "value": 10})   # đặt trước, chưa giữ
     data = c.get("/api/paper/rules").json()
     [pos] = data["positions"]
-    assert pos["symbol"] == "DEMO" and pos["quantity"] == 1300 and pos["held"] and len(pos["rules"]) == 1
+    assert pos["symbol"] == "DEMO" and "name" in pos and pos["quantity"] == 1300 and pos["held"] and len(pos["rules"]) == 1
     assert pos["avg_cost"] == pytest.approx(60.09) and pos["close"] is not None and pos["pnl_pct"] is not None
     assert [p["symbol"] for p in data["pending"]] == ["HPG"] and data["closed"] is False
     assert data["max"] == MAX_RULES and data["near_pct"] == 2.0 and data["catalog"]

@@ -3,6 +3,8 @@
 import type { Lean } from "./reading";
 
 export type QuickKind = "fundamental" | "wyckoff";
+/** Popup mở được trên biểu đồ Đặt lệnh: hai bản phân tích nhanh và Thông tin mã (không gọi API phân tích) */
+export type QuickPanel = "info" | QuickKind;
 export interface QuickNote { title: string; text: string }
 
 export interface WyckoffQuick {

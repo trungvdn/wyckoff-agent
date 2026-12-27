@@ -876,7 +876,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             state = rule_state(sym, bal, by_symbol.get(sym, []))
             close = last_close(sym)
             pnl = to_vnd(close) * pos.quantity - pos.cost_vnd if close is not None else None
-            positions.append({"symbol": sym, "quantity": pos.quantity, "available": pos.available,
+            positions.append({"symbol": sym, "name": name_of(sym), "quantity": pos.quantity, "available": pos.available,
                               "avg_cost": pos.avg_cost_k, "close": close, "opened": pos.opened, "pnl_vnd": pnl,
                               "pnl_pct": ratio_pct(pnl, pos.cost_vnd) if pnl is not None else None, **state})
         held = {p["symbol"] for p in positions}

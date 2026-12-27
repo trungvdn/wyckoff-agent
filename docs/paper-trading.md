@@ -69,10 +69,10 @@ cũ bên dưới nói "4 thẻ KPI", "hộp Xác nhận", "tab con Đặt lệnh
 |---|---|---|
 | Dải tài khoản | `PaperAccountStrip` | Ô chọn tài khoản, nhãn Tiền ảo, Đặt lại vốn; Tài sản ròng, Lãi lỗ trong phiên, Sức mua, Đang phong tỏa, Giá trị cổ phiếu, Vay Margin, dồn về bên phải (màn hẹp ẩn bớt từ phải) |
 | Cột mã | `PaperWatchPanel` | Từ 1360px, ẩn hiện bằng nút ở biểu đồ: nhóm mã, tìm mã, sắp xếp, đường giá 30 phiên (`/api/paper/sparks`) |
-| Biểu đồ | `PaperChartPane`, `PaperChart` | Giá, khung thời gian, EMA 20 và 50, Trần / TC / Sàn, đường lệnh kéo được |
+| Biểu đồ | `PaperChartPane`, `PaperChart` | Giá, khung thời gian, EMA 20 và 50, Trần / TC / Sàn, đường lệnh kéo được; nút Thông tin, Cơ bản, Wyckoff mở popup ([Phân tích nhanh](#phân-tích-nhanh)) |
 | Bước giá | `DepthColumn` (`PaperDepth.tsx`) | 3 mức giá, dư mua bán, lệnh khớp theo thời gian hoặc mức giá; bấm giá để điền vào phiếu |
 | Phiếu lệnh | `PaperTicket` | Mục [Phiếu lệnh và bước xem lại](#phiếu-lệnh-và-bước-xem-lại) |
-| Khay dưới | `PaperDock` | Nắm giữ, Chờ khớp, Đã khớp hôm nay, Quy tắc bán, Thông tin mã; ba cỡ thấp, vừa, cao |
+| Khay dưới | `PaperDock` | Nắm giữ, Chờ khớp, Đã khớp hôm nay, Quy tắc bán; ba cỡ thấp, vừa, cao |
 
 - **Điện thoại (dưới 1081px):** tab Biểu đồ, Bước giá, Danh mục; hai nút Bán, Mua ghim đáy mở phiếu lệnh trượt từ dưới lên. Esc, nút
   × hoặc chạm nền để đóng; đặt lệnh xong thì phiếu tự thu lại.
@@ -355,13 +355,13 @@ Về sau chuyển sang thư viện đầy đủ của TradingView (Advanced Char
 
 ### Phân tích nhanh
 
-Mockup duyệt ngày 22/12/2026. Thanh công cụ biểu đồ có hai nút ghim bên phải, `Cơ bản` và `Wyckoff`; bấm thì mở popup đọc nhanh mã đang xem, cuối popup là nút sang trang [Phân tích cơ bản](financials.md) hoặc [Hồ sơ Wyckoff](wyckoff-reading.md).
+Mockup duyệt ngày 22/12/2026. Thanh công cụ biểu đồ có ba nút ghim bên phải: `Thông tin` (27/12/2026, chuyển từ khay dưới lên, xem [Tab Thông tin](#tab-thông-tin)), `Cơ bản` và `Wyckoff`; khung biểu đồ hẹp hơn 680px thì nút bỏ biểu tượng. Bấm `Cơ bản` hoặc `Wyckoff` thì mở popup đọc nhanh mã đang xem, cuối popup là nút sang trang [Phân tích cơ bản](financials.md) hoặc [Hồ sơ Wyckoff](wyckoff-reading.md).
 
 - **Bố cục chung:** một câu kết luận, một hình, vài dòng bằng chứng (nhãn, câu trả lời, số hoặc phía nghiêng), một điều cần để ý, nút xem chi tiết, dòng kỳ dữ liệu kèm "Không phải khuyến nghị mua bán".
 - **Cơ bản:** doanh thu và lãi sau thuế quý gần nhất so với cùng kỳ, cột 8 quý, ROE, nợ trên vốn chủ, tiền kinh doanh trên lợi nhuận, P/E, các dấu hiệu cần đọc kỹ. Đổi dưới 2% so với cùng kỳ thì câu kết luận coi là đi ngang (`FLAT_PCT`). Mã chưa có báo cáo hoặc dùng mẫu ngân hàng, chứng khoán, bảo hiểm thì báo rõ và mời xem Wyckoff.
 - **Wyckoff** (khung ngày): số điều kiện đạt của phía cầu và phía cung, giá trong nền với sự kiện gần nhất của mỗi loại, pha A–E, bối cảnh, cung cầu, Composite Man, điều cần chờ. Chưa có nền thì hiện số điều kiện Markup hoặc Markdown và chờ nền mới. Không có vùng mua hay mức cắt lỗ.
 - **Quyền:** cùng quy tắc với hai trang chi tiết. Popup Wyckoff tính một lượt xem mã trong ngày ([subscription.md](subscription.md#giới-hạn-mã-xem-phân-tích)), nên với hạng có giới hạn (`metered`) đổi mã thì popup đóng, không tự tải mã mới. Hạng không có `wyckoff_reading` chỉ thấy hình, pha và Bối cảnh. Chơi thử thấy lời mời đăng ký, không gọi API.
-- **Hiển thị:** máy tính là khung nổi 400px không chặn phiếu lệnh; màn thấp thì khung đẩy lên trong vùng biểu đồ và cuộn bên trong. Điện thoại là bảng trượt từ đáy. Esc, nút X hoặc bấm lại nút thì đóng.
+- **Hiển thị:** máy tính là khung nổi 400px (Thông tin 556px) không chặn phiếu lệnh; màn thấp thì khung đẩy lên trong vùng biểu đồ và cuộn bên trong. Điện thoại là bảng trượt từ đáy. Esc, nút X hoặc bấm lại nút thì đóng.
 - **Code:** `wyckoff/web/quick.py` (rút gọn từ `build_reading`, `financial_view`; chỉ ghi nhận, không gọi LLM), `/api/analysis/{mã}/quick`, `/api/stocks/{mã}/financials/quick`, `web/components/paper/quick/`. Test: `tests/test_quick.py`, `tests_ui/test_quick_analysis_ui.py`.
 
 ## Quy tắc bán
@@ -386,21 +386,21 @@ Vị thế trong tài khoản ảo gắn quy tắc bán như #60 (cùng `evaluat
 
 ### Tab Quy tắc bán
 
-Thêm ngày 06/12/2026. Tab thứ tư của hàng tab dưới tiêu đề trang Đặt lệnh: [Biểu đồ] [Khớp lệnh] [Sổ lệnh] [Quy tắc bán] [Thông tin] (không có Khớp lệnh thì bốn tab). Mở tab thì cột giữa là màn hình quản lý quy tắc (`web/components/paper/PaperRulesTab.tsx`); cột Danh mục bên trái và khung Đặt lệnh bên phải giữ nguyên.
+Tab của khay dưới trang Đặt lệnh (`PaperDock`), thêm ngày 06/12/2026, làm lại ngày 27/12/2026 theo mockup (danh sách mã bên trái, chi tiết một mã bên phải). Mở tab thì khay tự nâng lên cỡ cao; sang tab khác thì khay về cỡ vừa, trừ khi người dùng đã tự đổi cỡ.
 
-- **Bố cục bảng thu gọn** (sửa ngày 07/12/2026): mỗi mã một hàng 5 cột (mã và vốn, giá hiện tại và % lãi lỗ, thẻ quy tắc có màu kèm giá kích hoạt và % so với giá hiện tại, trạng thái kèm "Còn x%" và thanh hành trình, mũi tên); bấm hàng thì xổ ngăn chi tiết (KL tổng / khả dụng, lãi lỗ, danh sách quy tắc Sửa, Xóa, nút Thiết lập / Thêm quy tắc và Đặt lệnh Bán). Mã Đạt hoặc Gần đạt mở sẵn, mở nhiều hàng cùng lúc được. Mức kích hoạt cao hơn giá hiện tại tô xanh, thấp hơn tô đỏ. Giải thích đầu tab nằm trong dấu (?) cạnh tiêu đề.
-- **Lọc nhanh** một thanh duy nhất: Tất cả / Đạt, Gần đạt / Đang theo dõi (có quy tắc, chưa đạt hay gần đạt) / Chưa có quy tắc, kèm số đếm (mục Đạt, Gần đạt vàng khi có mã); dùng chung `Segmented` với tab Sổ lệnh, chạy trên dữ liệu đã tải.
-- **Thứ tự thẻ:** mã có quy tắc Đạt, rồi Gần đạt, Chưa đạt, cuối cùng mã chưa có quy tắc; cùng nhóm xếp theo mã A–Z. Chỉ theo trạng thái quy tắc, không theo lãi lỗ. Lưu, xóa quy tắc xong thì trang cuộn tới thẻ của mã đó (thẻ có thể đổi chỗ).
+- **Đầu tab:** "Theo giá đóng cửa ngày … · Chỉ cảnh báo, không tự bán" và nút **Mở rộng** (ẩn danh sách mã, chi tiết chiếm cả bề rộng; bấm "Danh sách mã" để quay lại; màn hẹp không có).
+- **Lọc theo trạng thái mã:** Tất cả, Đã đạt, Gần đạt, Đang theo dõi, Chưa thiết lập, kèm số mã. Mỗi mã thuộc một nhóm duy nhất theo quy tắc cao nhất của nó (`rankOf`). Bấm bộ lọc thì xóa ô tìm. Lưu, xóa quy tắc làm mã rời nhóm đang lọc thì bộ lọc về Tất cả.
+- **Danh sách mã:** ô tìm, mỗi mã một dòng (khối lượng, giá vốn; "2 đã đạt", "1 gần đạt" kèm "Còn 1,15%", "đang theo dõi", "chưa thiết lập"). Xếp theo nhóm trạng thái rồi theo mã A–Z, không theo lãi lỗ. Bấm mã thì cả trang Đặt lệnh (biểu đồ, bước giá, phiếu lệnh) chuyển sang mã đó; đổi mã ở nơi khác thì tab cũng theo, nếu mã đang giữ.
+- **Chi tiết một mã** (`rules/RuleDetail.tsx`): mã, tên công ty (`name`), nút Thêm quy tắc / Thiết lập quy tắc (đủ `MAX_RULES` thì khóa và ghi lý do); Giá đóng cửa, Giá vốn, Khả dụng / Tổng cp, Lãi/lỗ tạm tính kèm %; thanh **Các mức kích hoạt** (`rules/TriggerScale.tsx`: giá đóng cửa, vạch giá vốn, mỗi mức một chấm đỏ chốt lỗ, xanh chốt lãi, vàng gần đạt; nhãn sát nhau dưới 50px thì bỏ bớt, rê chuột vẫn xem được) và câu tóm tắt; bảng quy tắc.
+- **Bảng quy tắc:** Điều kiện (`Chốt lỗ -4%`, dòng phụ là gốc tính: giá vốn, `SMA50 25.20`, đỉnh), Trạng thái (Đã đạt, Gần đạt, Chưa đạt, Chưa tính được), Ngưỡng giá (`≤ 24.00`; dòng phụ `Còn 14,41%`, đã đạt thì `Thấp hơn 0.40`), Lãi/lỗ tại ngưỡng (cả vị thế, chưa trừ phí bán và thuế, `exitPnlVnd`), Sửa, Xóa. Đã đạt lên trước, rồi gần giá đóng cửa hơn lên trước. Quy tắc không tính bằng giá (số phiên, khối lượng) không có trên thanh, cột lãi/lỗ là `—`. Loại "đóng cửa dưới" ghi `≤` vì mức hiển thị đã làm tròn xuống giá hợp lệ đầu tiên làm quy tắc đạt.
 - **Mức kích hoạt làm tròn theo bước giá** (thêm ngày 06/12/2026): server trả `trigger` = `round_to_tick` (`wyckoff/indicators/ticks.py`) của `threshold` theo sàn của mã, chiều theo điều kiện đạt của `evaluate_rule`: chốt lãi (đóng cửa >= mức) làm tròn lên, chốt lỗ và giảm từ đỉnh (<= mức) làm tròn xuống, các loại "dưới" (< mức) lấy giá hợp lệ lớn nhất dưới mức. Ví dụ HOSE `51.16`: chốt lãi `51.20`, chốt lỗ `51.10`; đóng cửa dưới `51.10` hiện `51.00`. Đó là giá hợp lệ đầu tiên làm quy tắc đạt; giá đóng cửa luôn nằm trên lưới bước giá nên trạng thái không đổi. `met`, `near`, `gap_pct`, thông báo vẫn tính theo `threshold` gốc. Dòng quy tắc, nhãn Chốt lãi / Chốt lỗ ở Danh mục, thanh Quy tắc bán ở form Bán và khung Xem trước của hộp Thêm/Sửa đều hiện `trigger`; hộp tính lại ngay khi đổi mức % cũng làm tròn bằng `roundToTick` (`components/paper/estimate.ts`) với `tick_bands` do API trả. Không biết sàn thì hiện `threshold`. Nắm giữ không đổi.
-- **Mỗi mã đang giữ một thẻ** (`GET /api/paper/rules?account=`), ba tầng: (1) hàng tiêu đề: mã (bấm để chọn mã ở khung Đặt lệnh), "N quy tắc" / "Chưa có quy tắc", nhãn Chốt lãi / Chốt lỗ / Gần chốt (`RuleBadges`) và cụm thao tác góc phải: **+ Thêm quy tắc** (viền trung tính) cạnh **Đặt lệnh Bán** (viền đỏ, mũi tên xuống), cách nhau 8px, cao 36px; (2) dải số liệu nền chìm: KL (khả dụng), Giá vốn, Giá đóng cửa (giá kiểu bảng điện `20.48`), Lãi lỗ tạm tính theo giá đóng cửa gần nhất (`fmtPnl`, % do server tính `ratio_pct`), chữ số monospace thẳng hàng; (3) danh sách quy tắc. Mã đang chọn ở khung Đặt lệnh có viền xanh. **Đặt lệnh Bán** chọn mã và chuyển khung Đặt lệnh sang chiều Bán (không điền giá, khối lượng; tab vẫn mở). Đủ `MAX_RULES` thì nút thêm khóa (không ẩn, giữ bố cục) và dưới thẻ ghi "Đã đủ 10 quy tắc cho mã này".
-- **Quy tắc của mã:** mỗi quy tắc một dòng gọn: chip Đạt / Gần đạt / Chưa đạt có biểu tượng và chữ (`StatusChip short`, không chỉ dựa vào màu), tên, nhãn "Mức kích hoạt" trên giá `19.05` và "từ dd/mm/yyyy" khi đã đạt; nút Sửa, Xóa cao 36px có `aria-label` ghi rõ quy tắc và mã. Nền dòng nhạt theo trạng thái: đạt thì xanh / đỏ theo bên chốt, gần đạt vàng, chưa đạt nền chìm. Mã chưa có quy tắc thì chỉ một dòng "Chưa đặt quy tắc bán cho …"; thêm bằng nút ở hàng tiêu đề (không còn nút thêm ở cuối thẻ).
-- **Sửa:** cùng hộp `PaperRuleDialog` / `RuleDialog` với lúc thêm, điền sẵn loại, mức, bên chốt, tùy chọn; mã khóa. Xem trước mức kích hoạt và chip trạng thái như lúc thêm. Lưu gọi `PUT /api/paper/rules/{id}`. Hộp sửa ở đây không có nút Xóa (xóa ở dòng quy tắc).
-- **Xóa:** hộp xác nhận `<dialog>` ghi "Xóa quy tắc bán của HPG?" và tên quy tắc; nút mặc định (focus) là Không xóa.
-- **Quy tắc đặt trước** (mã chưa giữ) ở mục riêng cuối tab, sửa, xóa được; mức kích hoạt có sau khi lệnh mua khớp.
-- **Trạng thái:** đang tải là khung mờ (`animate-pulse`), lỗi có nút Thử lại, chưa giữ mã nào thì một dòng hướng dẫn. Đổi tài khoản (`?tai-khoan=`) giữ số của tài khoản trước, mờ, không bấm được tới khi tài khoản mới về. Tài khoản giải đã đóng: dòng "Tài khoản giải đã đóng, quy tắc chỉ còn xem", không có nút thêm, sửa, xóa, đặt lệnh (server cũng trả 409).
-- **Màn hẹp:** cụm hai nút luôn đứng cạnh nhau; thẻ hẹp thì cả cụm xuống dưới mã (`flex-wrap`), không tách rời từng nút. Dải số liệu bốn cột từ `@xl`, hẹp hơn thì hai cột và Lãi lỗ tạm tính chiếm cả hàng; dòng quy tắc dưới `@lg` đưa tên lên hàng riêng, mức kích hoạt và Sửa, Xóa ở hàng dưới. Không cuộn ngang ở 375px và 1366px.
-- Tab chỉ hiển thị trạng thái do server chấm (`rule_rows`, `evaluate_rule`, ngưỡng gần đạt `NEAR_RULE_PCT` trả ở `near_pct`); không đổi giá vốn, thời điểm chấm hay công thức. Không tự bán: chữ ở đầu tab ghi rõ người dùng tự quyết định và đặt lệnh.
-- Thêm, sửa, xóa ở tab thì thanh Quy tắc bán ở form Bán và nhãn ở Danh mục tải lại; ngược lại thêm, xóa ở form Bán hay lệnh khớp cũng làm tab tải lại.
+- **Mở phiếu bán <mã>:** chọn mã và chuyển phiếu lệnh sang chiều Bán, không điền giá hay khối lượng; khóa khi chưa có cổ phiếu khả dụng.
+- **Thêm, sửa:** hộp `PaperRuleDialog` / `RuleDialog`, mã nằm ở tiêu đề ("Thêm quy tắc bán · HPG"), không có ô chọn mã; sửa thì điền sẵn thông số, lưu gọi `PUT /api/paper/rules/{id}`. **Xóa:** hộp xác nhận ghi mã và tên quy tắc, focus ở Hủy. Xong thì có thông báo nổi "Đã thêm quy tắc · HPG".
+- **Quy tắc đặt trước** (mã chưa giữ) ở mục riêng dưới khung, sửa, xóa được; mức kích hoạt có sau khi lệnh mua khớp.
+- **Trạng thái:** đang tải là khung `Skeleton` cùng bố cục, lỗi có nút Thử lại, chưa giữ mã nào thì một dòng hướng dẫn, lọc không ra mã thì có nút Xem tất cả. Đổi tài khoản (`?tai-khoan=`) giữ số của tài khoản trước, mờ, không bấm được tới khi tài khoản mới về. Tài khoản giải đã đóng: chỉ xem, không có nút thêm, sửa, xóa, mở phiếu bán (server cũng trả 409).
+- **Bố cục theo bề rộng khay** (container query, không theo màn hình): từ 680px hai cột, hẹp hơn thì danh sách mã thành dải ngang vuốt được; ngăn chi tiết từ 480px là bảng năm cột, hẹp hơn thì mỗi quy tắc hai hàng. Không cuộn ngang trang ở 390px.
+- Tab chỉ hiển thị trạng thái do server chấm (`rule_rows`, `evaluate_rule`, ngưỡng gần đạt `NEAR_RULE_PCT` trả ở `near_pct`); phần chữ và thứ tự ở `web/components/paper/rules/ruleView.ts`. Mục "Quy tắc được đánh giá thế nào?" cuối tab giải thích cách chấm.
+- Thêm, sửa, xóa ở tab thì thanh Quy tắc bán ở form Bán và nhãn ở Danh mục tải lại; ngược lại thêm, xóa ở form Bán hay lệnh khớp cũng làm tab tải lại. Test: `tests_ui/test_paper_rules_ui.py`.
 
 ## Form đặt lệnh
 
@@ -496,6 +496,26 @@ Làm lại ngày 22/12/2026: đơn vị xem lại là **thương vụ**, một l
 Trang chỉ mô tả giao dịch đã qua, không xếp hạng, không gợi ý mua bán.
 
 ## Tab Thông tin
+
+> **Cập nhật 27/12/2026:** Thông tin không còn là tab. Nút `Thông tin` đứng ngay trước `Cơ bản` ở thanh công cụ biểu đồ mở popup
+> Thông tin mã, mô tả ngay dưới đây. Các đoạn từ "Tab thứ ba của thẻ Đặt lệnh" nói về bố cục tab, lưới ô là bản trước; phần cách
+> tính vẫn đúng.
+
+Popup theo mockup duyệt ngày 27/12/2026 (`web/components/paper/quick/QuickInfo.tsx`), rộng 556px, từ trên xuống:
+
+- **Đầu popup:** mã, sàn, tên công ty, giá khớp gần nhất. Ô vuông là chữ cái đầu của mã vì app chưa có logo từng công ty.
+- **Giao dịch trong phiên:** khối lượng, giá trị (từ lúc máy chủ bắt đầu lưu lệnh khớp, ghi giờ), KLTB 20 phiên. Không có lệnh khớp đã
+  lưu thì tiêu đề là "Giao dịch phiên gần nhất", số lấy từ nến ngày và ghi ngày phiên, giá ghi "Giá đóng cửa".
+- **Biên độ 52 tuần:** thang mười phần, chấm trắng là giá đóng cửa gần nhất.
+- **Hiệu suất & biến động:** 1 tháng, 3 tháng, ATR 14 phiên (% và nghìn đồng). **Khối ngoại:** mua, bán, thanh so sánh, room còn lại;
+  số của phiên trước thì ghi ngày phiên.
+- **Thông tin cơ bản:** vốn hóa, P/E, EPS, tỷ lệ Margin, ngành; dòng cuối nói rõ số nào chưa có.
+- **Tương tác:** bấm tên chỉ số mở giải thích (`HelpTip` với `label`), Esc đóng giải thích trước rồi mới đóng popup. Nút Thu gọn chỉ
+  giữ giá, giao dịch, thang 52 tuần và được nhớ tới khi tải lại trang. "Cách đọc số liệu" mở hướng dẫn ở chân popup.
+- **Vừa màn hình:** popup luôn nằm dưới hàng nút. Cửa sổ thấp hơn 980px thì nén khoảng cách (`pop-dense` ở `globals.css`), đủ chỗ từ
+  1366×768 không phải cuộn. Điện thoại là bảng trượt từ đáy, hai cột xếp thành một.
+- **Đổi mã:** giữ số của mã cũ, làm mờ, tới khi cả thông tin và bước giá của mã mới về. Chơi thử xem được, không trừ lượt xem phân tích.
+- **Test:** `tests_ui/test_paper_info_ui.py`.
 
 Tab thứ ba của thẻ Đặt lệnh (27/11/2026), luôn có kể cả khi không có tab Bước giá: [Đặt lệnh] [Bước giá] [Thông tin].
 Nội dung của mã đang chọn, từ `GET /api/stocks/{mã}/summary`:

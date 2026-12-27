@@ -351,7 +351,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
             <PaperWatchPanel account={account} symbol={symbol} onPick={setSymbol} active={active && watch} />
           </div>
           <div className={pane} style={{ gridArea: "chart" }} inert={sheetOpen}>
-            <PaperChartPane symbol={symbol} account={account} held={held} switching={switching} refresh={tick} active={active} draft={draft}
+            <PaperChartPane symbol={symbol} account={account} held={held} switching={switching} refresh={tick} active={active} live={!closed && depthStatus.enabled} draft={draft}
               marginAllowed={d.margin.allowed} tabs={phoneTabs} leading={watchToggle} hiddenOnPhone={phoneTab !== "chart"} onSelect={setSymbol} />
           </div>
           <div className={cx(pane, phoneTab !== "depth" && "max-wide:hidden")} style={{ gridArea: "depth" }} inert={sheetOpen}>
@@ -359,7 +359,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
           </div>
           <div className={cx(pane, phoneTab !== "tray" && "max-wide:hidden")} style={{ gridArea: "tray" }} inert={sheetOpen}>
             <PaperDock symbol={symbol} account={account} positions={positions} orders={d.orders} tab={tray} onTab={setTray} size={traySize} onSize={setTraySize}
-              dim={switching} live={!closed && depthStatus.enabled} busy={busy} rulesVersion={rulesTick + tick} onSymbol={setSymbol} onSelect={setSymbol}
+              dim={switching} busy={busy} rulesVersion={rulesTick + tick} onSymbol={setSymbol} onSelect={setSymbol}
               onSell={openSell} onSellSide={sellSide} onRule={setRuleFor} onCancel={cancel} onCancelAll={cancelAll} onReload={reload} onRulesChanged={rulesChanged} />
           </div>
           {sheetOpen && <div aria-hidden="true" onClick={closeSheet} className="fixed inset-0 z-40 bg-black/60" />}

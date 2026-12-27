@@ -10,12 +10,11 @@ import { cx } from "@/components/ui/Card";
 import { getDepthSnapshot, getRealtimeDepth, getRealtimeTrades, sharedRealtimeStatus } from "@/lib/api";
 import { useFlash } from "@/lib/useFlash";
 import { STALE_MS } from "@/lib/useRealtime";
-import { fmtBoardPrice, fmtCompactVnd, fmtDate, fmtInt, fmtTime, fmtBoardVolume } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtTime, fmtBoardVolume } from "@/lib/format";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { DepthLevel, DepthTick, RealtimeDepth } from "@/lib/types";
 import { LoadError } from "./LoadError";
-import { Metric, PaperInfo } from "./PaperInfo";
 
 const POLL_MS = 2000;
 const STATUS_MS = 60_000;      // ngoài giờ: hỏi lại trạng thái để tự bắt đầu lúc 09:00
@@ -144,7 +143,8 @@ type Band = Pick<RealtimeDepth, "ref" | "ceiling" | "floor"> | null | undefined;
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
 /** Màu giá theo bảng điện: trần tím, sàn xanh lơ, trên tham chiếu xanh, dưới đỏ, bằng vàng (money.md). */
-function tone(price: number | null | undefined, band: Band): string {
+/** Màu giá theo trần, sàn, tham chiếu của phiên. */
+export function tone(price: number | null | undefined, band: Band): string {
   if (price == null || band?.ref == null) return "text-fg";
   if (band.ceiling != null && same(price, band.ceiling)) return "text-ceiling";
   if (band.floor != null && same(price, band.floor)) return "text-floor";
@@ -316,39 +316,6 @@ export const DepthColumn = memo(function DepthColumn({ symbol, live, on, status,
   );
 });
 
-/** Ô Khớp, Tổng KL, Tổng GT ở đầu lưới tab Thông tin. */
-function LiveLead() {
-  const { d } = useContext(DepthCtx);
-  const t = d?.trade ?? null;
-  // Bảng lệnh khớp chỉ có từ lúc bắt đầu nghe: số này có thể khác giá đóng cửa, khối lượng cả phiên ở biểu đồ, bảng giá.
-  // Ghi rõ mốc để người dùng không đọc nhầm là số cả phiên.
-  const from = d?.coverage && d.coverage.length > 0 ? fmtTime(d.coverage[0].from) : null;
-  const since = from ? `Lệnh khớp từ ${from}` : undefined;
-  return (
-    <>
-      <Metric label="Khớp" sub={since}
-        help="Giá của lệnh khớp gần nhất trong dữ liệu đã lưu, màu theo so sánh với giá tham chiếu. Có thể khác giá đóng cửa ở biểu đồ nếu dữ liệu chỉ lưu từ giữa phiên.">
-        <span className={cx("font-mono tabular-nums", tone(t?.price, d))}>{fmtBoardPrice(t?.price)}</span>
-      </Metric>
-      <Metric label="Tổng KL" sub={since} help="Tổng khối lượng khớp trong dữ liệu đã lưu (cổ phiếu); chỉ tính từ lúc bắt đầu lưu, có thể thấp hơn cả phiên.">{fmtBoardVolume(t?.volume)}</Metric>
-      <Metric label="Tổng GT" sub={since} help="Tổng giá trị khớp trong dữ liệu đã lưu; chỉ tính từ lúc bắt đầu lưu, có thể thấp hơn cả phiên.">{fmtCompactVnd(t?.value, true)}</Metric>
-    </>
-  );
-}
-
-/** Ô NN mua / bán trước Room ngoại của tab Thông tin. */
-function LiveForeign() {
-  const { d } = useContext(DepthCtx);
-  return (
-    <Metric label="NN mua / bán" wrap help="Khối lượng nước ngoài mua và bán trong phiên (cổ phiếu).">
-      <span className="flex flex-col gap-0.5 text-sm">
-        <span className="whitespace-nowrap"><span className="text-xs font-normal text-faint">M </span>{fmtBoardVolume(d?.foreign?.buy)}</span>
-        <span className="whitespace-nowrap"><span className="text-xs font-normal text-faint">B </span>{fmtBoardVolume(d?.foreign?.sell)}</span>
-      </span>
-    </Metric>
-  );
-}
-
 type TapeTab = "time" | "price";
 
 const GAP_SECONDS = 15;    // hai khoảng nghe cách nhau hơn mức này thì báo phần hở
@@ -491,13 +458,4 @@ function Trades({ d, symbol, onPick }: { d: RealtimeDepth | null; symbol: string
       </div>
     </section>
   );
-}
-
-const InfoBody = memo(PaperInfo);
-
-/** Nội dung tab Thông tin: chỉ vẽ lại phần thân khi Room ngoại đổi; ô giá, KL tự đọc DepthCtx. */
-export function InfoPane({ symbol, live: on }: { symbol: string; live: boolean }) {
-  const { d, stale } = useContext(DepthCtx);
-  const live = useMemo(() => (on ? { lead: <LiveLead />, foreign: <LiveForeign /> } : null), [on]);
-  return <InfoBody symbol={symbol} live={live} liveRoom={stale ? undefined : d?.foreign?.room} />;
 }

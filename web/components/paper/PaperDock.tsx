@@ -1,17 +1,16 @@
 "use client";
 
-// Khay dưới của bàn giao dịch (docs/paper-trading.md#bố-cục): Nắm giữ, Chờ khớp, Đã khớp hôm nay, Quy tắc bán, Thông tin mã đang
-// chọn; thu gọn còn hàng tab, để vừa, hoặc mở cao. Sổ lệnh đầy đủ là tab riêng của Đầu tư giả lập.
+// Khay dưới của bàn giao dịch (docs/paper-trading.md#bố-cục): Nắm giữ, Chờ khớp, Đã khớp hôm nay, Quy tắc bán; thu
+// gọn còn hàng tab, để vừa, hoặc mở cao. Sổ lệnh đầy đủ là tab riêng của Đầu tư giả lập.
 import { ChevronDown, ChevronUp, ChevronRight } from "lucide-react";
 import dynamic from "next/dynamic";
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtInt } from "@/lib/format";
 import { PAPER_ORDERS_HREF, paperHref } from "@/lib/market";
 import type { PaperOrder, PaperPosition } from "@/lib/types";
 import { OrderRows } from "./OrderRows";
-import { InfoPane } from "./PaperDepth";
 import { onPaperTabClick } from "./PaperTabShell";
 import { PositionsTable, type PositionActions } from "./PositionsTable";
 
@@ -20,10 +19,10 @@ const PaperRulesTab = dynamic(() => import("./PaperRulesTab").then((m) => m.Pape
   loading: () => <div role="status" className="flex flex-col gap-3 p-4"><span className="sr-only">Đang tải quy tắc bán…</span><Skeleton className="h-6 w-64" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>,
 });
 
-export type DockTab = "positions" | "pending" | "filled" | "rules" | "info";
+export type DockTab = "positions" | "pending" | "filled" | "rules";
 export type DockSize = "min" | "mid" | "max";
 
-export const PaperDock = memo(function PaperDock({ symbol, account, positions, orders, tab, onTab, size, onSize, dim, live, busy, rulesVersion,
+export const PaperDock = memo(function PaperDock({ symbol, account, positions, orders, tab, onTab, size, onSize, dim, busy, rulesVersion,
   onSymbol, onSelect, onSell, onSellSide, onRule, onCancel, onCancelAll, onReload, onRulesChanged }: {
   symbol: string;
   account: string | null;
@@ -35,8 +34,6 @@ export const PaperDock = memo(function PaperDock({ symbol, account, positions, o
   onSize: (s: DockSize) => void;
   /** Đang đổi tài khoản: giữ số cũ, làm mờ */
   dim: boolean;
-  /** Có luồng giá trực tiếp */
-  live: boolean;
   busy: number | null;
   rulesVersion: number;
   onSymbol: (s: string) => void;
@@ -51,9 +48,20 @@ export const PaperDock = memo(function PaperDock({ symbol, account, positions, o
   const filled = orders.filter((o) => o.filled > 0);
   const tabs: [DockTab, string, number | null][] = [
     ["positions", "Nắm giữ", positions.length], ["pending", "Chờ khớp", pending.length], ["filled", "Đã khớp hôm nay", filled.length],
-    ["rules", "Quy tắc bán", null], ["info", `Thông tin ${symbol}`, null],
+    ["rules", "Quy tắc bán", null],
   ];
-  const pick = (t: DockTab) => { onTab(t); if (size === "min") onSize("mid"); };
+  // Quy tắc bán là danh sách mã kèm ngăn chi tiết nên cần khay cao: mở tab thì nâng khay, sang tab khác thì trả về cỡ vừa
+  // (chỉ khi chính tab này đã nâng và người dùng chưa đổi cỡ)
+  const raised = useRef(false);
+  const pick = (t: DockTab) => {
+    onTab(t);
+    if (t === "rules") {
+      if (size !== "max") { raised.current = true; onSize("max"); }
+      return;
+    }
+    if (size === "min" || (raised.current && size === "max")) onSize("mid");
+    raised.current = false;
+  };
   const sizeBtn = "grid size-7 cursor-pointer place-items-center rounded text-muted transition-colors hover:bg-raised hover:text-fg disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
   return (
     <section aria-label="Danh mục và lệnh trong ngày" className="flex h-full min-h-0 flex-col">
@@ -87,13 +95,7 @@ export const PaperDock = memo(function PaperDock({ symbol, account, positions, o
         {tab === "filled" && (filled.length === 0
           ? <Empty>Chưa có lệnh nào khớp trong ngày.</Empty>
           : <div className="px-4 py-1"><OrderRows orders={filled} onPick={onSymbol} onCancel={onCancel} onModified={onReload} account={account} busy={busy} /></div>)}
-        {/* Thẻ của hai tab này bỏ viền, bo góc: khay đã là khung */}
-        {tab === "rules" && (
-          <div className="[&>section]:rounded-none [&>section]:border-0 [&>section]:p-4">
-            <PaperRulesTab account={account} symbol={symbol} version={rulesVersion} onChanged={onRulesChanged} onSymbol={onSymbol} onSell={onSellSide} />
-          </div>
-        )}
-        {tab === "info" && <div className="p-4"><InfoPane symbol={symbol} live={live} /></div>}
+        {tab === "rules" && <PaperRulesTab account={account} symbol={symbol} version={rulesVersion} onChanged={onRulesChanged} onSymbol={onSymbol} onSell={onSellSide} />}
       </div>
     </section>
   );

@@ -25,9 +25,9 @@ def test_trang_gia_lap_mua_ban_cu_chuyen_sang_dau_tu_gia_lap(page: Page) -> None
     expect(nav).to_contain_text("100.000.000 đ")                                  # tài khoản ảo mới: NAV bằng vốn
     expect(nav).to_contain_text("0,00%")
     tabs = page.get_by_role("tablist", name="Danh mục và lệnh").get_by_role("tab")
-    expect(tabs).to_have_count(5)
+    expect(tabs).to_have_count(4)
     names = [re.sub(r"\s*\d+$", "", n) for n in tabs.all_inner_texts()]             # bỏ số đếm cuối nhãn
-    assert names[:4] == ["Nắm giữ", "Chờ khớp", "Đã khớp hôm nay", "Quy tắc bán"] and names[4].startswith("Thông tin ")
+    assert names == ["Nắm giữ", "Chờ khớp", "Đã khớp hôm nay", "Quy tắc bán"]
 
 
 def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
@@ -273,32 +273,6 @@ def test_vuot_suc_mua_khoa_nut_dat_lenh(page: Page) -> None:
     # Cảnh báo và số tiền hiện ra không đẩy nút Đặt lệnh
     assert abs(form.bounding_box()["height"] - height) < 1
     assert abs(form.get_by_role("button", name="Đặt lệnh Mua").bounding_box()["y"] - top) < 1
-
-
-def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
-    page.goto(PATH)
-    form = page.get_by_role("form", name="Đặt lệnh giả lập")
-    form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
-    form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
-    expect(form).to_contain_text("HOSE")
-    # Thông tin nằm ở khay dưới; biểu đồ và phiếu lệnh vẫn ở chỗ cũ
-    tabs = page.get_by_role("tablist", name="Danh mục và lệnh")
-    height = form.bounding_box()["height"]
-    tabs.get_by_role("tab", name="Thông tin DEMO").click()
-    expect(form).to_be_visible()
-    metrics = page.get_by_label("Chỉ số DEMO")
-    expect(metrics).to_contain_text("KLTB 20 phiên")
-    for label in ("Đóng cửa", "KL phiên", "GT phiên"):                    # không có realtime: số cuối phiên từ nến ngày
-        expect(metrics.locator("dt", has_text=label)).to_have_count(1)
-    expect(metrics.locator("dt", has_text="P/E").locator("xpath=following-sibling::dd")).to_have_text(re.compile(r"^\d+,\d{2}$"))   # DEMO có EPS tổng hợp
-    expect(metrics.locator("dt", has_text="Hiệu suất").locator("xpath=following-sibling::dd")).to_contain_text("%")
-    expect(page.get_by_role("region", name="Biên độ giá 52 tuần").get_by_role("img", name=re.compile(r"Giá hiện tại \d"))).to_be_visible()
-    atr = metrics.locator("dt", has_text="Biên độ phiên").locator("xpath=following-sibling::dd")
-    expect(atr).to_have_text(re.compile(r"^\d+,\d{2}%±\d+\.\d{2} / phiên$"))   # % và giá tuyệt đối mỗi phiên
-    tabs.get_by_role("tab", name="Nắm giữ").click()
-    expect(metrics).to_have_count(0)
-    expect(page.get_by_role("img", name=re.compile(r"^Biểu đồ nến ngày DEMO"))).to_be_visible()
-    assert abs(form.bounding_box()["height"] - height) < 1
 
 
 def _demo_ready(page: Page):

@@ -405,7 +405,7 @@ export function PaperChart({ data: d, realtime, draft: store = null, leading, tr
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Thanh công cụ một hàng cao 36px; màn hẹp thì cuộn ngang, không xuống dòng */}
-      <div className="flex h-9 flex-none items-center border-b border-line max-sm:h-11">
+      <div className="@container/tools flex h-9 flex-none items-center border-b border-line max-sm:h-11">
         <div className="no-scrollbar flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pl-2.5 text-xs">
           {leading}
           <div role="group" aria-label="Khoảng thời gian hiển thị" className="flex flex-none gap-0.5">

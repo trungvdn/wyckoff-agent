@@ -124,7 +124,7 @@ export function fmtPnl(vnd: Num, pct?: Num): string {
 }
 
 /** Tiền rút gọn theo ngưỡng: 540000000 -> "540 Tr"; 18450500000000 -> "18.450,5 Tỷ"; dưới 1 triệu -> "850.000 đ".
- *  `lower`: đơn vị viết thường cạnh số khối lượng `fmtVolume` ("tr"): 52376940000000 -> "52.376,94 tỷ" (tab Thông tin). */
+ *  `lower`: đơn vị viết thường cạnh số khối lượng `fmtVolume` ("tr"): 52376940000000 -> "52.376,94 tỷ". */
 export function fmtCompactVnd(vnd: Num, lower = false): string {
   if (vnd == null) return "—";
   const a = Math.abs(vnd);
@@ -235,6 +235,21 @@ export function fmtShares(x: Num): string {
   if (Math.abs(x) >= 1e6) return `${C1.format(x / 1e6)}${NBSP}triệu CP`;
   if (Math.abs(x) >= 1e3) return `${C1.format(x / 1e3)}${NBSP}nghìn CP`;
   return `${P0.format(x)}${NBSP}CP`;
+}
+
+/** Số cổ phiếu tách [số, đơn vị] để đơn vị in nhỏ hơn: 8400000 -> ["8,4", "triệu cp"], 709340 -> ["709.340", "cp"]; thiếu -> ["—", ""]. */
+export function sharesParts(x: Num): [string, string] {
+  if (x == null) return ["—", ""];
+  return Math.abs(x) >= 1e6 ? [C1.format(x / 1e6), "triệu cp"] : [P0.format(x), "cp"];
+}
+
+/** Tiền tách [số, đơn vị]: 393520000000 -> ["393,52", "tỷ đ"], 12500000 -> ["12,5", "triệu đ"], 850000 -> ["850.000", "đ"]; thiếu -> ["—", ""]. */
+export function vndParts(vnd: Num): [string, string] {
+  if (vnd == null) return ["—", ""];
+  const a = Math.abs(vnd);
+  if (a >= 1e9) return [C2.format(vnd / 1e9), "tỷ đ"];
+  if (a >= 1e6) return [C2.format(vnd / 1e6), "triệu đ"];
+  return [P0.format(vnd), "đ"];
 }
 
 /** Giờ:phút theo giờ Việt Nam của một thời điểm (Date hoặc chuỗi ISO có múi giờ): 02:14Z -> "09:14". Không cắt chuỗi ISO

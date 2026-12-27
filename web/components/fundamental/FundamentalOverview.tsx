@@ -6,7 +6,7 @@
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
-import { Metric } from "@/components/paper/PaperInfo";
+import { Metric } from "@/components/paper/Metric";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getStockSummary } from "@/lib/api";
