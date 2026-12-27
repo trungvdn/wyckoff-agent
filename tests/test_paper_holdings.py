@@ -8,10 +8,11 @@ from tests.test_paper_api import client, demo_ref
 from tests.test_paper_rules import hold
 from wyckoff.db import Database
 from wyckoff.paper.calendar import TZ, load_holidays
-from wyckoff.paper.holdings import beta, level_of, loss_reach, portfolio, review
+from wyckoff.paper.holdings import beta, level_of, portfolio, review
 from wyckoff.paper.matching import MinuteBar
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import PaperStore
+from wyckoff.paper.live import LiveMark
 from wyckoff.web.paper_routes import summary
 
 CFG = PaperConfig()
@@ -46,12 +47,6 @@ def test_lai_lo_o_muc_chot_da_tru_phi_thue():
     # 1.800.000 − phí 0,15% (2.700) − thuế 0,1% (1.800) − vốn 2.000.000
     assert lv["pnl_vnd"] == 1_800_000 - 2_700 - 1_800 - 2_000_000
     assert (lv["pct"], lv["gap_pct"]) == (-10.0, -10.0)
-
-
-def test_giam_them_neu_cham_muc_chot_lo():
-    rows = [row("AAA", loss={"trigger": 19.0}), row("BBB", loss={"trigger": 21.0}), row("CCC")]
-    assert loss_reach(rows) == {"drop_vnd": -100_000, "covered": 2, "count": 3}   # BBB đã dưới mức: không cộng
-    assert loss_reach([row("CCC")])["drop_vnd"] is None                           # không hiện 0 khi chưa đặt mức nào
 
 
 def test_can_xem_lai_dat_truoc_gan_dat_sau_chua_co_chot_lo_cuoi():
@@ -94,7 +89,22 @@ def test_danh_muc_khop_tong_quan(db):
     assert p["marks"] == [{"date": "2026-11-23", "symbol": "HPG", "side": "buy", "quantity": 1_000, "price": 27.0}]
     assert d["stock_value"] == p["market_value"] == 28_000_000 and p["beta"] is None
     assert sum(x["value"] for x in d["by_symbol"]) == d["total"]
-    assert d["review"][0]["kind"] == "no_loss" and d["loss_reach"]["drop_vnd"] is None
+    assert d["review"][0]["kind"] == "no_loss" and d["nav"] == []
+    assert d["pnl_vnd"] == d["total"] - d["capital"] and round(d["stock_pct"] + d["cash_pct"], 2) == 100.0
+
+
+def test_bieu_do_them_gia_dang_dung_cua_phien_chua_co_nen(db):
+    store = PaperStore(db, "lan", CFG, load_holidays())
+    store.place("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=at(DAY, 8, 30))
+    store.settle_session(DAY, "HPG", [MinuteBar(at(DAY, 9, 15), 27.0, 27.0, 27.0, 27.0, 50_000)], now=at(DAY, 15, 30))
+    st = store.state(at(DAY, 16, 0))
+    today = DAY + timedelta(days=2)
+    s = summary(st.balance, st.account.capital, lambda _: 27.0,
+                marks=lambda sym, close: LiveMark(28.5, 27.0, None, today.isoformat(), "live"))
+    p = portfolio(summary=s, balance=st.balance, fills=st.fills, states={}, closes=lambda _: [(DAY, 27.0)], index=[], cfg=CFG,
+                  exchange_of=lambda _: "HOSE")["positions"][0]
+    assert p["chart"] == [{"date": DAY.isoformat(), "close": 27.0}, {"date": today.isoformat(), "close": 28.5}]
+    assert p["exchange"] == "HOSE" and p["sessions"] == 2
 
 
 def test_tai_khoan_da_dong_dung_o_ngay_dong(db):
@@ -151,5 +161,8 @@ def test_api_vi_the_va_quy_tac_khop_cac_tab_khac(tmp_path, db_url):
     for k in ("symbol", "quantity", "available", "price", "market_value", "unrealized_vnd", "unrealized_pct", "exit", "rule_count"):
         assert p[k] == q[k], k
     assert d["by_symbol"] == assets["allocation"]["by_symbol"] and d["total"] == over["total"] == assets["kpi"]["nav"]
-    assert p["loss"]["trigger"] < p["price"] and d["loss_reach"]["covered"] == 1 and d["loss_reach"]["drop_vnd"] < 0
-    assert d["review"] == [] and 0 < len(p["chart"]) <= 60
+    assert p["loss"]["trigger"] < p["price"] and p["rules"][0]["gap_pct"] < 0 and p["rules_as_of"]
+    assert d["review"] == [] and 0 < len(p["chart"]) <= 90
+    whole = [x["nav"] for x in assets["series"]]
+    assert 0 < len(d["nav"]) <= 30 and d["nav"][-1]["nav"] == d["total"]
+    assert [x["nav"] for x in d["nav"]] == whole[-len(d["nav"]):]

@@ -17,7 +17,7 @@ export function WeightInput({ value, onCommit, label, id, className }: { value: 
     <span className={cx("relative inline-block", className)}>
       <input id={id} type="text" inputMode="decimal" autoComplete="off" aria-label={label} value={text ?? (value == null ? "" : fmtInputPct(value))}
         onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); else if (e.key === "Escape") setText(null); }}
-        className="h-10 w-full rounded-lg border border-line-strong bg-sunken pr-7 pl-2 text-right font-mono text-base font-semibold text-fg tabular-nums focus-visible:outline-2 focus-visible:outline-pos sm:h-9 sm:text-sm" />
+        className="h-10 w-full rounded-lg border border-line-strong bg-sunken pr-7 pl-2 text-right text-base font-semibold text-fg tabular-nums focus-visible:outline-2 focus-visible:outline-pos sm:h-9 sm:text-sm" />
       <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[13px] text-muted">%</span>
     </span>
   );

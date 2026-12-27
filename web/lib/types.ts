@@ -3080,10 +3080,7 @@ export interface PaperAssetDay {
 }
 
 /** GET /api/paper/assets (#85, tab Tài sản): mọi con số tính ở server (wyckoff/paper/assets.py). */
-/** Quy tắc bán ở tab Danh mục: đủ thông số để mở hộp sửa, không có vị thế. */
-export type PaperHoldingRule = PaperExitRule & Pick<RuleItem, "id" | "kind" | "value" | "sufficient" | "vol_min" | "min_sessions" | "period" | "fresh" | "note" | "error">;
-
-/** Mức giá của một bên trên thước; phần trăm và lãi lỗ do server tính. */
+/** Mức giá chốt của một bên; phần trăm và lãi lỗ do server tính. */
 export interface PaperLevel {
   /** Mức kích hoạt đã làm tròn theo bước giá, nghìn đồng */
   trigger: number;
@@ -3102,8 +3099,11 @@ export interface PaperLevel {
 /** Một mã đang giữ ở tab Danh mục (`/api/paper/portfolio`). `weight_pct` tính trên tổng tài sản trước nợ. */
 export interface PaperHolding extends PaperPosition {
   name: string | null;
-  rules: PaperHoldingRule[];
-  exit_rules: PaperHoldingRule[];
+  exchange: string | null;
+  rules: RuleItem[];
+  exit_rules: RuleItem[];
+  /** Phiên gần nhất đã chấm quy tắc; null khi chưa chấm được */
+  rules_as_of: string | null;
   loss: PaperLevel | null;
   profit: PaperLevel | null;
   /** Phiên mua đầu của lần nắm giữ hiện tại; `sessions`: số phiên đã giữ */
@@ -3113,7 +3113,7 @@ export interface PaperHolding extends PaperPosition {
   arrives_at: string | null;
   /** Độ nhạy với VN-Index, 120 phiên gần nhất; null khi chưa đủ dữ liệu */
   beta: number | null;
-  /** Đóng cửa tối đa 60 phiên, nghìn đồng */
+  /** Đóng cửa tối đa 90 phiên, nghìn đồng; phiên chưa có nến ngày thì điểm cuối là giá đang dùng */
   chart: { date: string; close: number }[];
   marks: PaperAssets["trades"];
 }
@@ -3126,16 +3126,22 @@ export interface PaperReviewItem {
   value: number;
 }
 
-export interface PaperPortfolio extends Pick<PaperOverview, "total" | "stock_value" | "available_cash" | "locked" | "debt" | "unrealized_vnd" | "unrealized_pct" | "day_pnl_vnd" | "day_pnl_pct" | "day_session" | "as_of" | "live_prices"> {
+export interface PaperPortfolio extends Pick<PaperOverview, "total" | "capital" | "pnl_vnd" | "pnl_pct" | "pending_cash" | "stock_value" | "available_cash" | "locked" | "debt" | "unrealized_vnd" | "unrealized_pct" | "day_pnl_vnd" | "day_pnl_pct" | "day_session" | "as_of" | "live_prices"> {
   cash_pct: number | null;
+  /** Cổ phiếu trong tổng tài sản trước nợ, % */
+  stock_pct: number | null;
+  /** Tổng tài sản ròng cuối từng phiên, tối đa 30 phiên gần nhất */
+  nav: { date: string; nav: number }[];
   by_symbol: PaperAssets["allocation"]["by_symbol"];
-  /** Giá trị giảm thêm nếu mọi mã xuống mức chốt lỗ; null khi chưa mã nào có mức */
-  loss_reach: { drop_vnd: number | null; covered: number; count: number };
   review: PaperReviewItem[];
   positions: PaperHolding[];
   /** Tài khoản giải đã đóng: chỉ xem */
   closed: boolean;
   max_rules: number;
+  /** Ngưỡng gần đạt, phí mỗi chiều, thuế bán (%), để ghi ở Cách tính và giả định */
+  near_pct: number;
+  fee_pct: number;
+  sell_tax_pct: number;
 }
 
 /** Lệnh cần đặt cho một mã ở phần Cân tỷ trọng (`wyckoff/paper/rebalance.py`); % trên tổng tài sản trước nợ */
@@ -3165,10 +3171,15 @@ export interface PaperRebalance {
   cost_vnd: number;
   /** Phần tiền bán trả dư nợ Margin trước khi dùng để mua */
   repay_vnd: number;
+  /** Tiền khả dụng hiện có; tiền dự kiến về từ lệnh bán đang chờ khớp (sau phí, thuế) */
+  cash_now: number;
+  waiting_sell_vnd: number;
   cash_after: number;
   cash_after_pct: number | null;
   orders: number;
   target_sum: number;
+  /** Tổng tỷ trọng mục tiêu vượt 100% */
+  over: boolean;
   /** false khi phương án vượt quá tiền đang có */
   ok: boolean;
   /** Lệnh mua cần tiền từ lệnh bán */
@@ -3181,7 +3192,7 @@ export interface PaperRebalance {
 export interface PaperScenario {
   symbols: { symbol: string; value: number; beta: number }[];
   missing: string[];
-  steps: { shock: number; values: number[]; total: number; total_pct: number | null; index_level: number | null }[];
+  steps: { shock: number; values: number[]; total: number; total_pct: number | null; nav: number; index_level: number | null }[];
   correlation: { symbols: string[]; matrix: (number | null)[][]; top: { a: string; b: string; value: number } | null };
   held: number;
   effective: number | null;

@@ -15,6 +15,7 @@ import { StatusProvider } from "@/components/layout/StatusContext";
 import { FrameRoot } from "@/components/layout/FrameRoot";
 import { TelemetryRoot } from "@/components/layout/TelemetryRoot";
 import { DOCK_SCRIPT } from "@/lib/dock";
+import { PORTFOLIO_VIEW_SCRIPT } from "@/lib/portfolioView";
 import { SUPPORT_SCRIPT } from "@/lib/support";
 import { parseChoice, THEME_COLOR, THEME_COOKIE, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -89,6 +90,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: DOCK_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: SUPPORT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: PORTFOLIO_VIEW_SCRIPT }} />
       </head>
       <body>
         <StatusProvider>

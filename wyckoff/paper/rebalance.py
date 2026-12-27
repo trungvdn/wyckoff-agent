@@ -95,7 +95,10 @@ def plan(summary: dict[str, Any], targets: dict[str, float], orders: list[Order]
     for r in rows:
         px = price[r["symbol"]]
         r["after_pct"] = ratio_pct(to_vnd(px) * r.pop("after_qty"), after) if px is not None else r["current_pct"]
+    # Tổng mục tiêu trên 100% (chừa sai số làm tròn của từng mã): không thực hiện được dù làm tròn lô vẫn đủ tiền
+    target_sum = round(sum(r["target_pct"] if r["target_pct"] is not None else r["current_pct"] or 0 for r in rows), 2)
     return {"rows": rows, "buy_vnd": buy, "sell_vnd": sell, "cost_vnd": cost, "repay_vnd": repay, "cash_after": cash,
+            "cash_now": summary["available_cash"], "waiting_sell_vnd": came, "over": target_sum > 100.05,
             "cash_after_pct": ratio_pct(cash, after), "orders": len(buys) + len(sells),
-            "target_sum": round(sum(r["target_pct"] if r["target_pct"] is not None else r["current_pct"] or 0 for r in rows), 2),
+            "target_sum": target_sum,
             "ok": cash >= 0, "wait_sell": cash >= 0 and need > summary["available_cash"]}

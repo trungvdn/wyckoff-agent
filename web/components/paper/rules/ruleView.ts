@@ -5,6 +5,9 @@ import { ruleNowText, ruleThresholdText } from "@/lib/today";
 import type { PaperRulesPosition, RuleCatalogGroup, RuleItem } from "@/lib/types";
 import { exitPnlVnd } from "../estimate";
 
+/** Phần vị thế cần để đọc quy tắc, dùng chung với tab Danh mục. */
+export type RuleHost = Pick<PaperRulesPosition, "rules" | "held" | "close" | "as_of" | "avg_cost" | "quantity">;
+
 /** 0 đã đạt, 1 gần đạt, 2 đang theo dõi, 3 chưa thiết lập: mỗi mã thuộc đúng một nhóm. */
 export type Rank = 0 | 1 | 2 | 3;
 export type RuleFilter = "all" | Rank;
@@ -16,7 +19,7 @@ export const metTone = (r: RuleItem) => (r.side === "profit" ? "text-pos" : "tex
 
 const ruleRank = (r: RuleItem): 0 | 1 | 2 => (r.met ? 0 : r.near ? 1 : 2);
 
-export function rankOf(p: PaperRulesPosition): Rank {
+export function rankOf(p: Pick<RuleHost, "rules">): Rank {
   return p.rules.length === 0 ? 3 : (Math.min(...p.rules.map(ruleRank)) as Rank);
 }
 
@@ -36,14 +39,14 @@ export function triggerOf(r: RuleItem, held: boolean): number | null {
 const dong = (k: number) => Math.round(k * 1000);
 
 /** Khoảng cách từ giá đóng cửa tới mức kích hoạt, % (trị tuyệt đối), để xếp quy tắc gần nhất lên trước. */
-function distance(r: RuleItem, p: PaperRulesPosition): number {
+function distance(r: RuleItem, p: RuleHost): number {
   if (r.gap_pct != null) return Math.abs(r.gap_pct);
   const t = triggerOf(r, p.held);
   return t == null || !p.close ? Infinity : Math.abs(t / p.close - 1) * 100;
 }
 
 /** Đạt, gần đạt, chưa đạt; cùng nhóm thì gần giá đóng cửa hơn lên trước. */
-export function sortRules(p: PaperRulesPosition): RuleItem[] {
+export function sortRules(p: RuleHost): RuleItem[] {
   return [...p.rules].sort((a, b) => {
     const [x, y] = [distance(a, p), distance(b, p)];
     return ruleRank(a) - ruleRank(b) || (x === y ? 0 : x - y);
@@ -84,7 +87,7 @@ export interface RuleRow {
   pnl: number | null;
 }
 
-export function ruleRow(r: RuleItem, p: PaperRulesPosition, catalog: RuleCatalogGroup[]): RuleRow {
+export function ruleRow(r: RuleItem, p: RuleHost, catalog: RuleCatalogGroup[]): RuleRow {
   const trigger = triggerOf(r, p.held);
   const blocked = r.error ?? r.note;
   const badge = blocked ? { text: "Chưa tính được", tone: "text-muted" }

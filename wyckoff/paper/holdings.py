@@ -7,20 +7,20 @@ giá là nghìn đồng. Chỉ mô tả trạng thái quy tắc: không khuyên 
 from __future__ import annotations
 
 import statistics
+from collections.abc import Iterable
 from datetime import date
 from typing import Any, Callable
 
 from wyckoff.dnse_trading import to_vnd
-from wyckoff.paper.assets import Closes, allocation, trade_marks
+from wyckoff.paper.assets import Closes, Point, allocation, trade_marks
 from wyckoff.paper.rules import ratio_pct, sell_proceeds_vnd
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import Balance, FillRow
 
-CHART_SESSIONS = 60      # số phiên của biểu đồ trong phần chi tiết một mã
+CHART_SESSIONS = 90      # số phiên của biểu đồ trong phần chi tiết một mã
 BETA_SESSIONS = 120      # số phiên gần nhất để tính độ nhạy với VN-Index
 BETA_MIN = 60            # ít phiên chung hơn thì không báo độ nhạy
-RULE_FIELDS = ("id", "kind", "value", "side", "sufficient", "vol_min", "min_sessions", "period", "label", "met", "near",
-               "fresh", "trigger", "threshold", "threshold_text", "now_type", "note", "error")
+NAV_SESSIONS = 30        # số phiên của đường tổng tài sản nhỏ ở đầu trang
 
 
 def beta(series: Closes, index: Closes) -> float | None:
@@ -75,19 +75,13 @@ def review(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def loss_reach(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Giá trị giảm thêm nếu mọi mã đi từ giá hiện tại xuống mức chốt lỗ (chưa gồm phí, thuế). Mã đã ở dưới mức thì không
-    cộng. `covered`: số mã có mức giá chốt lỗ; None khi chưa mã nào có, để không hiện 0 như thể không có rủi ro."""
-    hit = [r for r in rows if r["loss"] is not None and r["price"] is not None]
-    drop = sum(min(0, to_vnd(r["loss"]["trigger"]) - to_vnd(r["price"])) * r["quantity"] for r in hit)
-    return {"drop_vnd": drop if hit else None, "covered": len(hit), "count": len(rows)}
-
-
 def portfolio(*, summary: dict[str, Any], balance: Balance, fills: list[FillRow], states: dict[str, dict[str, Any]],
               closes: Callable[[str], Closes], index: Closes, cfg: PaperConfig,
-              name_of: Callable[[str], str | None] = lambda _: None, until: date | None = None) -> dict[str, Any]:
+              name_of: Callable[[str], str | None] = lambda _: None, until: date | None = None,
+              exchange_of: Callable[[str], str | None] = lambda _: None, navs: Iterable[Point] = ()) -> dict[str, Any]:
     """Toàn bộ số liệu tab Danh mục từ `summary` (cùng giá với Đặt lệnh, Tài sản) và `states` (`rule_rows` theo mã). Mã
-    giá trị lớn trước, cùng thứ tự với biểu đồ tròn của tab Tài sản. `until`: ngày đóng tài khoản giải, biểu đồ và số phiên giữ dừng ở đó."""
+    giá trị lớn trước, cùng thứ tự với biểu đồ tròn của tab Tài sản. `until`: ngày đóng tài khoản giải, biểu đồ và số phiên giữ dừng ở đó.
+    `navs`: tổng tài sản cuối từng phiên (`assets.nav_points`), chỉ lấy `NAV_SESSIONS` phiên cuối."""
     alloc = allocation(summary, name_of)
     weight = {h["symbol"]: h["pct"] for h in alloc["holdings"]}
     order = {h["symbol"]: i for i, h in enumerate(alloc["holdings"])}
@@ -99,14 +93,18 @@ def portfolio(*, summary: dict[str, Any], balance: Balance, fills: list[FillRow]
         except Exception:  # noqa: BLE001 - mã mất dữ liệu: thiếu biểu đồ và độ nhạy, các số khác vẫn đủ
             series = []
         state = states.get(sym) or {"rules": [], "exit": {s: {"ready": False, "near": False} for s in ("profit", "loss")}}
-        rules = [{k: r.get(k) for k in RULE_FIELDS} for r in state["rules"]]
+        rules = state["rules"]
+        if p["price"] is not None and p["day_session"] and series and until is None:
+            day = date.fromisoformat(p["day_session"])
+            if day > series[-1][0]:      # phiên chưa có nến ngày trong cache: điểm cuối là giá đang dùng
+                series.append((day, p["price"]))
         opened = balance.positions[sym].opened
         since = date.fromisoformat(opened) if opened else None
         chart = series[-CHART_SESSIONS:]
         first = max(chart[0][0], since) if chart and since else since
         coming = [f.available_at for f in fills if f.symbol == sym and f.side == "buy"] if p["pending"] else []
-        rows.append({**p, "name": name_of(sym), "weight_pct": weight.get(sym), "rules": rules, "rule_count": len(rules),
-                     "unchecked": bool(rules) and state.get("as_of") is None,
+        rows.append({**p, "name": name_of(sym), "exchange": exchange_of(sym), "weight_pct": weight.get(sym), "rules": rules, "rule_count": len(rules),
+                     "rules_as_of": state.get("as_of"), "unchecked": bool(rules) and state.get("as_of") is None,
                      "exit": state["exit"], "exit_rules": [r for r in rules if r["met"] or r["near"]],
                      "loss": level_of(rules, "loss", p["price"], p["cost_vnd"], p["quantity"], cfg),
                      "profit": level_of(rules, "profit", p["price"], p["cost_vnd"], p["quantity"], cfg),
@@ -117,7 +115,9 @@ def portfolio(*, summary: dict[str, Any], balance: Balance, fills: list[FillRow]
                      "chart": [{"date": d.isoformat(), "close": c} for d, c in chart],
                      "marks": trade_marks([f for f in fills if f.symbol == sym], first) if first else []})
     # Lãi lỗ trong phiên và tạm tính lấy thẳng từ `summary` để khớp với các tab khác
-    keys = ("total", "stock_value", "available_cash", "locked", "debt", "unrealized_vnd", "unrealized_pct", "day_pnl_vnd",
-            "day_pnl_pct", "day_session")
+    keys = ("total", "capital", "pnl_vnd", "pnl_pct", "stock_value", "available_cash", "pending_cash", "locked", "debt",
+            "unrealized_vnd", "unrealized_pct", "day_pnl_vnd", "day_pnl_pct", "day_session")
     return {**{k: summary[k] for k in keys}, "cash_pct": ratio_pct(summary["available_cash"], alloc["gross"]),
-            "by_symbol": alloc["by_symbol"], "loss_reach": loss_reach(rows), "review": review(rows), "positions": rows}
+            "stock_pct": ratio_pct(summary["stock_value"], alloc["gross"]),
+            "nav": [{"date": x.day.isoformat(), "nav": x.nav} for x in list(navs)[-NAV_SESSIONS:]],
+            "by_symbol": alloc["by_symbol"], "review": review(rows), "positions": rows}

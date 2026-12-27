@@ -34,15 +34,19 @@ export function AssetsSkeleton() {
   );
 }
 
-/** Khung giữ chỗ của tab Danh mục: hàng số tổng, dải tỷ trọng, Cần xem lại, danh sách mã. */
+/** Khung giữ chỗ của tab Danh mục: tổng tài sản | phân bổ, hàng tab, bảng vị thế | chi tiết, cùng lưới với nội dung thật. */
 export function PortfolioSkeleton() {
   return (
-    <main aria-busy="true" className="flex flex-col gap-4 sm:gap-5">
-      <div className="flex h-[239px] flex-col gap-2 md:max-wide:h-[180px] wide:h-[100px]"><Skeleton className="h-5 w-28" /><Skeleton className="h-12 w-72 max-w-full" /><Skeleton className="h-5 w-64 max-w-full" /></div>
-      <Skeleton className="h-14 w-full sm:h-[63px]" />
-      <Skeleton className="h-11 w-72 max-w-full" />
-      <Card className="min-h-[190px]"><Skeleton className="h-6 w-36" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></Card>
-      <Card className="min-h-[460px]"><Skeleton className="h-6 w-40" /><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></Card>
+    <main aria-busy="true" className="flex flex-col gap-3 sm:gap-4">
+      <div className="pf-overview grid gap-3 sm:gap-4 wide:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
+        <Card className="min-h-[174px] sm:min-h-[196px]"><Skeleton className="h-5 w-32" /><Skeleton className="h-10 w-64 max-w-full" /><Skeleton className="h-12 w-full" /></Card>
+        <Card className="min-h-[174px] sm:min-h-[196px]"><Skeleton className="h-6 w-40" /><Skeleton className="h-3.5 w-full" /><Skeleton className="h-20 w-full" /></Card>
+      </div>
+      <Skeleton className="h-11 w-80 max-w-full" />
+      <div className="grid items-start gap-3 sm:gap-4 wide:grid-cols-[minmax(0,1.95fr)_minmax(340px,1fr)]">
+        <Card className="min-h-[460px]"><Skeleton className="h-6 w-44" /><Skeleton className="h-8 w-80 max-w-full" />{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</Card>
+        <Card className="min-h-[520px]"><Skeleton className="h-12 w-full" /><Skeleton className="h-36 w-full" /><Skeleton className="h-28 w-full" /><Skeleton className="h-24 w-full" /></Card>
+      </div>
     </main>
   );
 }
