@@ -12,6 +12,9 @@
   --color-stage-3: #111C20;       /* mép nền */
   --color-stage-fg: #F3FAF9;      /* tên giải, lời nhắn trên nền */
   --color-stage-fg-2: #B7DED8;    /* dòng phụ trên nền, chấm sao */
+  --color-studio-1: #1B5654;      /* sân khấu Studio nhân vật: quầng sáng, thân nền, mép nền */
+  --color-studio-2: #10292D;
+  --color-studio-3: #0F191F;
   /* Đường và số của từng người ở Đường đua, theo thứ tự bảng xếp hạng; của mình là --color-pos */
   --color-lane-1: #F5C04A;
   --color-lane-2: #8AB4FF;
@@ -113,6 +116,15 @@
 .lg-seam::before { left: -26px; }
 .lg-seam::after { right: -26px; }
 
+/* Sân khấu Studio nhân vật (docs/contests.md#nhân-vật): tối ở mọi giao diện, chùm đèn rọi từ trên */
+.av-stage { background: radial-gradient(ellipse 67% 60% at 50% 48%, var(--color-studio-1), var(--color-studio-2) 56%, var(--color-studio-3) 98%); }
+.av-stage::before {
+  content: ""; position: absolute; inset: 0; clip-path: polygon(32% 0, 68% 0, 97% 77%, 3% 77%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-stage-fg-2) 11%, transparent), transparent 65%);
+}
+.av-stage:is(.fixed) { box-shadow: 0 0 0 100vmax rgb(0 0 0 / .8); }
+.av-chip { border: 1px solid color-mix(in srgb, var(--color-stage-fg-2) 22%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--color-studio-3) 81%, transparent); }
+
 @layer base {
   :root[data-theme="light"] {
     --color-crest-coral: #B4472F;
@@ -126,7 +138,7 @@
     --color-lane-7: #55700F;
   }
   /* Lòng khiên tối nên hình trên khiên giữ màu bộ Tối */
-  :root[data-theme="light"] :is(.ct-crest, .lg-stage) {
+  :root[data-theme="light"] :is(.ct-crest, .lg-stage, .av-stage) {
     --color-pos-hover: #5EEAD4;
     --color-medal-gold: #F5C04A;
     --color-medal-silver: #C5D0D8;

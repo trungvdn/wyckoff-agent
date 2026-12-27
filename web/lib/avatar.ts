@@ -27,16 +27,13 @@ export const AVATAR_PALETTE = {
   cloth: ["#ffca28", "#ef5350", "#ec407a", "#ab47bc", "#42a5f5", "#26c6da", "#66bb6a", "#37474f"],
 } as const;
 
-/** Màu bục khi nhân vật mặc Áo Dài Trao Giải (gấm đỏ, components/avatar/aoDai.ts) */
-export const GOWN_ACCENT = "#ef5350";
-
 export const SKIN_LABELS = ["Sáng", "Vừa", "Ngăm", "Nâu"];
 export const HAIR_LABELS = ["Đen", "Nâu đậm", "Nâu", "Vàng", "Tím than", "Cam"];
 export const CLOTH_LABELS = ["Vàng", "Đỏ", "Hồng", "Tím", "Xanh dương", "Xanh ngọc", "Xanh lá", "Xám"];
 
 export const STYLES: [AvatarStyle, string][] = [["short", "Ngắn"], ["bun", "Búi"], ["long", "Dài"], ["pony", "Đuôi ngựa"], ["spiky", "Dựng"]];
 export const OUTFITS: [AvatarOutfit, string][] = [["ao", "Áo thun"], ["vest", "Vest"], ["aodai", "Áo dài"], ["hoodie", "Hoodie"]];
-export const ACCS: [AvatarAcc, string][] = [["none", "Không"], ["glasses", "Kính"], ["bow", "Nơ"], ["hat", "Mũ phớt"], ["crown", "Vương miện nhỏ"]];
+export const ACCS: [AvatarAcc, string][] = [["none", "Không"], ["glasses", "Kính"], ["bow", "Nơ"], ["hat", "Mũ phớt"], ["crown", "Vương miện"]];
 
 /** Số giả ngẫu nhiên ổn định theo chuỗi (FNV-1a), để nhân vật mặc định của một người không đổi giữa các lần xem. */
 function hash(s: string): number {

@@ -182,7 +182,7 @@ export function HallStage({ palette, state, height = 520 }: {
               scene.remove(a.rig.group);
               a.rig.dispose();
             }
-            const rig = B.buildAvatar(s.avatar ?? defaultAvatar(s.nickname), s.you ? `${s.nickname} (bạn)` : s.nickname, { win: s.you, gown: s.gown });
+            const rig = B.buildAvatar(s.avatar ?? defaultAvatar(s.nickname), s.you ? `${s.nickname} (bạn)` : s.nickname, { win: s.you, gown: s.gown, low: true });
             rig.group.scale.setScalar(AUD_SCALE);
             rig.group.rotation.y = Math.PI;
             scene.add(rig.group);
@@ -283,7 +283,7 @@ export function HallStage({ palette, state, height = 520 }: {
       const tmp = new T.Vector3();
       const UP = new T.Vector3(0, 1, 0);
       const HAND = new T.Vector3(0.42, 0.85, 0.34);
-      const CHEST = new T.Vector3(0, 0.66, 0.42);
+      const CHEST = new T.Vector3(0, 0.6, 0.3);
       const clock = new T.Clock();
       let time = 0;
       setReady(true);
@@ -383,7 +383,7 @@ export function HallStage({ palette, state, height = 520 }: {
               } else {
                 item.visible = true;
                 const hand = HAND.clone().applyAxisAngle(UP, presenter.group.rotation.y).add(presenter.group.position);
-                const chest = (d.top ? new T.Vector3(0, 1.0, 0.45) : CHEST.clone()).add(w.rig.group.position);
+                const chest = (d.top ? new T.Vector3(0, 0.8, 0.4) : CHEST.clone()).add(w.rig.group.position);
                 const k = arrived < 0 ? 0 : arrived / HANDOVER_S;
                 item.position.copy(hand).lerp(chest, k * k * (3 - 2 * k));
                 item.position.y += Math.sin(Math.PI * k) * 0.35;

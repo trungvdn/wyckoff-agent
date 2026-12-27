@@ -96,7 +96,7 @@ export function CeremonyView({ code, name, state, avatar, gown = false, profile,
             </Card>
             <Card labelledBy="cer-avatar-h" className="gap-3">
               <Eyebrow id="cer-avatar-h">Nhân vật của bạn ở hội trường</Eyebrow>
-              <AvatarStage avatar={me} gown={gown} name={profile?.display ?? "Bạn"} pose={null} height={280} />
+              <AvatarStage avatar={me} gown={gown} name={profile?.display ?? "Bạn"} height={280} />
               <p className="m-0 text-[13px] text-muted">
                 {avatar ? "Sửa được tới trước giờ lễ; trong lúc lễ diễn ra thì khóa." : "Đây là nhân vật mặc định. Tạo nhân vật để mọi người nhận ra bạn."}
               </p>

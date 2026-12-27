@@ -503,6 +503,7 @@ def test_xem_tren_ruong_tu_hop_doi(gl_browser, web_url, api_url, free_state, gif
         dialog.get_by_role("button", name="Mặc ngay").click()
         expect(page.get_by_role("tabpanel", name="Túi đồ").get_by_role("listitem").filter(has_text="Áo Dài Trao Giải")).to_contain_text("Đang mặc")
         page.goto("/giai-dau/nhan-vat")
+        page.get_by_role("tab", name="Trang phục").click(timeout=30_000)
         expect(page.get_by_role("button", name="Áo Dài Trao Giải")).to_have_attribute("aria-pressed", "true", timeout=30_000)
         page.get_by_role("button", name="Hoodie").click()
         expect(page.get_by_role("button", name="Trang phục thường")).to_have_attribute("aria-pressed", "true")
