@@ -20,9 +20,9 @@ import { smoothScrollTo } from "@/lib/scroll";
 import { useWide } from "@/lib/useWide";
 import { Agenda } from "../story/Agenda";
 import { SourceNotice } from "../story/SourceNotice";
-import { CalendarRail, ImpactLines, type RailItem } from "../story/Brief";
+import { CalendarRail, type RailItem } from "../story/Brief";
 import { TradeChart } from "../story/Charts";
-import { GrowthPath, Hero } from "../story/Hero";
+import { StoryLead } from "../story/Hero";
 import { HeatMap } from "../story/HeatMap";
 import { ImpactMatrix } from "../story/ImpactMatrix";
 import { IndicatorLab } from "../story/IndicatorLab";
@@ -30,7 +30,10 @@ import { IndicatorTable } from "../story/IndicatorTable";
 import { LINK } from "../story/kit";
 import { MacroHeader, macroTabOf, type MacroTab } from "../story/MacroHeader";
 import { vnRow } from "../story/rows";
+import { CycleMap } from "./CycleMap";
+import { KpiStrip } from "./KpiStrip";
 import { dataStatus } from "./parts";
+import { SectorPulse } from "./SectorPulse";
 import { DataStatusChip } from "./VnDataStatus";
 import { SourcesBlock } from "./SourcesBlock";
 
@@ -93,7 +96,7 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
   // tab đã mở: dựng khi mở lần đầu, sau đó giữ trong cây
   const [seen, setOpened] = useState<Set<MacroTab>>(() => new Set([tab]));
   // yếu tố, sự kiện mở sẵn khi tới tab Tác động, Lịch từ chỗ khác (`n` đổi mỗi lần bấm)
-  const [impact, setImpact] = useState<{ key: string; n: number } | null>(null);
+  const [impact, setImpact] = useState<{ key: string; sector?: string; n: number } | null>(null);
   const [event, setEvent] = useState<{ key: string; n: number } | null>(null);
   const [editing, setEditing] = useState(false);
   const stamp = d.updated ?? d.as_of;
@@ -150,7 +153,7 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
     toTop();
   }
   const open = (t: MacroTab) => { choose(t); toTop(); };
-  function toImpact(f: string) { setImpact((x) => ({ key: f, n: (x?.n ?? 0) + 1 })); open("tac-dong"); }
+  function toImpact(f: string, sector?: string) { setImpact((x) => ({ key: f, sector, n: (x?.n ?? 0) + 1 })); open("tac-dong"); }
   function toAgenda(k: string) { setEvent((x) => ({ key: k, n: (x?.n ?? 0) + 1 })); open("lich"); }
   const pin = (k: string) => void save(d.layout.cards.includes(k) ? d.layout.cards.filter((x) => x !== k) : [...d.layout.cards, k]);
 
@@ -215,19 +218,22 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
                 </button>
               </div>
             )}
-            <div className="mt-4 flex min-w-0 flex-col gap-14 max-sm:mt-1 max-sm:gap-12">
-              {story && <Hero story={story} rid={rid} chart={<GrowthPath path={story.path} />} />}
+            {/* đọc từ trên xuống: kết luận, bốn trụ cột, chu kỳ và nhóm ngành, rồi mới tới từng chỉ số */}
+            <div className="mt-3 flex min-w-0 flex-col gap-11 max-sm:mt-1 max-sm:gap-9">
+              <div className="flex min-w-0 flex-col gap-5">
+                {story && <StoryLead story={story} rid={rid} />}
+                <KpiStrip pillars={insights?.pillars ?? []} byKey={byKey} short={d.lab?.short} onOpen={pick} rid={rid} />
+                {story && (
+                  <div className="grid min-w-0 grid-cols-1 gap-5 wide:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+                    <CycleMap path={story.path} rid={rid} />
+                    <SectorPulse stamp={stamp} onSector={toImpact} onAll={() => open("tac-dong")} rid={rid} />
+                  </div>
+                )}
+              </div>
               <IndicatorTable rows={rows} rid={rid} onOpen={pick} positionLabel="Vị trí trong 24 kỳ"
                 positionHint="0 là mức thấp nhất, 100 là mức cao nhất của 24 kỳ gần nhất"
                 action={<button type="button" onClick={() => { setEditing(true); if (selected) pick(selected.key); }} className={LINK} title="Thêm, bỏ, sắp xếp chỉ số; lưu theo tài khoản">Tùy chỉnh</button>} />
               {story?.trade && <TradeChart t={story.trade} rid={rid} />}
-              <ImpactLines title="Điều này chạm tới nhóm ngành nào" rid={rid} onAll={() => open("tac-dong")}
-                onLine={toImpact}
-                lines={(insights?.impact ?? []).map((it) => ({
-                  key: it.pillar, title: `${it.label}: ${/^.[a-zà-ỹ ]/.test(it.signal) ? it.signal.charAt(0).toLowerCase() + it.signal.slice(1) : it.signal}`,
-                  note: (it.evidence ?? []).map((e) => `${e.name} ${e.value}`).join(", "), text: it.meaning || it.text, sectors: it.sectors,
-                  warn: it.evidence?.some((e) => e.outdated) ? "Một phần số chưa cập nhật" : null,
-                }))} />
               {d.calendar && <CalendarRail rid={rid} onItem={toAgenda} onAll={() => open("lich")}
                 past={d.calendar.recent.slice(0, 3).reverse().map((e) => railItem(e, false, card(e)))}
                 next={d.calendar.upcoming.slice(0, 3).map((e) => railItem(e, true, card(e)))} />}

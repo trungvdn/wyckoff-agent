@@ -71,7 +71,7 @@ function Detail({ r, onOpen }: { r: StoryRow; onOpen: (k: string) => void }) {
   );
 }
 
-const TH = "pb-2.5 text-xs font-medium text-muted";
+const TH = "pb-2.5 text-[13px] font-medium text-muted";
 export function IndicatorTable({ rows, positionLabel, positionHint, action, onOpen, rid }: {
   rows: StoryRow[]; positionLabel: string; positionHint: string; action: ReactNode; onOpen: (k: string) => void; rid: string;
 }) {
@@ -106,18 +106,18 @@ export function IndicatorTable({ rows, positionLabel, positionHint, action, onOp
                           className="flex min-h-9 cursor-pointer flex-col justify-center text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-macro">
                           {on && <span aria-hidden="true" className="absolute inset-y-0 -left-3 w-0.5 rounded-full bg-macro max-sm:-left-2" />}
                           <span className={cx("text-fg", on ? "font-semibold" : "font-medium")}>{r.name}</span>
-                          {r.late ? <span title={r.late.title} className="text-xs text-notice-warn">{r.late.text}</span> : <span className="text-xs text-muted">{r.group}, {r.period}</span>}
+                          {r.late ? <span title={r.late.title} className="text-[13px] leading-[18px] text-notice-warn">{r.late.text}</span> : <span className="text-[13px] leading-[18px] text-muted">{r.group}, {r.period}</span>}
                         </button>
                       </th>
-                      <td className="py-2 pl-3 text-right whitespace-nowrap"><span className="text-[17px] font-semibold text-fg">{r.num}</span>{r.unit && <span className="ml-1 text-xs text-muted">{r.unit}</span>}</td>
+                      <td className="py-2 pl-3 text-right whitespace-nowrap"><span className="text-[17px] font-semibold text-fg">{r.num}</span>{r.unit && <span className="ml-1 text-[13px] text-muted">{r.unit}</span>}</td>
                       <td className="py-2 pl-4 text-right text-fg-2 sm:whitespace-nowrap">{r.change}</td>
                       <td className="py-2 pl-4 text-right whitespace-nowrap text-fg-2 max-md:hidden">{r.yoy}</td>
                       <td className="py-2 pl-6 max-md:hidden"><Spark values={r.spark} /></td>
                       <td className="py-2 pl-6 max-lg:hidden wide:max-xl:hidden">
-                        {r.position == null ? <span className="text-xs text-muted">{r.positionNote}</span> : (
+                        {r.position == null ? <span className="text-[13px] text-muted">{r.positionNote}</span> : (
                           <span className="flex items-center gap-3">
                             <span aria-hidden="true" className="relative h-0.5 w-19 shrink-0 bg-line-strong"><span className="absolute top-1/2 h-3.5 w-[3px] -translate-1/2 bg-macro" style={{ left: `${r.position}%` }} /></span>
-                            <span className="w-7 text-right text-xs text-fg-2">{fmtInt(r.position)}</span>
+                            <span className="w-7 text-right text-[13px] text-fg-2">{fmtInt(r.position)}</span>
                           </span>
                         )}
                       </td>

@@ -9,18 +9,23 @@ import { fmtDec1, fmtDec2, fmtInt } from "@/lib/format";
 
 /** Bề ngang của khung (px). Khung bị ẩn (tab khác đang mở) thì giữ số đo cũ để quay lại không phải vẽ lại từ đầu. */
 export function useWidth(): [(el: HTMLElement | null) => void, number] {
-  const [w, setW] = useState(0);
+  const [ref, box] = useBox();
+  return [ref, box.w];
+}
+/** Bề ngang và chiều cao của khung (px), cho biểu đồ giãn theo khung bên cạnh; cùng cách giữ số đo khi khung bị ẩn. */
+export function useBox(): [(el: HTMLElement | null) => void, { w: number; h: number }] {
+  const [box, setBox] = useState({ w: 0, h: 0 });
   const ro = useRef<ResizeObserver | null>(null);
   const ref = useCallback((el: HTMLElement | null) => {
     ro.current?.disconnect();
     ro.current = null;
     if (!el) return;
-    const on = () => { if (el.clientWidth > 0) setW(el.clientWidth); };
+    const on = () => { const w = el.clientWidth, h = el.clientHeight; if (w > 0) setBox((b) => (b.w === w && b.h === h ? b : { w, h })); };
     ro.current = new ResizeObserver(on);
     ro.current.observe(el);
     on();
   }, []);
-  return [ref, w];
+  return [ref, box];
 }
 
 /** Vạch chia tròn số phủ hết [min, max]: `ticks(2.87, 5.25)` -> [2, 3, 4, 5, 6] với `step` 1. */
