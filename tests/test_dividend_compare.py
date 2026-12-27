@@ -29,27 +29,29 @@ def run(closes, events, *, years=1, reinvest=True, tax=False, fixed=6.0, fee=0.0
 def test_bang_co_tuc_hop_le(symbol):
     events = DATA.events(symbol)
     days = [e.ex_day for e in events]
-    assert days == sorted(set(days)) and days[0] < D("2019-01-01") and days[-1] >= D("2026-05-01")
+    assert days == sorted(set(days)) and days[0] < max(D("2019-01-01"), D(LISTED.get(symbol, "2019-01-01")) + pd.DateOffset(months=18)) and days[-1] >= D("2026-05-01")
     for e in events:
         assert e.pay_day >= e.ex_day and e.ex_day.dayofweek < 5
-        assert (e.pay_day - e.ex_day).days < (130 if e.cash else 250)         # cổ phiếu ghi ngày niêm yết bổ sung, có đợt lâu hơn tiền mặt
+        assert (e.pay_day - e.ex_day).days < (165 if e.cash else 250)         # cổ phiếu ghi ngày niêm yết bổ sung, có đợt lâu hơn tiền mặt
         assert (e.rights > 0) == (e.rights_price > 0) and e.rights < 1
-        assert e.cash >= 0 and 0 <= e.stock < 1 and (e.cash or e.stock)
+        assert e.cash >= 0 and 0 <= e.stock < 1.2 and (e.cash or e.stock)
         if e.close_before is None:                                           # đã công bố, chưa tới ngày: chỉ được ở cuối bảng
             assert e is events[-1]
             continue
         step = round(tick_size(e.close_before / 1000) * 1000)
         assert e.close_before % step == 0, f"{symbol} {e.ex_day:%Y-%m-%d}: {e.close_before} không đúng bước giá"
-        assert e.cash < e.close_before * 0.15
+        assert e.cash < e.close_before * 0.2
+        if e.anchor:                                                         # phiên neo nằm giữa đợt liền trước và đợt này
+            assert max([d for d in days if d < e.ex_day], default=D("2016-12-01")) <= e.anchor[0] < e.ex_day
 
 
 def test_bang_lai_suat_va_gia_truoc_cache():
     rates = DATA.rates()
     assert [r.day.year for r in rates] == list(range(2016, 2027)) and all(3 < r.pct < 9 for r in rates)
     assert [r.day.year for r in rates if r.estimated] == [2017]
-    for symbol in ("VNM", "FPT", "NTP"):
+    for symbol in ("VNM", "FPT", "NTP", "DGC", "QNS", "SAS", "TNG", "VCS"):
         early = DATA.early_closes(symbol)
-        assert early.index[0] <= D("2016-12-15") and early.index[-1] == D("2019-06-21") and early.index.is_unique
+        assert early.index[0] <= D("2016-12-20") and early.index[-1] == D("2019-06-21") and early.index.is_unique
     assert DATA.early_closes("REE") is None
 
 
@@ -58,8 +60,10 @@ def test_bang_lai_suat_va_gia_truoc_cache():
 def test_dung_lai_dung_gia_that(symbol):
     events = DATA.events(symbol)
     real = real_path(events, "2019-06-24")
-    got = real_closes((adjust(real, events) * 1000).round(), events)
-    assert ((got - real).abs() <= real.map(lambda p: tick_size(p / 1000) * 1000)).all()          # giá nguồn hai số lẻ: lệch nhiều nhất một bước giá
+    cached = (adjust(real, events) * 1000).round()
+    got = real_closes(cached, events)
+    step = pd.concat([real, got], axis=1).max(axis=1).map(lambda p: tick_size(p / 1000) * 1000)
+    assert ((got - real).abs() <= step + 5 * real / cached).all()            # một bước giá, cộng sai số hai số lẻ của giá nguồn
     before = [int(real.index.searchsorted(e.ex_day)) - 1 for e in events if real.index[0] < e.ex_day <= real.index[-1]]
     assert (got.iloc[before] == real.iloc[before]).all() and got.iloc[-1] == real.iloc[-1]
 
@@ -72,6 +76,19 @@ def test_nguon_dieu_chinh_kieu_khac_van_dung():
     cached[cached.index < D("2021-01-05")] *= 1.02
     got = real_closes(cached.round(), events)
     assert ((got / real - 1).abs() < 0.002).all()
+
+
+def test_phien_neo_khi_gia_nguon_phien_truoc_ngay_chia_bi_sai():
+    """Nguồn giá ghi sai đúng phiên trước ngày chia: neo vào phiên khác thì cả đoạn trước đó không bị lệch theo."""
+    event = Dividend(D("2023-03-01"), D("2023-03-15"), 1000, 0, 20_000)
+    real = flat(20_000)
+    real[real.index >= event.ex_day] = 19_000
+    cached = (adjust(real, [event]) * 1000).round()
+    cached[D("2023-02-28")] *= 1.02
+    old = real.index < D("2023-02-28")
+    assert (real_closes(cached, [event])[old] < 19_700).all()                # neo mặc định: lệch 2%
+    fixed = Dividend(event.ex_day, event.pay_day, 1000, 0, 20_000, anchor=(D("2023-02-20"), 20_000))
+    assert (real_closes(cached, [fixed])[old] == 20_000).all()
 
 
 def test_dot_chia_chua_co_trong_bang_thi_bao():
@@ -278,7 +295,7 @@ def test_route(site):
     for bad in ({"years": 2}, {"rate": 21}, {"rate": -1}, {"rate": "nan"}):
         assert c.get(url.format("VNM"), params=bad).status_code == 422, bad
     r = c.get(url.format("HPG"))
-    assert r.status_code == 404 and "Hiện có ACB, BMI, DPM, FPT, FTS, MBB, NTP, REE, TPB, VCB, VIB, VNM" in r.json()["detail"]
+    assert r.status_code == 404 and "Hiện có " + ", ".join(DATA.symbols()) in r.json()["detail"]
     assert c.get(url.format("DPM")).status_code == 404                      # có bảng cổ tức nhưng chưa có giá
     r = c.get(url.format("TPB"), params={"years": 10})
     assert r.status_code == 404 and r.json()["code"] == "dividends_short" and "19/04/2018" in r.json()["detail"]

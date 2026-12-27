@@ -37,6 +37,7 @@ class Dividend:
     close_before: float | None = None    # giá đóng cửa thật của phiên liền trước, đồng; đợt chưa tới thì để trống
     rights: float = 0.0                  # quyền mua thêm cho mỗi cổ phiếu đang giữ, chốt cùng ngày (0.1 = 10 cổ phiếu được mua 1); không phải cổ tức
     rights_price: float = 0.0            # giá mua theo quyền, đồng
+    anchor: tuple[pd.Timestamp, float] | None = None    # phiên khác và giá đóng cửa thật của nó để quy giá, khi giá nguồn ở phiên liền trước bị sai
 
     def reference(self, close: float) -> float:
         """Giá tham chiếu của ngày không hưởng quyền, từ giá đóng cửa phiên liền trước."""
@@ -91,7 +92,8 @@ class CsvData:
         for r in _rows(folder / "dividends.csv"):
             self._events.setdefault(r["symbol"], []).append(Dividend(
                 pd.Timestamp(r["ex_date"]), pd.Timestamp(r["pay_date"]), float(r["cash_vnd"]), float(r["stock_ratio"]),
-                float(r["close_before_vnd"]) if r["close_before_vnd"] else None, float(r["rights_ratio"] or 0), float(r["rights_price_vnd"] or 0)))
+                float(r["close_before_vnd"]) if r["close_before_vnd"] else None, float(r["rights_ratio"] or 0), float(r["rights_price_vnd"] or 0),
+                (pd.Timestamp(r["anchor_date"]), float(r["anchor_close_vnd"])) if r["anchor_date"] else None))
         early: dict[str, dict[pd.Timestamp, float]] = {}
         for r in _rows(folder / "dividend_prices.csv"):
             early.setdefault(r["symbol"], {})[pd.Timestamp(r["date"])] = float(r["close_vnd"])
@@ -126,7 +128,7 @@ def _snap(prices: np.ndarray, exchange: str) -> np.ndarray:
 
 def real_closes(adjusted: pd.Series, events: Sequence[Dividend], exchange: str = "HOSE") -> pd.Series:
     """Giá đóng cửa thật (đồng) từ giá đã điều chỉnh (đồng). Giữa hai đợt chia, giá điều chỉnh chỉ khác giá thật một hệ số;
-    hệ số lấy từ giá thật của phiên trước mỗi đợt (`close_before`) nên không phụ thuộc cách nguồn giá điều chỉnh."""
+    hệ số lấy từ giá thật của phiên trước mỗi đợt (`close_before`, hoặc `anchor` nếu có) nên không phụ thuộc cách nguồn giá điều chỉnh."""
     a = adjusted.to_numpy(dtype=float)
     out, hi, scale, newest = np.empty(len(a)), len(a), 1.0, True
     for e in sorted(events, key=lambda e: e.ex_day, reverse=True):
@@ -140,6 +142,8 @@ def real_closes(adjusted: pd.Series, events: Sequence[Dividend], exchange: str =
         if newest and e.close_before and before < e.close_before * (1 - STALE_TOLERANCE):
             raise StaleDividends("Bảng cổ tức chưa có đợt chia mới nhất của mã này.")
         scale, hi, newest = (e.close_before or before) / a[i - 1], i, False
+        if e.anchor and e.anchor[0] in adjusted.index:
+            scale = e.anchor[1] / adjusted[e.anchor[0]]
     out[:hi] = a[:hi] * scale
     return pd.Series(_snap(out, exchange), index=adjusted.index)
 

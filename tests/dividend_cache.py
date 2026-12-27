@@ -18,7 +18,10 @@ def real_path(events: list[Dividend], start: str, end: str = END) -> pd.Series:
     out, i, price = np.empty(len(days)), 0, None
     for e in [e for e in events if e.close_before and days[0] < e.ex_day <= days[-1]]:
         j = int(days.searchsorted(e.ex_day))
-        out[i:j] = np.linspace(price or e.close_before, e.close_before, j - i)
+        points = {i: price or e.close_before, j - 1: e.close_before}                   # đi qua cả phiên neo, nếu có
+        if e.anchor and i <= (n := int(days.searchsorted(e.anchor[0]))) < j - 1:
+            points[n] = e.anchor[1]
+        out[i:j] = np.interp(range(i, j), sorted(points), [points[n] for n in sorted(points)])
         i, price = j, e.reference(e.close_before)
     out[i:] = price
     return pd.Series(_snap(out, "HOSE"), index=days)
@@ -35,11 +38,12 @@ def adjust(real: pd.Series, events: list[Dividend]) -> pd.Series:
     return (out / 1000).round(2)
 
 
-LISTED = {"FTS": "2017-01-13", "VIB": "2017-01-09", "TPB": "2018-04-19"}      # ngày giao dịch đầu tiên, sau mốc 10 năm
+LISTED = {"FTS": "2017-01-13", "VIB": "2017-01-09", "TPB": "2018-04-19", "SCS": "2017-07-12", "MSH": "2018-11-28", "CST": "2021-04-26",
+          **dict.fromkeys(("CAT", "IDC", "QTP", "VEA", "VGR"), "2019-06-24")}     # phiên đầu tiên có giá, sau mốc 10 năm
 
 
 def write_cache(folder: Path, symbols: list[str] | None = None, end: str = END) -> list[Path]:
-    """Ghi `<mã>_1D.csv` như scripts/sync_cache.py; mã có giá nhập tay (VNM, FPT, NTP) bắt đầu từ 24/06/2019 như cache thật."""
+    """Ghi `<mã>_1D.csv` như scripts/sync_cache.py; mã có giá nhập tay (VNM, FPT, NTP...) bắt đầu từ 24/06/2019 như cache thật."""
     data, files = default_data(), []
     for s in symbols or data.symbols():
         events = data.events(s)
