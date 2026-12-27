@@ -139,6 +139,40 @@ def test_the_tro_choi(browser, web_url, api_url, free_state, size, scheme, row):
         _no_overflow(page)
 
 
+@pytest.mark.parametrize("motion", ["reduce", "no-preference"])
+def test_bam_the_vao_tro(browser, web_url, api_url, free_state, motion):
+    """Rê vào rồi bấm bất kỳ chỗ nào trên thẻ, kể cả nút ở chân thẻ, đều tới link của trò (trừ dòng Giọt Sương có tooltip)."""
+    with _lobby(browser, web_url, api_url, free_state, motion=motion) as page:
+        cards = page.locator("section[aria-labelledby=arcade-games] li")
+        expect(cards).to_have_count(11, timeout=30_000)
+        for k in range(11):
+            card = cards.nth(k)
+            card.evaluate("(li) => window.scrollTo(0, li.getBoundingClientRect().top + scrollY - 220)")
+            card.hover(position={"x": 30, "y": 30})
+            page.wait_for_timeout(260)      # hiệu ứng rê chạy xong
+            stuck = card.evaluate("""(li) => { const r = li.getBoundingClientRect(), a = li.querySelector('h3 a'), tip = li.querySelector('button')?.closest('div').getBoundingClientRect(), bad = [];
+              for (let x = r.left + 6; x < r.right - 4; x += 12) for (let y = r.top + 6; y < r.bottom - 2; y += 8) {
+                if (tip && x > tip.left - 8 && x < tip.right + 8 && y > tip.top - 8 && y < tip.bottom + 8) continue;
+                if (Math.min(x - r.left, r.right - x) < 14 && Math.min(y - r.top, r.bottom - y) < 14) continue;   // góc bo của link
+                const e = document.elementFromPoint(x, y); if (e !== a) bad.push([e?.tagName, e?.textContent?.slice(0, 20), Math.round(x - r.left), Math.round(y - r.top)].join(' ')); }
+              return [...new Set(bad)]; }""")
+            assert not stuck, (card.locator("h3").inner_text(), stuck)
+        big = page.get_by_role("list", name="Thử thách có Giọt Sương")
+        for label in ("Ra chợ", "Tìm đối thủ", "Vào chu kỳ", "Chơi ngay"):
+            cta = big.get_by_text(label, exact=True)
+            href = cta.evaluate("(e) => e.closest('li').querySelector('h3 a').getAttribute('href')")
+            cta.evaluate("(e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })")      # không khuất dưới thanh đầu trang
+            b = cta.bounding_box()
+            at = (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+            page.mouse.move(*at)
+            page.wait_for_timeout(260)
+            assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).getAttribute('href')", at) == href, label
+            page.mouse.click(*at)
+            page.wait_for_url(f"**{href}", timeout=20_000)
+            page.go_back()
+            expect(big).to_be_visible(timeout=30_000)
+
+
 def test_tuoi_ruong(gl_browser, web_url, api_url, free_state):
     with _lobby(gl_browser, web_url, api_url, free_state) as page:
         expect(_field(page)).to_have_attribute("aria-label", re.compile("có 50 trên 7.000 cây"))
