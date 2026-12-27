@@ -12,10 +12,10 @@ const FLOAT_W = 272;
  *  `align="right"`: tooltip của icon mở về bên trái (icon nằm sát mép phải màn hình).
  *  `float`: tooltip bám theo màn hình (position fixed) nên không bị khung cuộn chứa nó cắt mất, tự lật lên khi sát đáy;
  *  cuộn trang thì đóng.
- *  `label`: cả nhãn là nút mở giải thích, dấu (?) đứng sau; `quiet`: điện thoại bỏ dấu (?), nhãn gạch chân chấm. */
-export function HelpTip({ term, children, className, icon = false, align = "left", float = false, label, quiet = false }: {
+ *  `label`: cả nhãn là nút mở giải thích, dấu (?) đứng sau (`mark` thay dấu này bằng icon khác); `quiet`: điện thoại bỏ dấu (?), nhãn gạch chân chấm. */
+export function HelpTip({ term, children, className, icon = false, align = "left", float = false, label, mark, quiet = false }: {
   term: string; children: React.ReactNode; className?: string; icon?: boolean; align?: "left" | "right"; float?: boolean;
-  label?: React.ReactNode; quiet?: boolean;
+  label?: React.ReactNode; mark?: React.ReactNode; quiet?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -69,7 +69,7 @@ export function HelpTip({ term, children, className, icon = false, align = "left
         {label != null ? (
           <>
             <span className={cx("inline-flex items-center gap-1.5", quiet && "max-sm:underline max-sm:decoration-faint max-sm:decoration-dotted max-sm:underline-offset-4")}>{label}</span>
-            <HelpCircle aria-hidden="true" className={cx("size-3.5 flex-none", quiet && "max-sm:hidden")} strokeWidth={1.75} />
+            {mark ?? <HelpCircle aria-hidden="true" className={cx("size-3.5 flex-none", quiet && "max-sm:hidden")} strokeWidth={1.75} />}
           </>
         ) : icon ? <HelpCircle aria-hidden="true" className="size-[18px]" strokeWidth={1.75} /> : "?"}
       </button>

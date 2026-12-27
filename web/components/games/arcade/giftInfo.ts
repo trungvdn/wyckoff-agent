@@ -13,8 +13,8 @@ export type GiftInfo = {
 };
 
 const WEAR: GiftInfo = { when: "Bật hoặc tắt trong Túi đồ", life: "Giữ mãi" };
-/** Năm món bày trên ruộng ở Sảnh chơi, mỗi món một ô trang bị nên bày cùng lúc được */
-export const DECOR_IDS = ["neu", "lantern", "storks", "bridge", "buffalo"] as const;
+/** Mười hai món bày trên ruộng ở Sảnh chơi, mỗi món một ô trang bị nên bày cùng lúc được; thứ tự này là thứ tự ở mục Trang trí ruộng */
+export const DECOR_IDS = ["neu", "lantern", "storks", "bridge", "buffalo", "watch_hut", "water_wheel", "scarecrow", "haystack", "ban_flower", "float_lanterns", "windmill"] as const;
 export type DecorId = (typeof DECOR_IDS)[number];
 export const isDecor = (id: string): id is DecorId => (DECOR_IDS as readonly string[]).includes(id);
 
@@ -27,7 +27,7 @@ export function wearWords(id: string) {
 
 const DECOR: GiftInfo = { when: "Bày hoặc cất ở Sảnh chơi, Túi đồ", life: "Giữ mãi" };
 const INFO: Record<string, GiftInfo> = {
-  neu: { ...DECOR, life: "Giữ mãi, mùa nào cũng dùng được" }, lantern: DECOR, storks: DECOR, bridge: DECOR, buffalo: DECOR,
+  ...Object.fromEntries(DECOR_IDS.map((id) => [id, DECOR])), neu: { ...DECOR, life: "Giữ mãi, mùa nào cũng dùng được" },
   ao_dai: { when: "Mặc hoặc cởi trong Túi đồ", life: "Giữ mãi", note: "Áo và khăn đóng thay cho trang phục, mũ, nơ của nhân vật; tóc búi, tóc dựng nằm trong khăn; màu da và huy chương giữ nguyên." },
   magnifier: { when: "Tự dùng khi bấm kính lúp trong vụ án", life: "Không hết hạn", unit: "lượt", tint: "var(--color-art-red-41)" },
   streak_freeze: { when: "Tự kích hoạt khi bạn lỡ đúng một ngày", life: "Không hết hạn, mỗi khiên giữ một ngày", unit: "khiên", tint: "var(--color-art-clay-19)" },

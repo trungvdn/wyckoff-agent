@@ -336,10 +336,11 @@ def test_muc_tieu(db):
 
 
 def test_mon_tren_ruong_va_ao_dai(db):
-    """Năm món trên ruộng mỗi món một ô nên bày cùng lúc được; áo dài ở ô `outfit`; mới đổi thì chưa bày."""
+    """Mười hai món trên ruộng mỗi món một ô nên bày cùng lúc được; áo dài ở ô `outfit`; mới đổi thì chưa bày."""
     s = _store(db, [datetime(2026, 12, 24, 10, 0, tzinfo=TZ)])
-    land = ["neu", "lantern", "storks", "bridge", "buffalo"]
-    _give_dew(db, "an", 33)
+    land = ["neu", *(g.id for g in ar.STORE if g.group == "land")]
+    assert len(land) == 12
+    _give_dew(db, "an", sum(ar.STORE_BY_ID[i].price for i in (*land, "ao_dai")))
     for item in (*land, "ao_dai"):
         s.buy("an", item)
         assert not next(x for x in s.lobby("an")["inventory"] if x["id"] == item)["equipped"]
@@ -349,6 +350,14 @@ def test_mon_tren_ruong_va_ao_dai(db):
     s.equip("an", "bridge", False)
     assert {x["id"] for x in s.lobby("an")["inventory"] if not x["equipped"]} == {"bridge"}
     assert s.worn("outfit", ["an", "binh"]) == {"an": "ao_dai"}
+
+
+def test_gia_bay_mon_lang_que():
+    """Giá bảy món thêm ngày 27/12/2026 và ô riêng của từng món."""
+    price = {"watch_hut": 6, "water_wheel": 7, "scarecrow": 3, "haystack": 4, "ban_flower": 5, "float_lanterns": 6, "windmill": 8}
+    assert {i: ar.STORE_BY_ID[i].price for i in price} == price
+    slots = [g.slot for g in ar.STORE if g.group == "land"]
+    assert len(slots) == len(set(slots)) and None not in slots
 
 
 def test_so_giot_suong(db):
@@ -457,7 +466,7 @@ def test_api(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     new_user(c, mailer, "an@example.com")
     lobby = c.get("/api/games/lobby").json()
-    assert lobby["wallet"]["balance"] == 50 and len(lobby["quests"]) == 3 and len(lobby["store"]) == 22
+    assert lobby["wallet"]["balance"] == 50 and len(lobby["quests"]) == 3 and len(lobby["store"]) == 29
     assert lobby["goal"] is None and lobby["dew_book"] == {"count": 0, "rows": []} and lobby["dew_games_today"] == {}
     r = c.post("/api/games/plays", json={"game": "replay", "ref": "abc", "score": 20, "won": True, "seeds": 20})
     assert r.status_code == 200 and r.json()["seeds"] == 20

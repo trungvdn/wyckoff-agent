@@ -5,6 +5,28 @@
   --shadow-field-mark: 0 2px 10px rgb(0 0 0 / 0.2);      /* nhãn cây mốc nổi trên cảnh */
   --shadow-field-emblem: 0 3px 5px rgb(0 0 0 / 0.35);     /* huy hiệu cây mốc (drop-shadow) */
   --shadow-art-control: 0 1px 3px rgb(0 0 0 / 0.18);      /* nút lọc thời lượng đang chọn */
+  /* Giá, thưởng và nút ở mục Trang trí ruộng, Việc hôm nay */
+  --color-dewdrop: #38BDF8;         /* Giọt Sương: chữ và nền nhạt của ô giá */
+  --color-dewdrop-1: #38BDF8;       /* icon giọt: nửa sáng, nửa tối, đốm sáng, cùng giá trị ở mọi bộ màu */
+  --color-dewdrop-2: #0284C7;
+  --color-dewdrop-shine: #E0F2FE;
+  --color-seedling: #34D399;        /* Hạt Mầm: chữ thưởng, nhãn Đã nhận */
+  --color-seedling-1: #34D399;      /* icon mầm: nửa lá sáng, nửa lá tối và thân, cùng giá trị ở mọi bộ màu */
+  --color-seedling-2: #059669;
+  --color-try: #6EE7B7;             /* chữ nút Xem thử */
+  --color-cta-1: #10B981;           /* nút Làm ngay: hai đầu gradient, lúc thường và lúc rê chuột; chữ dùng --color-brand-on */
+  --color-cta-2: #14B8A6;
+  --color-cta-1-hover: #34D399;
+  --color-cta-2-hover: #2DD4BF;
+  --color-level-easy: #34D399;      /* nhãn độ khó ở thẻ trò chơi: dễ, vừa, khó */
+  --color-level-mid: #FBBF24;
+  --color-level-hard: #FB7185;
+  --color-pulse-open: #FBBF24;      /* Dự Đoán Phiên Mai đang mở phiếu */
+  --color-on-duel: #06152B;         /* chữ nút của thẻ Đấu Trường Nến Mù, Vòng Quay trên nền --color-game-duel, --color-game-cycle */
+  --color-on-cycle: #170B36;
+  --shadow-try: 0 0 12px rgb(16 185 129 / 0.25);        /* viền sáng của nút Xem thử khi rê chuột */
+  --shadow-cta: 0 2px 10px rgb(16 185 129 / 0.25);      /* bóng nút Làm ngay */
+  --shadow-cta-hover: 0 4px 16px rgb(16 185 129 / 0.4);
   /* Cảnh ruộng, đổi theo bộ màu (bộ Tối: đêm trăng; bộ Sáng ở cuối file: ban ngày) */
   --color-field-zenith: #071426;    /* trời: đỉnh, giữa, chân trời, quầng mặt trời hoặc trăng */
   --color-field-mid: #12405A;
@@ -69,6 +91,21 @@
   --color-field-hide: #5F5A5E;      /* trâu: da, bụng và mõm, sừng */
   --color-field-hide-pale: #8E8482;
   --color-field-horn: #CDBE9E;
+  --color-field-weave: #DDBB74;     /* phên tre đan: vách chòi, cánh cối xay gió, cánh guồng */
+  --color-field-palm: #A8894F;      /* mái lá cọ, hai sắc */
+  --color-field-palm-dark: #7E6236;
+  --color-field-straw: #F0BE48;     /* rơm: đống rơm, bù nhìn */
+  --color-field-straw-dark: #C48E2C;
+  --color-field-straw-pale: #FADC86;
+  --color-field-burlap: #E2C08C;    /* bù nhìn: đầu vải bố, áo bà ba, nẹp áo */
+  --color-field-ba-ba: #7C5AB8;
+  --color-field-ba-ba-dark: #523A85;
+  --color-field-ban: #FFFFFF;       /* hoa ban: cánh, họng hoa (cũng là má bù nhìn) */
+  --color-field-ban-heart: #D9619B;
+  --color-field-lotus: #FF6FA3;     /* hoa đăng: cánh ngoài, cánh trong */
+  --color-field-lotus-pale: #FFC2D6;
+  --color-field-stream: #8CC7D6;    /* khe suối, mương nước; đá bờ suối */
+  --color-field-stone: #93A09B;
 
   /* Bảng màu tranh trò chơi và huy hiệu cấp bậc (components/games/arcade/art/): tên là sắc màu và độ sáng, cùng giá trị ở mọi bộ màu */
   --color-art-blue-16: #14203D; --color-art-blue-20: #103655; --color-art-blue-21: #1C2B4F; --color-art-blue-23: #1A285C; --color-art-blue-26: #17496F; --color-art-blue-31: #1E4680; --color-art-blue-32: #26397E; --color-art-blue-32b: #1E5B86; --color-art-blue-41: #2B5FA8; --color-art-blue-59: #4E8FE0;
@@ -96,6 +133,15 @@
 
 @layer base {
   :root[data-theme="light"] {
+    --color-dewdrop: #0369A1;
+    --color-seedling: #047857;
+    --color-try: #047857;
+    --color-level-easy: #047857;
+    --color-level-mid: #92400E;
+    --color-level-hard: #BE123C;
+    --color-pulse-open: #92400E;
+    --color-on-duel: #FFFFFF;
+    --color-on-cycle: #FFFFFF;
     --color-field-zenith: #4F9FD0;
     --color-field-mid: #A9D8E8;
     --color-field-horizon: #FFE9C4;

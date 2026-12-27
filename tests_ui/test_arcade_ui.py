@@ -24,9 +24,11 @@ def gl_browser(playwright: Playwright):
 
 
 @contextmanager
-def _lobby(browser, web_url, api_url, state, size=(1440, 900), scheme="dark", edit=None) -> Iterator[Page]:
-    """Mở Sảnh; `edit` sửa dữ liệu `/api/games/lobby` trước khi trang nhận. Lỗi JavaScript làm hỏng test."""
-    ctx = _new_context(browser, web_url, api_url, storage_state=state, reduced_motion="reduce")
+def _lobby(browser, web_url, api_url, state, size=(1440, 900), scheme="dark", edit=None, motion="reduce", init=None) -> Iterator[Page]:
+    """Mở Sảnh; `edit` sửa dữ liệu `/api/games/lobby` trước khi trang nhận, `init` là script chạy trước trang. Lỗi JavaScript làm hỏng test."""
+    ctx = _new_context(browser, web_url, api_url, storage_state=state, reduced_motion=motion)
+    if init:
+        ctx.add_init_script(init)
     ctx.add_cookies([{"name": "wyckoff_theme", "value": scheme, "url": web_url}])
     page = ctx.new_page()
     page.set_viewport_size({"width": size[0], "height": size[1]})
@@ -79,6 +81,98 @@ def test_ruong_va_bo_loc(gl_browser, web_url, api_url, free_state, size, scheme)
         expect(_field(page)).to_be_visible()
 
 
+def _contrast(a: str, b: str) -> float:
+    """Tỷ lệ tương phản WCAG của hai màu rgb(...) mà trình duyệt trả về."""
+    def light(c):
+        v = [int(x) / 255 for x in re.findall(r"\d+", c)[:3]]
+        return sum(k * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) for k, x in zip((0.2126, 0.7152, 0.0722), v))
+    hi, lo = sorted((light(a), light(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@pytest.mark.parametrize("size,scheme,row", [((1440, 900), "dark", 4), ((1280, 800), "light", 4), ((768, 1024), "dark", 2), ((390, 844), "light", 1)],
+                         ids=["may-tinh-toi", "laptop-sang", "may-tinh-bang", "dien-thoai"])
+def test_the_tro_choi(browser, web_url, api_url, free_state, size, scheme, row):
+    """Thẻ lớn cùng hàng bằng nhau từng tầng, dòng Giọt Sương một dòng có tooltip đủ điều kiện; thẻ nhỏ ba tầng, không cụt chữ."""
+    def played(data):
+        data["stats"]["duel"] = {"plays": 6, "best": 20, "wins": 5, "seeds": 60}
+        data["stats"]["redflag"] = {"plays": 7, "best": 10, "wins": 0, "seeds": 70}
+        data["stats"].pop("order", None)
+
+    with _lobby(browser, web_url, api_url, free_state, size, scheme, edit=played) as page:
+        big, small = page.get_by_role("list", name="Thử thách có Giọt Sương"), page.get_by_role("list", name="Luyện nhanh")
+        order, duel = (big.get_by_role("listitem").filter(has_text=t) for t in ("Bản Lĩnh Vào Lệnh", "Đấu Trường Nến Mù"))
+        expect(order.get_by_text("Chưa chơi")).to_be_visible(timeout=30_000)
+        expect(duel.get_by_text("Thắng 5/6 trận")).to_be_visible()
+        for text in ("3 phút", "Độ khó Vừa", "Hạt Mầm Tối đa 90"):
+            expect(order).to_contain_text(text)
+        # Từng tầng của các thẻ cùng hàng: mép trên thông số, dòng Giọt Sương, thanh chân; nút cùng cỡ; dòng Giọt Sương không cụt
+        tiers = big.evaluate("""(ul) => [...ul.children].map((li) => { const y = (e) => Math.round(e.getBoundingClientRect().top * 2) / 2, foot = li.lastElementChild, dew = li.querySelector('.line-clamp-1'), cta = foot.lastElementChild;
+          return [li.offsetHeight, y(dew.closest('div').previousElementSibling), y(dew), y(foot), cta.offsetWidth, cta.offsetHeight, dew.offsetHeight, dew.scrollWidth <= dew.clientWidth, foot.scrollWidth <= foot.clientWidth]; })""")
+        assert len(tiers) == 4 and all(t[6] == 20 and t[7] and t[8] for t in tiers), tiers
+        assert len({(t[4], t[5]) for t in tiers}) == 1, tiers
+        # Nút là phím đặc màu của từng trò, chữ đủ tương phản 4,5:1 ở cả hai bộ màu; icon vẽ riêng, không còn icon nét của lucide
+        keys = big.evaluate("(ul) => [...ul.children].map((li) => { const s = getComputedStyle(li.lastElementChild.lastElementChild); return [s.backgroundColor, s.color, s.boxShadow.includes('inset')]; })")
+        assert len({k[0] for k in keys}) == 4 and all(k[2] and _contrast(k[0], k[1]) >= 4.5 for k in keys), keys
+        expect(big.locator("svg.lucide")).to_have_count(0)
+        for k in range(0, 4, row):
+            assert len({tuple(t[:4]) for t in tiers[k:k + row]}) == 1, tiers
+        # Tooltip đủ câu, đứng cạnh dòng Giọt Sương, bấm vào không rời trang; Escape đóng
+        tip = order.get_by_role("button", name="Giải thích: 1–3 Giọt Sương · Đạt mốc phiên")
+        tip.scroll_into_view_if_needed()
+        tip.hover()
+        note = page.get_by_role("tooltip")
+        expect(note).to_contain_text("khi đạt một, hai hoặc cả ba phiên")
+        a, b = tip.bounding_box(), note.bounding_box()
+        assert b["x"] >= 0 and b["x"] + b["width"] <= size[0] and min(abs(b["y"] - a["y"] - a["height"]), abs(a["y"] - b["y"] - b["height"])) <= 10, (a, b)
+        tip.click()
+        expect(note).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(note).to_have_count(0)
+        assert page.url.endswith("/tro-choi")
+        # Thẻ nhỏ: cao bằng nhau, tên và mô tả một dòng mà không cụt
+        expect(small.get_by_role("listitem").filter(has_text="Thám Tử Báo Cáo Tài Chính")).to_contain_text("Kỷ lục 10 điểm · 7 lượt")
+        expect(small.get_by_role("listitem").filter(has_text="Dự Đoán Phiên Mai")).to_contain_text(re.compile(r"(Đang mở|Đã gieo) · Chốt sau \d\d:\d\d:\d\d|Mở phiếu sau \d"))
+        cards = small.evaluate("""(ul) => [...ul.children].map((li) => { const c = [...li.querySelectorAll('.line-clamp-1')].map((e) => e.scrollHeight <= e.clientHeight + 1), s = li.lastElementChild.children[2];
+          return [li.offsetHeight, c[0], c[1], s.offsetHeight, li.querySelector('h3').textContent]; })""")
+        assert len(cards) == 7 and len({(c[0], c[3]) for c in cards}) == 1 and all(c[1] and c[2] for c in cards), cards
+        _no_overflow(page)
+
+
+@pytest.mark.parametrize("motion", ["reduce", "no-preference"])
+def test_bam_the_vao_tro(browser, web_url, api_url, free_state, motion):
+    """Rê vào rồi bấm bất kỳ chỗ nào trên thẻ, kể cả nút ở chân thẻ, đều tới link của trò (trừ dòng Giọt Sương có tooltip)."""
+    with _lobby(browser, web_url, api_url, free_state, motion=motion) as page:
+        cards = page.locator("section[aria-labelledby=arcade-games] li")
+        expect(cards).to_have_count(11, timeout=30_000)
+        for k in range(11):
+            card = cards.nth(k)
+            card.evaluate("(li) => window.scrollTo(0, li.getBoundingClientRect().top + scrollY - 220)")
+            card.hover(position={"x": 30, "y": 30})
+            page.wait_for_timeout(260)      # hiệu ứng rê chạy xong
+            stuck = card.evaluate("""(li) => { const r = li.getBoundingClientRect(), a = li.querySelector('h3 a'), tip = li.querySelector('button')?.closest('div').getBoundingClientRect(), bad = [];
+              for (let x = r.left + 6; x < r.right - 4; x += 12) for (let y = r.top + 6; y < r.bottom - 2; y += 8) {
+                if (tip && x > tip.left - 8 && x < tip.right + 8 && y > tip.top - 8 && y < tip.bottom + 8) continue;
+                if (Math.min(x - r.left, r.right - x) < 14 && Math.min(y - r.top, r.bottom - y) < 14) continue;   // góc bo của link
+                const e = document.elementFromPoint(x, y); if (e !== a) bad.push([e?.tagName, e?.textContent?.slice(0, 20), Math.round(x - r.left), Math.round(y - r.top)].join(' ')); }
+              return [...new Set(bad)]; }""")
+            assert not stuck, (card.locator("h3").inner_text(), stuck)
+        big = page.get_by_role("list", name="Thử thách có Giọt Sương")
+        for label in ("Ra chợ", "Tìm đối thủ", "Vào chu kỳ", "Chơi ngay"):
+            cta = big.get_by_text(label, exact=True)
+            href = cta.evaluate("(e) => e.closest('li').querySelector('h3 a').getAttribute('href')")
+            cta.evaluate("(e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })")      # không khuất dưới thanh đầu trang
+            b = cta.bounding_box()
+            at = (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+            page.mouse.move(*at)
+            page.wait_for_timeout(260)
+            assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).getAttribute('href')", at) == href, label
+            page.mouse.click(*at)
+            page.wait_for_url(f"**{href}", timeout=20_000)
+            page.go_back()
+            expect(big).to_be_visible(timeout=30_000)
+
+
 def test_tuoi_ruong(gl_browser, web_url, api_url, free_state):
     with _lobby(gl_browser, web_url, api_url, free_state) as page:
         expect(_field(page)).to_have_attribute("aria-label", re.compile("có 50 trên 7.000 cây"))
@@ -107,8 +201,13 @@ def test_nhan_thuong(gl_browser, web_url, api_url, free_state):
         wallet = page.evaluate("fetch('/api/games/wallet').then(r => r.json())")
         wallet.update(total=wallet["total"] + 10, balance=wallet["balance"] + 10)
         page.route("**/api/games/quests/*/claim", lambda x: x.fulfill(status=200, content_type="application/json", body=json.dumps({"seeds": 10, "wallet": wallet})))
+        cell = section.get_by_role("listitem").first
+        box = cell.bounding_box()
         section.get_by_role("button", name="Nhận thưởng").click()
-        expect(section.get_by_text("Đã nhận 10 hạt")).to_be_visible()
+        expect(cell.get_by_text("Đã nhận", exact=True)).to_be_visible()
+        expect(cell).to_contain_text("+10 hạt")
+        expect(cell.get_by_role("button")).to_have_count(0)      # nhãn tĩnh, không bấm nhầm
+        assert cell.bounding_box() == box
 
 
 def test_khong_co_webgl(browser, web_url, api_url, free_state):
@@ -226,14 +325,15 @@ def test_trang_tri_ruong(gl_browser, web_url, api_url, free_state, gift_user, si
     with _lobby(gl_browser, web_url, api_url, free_state, size, scheme) as page:
         expect(_field(page)).to_have_attribute("aria-busy", "false", timeout=60_000)
         decor = page.locator("section[aria-labelledby=arcade-decor]")
-        expect(decor.get_by_role("listitem")).to_have_count(5)
+        expect(decor.get_by_role("listitem")).to_have_count(12)
         _no_overflow(page)
         hero, levels = page.locator("#arcade-hero"), page.get_by_role("list", name="Năm cấp bậc")
         # Trâu 8 giọt: xem thử rồi thoát bằng Escape, không mất giọt, con trỏ về đúng nút
         see = decor.get_by_role("button", name="Xem thử: Trâu Về Đồng")
         see.click()
         expect(hero.get_by_role("heading", name="Trâu Về Đồng")).to_be_focused()
-        expect(hero.get_by_role("status").filter(has_text="Đang xem thử")).to_contain_text("còn 1 giọt")
+        expect(hero.get_by_text("Đang xem thử: Trâu Về Đồng")).to_be_visible()
+        expect(hero.get_by_role("status").filter(has_text="Đổi xong")).to_contain_text("còn 1 giọt")
         expect(levels).to_be_hidden()
         page.keyboard.press("Escape")
         expect(levels).to_be_visible()
@@ -242,12 +342,14 @@ def test_trang_tri_ruong(gl_browser, web_url, api_url, free_state, gift_user, si
         decor.get_by_role("button", name="Xem thử: Dây Đèn Lồng").click()
         hero.get_by_role("button", name="Đổi 3 giọt").click()
         expect(hero.get_by_text("Đang bày trên ruộng của bạn.")).to_be_visible()
+        expect(hero.get_by_role("button", name="Tắt xem thử")).to_have_count(0)      # đã có món thì hết xem thử
         # Còn 6 giọt: trâu thiếu 2
         hero.get_by_role("button", name="Về toàn cảnh").click()
         see.click()
         expect(hero.get_by_text("còn thiếu 2")).to_be_visible()
         expect(hero.get_by_role("button", name=re.compile("^Đổi"))).to_have_count(0)
-        hero.get_by_role("button", name="Về toàn cảnh").click()
+        hero.get_by_role("button", name="Tắt xem thử").click()
+        expect(levels).to_be_visible()
         sw = decor.get_by_role("switch", name="Bày Dây Đèn Lồng")
         expect(sw).to_have_attribute("aria-checked", "true")
         with page.expect_response("**/api/games/items/lantern/equip"):
@@ -255,6 +357,130 @@ def test_trang_tri_ruong(gl_browser, web_url, api_url, free_state, gift_user, si
         expect(sw).to_have_attribute("aria-checked", "false")
         page.reload()
         expect(sw).to_have_attribute("aria-checked", "false", timeout=30_000)
+
+
+VILLAGE = {"Chòi Canh Ruộng": 6, "Guồng Nước Tre": 7, "Bù Nhìn Rơm": 3, "Đống Rơm Vàng": 4, "Khóm Hoa Ban Trắng": 5, "Đèn Lồng Hoa Đăng": 6, "Cối Xay Gió Tre": 8}
+
+
+@pytest.mark.parametrize("size,scheme,full", [((1440, 900), "dark", 5), ((1042, 720), "light", 3), ((390, 844), "light", 1)],
+                         ids=["may-tinh-toi", "khung-hep-sang", "dien-thoai"])
+def test_thanh_truot_trang_tri(browser, web_url, api_url, free_state, gift_user, size, scheme, full):
+    """Mười hai món trên một hàng; hai nút cuộn từng cụm và mờ đi ở hai đầu; trang không cuộn ngang."""
+    gift_user(9)
+    with _lobby(browser, web_url, api_url, free_state, size, scheme) as page:
+        decor = page.locator("section[aria-labelledby=arcade-decor]")
+        expect(decor.get_by_role("heading", level=3)).to_have_count(12, timeout=30_000)
+        back, ahead = decor.get_by_role("button", name="Xem các món phía trước"), decor.get_by_role("button", name="Xem các món tiếp theo")
+        seen = """() => { const u = document.getElementById('arcade-decor-row').getBoundingClientRect();
+          return [...document.querySelectorAll('#arcade-decor-row > li')].map((l) => l.getBoundingClientRect()).map((r) => [Math.round(r.top), Math.round(r.width), r.left >= u.left - 1 && r.right <= u.right + 1]); }"""
+        cards = page.evaluate(seen)
+        assert len({(top, w) for top, w, _ in cards}) == 1            # một hàng, thẻ rộng bằng nhau
+        # Hai nút ở hai mép hàng, ngang giữa tranh, không ra ngoài màn hình
+        row, art = page.locator("#arcade-decor-row > li").first.bounding_box(), page.locator("#arcade-decor-row .game-art").first.bounding_box()
+        wide = decor.bounding_box()
+        for button, edge in ((back, row["x"]), (ahead, wide["x"] + wide["width"])):
+            b = button.bounding_box()
+            assert abs(b["x"] + b["width"] / 2 - edge) <= 11 and abs(b["y"] + b["height"] / 2 - art["y"] - art["height"] / 2) <= 1
+            assert b["x"] >= 0 and b["x"] + b["width"] <= size[0]
+        shown = [k for k, c in enumerate(cards) if c[2]]
+        assert shown[0] == 0 and len(shown) >= full
+        expect(back).to_have_attribute("aria-disabled", "true")
+        expect(ahead).to_have_attribute("aria-disabled", "false")
+        ahead.click()
+        expect(back).to_have_attribute("aria-disabled", "false")
+        assert [k for k, c in enumerate(page.evaluate(seen)) if c[2]][0] == min(3, len(shown))
+        for _ in range(12):
+            if ahead.get_attribute("aria-disabled") == "true":
+                break
+            ahead.click()
+            page.wait_for_timeout(100)
+        expect(ahead).to_have_attribute("aria-disabled", "true")
+        assert page.evaluate(seen)[11][2]
+        for title, price in VILLAGE.items():
+            expect(decor.get_by_role("listitem").filter(has_text=title)).to_contain_text(f"{price} giọt")
+        _no_overflow(page)
+
+
+@pytest.mark.parametrize("size,scheme", [((1440, 900), "dark"), ((390, 844), "light")], ids=["may-tinh-toi", "dien-thoai"])
+def test_xem_thu_mon_lang_que(gl_browser, web_url, api_url, free_state, gift_user, size, scheme):
+    """Bảy món mới đều dựng được trên ruộng, có nhãn Đang xem thử; nhãn không đè lên khối chữ và nút Đổi."""
+    gift_user(9)
+    with _lobby(gl_browser, web_url, api_url, free_state, size, scheme) as page:
+        expect(_field(page)).to_have_attribute("aria-busy", "false", timeout=60_000)
+        decor, hero = page.locator("section[aria-labelledby=arcade-decor]"), page.locator("#arcade-hero")
+        for title, price in VILLAGE.items():
+            decor.get_by_role("button", name=f"Xem thử: {title}").click()
+            badge = hero.get_by_text(f"Đang xem thử: {title}")
+            expect(badge).to_be_visible()
+            expect(decor.get_by_role("button", name=f"Đang thử: {title}, bấm để tắt")).to_have_count(1)
+            swap = hero.get_by_role("button", name=f"Đổi {price} giọt")
+            a, b = badge.locator("..").bounding_box(), swap.bounding_box()
+            h = hero.get_by_role("heading", name=title).bounding_box()
+            assert a["x"] >= 0 and a["x"] + a["width"] <= size[0]
+            for q in (b, h):
+                assert a["y"] >= q["y"] + q["height"] or a["y"] + a["height"] <= q["y"] or a["x"] >= q["x"] + q["width"]
+            hero.get_by_role("button", name="Tắt xem thử").click()
+            expect(badge).to_have_count(0)
+
+
+@pytest.mark.parametrize("size,scheme", [((1440, 900), "dark"), ((390, 844), "light")], ids=["may-tinh-toi", "dien-thoai"])
+def test_nut_the_mon_va_viec(browser, web_url, api_url, free_state, gift_user, size, scheme):
+    """Giá và nút, thưởng và nút nằm giữa hàng; nút Xem thử đổi sang Đang thử rồi bấm lần nữa để tắt; rê chuột, đổi trạng thái không xê dịch."""
+    gift_user(9)
+
+    def own(data: dict) -> None:      # có sẵn một món: thẻ đó có công tắc thay cho giá
+        g = next(g for g in data["store"] if g["id"] == "lantern")
+        g["owned"] = 1
+        data["inventory"] = [{"id": g["id"], "title": g["title"], "body": g["body"], "kind": "equip", "slot": g["slot"], "owned": 1, "used": 0,
+                              "status": "active", "equipped": True, "active_until": None, "hours": None}]
+
+    with _lobby(browser, web_url, api_url, free_state, size, scheme, edit=own) as page:
+        middle = "(e) => { const a = [...e.children].map((c) => c.getBoundingClientRect()); return [Math.max(...a.map((r) => r.y + r.height / 2)) - Math.min(...a.map((r) => r.y + r.height / 2)), a[1].left - a[0].right]; }"
+        area = "(e) => { const b = getComputedStyle(e, '::before'), r = e.getBoundingClientRect(); return r.height - parseFloat(b.top) - parseFloat(b.bottom); }"
+        quests, decor = page.locator("section[aria-labelledby=arcade-quests]"), page.locator("section[aria-labelledby=arcade-decor]")
+        go = quests.get_by_role("link", name="Làm ngay").first
+        expect(go).to_be_visible(timeout=30_000)
+        card = decor.get_by_role("listitem").filter(has_text="Cầu Tre")
+        see, off = card.get_by_role("button", name="Xem thử: Cầu Tre", exact=True), card.get_by_role("button", name=re.compile("bấm để tắt"))
+        for button, cell in ((go, quests.get_by_role("listitem").first), (see, card)):
+            apart, gap = button.locator("..").evaluate(middle)
+            assert apart <= 0.5 and gap >= 8
+            assert button.evaluate(area) >= 43                    # vùng chạm
+            box = cell.bounding_box()
+            button.hover()
+            page.wait_for_timeout(250)
+            after = cell.bounding_box()
+            assert (after["width"], after["height"]) == (box["width"], box["height"])
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(250)
+        expect(decor.get_by_role("switch", name="Bày Dây Đèn Lồng")).to_be_visible()
+        level = page.evaluate("[...document.querySelectorAll('#arcade-decor-row [id^=decor-]')].map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.y * 2) + ':' + r.height + ':' + r.width; })")
+        assert len(level) == 12 and len(set(level)) == 1, level     # hàng nút của mọi thẻ thẳng nhau
+        size_of = "(e) => [e.offsetWidth, e.offsetHeight, e.offsetLeft]"
+        before = see.evaluate(size_of)
+        see.click()
+        expect(off).to_be_visible()
+        expect(see).to_have_count(0)
+        assert off.evaluate(size_of) == before
+        off.click()
+        expect(see).to_be_focused()
+        expect(off).to_have_count(0)
+        _no_overflow(page)
+
+
+def test_bay_du_mon_khi_co_chuyen_dong(gl_browser, web_url, api_url, free_state):
+    """Bày đủ mười hai món, bật chuyển động, khung hình đầu mang mốc giờ sớm hơn lúc dựng cảnh: đồng hồ cảnh không chạy lùi, trang không sập."""
+    def equip(data: dict) -> None:
+        data["inventory"] = [{"id": g["id"], "title": g["title"], "body": g["body"], "kind": "equip", "slot": g["slot"], "owned": 1, "used": 0,
+                              "status": "active", "equipped": True, "active_until": None, "hours": None} for g in data["store"] if g["group"] == "land" or g["id"] == "neu"]
+        assert len(data["inventory"]) == 12
+
+    early = "const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => raf((now) => f(now - 5000));"
+    # Khung nhỏ: bộ vẽ bằng phần mềm vẽ kịp cảnh có chuyển động
+    with _lobby(gl_browser, web_url, api_url, free_state, (640, 720), edit=equip, motion="no-preference", init=early) as page:
+        expect(_field(page)).to_have_attribute("aria-busy", "false", timeout=60_000)
+        page.wait_for_timeout(1500)
+        expect(page.get_by_role("heading", name="Trang trí ruộng")).to_be_visible()
 
 
 def test_xem_tren_ruong_tu_hop_doi(gl_browser, web_url, api_url, free_state, gift_user):
