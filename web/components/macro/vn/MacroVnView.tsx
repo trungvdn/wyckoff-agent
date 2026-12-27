@@ -257,7 +257,7 @@ export function MacroVnView({ data: initial }: { data: MacroOverview }) {
       <div {...pane("lich")}>
         {seen.has("lich") && <Agenda region="vn" stamp={stamp} rid={rid} focus={event} onPick={pick} />}
       </div>
-      <SourceNotice blsAt={d?.bls_at} className="mt-4" />
+      <SourceNotice className="mt-4" />
     </main>
   );
 }

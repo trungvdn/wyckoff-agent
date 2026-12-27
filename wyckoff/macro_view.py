@@ -573,9 +573,7 @@ def overview(store: MacroStore, region: str, day: str, layout: list[str] | None 
             "extra": [every[k] for k in CATALOG[region] if k not in keys],
             "layout": {"cards": keys, "custom": keys != DEFAULTS[region], "defaults": DEFAULTS[region]},
             "catalog": catalog, "summary": summary,
-            "data_status": data_status(list(every.values()), sync),
-            # lần lấy số BLS gần nhất: BLS yêu cầu ghi ngày lấy số cạnh thông báo nguồn (docs/macro.md#bản-quyền)
-            "bls_at": (sync.get("bls") or {}).get("last_ok")}
+            "data_status": data_status(list(every.values()), sync)}
 
 
 def _aggregate(points: list[dict], how: str) -> float:

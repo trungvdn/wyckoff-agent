@@ -143,5 +143,18 @@ def test_nguon_goc_my_doi_nhan_va_don_so_fred(sync, db, pg_env, monkeypatch, cap
 
 def test_nguon_my_chay_hang_ngay_va_khi_dung_lich_su(sync):
     for order in (sync.DAILY, sync.BACKFILL):
-        assert {"treasury", "nyfed", "fed", "bls", "fred"} <= set(order)
-    assert set(sync.fetchers(2026, 3)) >= set(sync.DAILY) - {"lich"}
+        assert {"treasury", "nyfed", "fed", "fred"} <= set(order)
+        assert "bls" not in order      # BLS chặn VM Azure: chạy hằng ngày thì job báo lỗi mỗi ngày
+    assert set(sync.fetchers(2026, 3)) >= {*sync.DAILY, "bls"} - {"lich"}
+
+
+def test_don_so_fred_giu_cpi_va_viec_lam(sync, db, pg_env, capsys):
+    """CPI, việc làm đang lấy qua FRED: lệnh dọn không đụng tới, chỉ xóa chuỗi đã bỏ và ngày nghỉ."""
+    store = MacroStore(db)
+    kept = ("us_cpi_index", "us_core_cpi_index", "us_unrate", "us_payrolls", "brent")
+    store.save([Observation(k, "2026-11-30", 100.0, "fred") for k in kept]
+               + [Observation("us_fed_rate", "2026-12-12", 4.14, "fred"), Observation("us_fed_rate", "2026-12-11", 4.14, "nyfed")],
+               fetched="2026-12-18")
+    assert sync.main(["--purge-fred"]) == 0
+    assert "Đã xóa 1 dòng" in capsys.readouterr().out
+    assert all(len(store.history(k, "2026-12-18")) == 1 for k in kept)

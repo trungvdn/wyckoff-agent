@@ -33,7 +33,7 @@ Giao dịch khối ngoại ở tab VN-Index của trang Thị trường (#11, [d
 
 ### Thế giới
 
-Từ 26/12/2026 (#84) số liệu Mỹ lấy từ cơ quan công bố; FRED chỉ còn cho giá dầu, PCE lõi, GDP Mỹ và lịch công bố ([Nguồn gốc số liệu Mỹ](#nguồn-gốc-số-liệu-mỹ)).
+Từ 26/12/2026 (#84) số liệu Mỹ lấy từ cơ quan công bố; FRED còn cho CPI, việc làm, giá dầu, PCE lõi, GDP Mỹ và lịch công bố ([Nguồn gốc số liệu Mỹ](#nguồn-gốc-số-liệu-mỹ)).
 
 | Chỉ số | Nguồn | Mã ở nguồn | Gộp theo năm |
 |---|---|---|---|
@@ -41,9 +41,9 @@ Từ 26/12/2026 (#84) số liệu Mỹ lấy từ cơ quan công bố; FRED ch�
 | Lợi suất trái phiếu Mỹ 3 tháng, 2 năm, 10 năm | Bộ Tài chính Mỹ | Daily Treasury Par Yield Curve, cột `3 Mo`, `2 Yr`, `10 Yr` | Trung bình |
 | Chỉ số USD (rộng) | Fed | H.10, Nominal Broad Dollar Index | Giá trị cuối năm |
 | EUR/USD, USD/CNY, USD/JPY | Fed | H.10 | Trung bình |
-| CPI, CPI lõi Mỹ | BLS | `CUSR0000SA0`, `CUSR0000SA0L1E` (tính % so cùng kỳ) | Trung bình |
-| Thất nghiệp Mỹ | BLS | `LNS14000000` | Trung bình |
-| Việc làm phi nông nghiệp Mỹ (NFP) | BLS | `CES0000000001` (thay đổi so tháng trước, nghìn việc làm) | Tổng |
+| CPI, CPI lõi Mỹ | FRED (số của BLS) | `CPIAUCSL`, `CPILFESL` (tính % so cùng kỳ) | Trung bình |
+| Thất nghiệp Mỹ | FRED (số của BLS) | `UNRATE` | Trung bình |
+| Việc làm phi nông nghiệp Mỹ (NFP) | FRED (số của BLS) | `PAYEMS` (thay đổi so tháng trước, nghìn việc làm) | Tổng |
 | Dầu Brent, dầu WTI | FRED (số của EIA) | `DCOILBRENTEU`, `DCOILWTICO` | Trung bình |
 | PCE lõi Mỹ | FRED (số của BEA) | `PCEPILFE` (tính % so cùng kỳ) | Trung bình |
 | GDP Mỹ (quý so quý, năm hóa) | FRED (số của BEA) | `A191RL1Q225SBEA` (quý) | Trung bình |
@@ -67,13 +67,13 @@ Kiểm tra ngày 26/12/2026 (#84). Đây là cách đọc điều khoản của 
 
 Chưa kiểm tra: số Việt Nam lấy thẳng từ API của IMF (`vn_usd_avg`, lịch sử CPI, xuất nhập khẩu, tỷ giá trung tâm) theo điều khoản riêng của IMF, không qua FRED.
 
-**Điều khoản FRED** ([pháp lý](https://fred.stlouisfed.org/legal/), [FRED API](https://fred.stlouisfed.org/docs/api/terms_of_use.html)) áp dụng cho cả chuỗi không có bản quyền, nay chỉ còn liên quan tới 4 chuỗi (Brent, WTI, PCE lõi, GDP Mỹ) và lịch công bố:
+**Điều khoản FRED** ([pháp lý](https://fred.stlouisfed.org/legal/), [FRED API](https://fred.stlouisfed.org/docs/api/terms_of_use.html)) áp dụng cho cả chuỗi không có bản quyền, nay còn liên quan tới 8 chuỗi (CPI, CPI lõi, thất nghiệp, việc làm, Brent, WTI, PCE lõi, GDP Mỹ) và lịch công bố:
 
 | Điều khoản | Hệ thống hiện nay |
 |---|---|
-| Cấm lưu, đệm nội dung FRED hoặc đưa vào database khác khi chưa có văn bản đồng ý | **Chưa đạt** với 4 chuỗi và lịch còn lại; số cũ của các chuỗi đã chuyển nguồn chờ [dọn](#dọn-số-cũ-của-fred) |
+| Cấm lưu, đệm nội dung FRED hoặc đưa vào database khác khi chưa có văn bản đồng ý | **Chưa đạt** với 8 chuỗi và lịch còn lại; số cũ của các chuỗi đã chuyển nguồn chờ [dọn](#dọn-số-cũ-của-fred) |
 | Dùng cho thương mại phải có văn bản đồng ý | Chưa thu phí thật; phải xử lý trước giai đoạn 3 |
-| Cấm dùng để phát triển, huấn luyện phần mềm học máy, LLM | Không huấn luyện. Tóm tắt kỳ này đưa giá dầu cho LLM lúc chạy, điều khoản không nói rõ trường hợp này |
+| Cấm dùng để phát triển, huấn luyện phần mềm học máy, LLM | Không huấn luyện. Tóm tắt kỳ này đưa số lấy qua FRED (giá dầu, CPI Mỹ) cho LLM lúc chạy, điều khoản không nói rõ trường hợp này |
 | Dẫn link điều khoản FRED API, ghi trong điều khoản của mình là người dùng đồng ý theo | Đã có link; văn bản pháp lý (`config/legal/`) chưa ghi |
 
 **Thông báo bắt buộc** ở `components/macro/story/SourceNotice.tsx`, cuối hai trang Vĩ mô, mọi tab; câu tiếng Anh giữ nguyên văn:
@@ -82,20 +82,20 @@ Chưa kiểm tra: số Việt Nam lấy thẳng từ API của IMF (`vn_usd_avg`
 |---|---|---|
 | FRED | Hiện câu không được Fed St. Louis bảo chứng, chứng nhận | Có |
 | [Fed New York](https://www.newyorkfed.org/privacy/termsofuse) | Cho tải, lưu, dùng cả mục đích kinh doanh; lãi suất tham chiếu phải kèm đúng câu miễn trừ của họ | Có, điền tên EFFR và Paper2Pro |
-| [BLS](https://www.bls.gov/developers/termsOfService.htm) | Hiện câu "BLS.gov cannot vouch for..." và ngày lấy số | Có; ngày lấy số là lần đồng bộ `bls` thành công gần nhất (`bls_at` của `/api/macro`) |
+| [BLS](https://www.bls.gov/developers/termsOfService.htm) | Hiện câu "BLS.gov cannot vouch for..." và ngày lấy số | Đã bỏ ngày 27/12/2026 vì trang không còn số lấy thẳng từ BLS ([BLS chặn VM](#bls-chặn-vm)); dùng lại nguồn `bls` thì phải hiện lại câu này kèm ngày lấy số |
 | Fed (Board) | Thuộc phạm vi công cộng trừ khi ghi khác, đề nghị ghi nguồn | Ghi nguồn "Fed (H.10)" |
 | Bộ Tài chính Mỹ | Trang chính sách không có mục bản quyền; số liệu của cơ quan liên bang | Ghi nguồn "Bộ Tài chính Mỹ" |
 
 ### Nguồn gốc số liệu Mỹ
 
-Bốn nguồn không cần khóa, bộ tách số ở `wyckoff/macro_sources.py`:
+Bốn nguồn không cần khóa, bộ tách số ở `wyckoff/macro_sources.py`; ba nguồn đầu chạy hằng ngày:
 
 | Nguồn trong `sync_macro.py` | Địa chỉ | Ghi chú |
 |---|---|---|
 | `treasury` | `home.treasury.gov`, CSV mỗi năm một file | Đầu tháng 1 file năm mới chưa có (404) thì dùng năm trước |
 | `nyfed` | `markets.newyorkfed.org`, API theo khoảng ngày | Chỉ có ngày làm việc |
 | `fed` | `federalreserve.gov/releases/h10/`, trang lịch sử từng đồng tiền | Cập nhật mỗi thứ Hai, số tới thứ Sáu tuần trước |
-| `bls` | `api.bls.gov`, API v1 | Tối đa 25 lượt mỗi ngày, 10 năm mỗi lượt. Một lần đồng bộ hằng ngày dùng 1 lượt |
+| `bls` | `api.bls.gov`, API v1 | Tối đa 25 lượt mỗi ngày, 10 năm mỗi lượt. Không chạy hằng ngày ([BLS chặn VM](#bls-chặn-vm)) |
 
 - **Không dùng gói CSV của Data Download Program** (H.15, H.10): Fed báo gỡ gói tải sẵn ngày 31/03/2027 và bỏ cả trang ngày 01/07/2027 ([thông báo](https://www.federalreserve.gov/data/data-download-fred-information.htm)). Vì vậy lợi suất lấy từ Bộ Tài chính Mỹ, lãi suất Fed lấy từ Fed New York.
 - **Đối chiếu ngày 26/12/2026** trên bản sao database, `sync_macro.py --backfill 2015 --source treasury nyfed fed bls`: 24.518 kỳ từ 2015, gồm 24.475 kỳ đã có qua FRED đều trùng số và 43 kỳ mới hơn.
@@ -104,12 +104,18 @@ Bốn nguồn không cần khóa, bộ tách số ở `wyckoff/macro_sources.py`
 
 Chưa chuyển: Brent, WTI cần khóa miễn phí của [EIA](https://www.eia.gov/opendata/register.php) (chưa rõ giá giao ngay có lấy từ bên thứ ba không, phải kiểm tra trước); PCE lõi, GDP Mỹ cần khóa miễn phí của [BEA](https://apps.bea.gov/API/signup/). Lãi suất ECB có thể thêm lại từ ECB Data Portal (cho dùng cả thương mại nếu ghi nguồn; máy phát triển đang lỗi chứng chỉ khi gọi API). Giá đồng, quặng sắt chưa có nguồn xác nhận được giấy phép.
 
+#### BLS chặn VM
+
+Ngày 27/12/2026, `api.bls.gov` trả 403 "Access Denied" cho VM Azure; cùng đoạn code chạy trên máy phát triển thì lấy được. Bốn chuỗi CPI, CPI lõi, thất nghiệp, việc làm vì vậy tạm quay về FRED (người dùng chọn cùng ngày), chấp nhận còn vướng điều khoản lưu trữ của FRED tới khi có cách khác.
+
+Bộ lấy số BLS vẫn giữ: `sync_macro.py --source bls` và `check_macro.py --source bls` chạy được trên máy không bị chặn. Hướng dứt điểm là lấy số trên máy phát triển rồi đẩy lên VM, giống [Tóm tắt viết trên máy phát triển](#tóm-tắt-viết-trên-máy-phát-triển); chưa làm.
+
 #### Dọn số cũ của FRED
 
 Làm một lần cho mỗi database sau khi cập nhật code, theo thứ tự. Bước 3 dừng, không xóa gì nếu nguồn gốc chưa có đủ lịch sử (chưa chạy bước 1). Bước 3 xóa hẳn, không lấy lại được nếu không có bản sao lưu ([backup.md](backup.md)).
 
 ```bash
-python scripts/sync_macro.py --backfill 2015 --source treasury nyfed fed bls   # 1. lấy lại lịch sử, đổi nhãn nguồn
+python scripts/sync_macro.py --backfill 2015 --source treasury nyfed fed       # 1. lấy lại lịch sử, đổi nhãn nguồn
 python scripts/sync_macro.py --purge-fred --dry-run                            # 2. đếm số còn lại lấy qua FRED
 python scripts/sync_macro.py --purge-fred                                      # 3. xóa
 ```
@@ -547,7 +553,7 @@ Danh mục và mặc định ở `DEFAULTS`, `CATALOG` trong `wyckoff/macro_view
 
 ```
 python scripts/sync_macro.py --dry-run            # lấy số, in số kỳ, không ghi
-python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Thống kê (bài mới nhất), World Bank (GDP tỷ USD), số liệu Mỹ (Bộ Tài chính, Fed, BLS, FRED) từ năm trước
+python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Thống kê (bài mới nhất), World Bank (GDP tỷ USD), số liệu Mỹ (Bộ Tài chính, Fed, FRED) từ năm trước
 python scripts/sync_macro.py --source qd          # lịch sử lãi suất điều hành từ bảng quyết định (không gọi mạng)
 python scripts/sync_macro.py --source lich        # lịch phát hành FRED của CPI, thất nghiệp Mỹ (cần khóa FRED; chạy cả hằng ngày)
 python scripts/sync_macro.py --backfill 2015      # một lần: IMF (cả tỷ giá trung tâm cuối tháng từ 2016), World Bank (GDP năm trước 2016), số liệu Mỹ từ 2015, mọi bài trên trang danh sách của Cục Thống kê

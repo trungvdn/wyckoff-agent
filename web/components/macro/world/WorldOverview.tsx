@@ -95,7 +95,7 @@ function Footer({ d }: { d: MacroOverview }) {
       </button>
       <span className="tabular-nums">Cập nhật {d.updated ? fmtDate(d.updated) : "—"}</span>
       <span className="w-full">Trang mô tả diễn biến và kênh tác động thường gặp, không phải khuyến nghị đầu tư.</span>
-      <Drawer open={open} onClose={() => setOpen(false)} title="Nguồn dữ liệu và phương pháp" subtitle="Bộ Tài chính Mỹ, Fed, BLS, FRED · chỉ số đã công bố tới hôm nay">
+      <Drawer open={open} onClose={() => setOpen(false)} title="Nguồn dữ liệu và phương pháp" subtitle="Bộ Tài chính Mỹ, Fed, FRED · chỉ số đã công bố tới hôm nay">
         <DrawerSection title="Phương pháp">
           <ul className="m-0 flex flex-col gap-1.5 pl-4">
             <li>Chuỗi ngày (lãi suất, lợi suất, tỷ giá, giá dầu) dùng quan sát từng phiên; xem theo tháng là bình quân tháng, tháng đang chạy là tạm tính.</li>

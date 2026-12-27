@@ -176,8 +176,10 @@ def test_imf_doi_ky_va_tinh_cpi_so_cung_ky():
 
 
 def test_fred_bo_ngay_khong_co_so_va_doi_ve_cuoi_ky():
+    monthly = {"PCEPILFE": "131.48", "CPIAUCSL": "337.2", "CPILFESL": "340.1", "UNRATE": "4.6", "PAYEMS": "159000"}
+
     def page(sid: str) -> bytes:
-        rows = {"PCEPILFE": [{"date": "2026-10-01", "value": "131.48"}], "A191RL1Q225SBEA": [{"date": "2026-07-01", "value": "4.3"}]}
+        rows = {**{s: [{"date": "2026-10-01", "value": v}] for s, v in monthly.items()}, "A191RL1Q225SBEA": [{"date": "2026-07-01", "value": "4.3"}]}
         return json.dumps({"observations": rows.get(sid, [{"date": "2026-11-17", "value": "84.10"},
                                                           {"date": "2026-11-18", "value": "."}])}).encode()
 
@@ -188,6 +190,8 @@ def test_fred_bo_ngay_khong_co_so_va_doi_ve_cuoi_ky():
     obs = ms.fetch_fred("K", "2026-01-01", get)
     assert {(o.series, o.period, o.value) for o in obs} == {
         ("brent", "2026-11-17", 84.10), ("wti", "2026-11-17", 84.10), ("us_core_pce_index", "2026-10-31", 131.48),
+        ("us_cpi_index", "2026-10-31", 337.2), ("us_core_cpi_index", "2026-10-31", 340.1), ("us_unrate", "2026-10-31", 4.6),
+        ("us_payrolls", "2026-10-31", 159000.0),
         ("us_gdp_qoq", "2026-09-30", 4.3)}
 
 
@@ -262,7 +266,7 @@ def test_bls_bo_so_ca_nam_va_thang_khong_cong_bo():
 def test_moi_chuoi_the_gioi_mot_nguon():
     world = {k: s.sources for k, s in SERIES.items() if s.region == "world"}
     assert world == {k: (src,) for k, (src, _) in ms.ORIGIN_IDS.items()}
-    assert set(ms.FRED_SERIES.values()) == {"brent", "wti", "us_core_pce_index", "us_gdp_qoq"}
+    assert set(ms.FRED_SERIES.values()) == {"brent", "wti", "us_core_pce_index", "us_gdp_qoq", *ms.BLS_SERIES.values()}
 
 
 def test_khong_dung_chuoi_fred_co_ban_quyen():

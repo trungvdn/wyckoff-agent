@@ -37,8 +37,9 @@ IMF cập nhật, ngày công bố ước tính. Cục Thống kê: danh sách b
 sách (báo cáo quý có khi không hiện trên trang danh sách), hằng ngày đọc 3 bài mới nhất.
 
 Số liệu Mỹ lấy từ cơ quan công bố, không cần khóa: `treasury` (Bộ Tài chính Mỹ, lợi suất), `nyfed` (Fed New York, lãi suất
-Fed), `fed` (H.10, tỷ giá và chỉ số USD), `bls` (CPI, việc làm). `fred` chỉ còn giá dầu, PCE lõi, GDP Mỹ và lịch công bố. Kỳ
-đã lưu qua FRED mà trùng số nguồn gốc thì đổi nhãn nguồn, giữ số và ngày công bố (docs/macro.md#nguồn-gốc-số-liệu-mỹ).
+Fed), `fed` (H.10, tỷ giá và chỉ số USD). `fred` còn CPI, việc làm, giá dầu, PCE lõi, GDP Mỹ và lịch công bố. Kỳ đã lưu qua
+FRED mà trùng số nguồn gốc thì đổi nhãn nguồn, giữ số và ngày công bố (docs/macro.md#nguồn-gốc-số-liệu-mỹ). `bls` (CPI, việc
+làm) không chạy hằng ngày vì BLS chặn VM Azure, chỉ chạy khi gọi `--source bls` (docs/macro.md#bls-chặn-vm).
 
 Nguồn `lich` (chạy hằng ngày) lấy lịch phát hành FRED của CPI và thất nghiệp Mỹ từ `BACK` ngày trước tới các ngày sắp
 tới chưa có số, thay lịch đã lưu từ ngày đó (FRED dời ngày thì ngày cũ bị bỏ) vào bảng `macro_calendar`. Họp FOMC và
@@ -69,7 +70,7 @@ from wyckoff.macro_remote import same_numbers  # noqa: E402
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 # IMF chạy cả hằng ngày nhưng chỉ lấp kỳ còn trống (FILL_ONLY), đứng trước nguồn Việt Nam để không tạo dòng sửa
-US = ("treasury", "nyfed", "fed", "bls", "fred")
+US = ("treasury", "nyfed", "fed", "fred")
 DAILY = ("qd", "pmi", "gdp", "wb", "imf", "sbv", "nso", *US, "lich")
 FILL_ONLY = {"imf"}
 BACKFILL = ("imf", "wb", *US, "qd", "pmi", "gdp", "sbv", "nso")   # lịch sử trước, số mới nhất của nguồn Việt Nam sau
@@ -134,7 +135,7 @@ def world_bank(start_year: int) -> list[Observation]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", nargs="+", choices=["qd", "pmi", "gdp", "sbv", "nso", "imf", "wb", *US, "lich"],
+    ap.add_argument("--source", nargs="+", choices=["qd", "pmi", "gdp", "sbv", "nso", "imf", "wb", *US, "bls", "lich"],
                     help="chỉ các nguồn này")
     ap.add_argument("--backfill", type=int, metavar="NĂM", help="dựng lịch sử từ năm này (có IMF)")
     ap.add_argument("--dry-run", action="store_true", help="lấy số và in, không ghi database")
@@ -248,7 +249,7 @@ def purge_fred(*, dry_run: bool) -> int:
         print(f"Không mở được database: {exc}", file=sys.stderr)
         return 2
     except ValueError as exc:
-        print(f"Không xóa gì, {exc}. Chạy trước: --backfill <năm đầu của lịch sử> --source treasury nyfed fed bls", file=sys.stderr)
+        print(f"Không xóa gì, {exc}. Chạy trước: --backfill <năm đầu của lịch sử> --source treasury nyfed fed", file=sys.stderr)
         return 1
     for key, n in left.items():
         print(f"  {SERIES[key].name if key in SERIES else key + ' (đã bỏ)':<32} {n:>6} dòng")
