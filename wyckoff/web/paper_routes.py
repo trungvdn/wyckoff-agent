@@ -18,7 +18,7 @@ from wyckoff.dnse_trading import to_vnd
 from wyckoff.export_csv import paper_assets_csv, paper_fills_csv, paper_orders_csv, paper_trades_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.indicators.ticks import tick_bands
-from wyckoff.paper.assets import Closes, analytics
+from wyckoff.paper.assets import Closes, analytics, nav_points
 from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, finish_row, merge_depth
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
@@ -749,10 +749,15 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         rules = mine.rules(now)
         until = datetime.fromisoformat(st.account.closed_at).astimezone(TZ).date() if st.account.closed_at else None
         states = {sym: rule_state(sym, bal, [x for x in rules if x.symbol == sym]) for sym in held}
-        return {**portfolio(summary=s, balance=bal, fills=st.fills, states=states, closes=closes, index=index_series()[1],
-                            cfg=cfg, name_of=name_of, until=until),
+        idx = index_series()[1]
+        opened = datetime.fromisoformat(st.account.created).astimezone(TZ).date()
+        navs = nav_points(opened=opened, today=min(until or date.max, now.astimezone(TZ).date()), summary=s,
+                          ledger=mine.ledger(), fills=st.fills, closes=closes, index=idx) if held else []
+        return {**portfolio(summary=s, balance=bal, fills=st.fills, states=states, closes=closes, index=idx,
+                            cfg=cfg, name_of=name_of, until=until, exchange_of=exchange_of, navs=navs),
                 "as_of": now.isoformat(timespec="seconds"), "closed": st.account.closed_at is not None,
-                "max_rules": MAX_RULES, "live_prices": engine is not None and engine.in_session(now)}
+                "max_rules": MAX_RULES, "near_pct": NEAR_RULE_PCT, "fee_pct": cfg.fee_pct, "sell_tax_pct": cfg.sell_tax_pct,
+                "live_prices": engine is not None and engine.in_session(now)}
 
     @r.get("/api/paper/orders")
     def paper_orders(status: Literal["all", "open", "done"] = "all", account: str | None = None) -> dict[str, Any]:

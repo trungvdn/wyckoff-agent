@@ -1,32 +1,43 @@
 "use client";
 
-// Đóng cửa 60 phiên của một mã với giá vốn và hai mức chốt; vạch đánh dấu phiên mua, bán. Rê chuột hoặc mũi tên trái phải để
-// đọc giá từng phiên. SVG thuần: phần chi tiết mở ra đóng vào liên tục nên không dựng thư viện biểu đồ.
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+// Biểu đồ giá của mã đang chọn ở tab Danh mục: đường đóng cửa 10, 30 hoặc 90 phiên (xanh, đỏ theo giá so với vốn), đường vốn nét đứt,
+// giá cuối ở mép phải. Rê chuột hoặc mũi tên trái phải để đọc từng phiên, kèm lệnh đã khớp. SVG thuần, không dựng thư viện biểu đồ.
+import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { cx } from "@/components/ui/Card";
-import { fmtBoardPrice, fmtDate, fmtInt } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtDateShort, fmtInt } from "@/lib/format";
 import type { PaperHolding } from "@/lib/types";
+import { PRIVATE } from "./chrome";
+import { Choices } from "./parts";
 
-const H = 160;
-const LABEL_GAP = 11;    // % chiều cao tối thiểu giữa hai nhãn mức để không đè nhau
+const SPANS = [10, 30, 90] as const;
+const H = 110;
 
-export function PriceChart({ p }: { p: PaperHolding }) {
+export function PriceChart({ p, span, onSpan }: { p: PaperHolding; span: number; onSpan: (n: number) => void }) {
   const [hover, setHover] = useState<number | null>(null);
-  const v = p.chart;
-  if (v.length < 2) return <p className="m-0 grid h-[218px] place-items-center text-sm text-muted">Chưa có đủ dữ liệu giá của {p.symbol}.</p>;
-  const levels = ([
-    ["Giá vốn", p.avg_cost, "bg-muted", "stroke-muted"], ["Chốt lỗ", p.loss?.trigger, "bg-neg", "stroke-neg"], ["Chốt lãi", p.profit?.trigger, "bg-pos", "stroke-pos"],
-  ] as const).filter((l): l is typeof l & { 1: number } => l[1] != null);
-  const closes = v.map((c) => c.close);
-  // Mức quá xa vùng giá thì không vẽ, để đường giá không bẹp thành một vạch
+  const id = useId();
+  const v = p.chart.slice(-span);
+  const at = hover == null ? null : v[Math.min(hover, v.length - 1)];
+  const trades = at ? p.marks.filter((m) => m.date === at.date).map((m) => ` · ${m.side === "buy" ? "Mua" : "Bán"} ${fmtInt(m.quantity)} cp`).join("") : "";
+  const head = (
+    <div className="flex items-center justify-between gap-2">
+      <p aria-live="polite" className="m-0 min-w-0 truncate text-xs text-muted tabular-nums">
+        {at ? <><b className="font-semibold text-fg">{fmtBoardPrice(at.close)}</b> · {fmtDate(at.date)}<span className={PRIVATE}>{trades}</span></>
+          : <><span aria-hidden="true" className="mr-1.5 inline-block w-3.5 border-t border-dashed border-muted align-middle" />Vốn {fmtBoardPrice(p.avg_cost)}</>}
+      </p>
+      <Choices label="Số phiên trên biểu đồ" options={SPANS} value={span} text={(n) => `${n} phiên`} onPick={(n) => { setHover(null); onSpan(n); }} />
+    </div>
+  );
+  if (v.length < 2) return <>{head}<p className="m-0 my-2 grid h-[150px] place-items-center text-center text-sm text-muted wide:h-[137px]">Chưa có đủ dữ liệu giá của {p.symbol}.</p></>;
+  const closes = v.map((c) => c.close), last = closes[closes.length - 1];
   const min = Math.min(...closes), max = Math.max(...closes);
-  const near = levels.filter((l) => l[1] > min * 0.7 && l[1] < max * 1.4);
-  const lo = Math.min(min, ...near.map((l) => l[1])) * 0.99, hi = Math.max(max, ...near.map((l) => l[1])) * 1.01;
-  const y = (price: number) => 4 + (1 - (price - lo) / (hi - lo)) * (H - 8);
+  // Giá vốn quá xa vùng giá thì không vẽ, để đường giá không bẹp thành một vạch
+  const cost = p.avg_cost != null && p.avg_cost > min * 0.6 && p.avg_cost < max * 1.6 ? p.avg_cost : null;
+  const lo = Math.min(min, cost ?? min), hi = Math.max(max, cost ?? max);
+  const y = (price: number) => (hi === lo ? H / 2 : 5 + (1 - (price - lo) / (hi - lo)) * (H - 10));
   const x = (i: number) => (i / (v.length - 1)) * 100;
-  const tags = near.map((l) => ({ l, top: (y(l[1]) / H) * 100 })).sort((a, b) => a.top - b.top);
-  tags.forEach((t, i) => { if (i) t.top = Math.max(t.top, tags[i - 1].top + LABEL_GAP); });
-  const over = tags.length ? Math.max(0, tags[tags.length - 1].top - 97) : 0;
+  const line = closes.map((c, i) => `${i ? "L" : "M"}${x(i).toFixed(2)} ${y(c).toFixed(1)}`).join("");
+  const top = (price: number) => `${(y(price) / H) * 100}%`;
+  const i = hover == null ? null : Math.min(hover, v.length - 1);
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     setHover(Math.min(v.length - 1, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * (v.length - 1)))));
@@ -37,42 +48,30 @@ export function PriceChart({ p }: { p: PaperHolding }) {
     e.preventDefault();
     setHover((h) => Math.min(v.length - 1, Math.max(0, (h ?? v.length - 1) + d)));
   };
-  const i = hover ?? v.length - 1;
-  const marks = p.marks.map((m) => ({ ...m, i: v.findIndex((c) => c.date === m.date) })).filter((m) => m.i >= 0);
-  const here = marks.filter((m) => m.i === i);
   return (
-    <figure className="m-0 flex min-w-0 flex-col gap-2">
-      <div className="flex gap-3">
-        <div tabIndex={0} role="img" aria-label={`Giá đóng cửa ${v.length} phiên của ${p.symbol}, từ ${fmtBoardPrice(closes[0])} tới ${fmtBoardPrice(closes[closes.length - 1])}`}
-          onPointerMove={move} onPointerLeave={() => setHover(null)} onKeyDown={key} onBlur={() => setHover(null)}
-          className="relative h-[180px] min-w-0 flex-1 touch-pan-y rounded focus-visible:outline-2 focus-visible:outline-pos">
-          <svg aria-hidden="true" viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
-            {near.map((l) => <line key={l[0]} x1="0" x2="100" y1={y(l[1])} y2={y(l[1])} strokeDasharray="4 4" vectorEffect="non-scaling-stroke" className={l[3]} />)}
-            <polyline fill="none" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className="stroke-fg"
-              points={closes.map((c, k) => `${x(k)},${y(c)}`).join(" ")} />
-            {hover != null && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} vectorEffect="non-scaling-stroke" className="stroke-faint" />}
-          </svg>
-          {marks.map((m) => (
-            <span key={`${m.date}${m.side}`} aria-hidden="true" className={cx("absolute -translate-x-1/2 text-xs leading-none", m.side === "buy" ? "text-pos" : "-translate-y-full text-neg")}
-              style={{ left: `${x(m.i)}%`, top: `calc(${(y(closes[m.i]) / H) * 100}% + ${m.side === "buy" ? 6 : -6}px)` }}>{m.side === "buy" ? "▲" : "▼"}</span>
-          ))}
-          {hover != null && <span aria-hidden="true" className="absolute size-2.5 -translate-1/2 rounded-full border-2 border-sunken bg-fg" style={{ left: `${x(hover)}%`, top: `${(y(closes[hover]) / H) * 100}%` }} />}
+    <>
+      {head}
+      <figure className={cx("m-0 my-2 flex gap-2", p.avg_cost != null && last < p.avg_cost ? "text-neg" : "text-pos")}>
+        <div className="min-w-0 flex-1">
+          <div tabIndex={0} role="img" aria-label={`Giá đóng cửa ${v.length} phiên của ${p.symbol}, từ ${fmtBoardPrice(closes[0])} tới ${fmtBoardPrice(last)}, giá vốn ${fmtBoardPrice(p.avg_cost)}`}
+            onPointerMove={move} onPointerLeave={() => setHover(null)} onKeyDown={key} onBlur={() => setHover(null)}
+            className="relative h-[130px] touch-pan-y rounded focus-visible:outline-2 focus-visible:outline-pos wide:h-[116px]">
+            <svg aria-hidden="true" viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full">
+              <defs><linearGradient id={id} x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".22" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
+              {[0.08, 0.36, 0.64, 0.92].map((k) => <line key={k} x1="0" x2="100" y1={H * k} y2={H * k} strokeDasharray="3 4" vectorEffect="non-scaling-stroke" className="stroke-line" />)}
+              {cost != null && <line x1="0" x2="100" y1={y(cost)} y2={y(cost)} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" className="stroke-muted" />}
+              <path d={`${line}V${H}H0Z`} fill={`url(#${id})`} />
+              <path d={line} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              {i != null && <line x1={x(i)} x2={x(i)} y1="0" y2={H} vectorEffect="non-scaling-stroke" className="stroke-faint" />}
+            </svg>
+            <span aria-hidden="true" className="absolute size-2 -translate-1/2 rounded-full bg-current" style={{ left: `${x(i ?? v.length - 1)}%`, top: top(closes[i ?? v.length - 1]) }} />
+          </div>
+          <div aria-hidden="true" className="mt-1 flex justify-between text-[11px] text-muted tabular-nums"><span>{fmtDateShort(v[0].date)}</span><span>{fmtDateShort(v[v.length - 1].date)}</span></div>
         </div>
-        <div aria-hidden="true" className="relative w-[104px] flex-none text-xs max-sm:hidden">
-          {tags.map(({ l, top }) => (
-            <span key={l[0]} className="absolute left-0 flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap text-fg-2" style={{ top: `${top - over}%` }}>
-              <span aria-hidden="true" className={cx("size-2 rounded-[2px]", l[2])} />{l[0]} <span className="font-mono tabular-nums">{fmtBoardPrice(l[1])}</span>
-            </span>
-          ))}
+        <div aria-hidden="true" className="relative h-[130px] w-10 flex-none text-xs font-semibold tabular-nums wide:h-[116px]">
+          <span className="absolute left-0 -translate-y-1/2" style={{ top: top(last) }}>{fmtBoardPrice(last)}</span>
         </div>
-      </div>
-      <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-2 sm:sr-only">
-        {near.map((l) => <span key={l[0]} className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={cx("size-2 rounded-[2px]", l[2])} />{l[0]} <span className="font-mono tabular-nums">{fmtBoardPrice(l[1])}</span></span>)}
-      </p>
-      <figcaption aria-live="polite" className="min-h-5 text-xs text-muted tabular-nums">
-        {fmtDate(v[i].date)}: đóng cửa {fmtBoardPrice(v[i].close)}
-        {here.map((m) => ` · ${m.side === "buy" ? "Mua" : "Bán"} ${fmtInt(m.quantity)} cp giá ${fmtBoardPrice(m.price)}`)}
-      </figcaption>
-    </figure>
+      </figure>
+    </>
   );
 }

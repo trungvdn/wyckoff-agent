@@ -44,6 +44,9 @@ def test_lenh_lam_tron_lo_100_va_tinh_phi_thue():
     assert (c["side"], c["quantity"], c["value"], c["cost"]) == ("buy", 500, 5_000_000, 7_500)
     assert p["cash_after"] == 50_000_000 + 14_000_000 - 35_000 - 5_000_000 - 7_500
     assert (p["orders"], p["ok"], p["wait_sell"]) == (2, True, False)
+    # các dòng của khung Kiểm tra phương án cộng lại đúng bằng tiền còn lại
+    assert p["cash_now"] + p["waiting_sell_vnd"] + p["sell_vnd"] - p["buy_vnd"] - p["cost_vnd"] - p["repay_vnd"] == p["cash_after"]
+    assert p["over"] is False and plan(b, {"AAA": 90.0, "BBB": 15.5}, [], CFG)["over"] is True
     assert a["after_pct"] == round(26_000_000 / (100_000_000 - 42_500) * 100, 2)
 
 
@@ -121,6 +124,7 @@ def test_kich_ban_theo_do_nhay_va_khong_lo_qua_gia_tri():
     step = {x["shock"]: x for x in s["steps"]}
     assert len(s["steps"]) == len(SHOCKS) and step[0]["total"] == 0
     assert step[-10]["values"] == [-4_000_000, 1_000_000] and step[-10]["total"] == -3_000_000
+    assert step[-10]["nav"] == b["total"] - 3_000_000
     assert s["missing"] == ["NEW"] and [x["symbol"] for x in s["symbols"]] == ["AAA", "BBB"]
     assert s["correlation"]["top"] == {"a": "AAA", "b": "BBB", "value": -1.0}
     steep = scenario(book([pos("AAA", 1_000, 20.0)], 0), lambda _: path(6), path(1))

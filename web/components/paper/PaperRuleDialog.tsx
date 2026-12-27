@@ -9,14 +9,14 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { RuleDialog, type RuleDraft, type RulePreview } from "@/components/portfolio/RuleDialog";
 import type { RuleOptions } from "@/lib/api";
-import { addPaperRule, getPaperRules, previewPaperRule, updatePaperRule } from "@/lib/api";
+import { addPaperRule, deletePaperRule, getPaperRules, previewPaperRule, updatePaperRule } from "@/lib/api";
 import { fmtBoardPrice } from "@/lib/format";
 import type { RuleCatalogGroup, RuleItem } from "@/lib/types";
 import { usePaperAccount } from "./PaperAccount";
 
 let catalogCache: RuleCatalogGroup[] | null = null;
 
-export function PaperRuleDialog({ symbol, rule = null, catalog: given, quantity = null, onClose, onSaved }: {
+export function PaperRuleDialog({ symbol, rule = null, catalog: given, quantity = null, removable = false, onClose, onSaved }: {
   symbol: string;
   /** Có: sửa quy tắc này (điền sẵn thông số, mã không đổi); không có: thêm quy tắc mới */
   rule?: RuleDraft | null;
@@ -24,6 +24,8 @@ export function PaperRuleDialog({ symbol, rule = null, catalog: given, quantity 
   catalog?: RuleCatalogGroup[];
   /** Khối lượng đang giữ (tab Quy tắc bán): hộp mô phỏng tính Lãi/Lỗ dự kiến ở mức kích hoạt */
   quantity?: number | null;
+  /** Hộp sửa có nút Xóa quy tắc kèm bước xác nhận (tab Danh mục); tab Quy tắc bán xóa bằng hộp riêng */
+  removable?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -77,6 +79,7 @@ export function PaperRuleDialog({ symbol, rule = null, catalog: given, quantity 
         save={(s, kind, value, side, options) => (rule
           ? updatePaperRule(rule.id, s, kind, value, side, options, account)
           : addPaperRule(s, kind, value, side, options, account))}
+        remove={removable ? (id) => deletePaperRule(id, account) : undefined}
         preview={preview}
         price={fmtBoardPrice}
       />

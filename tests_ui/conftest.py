@@ -282,6 +282,16 @@ def _new_context(browser: Browser, web_url: str, api_url: str, **kw) -> BrowserC
     return ctx
 
 
+def _close(ctx: BrowserContext) -> None:
+    """Gỡ mọi route rồi mới đóng. Trang tự tải lại số liệu nên test có thể kết thúc giữa lúc handler đang `route.fetch()`; đóng
+    ngay thì phản hồi bị hủy và lỗi "Response has been disposed" rơi vào test kế tiếp. Gỡ ở context trước, không thì request
+    đang dở ở `page.route` rơi tiếp xuống route chuyển cổng. Không dùng `behavior="wait"`: có test cố ý để route treo."""
+    ctx.unroute_all(behavior="ignoreErrors")
+    for pg in ctx.pages:
+        pg.unroute_all(behavior="ignoreErrors")
+    ctx.close()
+
+
 def _login(browser: Browser, web_url: str, api_url: str, account: dict[str, str]) -> dict:
     ctx = _new_context(browser, web_url, api_url)
     page = ctx.new_page()
@@ -329,7 +339,7 @@ def admin_page(browser: Browser, web_url: str, api_url: str, admin_state: dict, 
     ctx = _new_context(browser, web_url, api_url, storage_state=admin_state)
     pg = ctx.new_page()
     yield pg
-    ctx.close()
+    _close(ctx)
 
 
 @pytest.fixture
@@ -346,7 +356,7 @@ def page(browser: Browser, web_url: str, api_url: str, paid_state: dict, reset_d
     ctx = _new_context(browser, web_url, api_url, storage_state=paid_state)
     pg = ctx.new_page()
     yield pg
-    ctx.close()
+    _close(ctx)
 
 
 @pytest.fixture
@@ -355,7 +365,7 @@ def free_page(browser: Browser, web_url: str, api_url: str, free_state: dict) ->
     ctx = _new_context(browser, web_url, api_url, storage_state=free_state)
     pg = ctx.new_page()
     yield pg
-    ctx.close()
+    _close(ctx)
 
 
 @pytest.fixture
@@ -364,7 +374,7 @@ def anon_page(browser: Browser, web_url: str, api_url: str) -> Iterator[Page]:
     ctx = _new_context(browser, web_url, api_url)
     pg = ctx.new_page()
     yield pg
-    ctx.close()
+    _close(ctx)
 
 
 @pytest.fixture

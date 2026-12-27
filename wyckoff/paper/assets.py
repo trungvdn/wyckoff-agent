@@ -267,14 +267,10 @@ def attribution(s: dict[str, Any], fills: list[FillRow], ledger: list[dict[str, 
             "by_symbol": [r for r in by_symbol if r["total"] or r["held"]]}
 
 
-def analytics(*, period: str, capital: int, opened: date, today: date, summary: dict[str, Any],
-              ledger: list[dict[str, Any]], fills: list[FillRow], closes: Callable[[str], Closes],
-              index: Closes, index_symbol: str | None, now: datetime | None = None,
-              name_of: Callable[[str], str | None] = lambda _: None) -> dict[str, Any]:
-    """Toàn bộ số liệu tab Tài sản. `index`: đóng cửa VN-Index (rỗng thì không có đường so sánh). `now`: mốc để biết
-    khoản nào chưa về tài khoản."""
-    index = sorted(index)
-    index_days = {d for d, _ in index}
+def nav_points(*, opened: date, today: date, summary: dict[str, Any], ledger: list[dict[str, Any]], fills: list[FillRow],
+               closes: Callable[[str], Closes], index: Closes) -> list[Point]:
+    """NAV cuối từng phiên từ lúc mở tài khoản tới `today`. Điểm cuối thay bằng tổng tài sản của Tổng quan (giá trực tiếp
+    hoặc giá phiên mới nhất) để các tab cùng số."""
     cal: set[date] = {d for d, _ in index}
     if not cal:    # không có lịch chỉ số: dùng ngày có giá của các mã đã giao dịch
         for sym in {f.symbol for f in fills}:
@@ -283,9 +279,7 @@ def analytics(*, period: str, capital: int, opened: date, today: date, summary: 
             except Exception:  # noqa: BLE001
                 pass
     cal |= {date.fromisoformat(f.session_date) for f in fills}
-    sessions = sorted(d for d in cal if opened <= d <= today)
-    points = nav_series(ledger, fills, sessions, closes)
-    # Điểm cuối = tổng tài sản của Tổng quan (giá trực tiếp hoặc giá phiên mới nhất)
+    points = nav_series(ledger, fills, sorted(d for d in cal if opened <= d <= today), closes)
     nav_now = int(summary["total"])
     last = date.fromisoformat(summary["day_session"]) if summary.get("day_session") else None
     if points and (last is None or last <= points[-1].day):
@@ -293,6 +287,19 @@ def analytics(*, period: str, capital: int, opened: date, today: date, summary: 
             points[-1] = Point(points[-1].day, nav_now)
     elif last is not None and last >= opened:
         points.append(Point(last, nav_now))
+    return points
+
+
+def analytics(*, period: str, capital: int, opened: date, today: date, summary: dict[str, Any],
+              ledger: list[dict[str, Any]], fills: list[FillRow], closes: Callable[[str], Closes],
+              index: Closes, index_symbol: str | None, now: datetime | None = None,
+              name_of: Callable[[str], str | None] = lambda _: None) -> dict[str, Any]:
+    """Toàn bộ số liệu tab Tài sản. `index`: đóng cửa VN-Index (rỗng thì không có đường so sánh). `now`: mốc để biết
+    khoản nào chưa về tài khoản."""
+    index = sorted(index)
+    index_days = {d for d, _ in index}
+    points = nav_points(opened=opened, today=today, summary=summary, ledger=ledger, fills=fills, closes=closes, index=index)
+    nav_now = int(summary["total"])
     end = points[-1].day if points else today
     series = window(points, period_start(period, end, opened), capital, opened)
     base = series[0]

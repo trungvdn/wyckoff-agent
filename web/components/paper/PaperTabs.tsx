@@ -10,6 +10,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PAPER_PORTFOLIO_HREF } from "@/lib/market";
 import { PaperHeaderControls, usePaperTrial } from "./PaperHeader";
+import { PortfolioAsOf, PortfolioTools } from "./portfolio/HeaderTools";
 
 // Thanh thông báo đã ẩn: nhớ trong localStorage; nếu trình duyệt chặn lưu trữ thì nhớ trong bộ nhớ tới khi tải lại trang
 const noteListeners = new Set<() => void>();
@@ -63,8 +64,14 @@ export function PaperTabs() {
       {/* Tên tab bên trái, ô Tài khoản bên phải cùng hàng; chiều cao cố định nên ô tài khoản tải xong không đẩy trang.
           Màn hẹp thì nhãn trạng thái giải xuống dòng dưới, ô tài khoản vẫn cùng hàng tên tab */}
       <div className="flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:min-h-[42px]">
-        <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
-        <PaperHeaderControls />
+        <div className="flex min-w-0 items-center gap-5">
+          <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
+          {pathname === PAPER_PORTFOLIO_HREF && <PortfolioAsOf />}
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:contents">
+          {pathname === PAPER_PORTFOLIO_HREF && <PortfolioTools />}
+          <PaperHeaderControls />
+        </div>
       </div>
     </div>
   );

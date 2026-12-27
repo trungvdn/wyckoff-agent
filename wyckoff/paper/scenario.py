@@ -51,6 +51,7 @@ def scenario(summary: dict[str, Any], closes: Callable[[str], Closes], index: Cl
     for k in SHOCKS:
         values = [max(-p["market_value"], round(p["market_value"] * betas[p["symbol"]] * k / 100)) for p in use]
         steps.append({"shock": k, "values": values, "total": sum(values), "total_pct": ratio_pct(sum(values), summary["total"]),
+                      "nav": summary["total"] + sum(values),
                       "index_level": round(last * (1 + k / 100), 2) if last else None})
     names = [p["symbol"] for p in held[:CORR_SYMBOLS]]
     matrix: list[list[float | None]] = [[None] * len(names) for _ in names]

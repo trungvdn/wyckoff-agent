@@ -1,18 +1,20 @@
 "use client";
 
 // Phần Thử kịch bản của tab Danh mục (#85, docs/paper-trading.md#thử-kịch-bản): VN-Index đổi một mức thì danh mục ước tính đổi ra sao, và
-// các mã có đi cùng nhau không. Server tính sẵn mọi nấc (wyckoff/paper/scenario.py) nên kéo thanh không gọi lại.
-import { useEffect, useState } from "react";
-import { Card, cx } from "@/components/ui/Card";
+// các mã có biến động cùng nhau không. Server tính sẵn mọi nấc (wyckoff/paper/scenario.py) nên kéo thanh không gọi lại.
+import { Fragment, useEffect, useState, type CSSProperties } from "react";
+import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getPaperScenario } from "@/lib/api";
-import { fmtDec1, fmtDec2, fmtGrowth, fmtInt, fmtMoney, fmtPct2, fmtPrice } from "@/lib/format";
+import { fmtDec2, fmtGrowth, fmtInt, fmtMoney, fmtPct2 } from "@/lib/format";
 import type { PaperScenario } from "@/lib/types";
-import { Title } from "../assets/parts";
 import { pnlTone } from "../labels";
 import { LoadError } from "../LoadError";
+import { PRIVATE } from "./chrome";
+import { BOX, Choices, Heading, PAD, Panel, SPLIT } from "./parts";
 
-const START = -10;
+const START = -5;
+const QUICK = [-10, -5, 0, 5, 10] as const;
 
 export function ScenarioCard({ account, visit }: { account: string | null; visit: number }) {
   const [d, setD] = useState<PaperScenario | null>(null);
@@ -27,109 +29,118 @@ export function ScenarioCard({ account, visit }: { account: string | null; visit
   const failed = error && <LoadError message={d ? "Chưa cập nhật được. Bên dưới là số của lần tính trước." : "Không tính được kịch bản."} onRetry={() => { setError(false); setRetry((n) => n + 1); }} />;
   if (!d) {
     return failed || (
-      <div aria-busy="true" className="grid gap-4 sm:gap-5 wide:grid-cols-2">
-        {[0, 1].map((i) => <Card key={i} className="min-h-[440px]"><Skeleton className="h-6 w-52" /><Skeleton className="h-10 w-full" /><Skeleton className="h-64 w-full" /></Card>)}
+      <div aria-busy="true" className={SPLIT}>
+        {[0, 1].map((i) => <Panel key={i} className={cx(PAD, "flex min-h-[440px] flex-col gap-4")}><Skeleton className="h-6 w-52 max-w-full" /><Skeleton className="h-24 w-full" /><Skeleton className="h-60 w-full" /></Panel>)}
       </div>
     );
   }
-  return (
-    <>
-      {failed}
-      <div className="grid gap-4 sm:gap-5 wide:grid-cols-2">
-        <Shock d={d} shock={shock} onShock={setShock} />
-        <Together d={d} />
-      </div>
-    </>
-  );
+  return <>{failed}<div className={SPLIT}><Shock d={d} shock={shock} onShock={setShock} /><Together d={d} /></div></>;
 }
 
 function Shock({ d, shock, onShock }: { d: PaperScenario; shock: number; onShock: (n: number) => void }) {
   const step = d.steps.find((s) => s.shock === shock);
-  const ends = [d.steps[0], d.steps[d.steps.length - 1]].flatMap((s) => s?.values.map(Math.abs) ?? []);
-  const max = Math.max(1, ...ends);      // thang cố định theo nấc lớn nhất: thanh dài ra đúng theo mức kéo
+  const ok = step && d.symbols.length > 0;
+  const lo = d.steps[0]?.shock ?? 0, hi = d.steps[d.steps.length - 1]?.shock ?? 0;
+  const max = Math.max(1, ...(step?.values ?? []).map(Math.abs));
   return (
-    <Card labelledBy="paper-shock-h" className="gap-3">
-      <Title id="paper-shock-h" help="Độ nhạy là mức mã thường thay đổi khi VN-Index thay đổi 1%, tính từ 120 phiên gần nhất. Kết quả là phép nhân theo quá khứ, không phải dự báo.">Nếu VN-Index thay đổi</Title>
-      {!step || d.symbols.length === 0 ? <p className="m-0 text-sm text-muted">Các mã bạn giữ chưa đủ 60 phiên giá để tính độ nhạy với VN-Index.</p> : (
+    <Panel aria-labelledby="paper-shock-h" className={PAD}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <Heading id="paper-shock-h">Nếu VN-Index thay đổi</Heading>
+        {ok && <Choices label="Mức thay đổi nhanh" options={QUICK} value={shock} text={fmtGrowth} onPick={onShock} />}
+      </div>
+      {!ok ? <p className="m-0 mt-3 text-sm text-muted">Các mã bạn giữ chưa đủ 60 phiên giá để tính độ nhạy với VN-Index.</p> : (
         <>
-          <div className="flex items-center gap-4">
-            <div className="min-w-0 flex-1">
-              <input type="range" min={d.steps[0].shock} max={d.steps[d.steps.length - 1].shock} step={1} value={shock} onChange={(e) => onShock(Number(e.target.value))}
-                aria-label="VN-Index thay đổi" aria-valuetext={`${fmtGrowth(shock)}, danh mục ${fmtMoney(step.total, true)}`} className="weight-range" style={{ "--fill": "0%" } as React.CSSProperties} />
-              <div aria-hidden="true" className="flex justify-between text-xs text-muted tabular-nums">
-                <span>{fmtGrowth(d.steps[0].shock)}</span><span>0%</span><span>{fmtGrowth(d.steps[d.steps.length - 1].shock)}</span>
-              </div>
+          <div className={cx(BOX, "my-3.5")}>
+            <div className="flex items-center justify-between gap-3"><span className="text-[13px] text-muted">Biến động giả định</span><output className={cx("font-bold tabular-nums", pnlTone(shock))}>{fmtGrowth(shock)}</output></div>
+            <input type="range" min={lo} max={hi} step={1} value={shock} onChange={(e) => onShock(Number(e.target.value))} aria-label="Mức thay đổi VN-Index"
+              aria-valuetext={fmtGrowth(shock)} className="weight-range mt-1.5" style={{ "--fill": `${((shock - lo) / (hi - lo || 1)) * 100}%` } as CSSProperties} />
+            <div aria-hidden="true" className="flex justify-between text-xs text-muted tabular-nums"><span>{fmtGrowth(lo)}</span><span>0%</span><span>{fmtGrowth(hi)}</span></div>
+          </div>
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <div>
+              <p className="m-0 text-[13px] text-muted">Thay đổi tài sản</p>
+              <p className={cx("m-0 text-[25px] leading-snug font-bold tracking-tight whitespace-nowrap tabular-nums", pnlTone(step.total), PRIVATE)}>{fmtMoney(step.total, true)} <span className="text-[13px] font-medium tracking-normal">{fmtPct2(step.total_pct)}</span></p>
             </div>
-            <output className={cx("w-[72px] flex-none text-right font-mono text-[22px] font-semibold tabular-nums", pnlTone(shock))}>{fmtGrowth(shock)}</output>
+            <div>
+              <p className="m-0 text-[13px] text-muted">Tài sản giả định</p>
+              <p className={cx("m-0 text-[17px] leading-relaxed font-semibold whitespace-nowrap text-fg tabular-nums", PRIVATE)}>{fmtMoney(step.nav)}</p>
+            </div>
           </div>
-          <div>
-            <p className="m-0 text-sm text-muted">Danh mục ước tính thay đổi</p>
-            <p className={cx("m-0 text-[28px] leading-tight font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-[34px]", pnlTone(step.total))}>{fmtMoney(step.total, true)}</p>
-            <p className="m-0 text-sm text-muted tabular-nums max-sm:min-h-10">{fmtPct2(step.total_pct)} tài sản ròng{step.index_level != null && `, VN-Index về khoảng ${fmtPrice(step.index_level)}`}</p>
-          </div>
-          <table aria-labelledby="paper-shock-h" className="w-full border-collapse text-sm">
-            <thead><tr className="text-xs text-muted"><th className="pb-1.5 text-left font-normal">Mã</th><th className="pb-1.5 text-right font-normal">Độ nhạy</th><th aria-hidden="true" /><th className="pb-1.5 text-right font-normal">Ảnh hưởng</th></tr></thead>
+          <table aria-labelledby="paper-shock-h" className="mt-3 w-full border-collapse text-[13px] sm:text-sm">
+            <thead><tr className="text-xs text-muted"><th scope="col" className="pb-1 text-left font-normal">Mã</th><th scope="col" className="pb-1 text-left font-normal">Beta</th><td aria-hidden="true" /><th scope="col" className="pb-1 text-right font-normal">Ảnh hưởng</th></tr></thead>
             <tbody>
               {d.symbols.map((s, i) => {
                 const v = step.values[i];
                 return (
-                  <tr key={s.symbol} className="border-t border-line">
-                    <th scope="row" className="h-10 w-11 text-left sm:w-14 font-semibold text-fg">{s.symbol}</th>
-                    <td className="w-12 text-right sm:w-16 font-mono text-muted tabular-nums">{fmtDec2(s.beta)}</td>
-                    <td aria-hidden="true" className="px-2 sm:px-4">
-                      <span className="relative block h-3">
-                        <span className="absolute inset-y-[-4px] left-1/2 w-px bg-line-strong" />
-                        <span className={cx("absolute inset-y-0", v < 0 ? "right-1/2 rounded-l-[3px] bg-neg" : "left-1/2 rounded-r-[3px] bg-pos")} style={{ width: `${(Math.abs(v) / max) * 50}%` }} />
+                  <tr key={s.symbol}>
+                    <th scope="row" className="h-10 w-11 text-left font-semibold text-fg sm:w-16">{s.symbol}</th>
+                    <td className="w-10 text-muted tabular-nums sm:w-14">{fmtDec2(s.beta)}</td>
+                    <td aria-hidden="true" className="px-1 sm:px-3">
+                      <span className={cx("relative block h-2.5", PRIVATE)}>
+                        <span className="absolute -inset-y-2 left-1/2 w-px bg-line-strong" />
+                        <span className={cx("absolute inset-y-0 rounded-[3px]", v < 0 ? "right-1/2 bg-neg" : "left-1/2 bg-pos")} style={{ width: `${(Math.abs(v) / max) * 48}%` }} />
                       </span>
                     </td>
-                    <td className={cx("w-[104px] text-right font-mono whitespace-nowrap max-sm:text-[13px] tabular-nums sm:w-[128px]", pnlTone(v))}>{fmtMoney(v, true)}</td>
+                    <td className={cx("w-[100px] text-right font-semibold whitespace-nowrap tabular-nums sm:w-[132px]", pnlTone(v))}><span className={cx("inline-block", PRIVATE)}>{fmtMoney(v, true)}</span></td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          {d.missing.length > 0 && <p className="m-0 text-xs text-muted">Chưa tính {d.missing.join(", ")} vì chưa đủ 60 phiên giá.</p>}
-          <p className="m-0 text-xs text-muted">Phép nhân theo 120 phiên gần nhất, không phải dự báo.</p>
+          {d.missing.length > 0 && <p className="m-0 mt-3 text-xs text-muted">Chưa tính {d.missing.join(", ")} vì chưa đủ 60 phiên giá.</p>}
+          <p className="m-0 mt-4 text-xs text-muted">Ảnh hưởng = giá trị vị thế × độ nhạy (Beta) × mức đổi của chỉ số. Tiền mặt giữ nguyên. Đây là mô phỏng, không phải dự báo.</p>
         </>
       )}
-    </Card>
+    </Panel>
   );
 }
 
+/** Câu đọc hệ số tương quan của một cặp mã. */
+const meaning = (c: number) => (Math.abs(c) < 0.1 ? "Hệ số gần 0 cho thấy hai mã hầu như không biến động theo nhau trong giai đoạn này."
+  : `Hệ số ${c > 0 ? "dương" : "âm"} cho thấy hai mã có xu hướng biến động ${c > 0 ? "cùng" : "ngược"} chiều trong giai đoạn này.`);
+
 function Together({ d }: { d: PaperScenario }) {
   const { symbols, matrix, top } = d.correlation;
+  const [picked, setPicked] = useState<{ a: string; b: string } | null>(null);
+  const read = (p: { a: string; b: string } | null) => (p ? matrix[symbols.indexOf(p.a)]?.[symbols.indexOf(p.b)] ?? null : null);
+  const pair = read(picked) != null ? picked : top;      // bán hết một mã của cặp đang xem thì về cặp cao nhất
+  const value = read(pair);
+  const negative = matrix.some((r) => r.some((c) => c != null && c < 0));
   return (
-    <Card labelledBy="paper-together-h" className="gap-3">
-      <Title id="paper-together-h" help="Tương quan thay đổi giá từng phiên trong 120 phiên gần nhất.">Các mã có đi cùng nhau không</Title>
-      {!top ? <p className="m-0 text-sm text-muted">{d.held < 2 ? "Cần giữ từ hai mã trở lên để so sánh." : "Các mã chưa đủ 60 phiên giá chung để so sánh."}</p> : (
+    <Panel aria-labelledby="paper-together-h" className={PAD}>
+      <Heading id="paper-together-h">Các mã biến động cùng nhau?</Heading>
+      {!top || !pair || value == null ? <p className="m-0 mt-3 text-sm text-muted">{d.held < 2 ? "Cần giữ từ hai mã trở lên để so sánh." : "Các mã chưa đủ 60 phiên giá chung để so sánh."}</p> : (
         <>
-          <p className="m-0 text-sm text-muted">1,00 là luôn cùng chiều, 0 là không liên quan, số âm là ngược chiều.</p>
-          <table aria-labelledby="paper-together-h" className="w-full table-fixed border-separate border-spacing-0.5 text-center font-mono text-[11px] tabular-nums sm:text-[13px]">
-            <thead><tr><td />{symbols.map((s) => <th key={s} scope="col" className="h-7 font-semibold text-muted">{s}</th>)}</tr></thead>
-            <tbody>
-              {symbols.map((s, i) => (
-                <tr key={s}>
-                  <th scope="row" className="text-left font-semibold text-muted">{s}</th>
-                  {symbols.map((t, j) => {
-                    const c = matrix[i][j];
-                    return (
-                      <td key={t} title={i === j ? undefined : `${s} và ${t}: ${fmtDec2(c)}`} className={cx("h-9 rounded-[3px] sm:h-11", c == null ? "text-faint" : "text-fg")}
-                        style={c == null ? undefined : { background: `color-mix(in srgb, var(${c < 0 ? "--color-alloc-2" : "--color-alloc-1"}) ${Math.round(Math.abs(c) * 50 + 4)}%, transparent)` }}>
-                        {i === j ? <><span aria-hidden="true">·</span><span className="sr-only">cùng mã</span></> : fmtDec2(c)}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="m-0 text-sm text-fg">{top.value > 0 ? <>{top.a} và {top.b} đi cùng nhau nhiều nhất (<span className="tabular-nums">{fmtDec2(top.value)}</span>).</> : "Không có cặp mã nào cùng chiều trong 120 phiên gần nhất."}</p>
-          {d.held > symbols.length && <p className="m-0 text-xs text-muted">Bảng gồm {fmtInt(symbols.length)} mã có giá trị lớn nhất.</p>}
+          <p className="m-0 mt-1 text-[13px] text-muted">Tương quan lợi suất · 120 phiên gần nhất</p>
+          <div role="group" aria-label="Hệ số tương quan từng cặp mã" className="my-4 grid gap-1 text-[11px] tabular-nums sm:text-xs" style={{ gridTemplateColumns: `repeat(${symbols.length + 1}, minmax(0, 1fr))` }}>
+            <span />
+            {symbols.map((s) => <b key={s} aria-hidden="true" className="grid min-h-8 place-items-center font-semibold text-fg">{s}</b>)}
+            {symbols.map((s, i) => (
+              <Fragment key={s}>
+                <b aria-hidden="true" className="grid min-h-10 place-items-center font-semibold text-fg">{s}</b>
+                {symbols.map((t, j) => {
+                  const c = matrix[i][j];
+                  if (c == null) return <span key={t} aria-hidden="true" title={i === j ? undefined : `${s} và ${t}: chưa đủ dữ liệu`} className="grid min-h-10 place-items-center text-muted">—</span>;
+                  const on = (pair.a === s && pair.b === t) || (pair.a === t && pair.b === s);
+                  return (
+                    <button key={t} type="button" aria-pressed={on} aria-label={`${s} và ${t}: ${fmtDec2(c)}`} onClick={() => setPicked({ a: s, b: t })}
+                      className={cx("grid min-h-10 cursor-pointer place-items-center rounded-md text-fg hover:outline hover:outline-pos focus-visible:outline-2 focus-visible:outline-pos", on && "outline outline-fg")}
+                      style={{ background: tint(c) }}>{fmtDec2(c)}</button>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </div>
+          <div className="flex items-center gap-2.5 text-xs text-muted"><span>Gần 0</span><span aria-hidden="true" className="h-1.5 flex-1 rounded" style={{ background: `linear-gradient(to right, ${tint(0)}, ${tint(1)})` }} /><span>Gần +1</span></div>
+          <div className={cx(BOX, "my-3.5")} aria-live="polite">
+            <b className="font-semibold tabular-nums">{pair.a} × {pair.b}<span className="ml-3">{fmtDec2(value)}</span></b>
+            <p className="m-0 mt-1 text-[13px] text-muted">{meaning(value)}</p>
+          </div>
+          <p className="m-0 text-xs text-muted">Chọn từng ô để đối chiếu hai mã. {negative && "Ô màu khác là cặp có hệ số âm. "}{d.held > symbols.length && `Bảng gồm ${fmtInt(symbols.length)} mã có giá trị lớn nhất. `}Tương quan quá khứ không dự báo biến động tương lai.</p>
         </>
       )}
-      {d.effective != null && d.held > 1 && (
-        <p className="m-0 text-sm text-muted tabular-nums">Bạn giữ {fmtInt(d.held)} mã. Xét theo tỷ trọng, mức phân tán tương đương {fmtDec1(d.effective)} mã chia đều.</p>
-      )}
-    </Card>
+    </Panel>
   );
 }
+
+const tint = (c: number) => `color-mix(in srgb, var(${c < 0 ? "--color-alloc-2" : "--color-alloc-1"}) ${Math.round(Math.abs(c) * 55 + 6)}%, transparent)`;

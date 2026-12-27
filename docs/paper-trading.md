@@ -20,7 +20,7 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
 |---|---|---|
 | Bảng giá | `/dau-tu-gia-lap/bang-gia` | Dải chỉ số, bảng giá ba kiểu xem và ngăn chi tiết mã trên một màn hình; Mua, Bán hoặc bấm ô giá sang Đặt lệnh ([chi tiết](#bảng-giá)) |
 | Đặt lệnh | `/dau-tu-gia-lap` | Bàn giao dịch một màn hình: dải tài khoản, cột mã, biểu đồ, bước giá, phiếu lệnh, khay danh mục và lệnh ([bố cục](#bố-cục-trang-đặt-lệnh)) |
-| Danh mục | `/dau-tu-gia-lap/danh-muc` | Từng mã đang giữ so với mức chốt lãi, chốt lỗ tự đặt, tỷ trọng, việc cần xem lại; cân tỷ trọng; thử kịch bản ([chi tiết](#danh-mục)) |
+| Danh mục | `/dau-tu-gia-lap/danh-muc` | Tổng tài sản, phân bổ, từng mã đang giữ theo trạng thái quy tắc bán tự đặt; cân tỷ trọng; thử kịch bản ([chi tiết](#danh-mục)) |
 | Sổ lệnh | `/dau-tu-gia-lap/so-lenh` | Mọi lệnh, lọc theo trạng thái, hủy lệnh chờ |
 | Lịch sử | `/dau-tu-gia-lap/lich-su` | Xem lại từng thương vụ, so sánh khi lãi và khi lỗ, lệnh đã khớp, sổ cái tiền, ghi chú, xuất CSV ([chi tiết](#lịch-sử)) |
 | Tài sản | `/dau-tu-gia-lap/tai-san` | Biến động tổng tài sản theo kỳ so với VN-Index, cơ cấu tài sản, nguồn gốc lãi lỗ, biến động theo phiên ([chi tiết](#tài-sản)) |
@@ -881,38 +881,45 @@ Tab `/dau-tu-gia-lap/danh-muc` (22/12/2026): quản lý các mã đang giữ. Th
 nên các tab cùng số; giao diện `web/components/paper/PaperPortfolioView.tsx` và `web/components/paper/portfolio/`. Dữ liệu
 riêng, không gửi LLM. Trong phiên có giá trực tiếp thì tự tải lại 5 giây một lần khi tab đang mở.
 
-- **Số tổng:** giá trị cổ phiếu và lãi lỗ tạm tính, lãi lỗ phiên, tiền khả dụng, và Giảm thêm nếu chạm mức chốt lỗ
-  (`loss_reach`): tổng (mức chốt lỗ − giá hiện tại) × khối lượng của các mã còn trên mức, chưa gồm phí, thuế. Luôn ghi đã
-  tính mấy trên mấy mã; chưa mã nào có mức thì để trống, không hiện 0.
-- **Dải tỷ trọng** (`by_symbol`): cùng số và cùng màu với biểu đồ tròn của tab Tài sản (`assets/colors.ts`).
-- **Cần xem lại** (`review`): quy tắc chốt lỗ, chốt lãi đang đạt, rồi gần đạt, mã chưa chấm được vì thiếu dữ liệu giá, cuối
-  cùng là các mã chưa có quy tắc chốt lỗ. Chỉ theo quy tắc người dùng tự đặt; hệ thống không tự bán, không khuyên bán.
-  Không có việc nào thì ẩn cả thẻ.
-- **Thước của từng mã:** % so với giá vốn, mọi mã chung một thang: vạch đỏ mức chốt lỗ, chấm là giá hiện tại, vạch xanh mức
-  chốt lãi. Nhiều quy tắc cùng bên thì lấy quy tắc đang đạt, không có thì mức gần giá nhất (`level_of`). Quy tắc không có mức
-  giá (theo số phiên) thì không có vạch.
-- **Mở một mã:** đóng cửa 60 phiên với giá vốn, hai mức chốt, phiên mua bán; số phiên đã giữ, bán được ngay, chờ về T+2, lãi
-  lỗ sau phí thuế nếu bán hết ở mức chốt, độ nhạy với VN-Index (hiệp phương sai chia phương sai, 120 phiên chung gần nhất,
-  dưới 60 phiên thì để trống); danh sách quy tắc và nút Sửa; Mua thêm, Bán đưa sang Đặt lệnh với mã và chiều đã chọn.
+Giao diện làm lại ngày 27/12/2026 theo mockup người dùng chọn:
+
+- **Hàng tiêu đề:** giờ của số liệu (ngày nghỉ, trước phiên thì ghi phiên của giá), nút Ẩn số tiền (làm mờ tiền và khối lượng của
+  tab này) và Thu gọn hai khung đầu; hai lựa chọn nhớ trong trình duyệt và áp trước khi vẽ
+  (`web/lib/portfolioView.ts`, `portfolio/chrome.ts`, `HeaderTools.tsx`).
+- **Tổng tài sản ròng:** % so với vốn ban đầu, đường tài sản tối đa 30 phiên gần nhất (`nav[]`, cùng cách tính với tab Tài sản:
+  `assets.nav_points`), lãi lỗ hôm nay (giá của phiên trước thì ghi ngày phiên), lãi lỗ tạm tính, tiền khả dụng.
+- **Phân bổ tài sản** (`by_symbol`, `stock_pct`): cùng số và cùng màu với biểu đồ tròn của tab Tài sản (`assets/colors.ts`). Bấm
+  một mã để xem vị thế; bấm Tiền để xem tiền khả dụng, tiền chờ về, tiền phong tỏa, dư nợ Margin.
+- **Bảng vị thế:** lọc theo trạng thái quy tắc bán, sắp theo giá trị hoặc lãi lỗ; đang lọc thì dòng
+  tổng cộng số đồng nguyên của các mã trong nhóm ở trình duyệt. Mỗi mã thuộc một nhóm, ưu tiên Đã đạt, Gần đạt,
+  Theo dõi, Chưa đặt; dùng chung cách xếp với tab Quy tắc bán (`rules/ruleView.ts`). Chỉ theo quy tắc người dùng tự đặt; hệ
+  thống không tự bán, không khuyên bán.
+- **Chi tiết mã đang chọn:** đóng cửa 10, 30 hoặc 90 phiên với đường giá vốn, rê chuột hoặc phím mũi tên để đọc từng phiên và lệnh đã
+  khớp; giá trị, lãi lỗ tạm tính, khả dụng trên tổng, chờ về T+2 (thêm lệnh bán chờ khớp, dư nợ Margin khi có); quy tắc bán,
+  bấm để sửa hoặc xóa; Mua thêm, Bán đưa sang Đặt lệnh với mã và chiều đã chọn. Phiên chưa có nến ngày trong `cache/` thì
+  điểm cuối là giá đang dùng để tính giá trị.
+- `review` (quy tắc đang đạt, gần đạt, mã chưa đặt chốt lỗ) vẫn có trong API, trang Hôm nay dùng cho Việc cần xem.
 - Tài khoản giải đã đóng: chỉ xem, ẩn các nút.
 
-Dưới dải tỷ trọng có ba phần: Vị thế (các mục trên), [Cân tỷ trọng](#cân-tỷ-trọng), [Thử kịch bản](#thử-kịch-bản).
+Dưới hai khung đầu có ba phần: Vị thế (bảng và chi tiết ở trên), [Cân tỷ trọng](#cân-tỷ-trọng), [Thử kịch bản](#thử-kịch-bản). Nút
+Cách tính và giả định ở chân tab ghi ngưỡng gần đạt, phí, thuế đang dùng.
 
 ### Cân tỷ trọng
 
 Thêm ngày 23/12/2026 (`wyckoff/paper/rebalance.py`, `portfolio/RebalanceCard.tsx`). Người dùng kéo thanh hoặc nhập tỷ trọng muốn
 giữ của từng mã, server trả lệnh cần đặt. Hệ thống không gợi ý tỷ trọng và không tự đặt lệnh.
 
-- Tỷ trọng tính trên tổng tài sản trước nợ, cùng mẫu số với dải tỷ trọng. Mã không chỉnh thì giữ nguyên. "Tối đa mỗi mã"
+- Tỷ trọng tính trên tổng tài sản trước nợ, cùng mẫu số với Phân bổ tài sản. Mã không chỉnh thì giữ nguyên. "Tối đa mỗi mã"
   chỉ hạ các mã đang vượt mức nhập vào.
 - Lệnh làm tròn xuống lô 100; giá điền sẵn là giá hiện tại đưa về bước giá của sàn (mua lên, bán xuống). Phí, thuế tính như
   lúc khớp. Lệnh đang chờ khớp tính như đã khớp để không đặt trùng.
 - Chỉ bán phần khả dụng: cổ phiếu chờ về T+2 hoặc đang nằm trong lệnh bán thì không bán, bán được một phần thì ghi rõ.
 - Tiền bán, gồm cả lệnh bán đang chờ, trả dư nợ Margin trước như lúc khớp; phần còn lại mới dùng để mua.
-- Tiền mặt sau lệnh âm thì nút Xem lại bị khóa. Lệnh mua cần tiền từ lệnh bán thì ghi rõ phải chờ lệnh bán khớp trước.
-- Xem lại lệnh, hoặc bấm vào lệnh ở từng dòng, mở phiếu Đặt lệnh với mã, chiều, giá, khối lượng điền sẵn; người dùng tự xác
-  nhận. Quay lại thì phương án tính lại theo lệnh vừa đặt.
-- Tỷ trọng lưu theo tài khoản ở bảng `paper_targets` (nút Lưu tỷ trọng, và khi mở một lệnh); đặt lại vốn thì bắt đầu trống.
+- Tiền còn lại âm, hoặc tổng mục tiêu vượt 100% (`over`), thì nút Xem lại bị khóa. Lệnh mua cần tiền từ lệnh bán thì ghi rõ phải chờ lệnh bán khớp trước.
+- Xem lại mở hộp liệt kê từng lệnh, lệnh bán trước; mỗi lệnh có nút mở phiếu Đặt lệnh với mã, chiều, giá, khối lượng điền sẵn,
+  người dùng tự xác nhận. Quay lại thì phương án tính lại theo lệnh vừa đặt.
+- Tỷ trọng lưu theo tài khoản ở bảng `paper_targets` (nút Lưu tỷ trọng, và khi mở một lệnh); Dùng tỷ trọng đã lưu
+  lấy lại bản đó, Đặt lại về tỷ trọng đang có; đặt lại vốn thì bắt đầu trống.
   Tài khoản giải đã đóng không có phần này (route trả 409).
 
 ### Thử kịch bản
@@ -922,8 +929,8 @@ Thêm ngày 23/12/2026 (`wyckoff/paper/scenario.py`, `portfolio/ScenarioCard.tsx
 - **Nếu VN-Index thay đổi:** từ -20% tới +20%, mỗi mã đổi bằng giá trị đang giữ × độ nhạy × mức đổi, không lỗ quá giá trị đang
   giữ. Server tính sẵn 41 nấc nên kéo thanh không gọi lại. Mã chưa đủ 60 phiên chung với VN-Index được nêu tên và không cộng
   vào tổng. Đây là phép nhân theo 120 phiên gần nhất, không phải dự báo.
-- **Các mã có đi cùng nhau không:** tương quan thay đổi từng phiên, 120 phiên chung gần nhất, tối đa 8 mã giá trị lớn nhất.
-  Mức phân tán tương đương = 1 / tổng bình phương tỷ trọng trong phần cổ phiếu.
+- **Các mã biến động cùng nhau?** Tương quan thay đổi từng phiên, 120 phiên chung gần nhất, tối đa 8 mã giá trị lớn nhất. Bấm một ô
+  để đọc cặp mã đó, mặc định là cặp có hệ số cao nhất.
 
 ## Tài sản
 
