@@ -11,9 +11,11 @@ const FLOAT_W = 272;
 /** `icon`: nút là icon HelpCircle (cạnh tiêu đề trang) thay cho chấm tròn (?) nhỏ cạnh nhãn, tooltip rộng hơn.
  *  `align="right"`: tooltip của icon mở về bên trái (icon nằm sát mép phải màn hình).
  *  `float`: tooltip bám theo màn hình (position fixed) nên không bị khung cuộn chứa nó cắt mất, tự lật lên khi sát đáy;
- *  cuộn trang thì đóng. */
-export function HelpTip({ term, children, className, icon = false, align = "left", float = false }: {
+ *  cuộn trang thì đóng.
+ *  `label`: cả nhãn là nút mở giải thích, dấu (?) đứng sau; `quiet`: điện thoại bỏ dấu (?), nhãn gạch chân chấm. */
+export function HelpTip({ term, children, className, icon = false, align = "left", float = false, label, quiet = false }: {
   term: string; children: React.ReactNode; className?: string; icon?: boolean; align?: "left" | "right"; float?: boolean;
+  label?: React.ReactNode; quiet?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -33,7 +35,7 @@ export function HelpTip({ term, children, className, icon = false, align = "left
   useEffect(() => {
     if (!open) return;
     const close = () => { setOpen(false); setPinned(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close(); } };   // hộp thoại chứa nó vẫn mở
     const onDown = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close(); };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
@@ -58,11 +60,18 @@ export function HelpTip({ term, children, className, icon = false, align = "left
           setPinned(!pinned);
           if (pinned) setOpen(false); else show();
         }}
-        className={icon
+        className={label != null
+          ? "relative inline-flex cursor-pointer items-center gap-1.5 rounded text-left before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-[''] hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos"
+          : icon
           ? "inline-flex cursor-pointer items-center justify-center rounded-full text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"
           : "relative inline-flex h-4 w-4 cursor-pointer before:absolute before:-inset-3 before:content-[''] wide:before:-inset-1 items-center justify-center rounded-full border border-line-strong text-xs leading-none font-semibold text-muted hover:border-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"}
       >
-        {icon ? <HelpCircle aria-hidden="true" className="size-[18px]" strokeWidth={1.75} /> : "?"}
+        {label != null ? (
+          <>
+            <span className={cx("inline-flex items-center gap-1.5", quiet && "max-sm:underline max-sm:decoration-faint max-sm:decoration-dotted max-sm:underline-offset-4")}>{label}</span>
+            <HelpCircle aria-hidden="true" className={cx("size-3.5 flex-none", quiet && "max-sm:hidden")} strokeWidth={1.75} />
+          </>
+        ) : icon ? <HelpCircle aria-hidden="true" className="size-[18px]" strokeWidth={1.75} /> : "?"}
       </button>
       {open && (
         <span id={id} role="tooltip" style={float ? at : undefined}

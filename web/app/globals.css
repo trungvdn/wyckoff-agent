@@ -764,6 +764,11 @@
   @media (width >= 1081px) and (height <= 820px) { @slot; }
 }
 
+/* Popup Thông tin mã trên biểu đồ Đặt lệnh: từ dưới hàng nút tới đáy cửa sổ không đủ cho bản thoáng thì nén khoảng cách */
+@custom-variant pop-dense {
+  @media (width >= 40rem) and (height < 980px) { @slot; }
+}
+
 @custom-variant dock-collapsed (&:where([data-dock="collapsed"], [data-dock="collapsed"] *));
 @custom-variant dock-expanded (&:where(:root:not([data-dock="collapsed"]) *));
 /* Bố cục menu từ 1280px (lib/dock.ts): `menu-side:` menu là dock bên trái (mặc định), `menu-top:` người dùng chọn menu

@@ -363,8 +363,11 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   const shownError = fresh ? fresh.error : instant ? null : preview?.error ?? null;
   const stale = !fresh && !instant && preview !== null;
   const hasPreview = symbols.length > 0 && (!save || previewFn !== undefined);
+  // Đầu tư giả lập mở hộp cho đúng một mã: mã nằm ở tiêu đề, không cần ô chọn chỉ có một dòng
+  const single = save !== undefined && symbols.length === 1;
   const title = ruleSet
     ? (editing ? `Sửa quy tắc trong bộ ${ruleSet.name}` : `Thêm quy tắc vào bộ ${ruleSet.name}`)
+    : single ? `${editing ? "Sửa" : "Thêm"} quy tắc bán · ${initialSymbol}`
     : (editing ? `Sửa quy tắc của ${rule.symbol}` : "Thêm quy tắc bán");
 
   return (
@@ -376,7 +379,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
     >
       <h2 id={titleId} className="m-0 text-lg font-semibold">{title}</h2>
       <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
-        {symbols.length > 0 ? (
+        {single ? null : symbols.length > 0 ? (
           <label className={LABEL}>
             {ruleSet ? "Xem trước trên mã" : save ? "Mã" : "Mã trong danh mục"}
             <select value={symbol} disabled={editing && !ruleSet} onChange={(e) => setSymbol(e.target.value)} className={`${FIELD} font-mono font-semibold [color-scheme:dark]`}>
@@ -491,7 +494,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
             </div>
           </div>
         )}
-        <p className="m-0 text-[11px] leading-4 text-faint">Theo giá đóng cửa · hệ thống chỉ báo đạt hay chưa, bạn tự quyết định bán.</p>
+        <p className="m-0 text-[11px] leading-4 text-faint">{save ? "Chỉ theo dõi giá đóng cửa. Lưu quy tắc không tạo lệnh bán." : "Theo giá đóng cửa · hệ thống chỉ báo đạt hay chưa, bạn tự quyết định bán."}</p>
         {hasPreview && (
           <Preview item={shownItem} error={shownError} stale={stale} cost={costOf(symbol)} quantity={quantity} price={price}
             line={shownItem?.kind === "below_sma_n" && shownItem.period ? `SMA${shownItem.period}`

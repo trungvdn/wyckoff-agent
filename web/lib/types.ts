@@ -2747,6 +2747,8 @@ export interface PaperRules {
 /** Một mã trong tab Quy tắc bán (`/api/paper/rules`): vị thế của chính người dùng và trạng thái quy tắc. */
 export interface PaperRulesPosition extends Omit<PaperRules, "symbol" | "max" | "catalog"> {
   symbol: string;
+  /** Tên công ty, null khi chưa có */
+  name: string | null;
   quantity: number;
   available: number;
   /** Giá vốn bình quân gồm phí mua, nghìn đồng */
