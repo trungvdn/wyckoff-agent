@@ -35,6 +35,10 @@
   --color-market-median-fg: #F5B841; /* chữ nhãn cổ phiếu trung vị */
   --color-market-rest: #338CED;      /* đường rổ HOSE bỏ mã lớn nhất; chấm ngành trên bản đồ sức mạnh ngành; đường của mã ở Thử nắm giữ */
   --color-market-osc: #A78BFA;       /* đường RSI trên biểu đồ VN-Index */
+  /* Cổ tức hay gửi tiết kiệm (#110): màu nhận diện hai bên, không mang nghĩa lãi lỗ; dùng cho đường, thanh và số lớn */
+  --color-dividend-stock: #2DD4BF;   /* cổ phiếu và cổ tức */
+  --color-dividend-bank: #F0A94B;    /* sổ tiết kiệm và tiền lãi */
+  --color-dividend-soft: #142625;    /* nền ô kết luận và nhãn số năm, trung tính với lãi lỗ */
   --color-market-rest-fg: #5AB4F0;   /* chữ nhãn rổ bỏ mã lớn nhất, đường đi của ngành */
   --color-ema-fast: #5AB4F0;     /* EMA ngắn */
   --color-ema-slow: #C792EA;     /* EMA dài */
@@ -926,6 +930,9 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-market-median-fg: #8A5606;
     --color-market-rest: #1D74B8;
     --color-market-osc: #6D4BD1;
+    --color-dividend-stock: #00766A;
+    --color-dividend-bank: #9A5A08;
+    --color-dividend-soft: #E1F5EF;
     --color-market-rest-fg: #1B68A5;
     --color-ema-fast: #1D74B8;
     --color-ema-slow: #8A4FC4;

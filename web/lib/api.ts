@@ -9,6 +9,7 @@ import type { FundamentalQuick, WyckoffQuick } from "./quick";
 import type { WyckoffOverview } from "./overview";
 import type { WyckoffBreadth } from "./stageBreadth";
 import type { HoldingView } from "./holding";
+import type { DividendChoice, DividendCompare } from "./dividends";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelRoom, DuelRoundResponse } from "./games/duel";
@@ -256,6 +257,13 @@ export function getWyckoffBreadth() {
 /** Thử nắm giữ: mua vào từng phiên trong lịch sử rồi giữ `sessions` phiên. Số tiền đang nhập không gửi đi */
 export function getHolding(symbol: string, sessions: number, signal?: AbortSignal) {
   return request<HoldingView>(`${base()}/api/stocks/${enc(symbol)}/holding?sessions=${sessions}`, { cache: "no-store", signal });
+}
+
+/** Cổ tức hay gửi tiết kiệm: mọi số là tỷ lệ trên vốn. Số vốn đang nhập không gửi đi */
+export function getDividendCompare(c: DividendChoice, signal?: AbortSignal) {
+  const q = new URLSearchParams({ years: String(c.years), reinvest: String(c.reinvest), tax: String(c.tax) });
+  if (c.rate != null) q.set("rate", String(c.rate));
+  return request<DividendCompare>(`${base()}/api/stocks/${enc(c.symbol)}/dividends-vs-deposit?${q}`, { cache: "no-store", signal });
 }
 
 /** Khối lượng theo mức lỗ chịu được: vốn gửi bằng thân JSON, máy chủ không lưu */

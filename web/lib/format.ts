@@ -3,6 +3,7 @@ const nf = (d: number) => new Intl.NumberFormat("vi-VN", { minimumFractionDigits
 const P2 = nf(2);
 const P1 = nf(1);
 const P0 = nf(0);
+const P3 = nf(3);
 const P4 = nf(4);
 
 type Num = number | null | undefined;
@@ -17,10 +18,15 @@ export const fmtDec2 = (x: Num) => (x == null ? "—" : P2.format(x)); // hai ch
 /** Hai chữ số thập phân có dấu: 8 -> "+8,00", -3.5 -> "-3,50" (mức thay đổi điểm chỉ số trên thẻ Bảng giá). */
 export const fmtSignedDec2 = (x: Num) => (x == null ? "—" : `${x > 0 ? "+" : ""}${P2.format(x)}`);
 const G2 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+const G3 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 });
 /** Số trần, tối đa hai chữ số thập phân, bỏ số 0 thừa: 5 -> "5", -2.5 -> "-2,5", 1250 -> "1.250" (khoảng lọc cổ phiếu). */
 export const fmtNum2 = (x: Num) => (x == null ? "—" : G2.format(x));
 /** Tỷ lệ cấu hình không thừa số 0: 12 -> "12%", 0.15 -> "0,15%" (lãi vay, tỷ lệ Margin). */
 export const fmtRate = (x: Num) => (x == null ? "—" : `${G2.format(x)}%`);
+/** Lãi suất ở ô nhập, tối đa ba số lẻ, không thừa số 0: 5.5 -> "5,5", 5.525 -> "5,525". */
+export const fmtNum3 = (x: Num) => (x == null ? "—" : G3.format(x));
+/** Lãi suất ghi đủ ba số lẻ để thẳng cột: 5.525 -> "5,525%", 6.8 -> "6,800%" (bình quân bốn ngân hàng). */
+export const fmtRate3 = (x: Num) => (x == null ? "—" : `${P3.format(x)}%`);
 /** Bội số định giá không thừa số 0: 6.5 -> "6,5x", 15 -> "15x" (P/E, P/B ở Cân Định Giá). */
 export const fmtMultiple = (x: Num) => (x == null ? "—" : `${G2.format(x)}x`);
 /** Tốc độ tăng trưởng có dấu, không thừa số 0: 35 -> "+35%", -18 -> "-18%", 0 -> "0%" (tăng trưởng EPS). */

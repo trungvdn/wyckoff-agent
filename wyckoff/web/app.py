@@ -51,6 +51,7 @@ from wyckoff.fin_periods import build_detail
 from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
 from wyckoff.fin_practice import valuation as practice_valuation
 from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, demo_fundamental, financial_view
+from wyckoff.dividend_compare import MAX_RATE_PCT, YEARS, DividendDataError, ShortHistory, StaleDividends, compare_view, default_data, first_day, longest_years
 from wyckoff.holding_test import HORIZONS, holding_view
 from wyckoff.implied_growth import growth_view
 from wyckoff.macro import MacroStore
@@ -4029,6 +4030,37 @@ def create_app(settings: Settings | None = None,
         return holding_view(s, bars, index, sessions, name=info.name if info else "", exchange=info.exchange if info else "",
                             fee_pct=paper_cfg.fee_pct, sell_tax_pct=paper_cfg.sell_tax_pct, liquidity_pct=paper_cfg.liquidity_pct,
                             exchange_on=info.exchange_on if info else None)
+
+    @app.get("/api/stocks/{symbol}/dividends-vs-deposit")
+    def stock_dividends_vs_deposit(symbol: str, years: int = Query(5), reinvest: bool = Query(True), tax: bool = Query(True),
+                                   rate: float | None = Query(None, ge=0, le=MAX_RATE_PCT)) -> dict[str, Any]:
+        """Cổ tức hay gửi tiết kiệm (wyckoff/dividend_compare.py): mua một mã `years` năm trước rồi nhận cổ tức, so với gửi tiết kiệm
+        12 tháng cùng số vốn. `rate`: lãi suất cố định %/năm; bỏ trống thì theo mức Big4 từng năm. Mọi số là tỷ lệ trên vốn, số vốn
+        của người dùng không gửi lên đây."""
+        s, data = _symbol(symbol), default_data()
+        require_demo([s])
+        if years not in YEARS:
+            raise HTTPException(422, f"Thời gian nắm giữ tính bằng năm, chọn {', '.join(map(str, YEARS))}.")
+        if s not in data.symbols():
+            raise HTTPException(404, f"Chưa có dữ liệu cổ tức của mã {s}. Hiện có {', '.join(data.symbols())}.")
+        raw = load_cache(cache_path(settings.cache_dir, s))
+        if raw is None or raw.empty:
+            raise HTTPException(404, f"Chưa có dữ liệu giá của mã {s}.")
+        names = {k: symbol_names.get(k) for k in data.symbols()}
+        try:
+            view = compare_view(s, (drop_incomplete_today(raw)["close"] * 1000).round(), data, data, years=years, reinvest=reinvest, tax=tax, fixed_pct=rate,
+                                fee_pct=paper_cfg.fee_pct, exchange=names[s].exchange if names[s] else "HOSE")
+        except StaleDividends:
+            raise CodedError(409, f"{s} vừa có đợt chia cổ tức chưa nhập vào hệ thống nên chưa tính được. Bạn chọn mã khác giúp nhé.", "dividends_stale") from None
+        except ShortHistory as err:
+            raise CodedError(404, f"{s}: {err}", "dividends_short") from None
+        except DividendDataError as err:
+            raise HTTPException(404, f"{s}: {err}") from None
+
+        def longest(k: str) -> int:
+            first, early = first_day(cache_path(settings.cache_dir, k)), data.early_closes(k)
+            return longest_years(first if first is None or early is None else min(first, early.index[0]), view["to"])
+        return {**view, "symbols": [{"symbol": k, "name": (n.alias or n.name) if n else "", "max_years": longest(k)} for k, n in names.items()]}
 
     # Trang Hôm nay (wyckoff/today.py, wyckoff/web/today_routes.py): gom số các route trên thành một phản hồi. Quyền theo gói
     # của từng phần kiểm ở đây vì middleware chỉ thấy đường dẫn /api/today
