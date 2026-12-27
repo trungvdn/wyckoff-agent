@@ -141,10 +141,12 @@ export function holdingTarget(ma: string, phien: string): { symbol: string; sess
   const symbol = ma.trim().toUpperCase(), sessions = Number(phien);
   return { symbol: SYMBOL_RE.test(symbol) ? symbol : DEFAULT_SYMBOL, sessions: [20, 60, 120, 250, 500].includes(sessions) ? sessions : 120 };
 }
+/** Cổ tức hay gửi tiết kiệm: cùng số vốn, giữ cổ phiếu nhận cổ tức hay gửi sổ 12 tháng (docs/dividend-deposit.md) */
+export const DIVIDEND_HREF = "/co-tuc-tiet-kiem";
 /** Trang chưa mở cho người dùng (chỉ admin vào được): menu xám, hơ vào hiện "Sắp ra mắt", proxy chuyển về Bảng giá.
  *  `demoOnly` (phiên báo `analysis_demo_only`): Phân tích cổ phiếu đã mở, chỉ cho mã DEMO, nên không còn là trang khóa. */
 export function isSoonPage(pathname: string, demoOnly = false): boolean {
-  return [...(demoOnly ? [] : [STOCKS_HREF]), SCREENER_HREF, OVERVIEW_HREF, HOLDING_HREF, PORTFOLIO_HREF].some((href) => pathname === href || pathname.startsWith(`${href}/`));
+  return [...(demoOnly ? [] : [STOCKS_HREF]), SCREENER_HREF, OVERVIEW_HREF, HOLDING_HREF, DIVIDEND_HREF, PORTFOLIO_HREF].some((href) => pathname === href || pathname.startsWith(`${href}/`));
 }
 /** Mã dữ liệu tổng hợp, xem được khi Phân tích cổ phiếu chỉ mở mã DEMO (chờ hợp đồng nguồn dữ liệu). */
 export const DEMO_SYMBOL = "DEMO";

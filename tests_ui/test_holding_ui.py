@@ -178,7 +178,7 @@ def test_menu_va_dien_thoai(page: Page) -> None:
     _open(page)
     nav = page.get_by_role("navigation", name="Trang")
     nav.get_by_role("link", name="Công cụ", exact=True).hover()
-    expect(nav.get_by_role("group", name="Mục con Công cụ").get_by_role("link").last).to_have_text("Thử nắm giữ")
+    expect(nav.get_by_role("group", name="Mục con Công cụ").get_by_role("link", name="Thử nắm giữ")).to_be_visible()
     page.set_viewport_size({"width": 390, "height": 844})
     page.reload()
     expect(page.get_by_role("slider", name="Ngày mua")).to_be_visible()
