@@ -13,10 +13,10 @@ import { cx } from "@/components/ui/Card";
 import { ScrollEdges } from "@/components/ui/ScrollEdges";
 import { ApiError, getDividendCompare } from "@/lib/api";
 import {
-  amountsOf, choiceFrom, choiceOf, choiceQuery, DEFAULT_CAPITAL, DEFAULT_CHOICE, DEFAULT_RATE, DIVIDEND_YEARS, MAX_CAPITAL, MAX_RATE, MIN_CAPITAL, OFFLINE_TEXT, parseCapital, parseRate, pickSymbol, verdictOf,
+  amountsOf, choiceFrom, choiceOf, choiceQuery, DEFAULT_CAPITAL, DEFAULT_CHOICE, DEFAULT_RATE, DIVIDEND_YEARS, MAX_CAPITAL, MAX_RATE, MIN_CAPITAL, OFFLINE_TEXT, parseCapital, parseRate, periodRows, pickSymbol, verdictOf,
   type DividendAmounts, type DividendChoice, type DividendCompare,
 } from "@/lib/dividends";
-import { fmtDate, fmtGrowth, fmtInt, fmtMoney, fmtNum3, fmtPct2, fmtPnl, fmtRate, fmtRate3, fmtVndWords, fmtWeight } from "@/lib/format";
+import { fmtDate, fmtDec2, fmtGrowth, fmtInt, fmtMoney, fmtNum3, fmtPct2, fmtPnl, fmtRate, fmtRate3, fmtVndWords, fmtWeight } from "@/lib/format";
 import { DIVIDEND_HREF } from "@/lib/market";
 import { useScrollEdges } from "@/lib/useScrollEdges";
 import { WORKSPACE_FONT_CLASS } from "@/lib/workspaceFont";
@@ -263,6 +263,8 @@ function Periods({ view, capital }: { view: DividendCompare; capital: number }) 
   const scroller = useRef<HTMLDivElement>(null), edges = useScrollEdges(scroller, `${unit}${capital}`);
   const th = "border-b border-line bg-sunken px-3 py-3 text-right text-[13px] font-medium text-muted first:text-left", td = "border-b border-line px-3 py-3 text-right first:text-left";
   const show = (vnd: number) => (unit === "money" ? fmtMoney(vnd) : fmtWeight((vnd / capital) * 100));
+  const { rows, total } = periodRows(view, capital);
+  const diff = (vnd: number) => (unit === "money" ? fmtPnl(vnd) : fmtPct2((vnd / capital) * 100));
   const missing = view.periods.some((p) => p.estimated);
   return (
     <section className={CARD} aria-labelledby="periods-h">
@@ -270,6 +272,10 @@ function Periods({ view, capital }: { view: DividendCompare; capital: number }) 
         <div>
           <h2 id="periods-h" className={H2}>Dòng tiền từng năm</h2>
           <p className="mt-1 mb-0 text-[13px] text-muted">Mỗi kỳ kéo dài 12 tháng kể từ ngày mua. Cổ tức tính theo ngày giao dịch không hưởng quyền. Bấm một dòng để xem cách tính.</p>
+          <p className="mt-1 mb-0 text-[13px] text-fg-2">
+            {view.reinvest ? "Đang bật Tái đầu tư: cổ tức về thì mua thêm cổ phiếu, lãi tiết kiệm nhập vào gốc. Các số dưới đây không phải tiền mặt còn trong tay."
+              : "Đang tắt Tái đầu tư: cổ tức tiền mặt và lãi tiết kiệm được giữ lại, không sinh lời thêm. Cổ phiếu được chia thêm vẫn giữ và nhận cổ tức các đợt sau."}
+          </p>
         </div>
         <div className="[&_button]:whitespace-nowrap">
           <Seg label="Đơn vị của bảng" value={unit} onChange={setUnit} options={[{ id: "money", label: "Số tiền" }, { id: "share", label: "Tỷ lệ trên vốn" }]} />
@@ -278,10 +284,10 @@ function Periods({ view, capital }: { view: DividendCompare; capital: number }) 
       <div className="relative mt-3.5">
         <div ref={scroller} className="overflow-x-auto" tabIndex={0} role="group" aria-labelledby="periods-h">
           <table className="w-full border-collapse text-sm whitespace-nowrap">
-            <thead><tr>{["Kỳ kết thúc", "Cổ tức tiền mặt", "Cổ tức cổ phiếu", "Lãi tiết kiệm", "Cổ tức trừ lãi", "Lãi suất sổ"].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Kỳ kết thúc", "Cổ tức tiền mặt", "Cổ tức cổ phiếu", "Số cổ phiếu cuối kỳ", "Lãi tiết kiệm", "Cổ tức trừ lãi", "Lãi suất sổ"].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}</tr></thead>
             <tbody>
               {view.periods.map((p, i) => {
-                const got = Math.round(p.dividend * capital), interest = Math.round(p.interest * capital), gap = got - interest;
+                const r = rows[i];
                 return (
                   <tr key={p.to} className={cx("cursor-pointer transition-colors hover:bg-raised", i === open && "bg-raised")}
                     onClick={(e) => {
@@ -294,20 +300,33 @@ function Periods({ view, capital }: { view: DividendCompare; capital: number }) 
                         {fmtDate(p.to)}<ChevronRight aria-hidden="true" className="size-3.5 text-muted" />
                       </button>
                     </th>
-                    <td className={cx(td, "text-dividend-stock")}>{show(got)}</td>
+                    <td className={cx(td, "text-dividend-stock")}>{show(r.dividend)}</td>
                     <td className={cx(td, p.stock_pct > 0 ? "text-dividend-stock" : "text-muted")}>{fmtGrowth(p.stock_pct)}</td>
-                    <td className={cx(td, "text-dividend-bank")}>{show(interest)}</td>
-                    <td className={cx(td, tone(gap))}>{unit === "money" ? fmtPnl(gap) : fmtPct2((gap / capital) * 100)}</td>
+                    <td className={td}>{fmtDec2(r.shares)}</td>
+                    <td className={cx(td, "text-dividend-bank")}>{show(r.interest)}</td>
+                    <td className={cx(td, tone(r.gap))}>{diff(r.gap)}</td>
                     <td className={cx(td, "relative")}>{fmtRate3(p.rate_pct)}{p.estimated && <span className="absolute">*</span>}</td>
                   </tr>
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr className="bg-sunken font-semibold">
+                <th scope="row" className={cx(td, "font-semibold")}>Tổng {view.years} năm</th>
+                <td className={cx(td, "text-dividend-stock")}>{show(total.dividend)}</td>
+                <td className={cx(td, total.stock_pct > 0 ? "text-dividend-stock" : "text-muted")}>{fmtGrowth(total.stock_pct)}</td>
+                <td className={td}>{fmtDec2(total.shares)}</td>
+                <td className={cx(td, "text-dividend-bank")}>{show(total.interest)}</td>
+                <td className={cx(td, tone(total.gap))}>{diff(total.gap)}</td>
+                <td className={td} />
+              </tr>
+            </tfoot>
           </table>
         </div>
         <ScrollEdges target={scroller} edges={edges} label="bảng" />
       </div>
-      <p className="mt-2.5 mb-0 text-[13px] text-muted">Cổ tức cổ phiếu là % số cổ phiếu tăng thêm trong kỳ, đã nằm trong giá trị tài sản. Cổ tức trừ lãi chỉ tính tiền mặt.</p>
+      <p className="mt-2.5 mb-0 text-[13px] text-muted">Cổ tức cổ phiếu là % số cổ phiếu tăng thêm trong kỳ, đã nằm trong giá trị tài sản. Cổ tức trừ lãi chỉ tính tiền mặt.
+        {" "}Số cổ phiếu cuối kỳ gồm cổ phiếu mua lúc đầu, được chia thêm{view.reinvest && " và mua thêm bằng cổ tức"}; dòng Tổng ghi số đang giữ, không cộng các năm.</p>
       {view.rights_days.length > 0 && (
         <p className="mt-2.5 mb-0 text-[13px] text-muted">
           {view.symbol} chốt quyền mua thêm cổ phiếu ngày {view.rights_days.map((d) => fmtDate(d)).join(", ")}. Trang coi như bạn bán quyền này ở giá lý thuyết rồi mua lại cổ phiếu, không tính là cổ tức.

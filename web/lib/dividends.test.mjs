@@ -1,7 +1,7 @@
 // Phần tính ở trình duyệt của Cổ tức hay gửi tiết kiệm (docs/dividend-deposit.md).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { amountsOf, choiceFrom, choiceQuery, DEFAULT_CHOICE, parseCapital, parseRate, periodSteps, pickSymbol, verdictOf } from "./dividends.ts";
+import { amountsOf, choiceFrom, choiceQuery, DEFAULT_CHOICE, parseCapital, parseRate, periodRows, periodSteps, pickSymbol, verdictOf } from "./dividends.ts";
 
 test("lãi suất: dấu chấm và dấu phẩy đều là phần thập phân", () => {
   assert.equal(parseRate("5.5"), 5.5);
@@ -57,7 +57,9 @@ test("cách tính một kỳ: các đợt cộng lại đúng bằng số ở b�
   const amounts = [0.0123456789, 0.0234567891, 0.0045678912], per = [500, 1000, 200];
   const moves = amounts.map((amount, i) => ({ kind: "cash", day: `2025-0${i + 1}-10`, pay_day: i === 2 ? "2026-02-01" : `2025-0${i + 2}-10`, held: amount / 0.95 / per[i], per_share: per[i], amount }));
   moves.push({ kind: "stock", day: "2025-06-10", held: 2.5e-5, ratio_pct: 10, shares: 2.5e-6 });
-  const v = { tax: true, to: "2025-12-25", periods: [{ from: "2024-12-25", to: "2025-12-25", dividend: amounts.reduce((a, b) => a + b), interest: 0.0525, principal: 1, held: [2.5e-5, 2.75e-5], moves }] };
+  const dividend = amounts.reduce((a, b) => a + b);
+  const v = { tax: true, to: "2025-12-25", stock: { total: 1, price_only: 1, dividends: dividend, pending: 0 }, bank: { total: 1.0525, interest: 0.0525 },
+    periods: [{ from: "2024-12-25", to: "2025-12-25", dividend, interest: 0.0525, principal: 1, held: [2.5e-5, 2.75e-5], moves }] };
   for (const c of [1_000_000, 100_000_000, 123_456_789, 100_000_000_000]) {
     const s = periodSteps(v, 0, c);
     assert.equal(s.cash.reduce((sum, x) => sum + x.net, 0), s.dividend);
@@ -68,6 +70,22 @@ test("cách tính một kỳ: các đợt cộng lại đúng bằng số ở b�
   }
   const free = periodSteps({ ...v, tax: false }, 0, 100_000_000);
   assert.ok(free.cash.every((x) => x.tax === 0 && x.gross === x.net));
+});
+
+test("bảng từng năm: các dòng cộng lại đúng bằng dòng tổng và khối tích lũy", () => {
+  const cash = [0.0123456785, 0.0234567895, 0.0345678905, 0.0456789015], paid = [0.0650000005, 0.0692250005, 0.0774108565, 0.0823912385];
+  const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+  const v = view({ total: 1.2, price_only: 1.1, dividends: sum(cash) }, { total: 1 + sum(paid), interest: sum(paid) }, cash.map((d, i) => [d, paid[i]]));
+  v.periods.forEach((p, i) => { p.stock_pct = [15, 0, 10, 20][i]; p.held = [1e-5 * (i + 1), 1e-5 * (i + 2)]; });
+  for (const c of [1_000_000, 100_000_000, 123_456_789, 100_000_000_000]) {
+    const { rows, total } = periodRows(v, c), a = amountsOf(v, c);
+    for (const key of ["dividend", "interest", "gap"]) assert.equal(sum(rows.map((r) => r[key])), total[key], key);
+    assert.deepEqual([total.dividend, total.interest], [a.dividends, a.interest]);
+    rows.forEach((r, i) => assert.ok(Math.abs(r.dividend - cash[i] * c) <= 1 && Math.abs(r.interest - paid[i] * c) <= 1));
+    assert.equal(total.shares, rows[3].shares);                          // số đang giữ, không cộng các năm
+    assert.ok(Math.abs(rows[0].shares - 2e-5 * c) < 1e-6);
+    assert.ok(Math.abs(total.stock_pct - 51.8) < 1e-9);                  // 1,15 × 1,1 × 1,2
+  }
 });
 
 test("kết luận theo tổng tài sản, trái chiều thì nêu lý do", () => {

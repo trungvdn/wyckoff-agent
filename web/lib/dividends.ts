@@ -100,10 +100,33 @@ export function amountsOf(v: DividendCompare, capital: number): DividendAmounts 
   return { total, bank, diff: total - bank, price, income: pnl - price, pnl, dividends: vnd(v.stock.dividends), interest: vnd(v.bank.interest), pending: vnd(v.stock.pending) };
 }
 
+/** Các dòng của bảng Dòng tiền từng năm và dòng tổng. Làm tròn theo số cộng dồn nên mỗi dòng lệch không quá 1 đồng, còn cộng các dòng
+ *  luôn đúng bằng dòng tổng và khối Dòng tiền tích lũy. `shares`: số cổ phiếu đang giữ ở cuối kỳ, nên dòng tổng lấy số của kỳ cuối;
+ *  `stock_pct` của dòng tổng nhân dồn qua các kỳ */
+export function periodRows(v: DividendCompare, capital: number) {
+  const { dividends, interest } = amountsOf(v, capital), last = v.periods.length - 1;
+  const split = (total: number, share: (p: DividendPeriod) => number) => {
+    let sum = 0, done = 0;
+    return v.periods.map((p, i) => {
+      const upTo = i === last ? total : Math.round((sum += share(p)) * capital), part = upTo - done;
+      done = upTo;
+      return part;
+    });
+  };
+  const cash = split(dividends, (p) => p.dividend), paid = split(interest, (p) => p.interest);
+  return {
+    rows: v.periods.map((p, i) => ({ dividend: cash[i], interest: paid[i], gap: cash[i] - paid[i], shares: p.held[1] * capital })),
+    total: {
+      dividend: dividends, interest, gap: dividends - interest, shares: v.periods[last].held[1] * capital,
+      stock_pct: (v.periods.reduce((n, p) => n * (1 + p.stock_pct / 100), 1) - 1) * 100,
+    },
+  };
+}
+
 /** Từng bước tính của một kỳ, đã nhân với số vốn. Tiền làm tròn tới đồng sao cho các dòng cộng lại đúng bằng số ở bảng: phần lẻ dồn vào
  *  đợt cuối, thuế là phần chênh giữa trước và sau thuế */
 export function periodSteps(v: DividendCompare, index: number, capital: number) {
-  const p = v.periods[index], dividend = Math.round(p.dividend * capital), interest = Math.round(p.interest * capital);
+  const p = v.periods[index], { dividend, interest, gap } = periodRows(v, capital).rows[index];
   const paid = p.moves.filter((m) => m.kind === "cash");
   let left = dividend;
   const cash = paid.map((m, i) => {
@@ -115,7 +138,7 @@ export function periodSteps(v: DividendCompare, index: number, capital: number) 
   const moves = p.moves.filter((m) => m.kind !== "cash").map((m) => ({
     ...m, shares: m.shares * capital, ...("held" in m && { held: m.held * capital }), ...("amount" in m && { amount: Math.round(m.amount * capital) }),
   }));
-  return { from: p.from, to: p.to, dividend, interest, gap: dividend - interest, cash, moves, start: p.held[0] * capital, end: p.held[1] * capital, principal: Math.round(p.principal * capital) };
+  return { from: p.from, to: p.to, dividend, interest, gap, cash, moves, start: p.held[0] * capital, end: p.held[1] * capital, principal: Math.round(p.principal * capital) };
 }
 
 /** Kết luận theo TỔNG TÀI SẢN, rồi tách chênh lệch thành các phần cộng lại đúng bằng nó: cổ tức trừ tiền lãi, giá cổ phiếu mua lúc đầu,

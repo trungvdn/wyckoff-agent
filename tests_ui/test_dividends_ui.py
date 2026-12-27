@@ -60,7 +60,7 @@ def test_cac_so_tren_trang_khop_nhau(page: Page) -> None:
         rows = [_vnd(r) for r in page.locator("tbody tr").all_inner_texts()]
         assert all(d - i == g for d, i, g in rows)
         flows = _vnd(page.locator("section", has=page.get_by_role("heading", name="Dòng tiền tích lũy")).inner_text())
-        assert abs(sum(r[0] for r in rows) - flows[3]) <= len(rows) and abs(sum(r[1] for r in rows) - flows[4]) <= len(rows)
+        assert [sum(col) for col in zip(*rows)] == _vnd(page.locator("tfoot tr").inner_text()) and [sum(r[0] for r in rows), sum(r[1] for r in rows)] == flows[3:5]
         assert abs(bank - 100_000_000 - flows[4]) <= 1
 
 
@@ -110,8 +110,12 @@ def test_doi_lua_chon(page: Page) -> None:
     expect(page.get_by_text("* Chưa tìm được lãi suất cuối năm 2017")).to_be_visible()
     page.get_by_label("Cổ phiếu", exact=True).select_option("REE")
     expect(wealth).to_contain_text("REE và cổ tức")
+    table = page.get_by_role("region", name="Dòng tiền từng năm")
+    expect(table).to_contain_text("Đang bật Tái đầu tư: cổ tức về thì mua thêm cổ phiếu")
     page.get_by_label("Tái đầu tư").uncheck()
     expect(page.get_by_text("Tiền rút ra vẫn tính vào tổng tài sản.")).to_be_visible()
+    expect(table).to_contain_text("Cổ phiếu được chia thêm vẫn giữ và nhận cổ tức các đợt sau.")
+    expect(table).not_to_contain_text("Đang bật Tái đầu tư")
     before = wealth.locator("dl").inner_text()
     page.get_by_label("Trừ thuế cổ tức 5%").uncheck()
     expect(wealth.locator("dl")).not_to_have_text(before)
@@ -208,12 +212,29 @@ def test_von_nho_nhat_van_doc_duoc(page: Page) -> None:
 
 def test_cot_co_tuc_co_phieu(page: Page) -> None:
     _open(page, "?ma=REE")                                                 # năm nào cũng chia 15% bằng cổ phiếu
-    expect(page.locator("thead th")).to_have_text(["Kỳ kết thúc", "Cổ tức tiền mặt", "Cổ tức cổ phiếu", "Lãi tiết kiệm", "Cổ tức trừ lãi", "Lãi suất sổ"])
+    expect(page.locator("thead th")).to_have_text(["Kỳ kết thúc", "Cổ tức tiền mặt", "Cổ tức cổ phiếu", "Số cổ phiếu cuối kỳ", "Lãi tiết kiệm", "Cổ tức trừ lãi", "Lãi suất sổ"])
     expect(page.locator("tbody tr td:nth-of-type(2)")).to_have_text(["+15%"] * 5)
     page.get_by_role("group", name="Đơn vị của bảng").get_by_role("button", name="Tỷ lệ trên vốn").click()
     expect(page.locator("tbody tr td:nth-of-type(2)")).to_have_text(["+15%"] * 5)      # % số cổ phiếu, không theo đơn vị của bảng
     _open(page)                                                            # VNM 5 năm gần đây chỉ trả tiền mặt
     expect(page.locator("tbody tr td:nth-of-type(2)")).to_have_text(["0%"] * 5)
+
+
+def test_so_co_phieu_cuoi_ky_va_dong_tong(page: Page) -> None:
+    """Số cổ phiếu ở bảng khớp ngăn Cách tính; dòng Tổng ghi số đang giữ ở kỳ cuối, không đổi theo đơn vị của bảng."""
+    _open(page, "?ma=REE")
+    shares, foot = page.locator("tbody tr td:nth-of-type(3)"), page.locator("tfoot tr")
+    held = [float(t.replace(".", "").replace(",", ".")) for t in shares.all_inner_texts()]
+    assert len(held) == 5 and held == sorted(held) and held[0] > 0
+    expect(foot.locator("th")).to_have_text("Tổng 5 năm")
+    expect(foot.locator("td").nth(1)).to_have_text("+101,14%")              # 1,15 mũ 5
+    expect(foot.locator("td").nth(2)).to_have_text(shares.last.inner_text())
+    page.get_by_role("group", name="Đơn vị của bảng").get_by_role("button", name="Tỷ lệ trên vốn").click()
+    expect(foot.locator("td").nth(2)).to_have_text(shares.last.inner_text())
+    expect(foot.locator("td").first).to_have_text(re.compile(r"^[\d,]+%$"))
+    page.locator("tbody tr").last.locator("td").first.click()
+    end = page.get_by_role("dialog").locator("dl > div", has_text="Cuối kỳ").locator("dd").inner_text()
+    assert float(end.split()[0].replace(".", "").replace(",", ".")) == held[-1]
 
 
 def test_ma_chua_du_muoi_nam_va_quyen_mua(page: Page) -> None:
@@ -255,7 +276,7 @@ def test_bieu_do_va_bang_doi_don_vi(page: Page) -> None:
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 90)
     expect(chart).not_to_have_attribute("aria-valuenow", "0")
     page.get_by_role("group", name="Đơn vị của bảng").get_by_role("button", name="Tỷ lệ trên vốn").click()
-    expect(page.locator("tbody tr").first.locator("td").nth(2)).to_have_text("5,53%")      # sổ đầu 5,525% trên vốn ban đầu
+    expect(page.locator("tbody tr").first.locator("td").nth(3)).to_have_text("5,53%")      # sổ đầu 5,525% trên vốn ban đầu
     page.get_by_text("Dữ liệu và cách tính").click()
     expect(page.get_by_text("Không phải khuyến nghị mua bán.")).to_be_visible()
 
