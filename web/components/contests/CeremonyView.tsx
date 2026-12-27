@@ -14,7 +14,7 @@ import { AVATAR_HREF, CONTESTS_HREF, contestHref } from "@/lib/market";
 import type { Ceremony, CeremonySpeech, CeremonyState, ContestProfile } from "@/lib/types";
 import { RsvpButton, useCountdown } from "./CeremonyBanner";
 import { SpeechForm } from "./SpeechForm";
-import { ghostLink } from "./ContestsView";
+import { ghostLink } from "./contestUi";
 
 function Led({ c }: { c: Ceremony }) {
   const col = CEREMONY_COLORS[c.palette] ?? CEREMONY_COLORS["tim-hong"];

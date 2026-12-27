@@ -3479,6 +3479,8 @@ export interface LeagueItem {
   max_members: number;
   sessions: number;
   rules_version: number;
+  /** Huy hiệu nhóm 0 – 7 (LEAGUE_CRESTS); null ở giải tạo trước khi có huy hiệu */
+  crest: number | null;
   /** Số thành viên đang ở giải */
   members: number;
   /** Phiên thứ mấy của giải (0 khi chưa bắt đầu) */
@@ -3548,6 +3550,7 @@ export interface LeagueInput {
   max_weight_pct: number | null;
   late_join: boolean;
   max_members: number;
+  crest?: number | null;
   /** Mã giải đã kết thúc: thành viên cũ nhận thông báo mời vào giải mới (#102 bước 5) */
   rematch?: string | null;
 }

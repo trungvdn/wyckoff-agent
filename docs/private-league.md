@@ -37,7 +37,7 @@ Không làm hệ thống mới. Bảng `contests` thêm cột:
 | `owner_key` | Người tạo; trống với giải tháng |
 | `invite_code` | Mã mời 6 ký tự, duy nhất, chủ giải tạo lại được (mã cũ hết hiệu lực) |
 | `format` | `roi` (Lợi nhuận) hoặc `score` (Wyckoff & Kỷ luật) |
-| `settings` | JSON: vốn, giới hạn tỷ trọng, cho vào muộn, số thành viên tối đa |
+| `settings` | JSON: vốn, giới hạn tỷ trọng, cho vào muộn, số thành viên tối đa, huy hiệu nhóm `crest` |
 
 Dùng lại nguyên: tài khoản giải (`paper_accounts.contest_id`, `PaperStore.in_contest`), ô chọn tài khoản ở `/dau-tu-gia-lap?tai-khoan=<mã>`, xếp hạng sau phiên (`scripts/contest.py rank`), `contest_standings`, biệt danh, nhân vật, thẻ chia sẻ, chuông thông báo nhóm Giải đấu (#101). Không dùng: giải thưởng, trao thưởng, lễ trao giải 3D, đóng băng bảng xếp hạng.
 
@@ -180,31 +180,41 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 
 ### Trang tạo giải
 
-`/giai-dau/nhom/tao` (`web/components/leagues/LeagueForm.tsx`), duyệt mockup ngày 23/12/2026, thay form 4 khối có thẻ xem trước.
-
-- Chỉ hỏi ba câu: tên giải, chơi trong bao lâu, khai mạc ngày nào (chọn sẵn phiên kế tiếp). Người chưa có biệt danh thì thêm một ô.
-- Dưới ngày khai mạc ghi ngày kết thúc; giải 1 tuần nhắc T+2.
-- Luật chơi điền sẵn mặc định và tóm tắt thành một dòng. Bấm Đổi luật để mở: cách xếp hạng, vốn, tỷ trọng, số người (5, 10, 20, 30, 50; API nhận 2 – 50), vào muộn, lời nhắn.
-- Lỗi tên và biệt danh hiện ngay dưới ô, con trỏ về ô đó. Hết lượt tạo thì báo từ đầu trang kèm ngày giải sớm nhất kết thúc và khóa nút.
-- Sửa luật trước phiên đầu dùng cùng form, phần luật mở sẵn.
-- `options` của `GET /api/leagues` có `schedule` (ngày kết thúc `end`, hạn vào muộn `late` theo ngày khai mạc và thời lượng) và `blocked` (lý do hết lượt, null khi còn tạo được). `POST /api/leagues` vẫn tự kiểm tra lại.
-- Test: `tests_ui/test_league_create_ui.py`.
-
-### Đường đua
-
-Phòng thi đấu của giải đang diễn ra và đã kết thúc (`web/components/leagues/race/`), duyệt mockup ngày 23/12/2026. Kéo thanh phiên hoặc bấm phát thì vị trí của mình, bảng và so găng đổi theo phiên đang xem. Biểu đồ dùng chung `RaceTrack.tsx` với [giải tháng](contests.md#đường-đua).
+`/giai-dau/nhom/tao` (`web/components/leagues/LeagueForm.tsx`), dựng ngày 27/12/2026 theo mockup `tao-giai-nhom.html`, thay form ba câu hỏi ngày 23/12/2026.
 
 | Khối | Nội dung |
 |---|---|
-| Vị trí của bạn (`LeagueMe.tsx`) | Hạng, số bậc đổi; thể thức Wyckoff & Kỷ luật có điểm tách ba phần; ROI so với VN-Index; khoảng cách với người đứng trên (theo điểm hoặc theo ROI) và phần điểm đang kém nhất |
-| Đường đua | Điểm, ROI, Thứ hạng (thể thức Lợi nhuận không có Điểm). Từ 8 người trở xuống ai cũng có nhãn tên; đông hơn thì chỉ ba hạng đầu, mình, người đang so găng |
-| Bảng xếp hạng nhóm (`LeagueRaceBoard.tsx`) | Mọi thành viên, thanh chia điểm trên thang 100, huy hiệu của phiên đang xem. Từ 13 người bảng cuộn trong khung, dòng của mình bám mép. Điện thoại bỏ avatar, huy hiệu, cột sụt giảm; các số này xem ở So găng |
-| So găng (`LeagueDuel.tsx`) | Từng phần điểm, ROI, sụt giảm, phiên có lệnh, số phiên mỗi bên đứng trên |
+| Thông tin giải | Tên giải, huy hiệu nhóm (8 hình, `LEAGUE_CRESTS` ở `leagueUi.tsx`). Người chưa có biệt danh thì thêm một ô |
+| Lịch thi đấu | Thời lượng, ngày khai mạc (chọn sẵn phiên kế tiếp), ngày kết thúc tự tính; giải 1 tuần nhắc T+2 |
+| Luật chơi | Dòng luật đang chọn; Chỉnh sửa mở hộp (`LeagueRulesDialog.tsx`): cách xếp hạng, vốn, tỷ trọng, số người (5, 10, 20, 30, 50; API nhận 2 – 50), tham gia muộn. Áp dụng mới đổi form, Hủy thì giữ nguyên. Lời nhắn mở bằng một nút |
+| Xem trước thẻ mời (`LeagueTicket.tsx`) | Đổi theo từng lựa chọn; phần hình luôn tối ở mọi giao diện. Dưới 861px nằm dưới form, có link Xem thẻ mời ở đầu trang |
 
-- Không có ba áo và Diễn biến như giải tháng: huy hiệu và bảng tin đã giữ vai trò đó.
-- Dưới 1024px: ba tab Đường đua, Bản tin, Luật và thành viên.
+- Bấm Tạo giải và lấy mã mời thì hiện hộp xác nhận; xác nhận xong mới gọi API, rồi hiện mã mời kèm nút sao chép và vào sảnh chờ.
+- Huy hiệu lưu ở `settings.crest` (0 – 7), chỉ để hiển thị nên đổi không tăng `version`, thành viên không phải đồng ý lại. Giải cũ không có thì dùng khiên chữ cái đầu. Huy hiệu hiện ở trang giải, danh sách giải, trang mời và thẻ mời PNG.
+- Lỗi tên và biệt danh hiện ngay dưới ô, con trỏ về ô đó; lỗi khác của server hiện trong hộp xác nhận. Hết lượt tạo thì báo từ đầu trang kèm ngày giải sớm nhất kết thúc và khóa nút.
+- Sửa luật trước phiên đầu dùng cùng form, nút Lưu luật thay hộp xác nhận.
+- `options` của `GET /api/leagues` có `schedule` (ngày kết thúc `end`, hạn vào muộn `late` theo ngày khai mạc và thời lượng) và `blocked` (lý do hết lượt, null khi còn tạo được). `POST /api/leagues` vẫn tự kiểm tra lại.
+- Test: `tests_ui/test_league_create_ui.py`, huy hiệu ở `tests/test_league_api.py`.
+
+### Đường đua
+
+Trang của giải đang diễn ra và đã kết thúc, dựng ngày 27/12/2026 theo mockup `duong-dua-nhom.html`. Đường đua và bảng đi theo một phiên đang xem; kéo thanh phiên hoặc bấm Phát lại thì cả hai đổi theo.
+
+| Khối | Nội dung |
+|---|---|
+| Đầu trang (`LeagueHeader.tsx`) | Tên, trạng thái, thể thức, phiên, số thành viên, chủ phòng; Thách đấu 1v1, Giao dịch; vạch dưới là số phiên đã qua. Bấm số thành viên mở hộp danh sách; chủ phòng có thêm Mời bạn (mã mời) và mời ra ở hộp này |
+| Đường đua, Cả nhóm (`race/LeagueTrack.tsx`) | Ba hạng đầu, đường của tối đa 8 người có tên (luôn có mình), người còn lại vẽ mờ. Cách xem Điểm, ROI, Hạng; thể thức Lợi nhuận không có Điểm |
+| Đường đua, Đối đầu (`race/LeagueVersus.tsx`) | Hai người bất kỳ: điểm (hoặc ROI), hạng, ai hơn bao nhiêu. Mặc định mình với người liền trên. Nhóm có đúng hai người thì mở thẳng chế độ này |
+| Bảng xếp hạng (`race/LeagueRaceBoard.tsx`) | Mọi thành viên, thanh cơ cấu điểm trên thang 100, danh hiệu hoặc huy hiệu của phiên đang xem. Bấm một người để đối đầu; So sánh điểm mở bảng từng phần. Từ 13 người bảng cuộn trong khung, dòng của mình bám mép. Điện thoại còn Hạng, Thành viên, Điểm, ROI |
+| Bản tin nhóm, Luật giải (`LeagueFeedCard.tsx`, `LeagueRulesCard.tsx`) | Hai cảm xúc Lửa, Vỗ tay hiện sẵn, cảm xúc khác nằm cùng câu chọn sẵn ở Trả lời; Cách tính điểm mở hộp giải thích ba phần và VN-Index từ đầu giải |
+
+- Điểm hiện một số lẻ; chênh lệch là hiệu của hai số đang hiển thị (`duelGap`, `web/lib/leagueRace.ts`). Hộp So sánh điểm ghi hai số lẻ.
+- Chưa có phiên nào xếp hạng: khung hai người với Chờ xếp hạng, ba phần điểm và danh sách thành viên. Sảnh chờ giữ đồng hồ đếm ngược, Mời bạn bè.
+- Rời giải, Hủy giải, Kết thúc sớm ở chân trang, vẫn cần xác nhận.
+- Dưới 1024px một cột theo thứ tự Đường đua, Bảng xếp hạng, Bản tin, Luật; không còn tab.
+- Biểu đồ và thanh phát lại dùng chung với Giải tháng (`web/components/contests/race/LineChart.tsx`), huy hiệu hình khiên ở `contests/month/Crest.tsx`.
 - `GET /api/leagues/{mã}/race` (`wyckoff/league_race.py`) chỉ đọc bản đã lưu ở `contest_standings`, không tính lại điểm hay hạng. Chỉ người còn trên bảng phiên mới nhất có đường; người đã rời không còn tên ở phiên cũ nên bảng phiên đó có thể cách hạng. Không có mã, lệnh, tổng tài sản, khóa tài khoản.
-- Test: `tests/test_league_race.py`, `tests_ui/test_league_race_ui.py`.
+- Test: `tests/test_league_race.py`, `tests_ui/test_league_race_ui.py`, `web/lib/leagueRace.test.mjs`.
 
 ## API
 
@@ -278,7 +288,7 @@ Ngày 05/12/2026, cùng nhánh `feat/102-giai-nhom`.
 - **Rời giải, bị mời ra:** lệnh chờ của tài khoản giải hết hạn (lý do `contest_left`, "bạn đã rời giải"), tài khoản chỉ còn xem (`PaperStore.leave_contest`); đặt, sửa lệnh trả 409. Rời rồi vào lại thì mở lại tài khoản cũ (`rejoin_contest`), không cấp vốn mới. Người ngoài gọi `/api/paper?account=<mã giải nhóm>` nhận 404 như mã sai.
 - **Tỷ trọng một mã:** mã khác trong tài khoản giải nhóm tính theo giá đóng cửa gần nhất đọc từ `cache/` (`ContestStore.last_close`, hai dòng cuối file như Bảng giá); không có file thì giá vốn. Tài khoản Tập luyện, giải tháng không đổi.
 - **Ô chọn tài khoản** ở Đầu tư giả lập (`/api/paper/accounts`) có thêm tài khoản giải nhóm (`kind: "league"`, nhãn "Nhóm · <tên>"); giải đã hủy thì không có. Mục menu Giải đấu hiện khi người dùng ở một giải nhóm.
-- **Giao diện:** hàng tab con Giải tháng / Giải nhóm (`web/components/contests/ContestTabs.tsx`); `/giai-dau/nhom` (tạo giải, nhập mã mời, giải của bạn, đã kết thúc), `/giai-dau/nhom/tao` (form, hỏi biệt danh nếu chưa có; làm lại ngày 23/12/2026, [chi tiết](#trang-tạo-giải)), `/giai-dau/nhom/<mã>` (sảnh chờ đếm ngược tới 09:00 phiên đầu, bảng xếp hạng, thành viên Sẵn sàng / Chờ đồng ý luật, hộp Mời bạn với Chép mã, Chép link, Tạo mã mới, luật giải; chủ giải Sửa luật trước phiên đầu, mời ra, Hủy giải, Kết thúc sớm; thành viên Rời giải; các thao tác này hỏi xác nhận), `/giai-dau/vao/<mã mời>` (trang mời: luật, đặt biệt danh, đồng ý luật, vào giải). Component ở `web/components/leagues/`. Thông báo đầu trang riêng cho giải nhóm.
+- **Giao diện:** hàng tab con Giải tháng / Giải nhóm (`web/components/contests/ContestBar.tsx`); `/giai-dau/nhom` (tạo giải, nhập mã mời, giải của bạn, đã kết thúc), `/giai-dau/nhom/tao` (form, hỏi biệt danh nếu chưa có; làm lại ngày 23/12/2026, [chi tiết](#trang-tạo-giải)), `/giai-dau/nhom/<mã>` (sảnh chờ đếm ngược tới 09:00 phiên đầu, bảng xếp hạng, thành viên Sẵn sàng / Chờ đồng ý luật, hộp Mời bạn với Chép mã, Chép link, Tạo mã mới, luật giải; chủ giải Sửa luật trước phiên đầu, mời ra, Hủy giải, Kết thúc sớm; thành viên Rời giải; các thao tác này hỏi xác nhận), `/giai-dau/vao/<mã mời>` (trang mời: luật, đặt biệt danh, đồng ý luật, vào giải). Component ở `web/components/leagues/`. Thông báo đầu trang riêng cho giải nhóm.
 - Chưa có: thẻ mời PNG (bước 5 cùng thẻ chia sẻ), bảng tin, cảm xúc, thông báo xếp hạng (bước 4).
 - Test: `tests/test_league_api.py` (5 test).
 

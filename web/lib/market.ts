@@ -154,11 +154,14 @@ export const LOGIN_HREF = "/dang-nhap";
 export const COURSE_HREF = "/khoa-hoc";
 /** Khung hẹp căn giữa của trang Giải đấu: tiêu đề, thông báo và nội dung dùng chung lớp này để thẳng hàng. */
 export const NARROW_FRAME = "mx-auto w-full max-w-[1200px]";
+/** Khung của trang Giải tháng (/giai-dau), Giải nhóm và một giải nhóm: rộng hơn để biểu đồ và bảng xếp hạng nằm cạnh nhau. */
+export const MONTH_FRAME = "mx-auto w-full max-w-[1352px]";
 /** Khung căn giữa của trang Tài khoản (tiêu đề và hai cột menu, nội dung). */
 export const ACCOUNT_FRAME = "mx-auto w-full max-w-5xl";
-/** Danh sách giải (/giai-dau), chi tiết một giải (/giai-dau/<mã>) và các trang Giải nhóm (/giai-dau/nhom..., /giai-dau/vao/<mã>)
- *  dùng khung hẹp; trang nhân vật, thể lệ, lễ trao giải thì không. */
+/** Trang Giải tháng (/giai-dau), Giải nhóm (/giai-dau/nhom, /giai-dau/nhom/<mã>) dùng MONTH_FRAME; chi tiết một giải (/giai-dau/<mã>), Tạo giải
+ *  nhóm và trang mời (/giai-dau/vao/<mã>) dùng khung hẹp; trang nhân vật, thể lệ, lễ trao giải thì không. */
 export function pageFrameClass(pathname: string): string {
+  if (pathname === CONTESTS_HREF || (isLeaguePage(pathname) && pathname !== LEAGUE_NEW_HREF && !pathname.startsWith(`${CONTESTS_HREF}/vao/`))) return MONTH_FRAME;
   if (isLeaguePage(pathname)) return NARROW_FRAME;
   // Trang Tài khoản: tiêu đề thẳng mép trái với menu dọc trong khung max-w-5xl của app/tai-khoan/layout.tsx
   if (pathname === "/tai-khoan" || pathname.startsWith("/tai-khoan/")) return ACCOUNT_FRAME;

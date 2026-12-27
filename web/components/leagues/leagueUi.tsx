@@ -5,6 +5,8 @@
 import { Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
+import { Crest } from "@/components/contests/month/Crest";
+import type { CrestTone } from "@/lib/contestMonth";
 import { fmtDate, fmtInt, fmtVnd } from "@/lib/format";
 import type { LeagueFormat, LeagueItem, LeagueStatus } from "@/lib/types";
 
@@ -24,6 +26,14 @@ export const FORMAT_HINT: Record<LeagueFormat, string> = {
   score: "Xếp theo Paper2Pro Score: 50 điểm hiệu suất so với VN-Index, 30 điểm kiểm soát sụt giảm, 20 điểm làm đúng quy tắc bán tự đặt.",
   roi: "Xếp theo ROI như giải tháng; bằng ROI thì sụt giảm thấp hơn đứng trên.",
 };
+
+/** Huy hiệu nhóm chủ giải chọn lúc tạo: vị trí là số `crest` server lưu (0 – 7), không đổi thứ tự */
+export const LEAGUE_CRESTS: { name: string; emblem: number; tone: CrestTone }[] = [
+  { name: "Đại bàng", emblem: 0, tone: "gold" }, { name: "Sói", emblem: 1, tone: "silver" }, { name: "Bò tót", emblem: 2, tone: "bronze" }, { name: "Chim ưng", emblem: 3, tone: "you" },
+  { name: "Cáo", emblem: 4, tone: "violet" }, { name: "Cú", emblem: 5, tone: "blue" }, { name: "Cá heo", emblem: 6, tone: "coral" }, { name: "Cừu", emblem: 7, tone: "olive" },
+];
+/** Thứ tự bày ở form; huy hiệu đầu là mặc định */
+export const CREST_ORDER = [3, 0, 1, 2, 4, 5, 6, 7];
 
 export const DURATION_LABEL: Record<string, string> = { week: "1 tuần", month: "1 tháng", quarter: "1 quý" };
 
@@ -51,8 +61,10 @@ export function LeagueStatusPill({ status, wait }: { status: LeagueStatus; wait?
   );
 }
 
-/** Huy hiệu CLB: khiên chữ cái đầu của tên giải. Đang diễn ra sắc ngọc, sảnh chờ hổ phách, đã xong xám kim loại. */
-export function LeagueCrest({ name, status, size = "md" }: { name: string; status: LeagueStatus; size?: "md" | "lg" }) {
+/** Huy hiệu CLB: hình chủ giải đã chọn (`crest`), giải cũ chưa có thì khiên chữ cái đầu của tên giải. Đang diễn ra sắc ngọc, sảnh chờ hổ phách, đã xong xám kim loại. */
+export function LeagueCrest({ name, status, crest, size = "md" }: { name: string; status: LeagueStatus; crest?: number | null; size?: "md" | "lg" }) {
+  const own = crest == null ? undefined : LEAGUE_CRESTS[crest];
+  if (own) return <Crest emblem={own.emblem} tone={own.tone} className={size === "lg" ? "size-16" : "size-12"} />;
   const tone = status === "running"
     ? "from-pos to-pos-dim text-on-pos shadow-[0_8px_22px_-10px_var(--color-pos)]"
     : status === "upcoming"

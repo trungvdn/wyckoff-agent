@@ -19,14 +19,15 @@ export interface RaceState {
   pick: (runner: number | null) => void;
 }
 
-export function useRace(race: { last: number; runners: { you: boolean }[] }): RaceState {
+/** `first`: phiên đầu của thanh phiên; trang Giải tháng bắt đầu từ phiên 1, nơi khác từ vạch xuất phát */
+export function useRace(race: { last: number; runners: { you: boolean }[] }, first = 0): RaceState {
   const { last } = race;
   const [at, setAt] = useState(last);
   const [playing, setPlaying] = useState(false);
   const [rival, setRival] = useState<number | null>(null);
   const reduced = useReducedMotion();
   // Dữ liệu trang được làm mới (thêm phiên, bảng đổi) thì vị trí cũ vẫn phải nằm trong khoảng có số
-  const pos = Math.min(at, last);
+  const pos = Math.max(first, Math.min(at, last));
 
   const done = pos >= last;
   const running = playing && !done;
@@ -49,8 +50,8 @@ export function useRace(race: { last: number; runners: { you: boolean }[] }): Ra
   const toggle = () => {
     if (running) return setPlaying(false);
     // Giảm chuyển động: mỗi lần bấm sang một phiên, không chạy
-    if (reduced) { setPlaying(false); return setAt(done ? 0 : Math.floor(pos) + 1); }
-    if (done) setAt(0);
+    if (reduced) { setPlaying(false); return setAt(done ? first : Math.floor(pos) + 1); }
+    if (done) setAt(first);
     setPlaying(true);
   };
   const pick = useCallback((r: number | null) => setRival((x) => (r === x ? null : r)), []);

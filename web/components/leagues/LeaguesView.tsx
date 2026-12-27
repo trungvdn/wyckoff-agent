@@ -9,10 +9,10 @@ import { CalendarDays, ChevronRight, Crown, KeyRound, Medal, Plus, Swords, Timer
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { ContestTabs } from "@/components/contests/ContestTabs";
+import { ContestBar } from "@/components/contests/ContestBar";
 import { cx } from "@/components/ui/Card";
 import { fmtCompactVnd, fmtDate, fmtInt } from "@/lib/format";
-import { LEAGUE_NEW_HREF, NARROW_FRAME, leagueHref, leagueInviteHref } from "@/lib/market";
+import { LEAGUE_NEW_HREF, MONTH_FRAME, leagueHref, leagueInviteHref } from "@/lib/market";
 import type { LeagueItem, LeaguesOverview } from "@/lib/types";
 import { CopyIcon, FORMAT_HINT, FORMAT_LABEL, LeagueCrest, LeagueStatusPill, VIRTUAL_NOTE, daysUntil, useCopy } from "./leagueUi";
 
@@ -141,7 +141,7 @@ function LeagueCard({ lg, index }: { lg: LeagueItem; index: number }) {
         lg.status === "running" && "shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-pos)_35%,transparent),0_18px_40px_-24px_var(--color-pos)]",
         lg.status === "upcoming" && "shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-event)_30%,transparent),0_18px_40px_-26px_var(--color-event)]")}>
       <div className="flex items-start gap-3">
-        <LeagueCrest name={lg.name} status={lg.status} />
+        <LeagueCrest name={lg.name} status={lg.status} crest={lg.crest} />
         <div className="min-w-0 flex-1">
           <Link href={leagueHref(lg.code)} className="block truncate text-base font-bold text-fg after:absolute after:inset-0 after:content-[''] group-hover:text-pos focus-visible:outline-none">
             {lg.name}
@@ -208,9 +208,9 @@ export function LeaguesView({ data }: { data: LeaguesOverview }) {
   const canCreate = owned < data.options.max_owned;
   return (
     <MotionConfig reducedMotion="user">
-      <main className={cx("flex flex-col gap-6 sm:gap-8", NARROW_FRAME)}>
+      <main className={cx("flex flex-col gap-6 sm:gap-8", MONTH_FRAME)}>
         <h1 className="sr-only">Giải nhóm</h1>
-        <ContestTabs />
+        <ContestBar active="league" />
 
         {/* Banner CLB: lời mời tạo giải, ô mã mời */}
         <section aria-labelledby="league-hero" className="game-card relative isolate overflow-hidden rounded-3xl p-5 sm:p-8">
