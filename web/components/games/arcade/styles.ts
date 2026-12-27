@@ -1,4 +1,6 @@
 // Lớp dùng chung của các khối ở tab Sảnh chơi (#103)
+import type { GameId } from "@/lib/games/arcade";
+
 export const HEAD = "flex min-h-10 items-center justify-between gap-4";
 export const HEADING = "m-0 text-2xl leading-[1.2] font-bold tracking-[-0.015em] text-fg";
 /** Nút viền; thêm `ACTION_MAIN` cho nút chính */
@@ -12,5 +14,9 @@ export const TRY_OFF = "border-brand/35 bg-brand/10 font-medium text-try hover:b
 export const TRY_ON = "border-brand-light bg-brand font-semibold text-brand-on hover:bg-brand-light";
 /** Nút chính của một việc: Làm ngay, Nhận thưởng, Mở rương */
 export const CTA = `${COMPACT} group/cta bg-linear-to-r from-cta-1 to-cta-2 px-3.5 py-1.5 font-semibold text-brand-on shadow-cta hover:from-cta-1-hover hover:to-cta-2-hover hover:shadow-cta-hover`;
-/** Nhãn nút ở chân thẻ trò chơi (cả thẻ là link): rộng bằng nhau, tô đầy khi rê vào thẻ */
-export const CARD_CTA = "inline-flex h-8 min-w-[116px] shrink-0 items-center justify-center gap-1 rounded-lg border border-brand/35 bg-brand/10 px-3.5 text-xs font-semibold whitespace-nowrap text-try transition-all duration-200 group-hover:border-brand-light group-hover:bg-brand group-hover:text-brand-on group-hover:shadow-cta motion-reduce:transition-none";
+/** Nhãn nút ở chân thẻ trò chơi (cả thẻ là link): phím đặc có gờ đáy như nút chính trong trò, rộng bằng nhau; màu theo từng trò ở `CARD_KEY` */
+export const CARD_CTA = "inline-flex h-8 min-w-[116px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3.5 pb-0.5 text-xs font-semibold whitespace-nowrap shadow-[inset_0_-3px_0_var(--color-game-shadow)] transition duration-200 group-hover:brightness-110 group-active:translate-y-px motion-reduce:transform-none motion-reduce:transition-none";
+/** Màu nút của bốn Thử thách Thực chiến: màu nút chính hoặc màu chủ đề của chính trò đó */
+export const CARD_KEY: Partial<Record<GameId, string>> = {
+  order: "bg-ride-me text-on-ride-me", duel: "bg-game-duel text-on-duel", cycle: "bg-game-cycle text-on-cycle", compass: "bg-game-compass text-on-compass",
+};

@@ -3,7 +3,6 @@
 // Chơi gì bây giờ? (#103, tab Sảnh chơi): bốn Thử thách Thực chiến có Giọt Sương ở thẻ lớn, bảy trò luyện nhanh ở hàng nhỏ, lọc theo thời gian
 // đang có. Mỗi trò một tranh (art/covers.ts) có một chi tiết cử động khi rê; cả thẻ là một link. Kỷ lục do server trả (`stats`).
 // Thông số là hàng nhãn có icon; thẻ lớn có dòng Giọt Sương (điều kiện đủ câu ở tooltip) và thanh chân. docs/games.md#thẻ-trò-chơi.
-import { ChevronRight, Clock, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
@@ -14,8 +13,8 @@ import type { GameId, GameStat } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
 import { GameCover } from "./art/GameCover";
 import { GAMES, type GameInfo, type Level } from "./games";
-import { DewDropIcon, PILL, SeedPill } from "./RewardIcons";
-import { CARD_CTA, HEAD, HEADING } from "./styles";
+import { ClockIcon, DewDropIcon, HelpMark, PILL, PlayIcon, SeedPill, TrophyIcon } from "./RewardIcons";
+import { CARD_CTA, CARD_KEY, HEAD, HEADING } from "./styles";
 
 const TIMES = [
   { label: "Tất cả", min: 0, max: 99 }, { label: "1–2 phút", min: 1, max: 2 }, { label: "3 phút", min: 3, max: 3 }, { label: "4–5 phút", min: 4, max: 5 },
@@ -65,7 +64,7 @@ export function GameShowcase({ stats, pulse, failed }: { stats: Record<GameId, G
                   {g.challenge && (
                     // Nằm trên link phủ thẻ để rê, bấm được; đang mở thì nổi trên thẻ bên cạnh
                     <div className="relative z-1 mt-2.5 flex w-fit max-w-full text-[13px] leading-5 hover:z-20 focus-within:z-20">
-                      <HelpTip float term={`1–3 Giọt Sương · ${g.challenge.dew}`} label={
+                      <HelpTip float mark={<HelpMark />} term={`1–3 Giọt Sương · ${g.challenge.dew}`} label={
                         <><DewDropIcon size={15} /><span className="line-clamp-1 text-fg-2"><b className="font-semibold text-dewdrop tabular-nums">1–3 Giọt Sương</b> · {g.challenge.dew}</span></>
                       }>{g.challenge.how}</HelpTip>
                     </div>
@@ -73,9 +72,9 @@ export function GameShowcase({ stats, pulse, failed }: { stats: Record<GameId, G
                 </div>
               </div>
               <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3 text-xs tabular-nums">
-                {best(g) ? <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-seedling"><Trophy aria-hidden size={13} className="shrink-0" /><span className="truncate">{best(g)}</span></span>
+                {best(g) ? <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-seedling"><TrophyIcon /><span className="truncate">{best(g)}</span></span>
                   : <span className="text-faint">{blank}</span>}
-                <span aria-hidden className={CARD_CTA}>{g.challenge?.cta}<ChevronRight size={14} strokeWidth={2.5} className="-mr-1 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" /></span>
+                <span aria-hidden className={cx(CARD_CTA, CARD_KEY[g.id])}>{g.challenge?.cta}<PlayIcon className="-mr-0.5 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" /></span>
               </div>
             </li>
           ))}
@@ -105,7 +104,7 @@ function Specs({ g, className }: { g: GameInfo; className?: string }) {
   const level = g.challenge?.level;
   return (
     <p className={cx("m-0 flex flex-wrap items-center gap-1.5", className)}>
-      <span className={cx(PILL, "border-line-strong/60 bg-raised/80 text-fg-2")}><Clock aria-hidden size={11} />{g.minutes} phút</span>
+      <span className={cx(PILL, "border-line-strong/60 bg-raised/80 text-fg-2")}><ClockIcon />{g.minutes} phút</span>
       {level && <span className={cx(PILL, LEVEL[level])}><span className="sr-only">Độ khó </span>{level}</span>}
       <SeedPill text={g.reward} />
     </p>

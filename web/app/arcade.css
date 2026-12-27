@@ -7,13 +7,12 @@
   --shadow-art-control: 0 1px 3px rgb(0 0 0 / 0.18);      /* nút lọc thời lượng đang chọn */
   /* Giá, thưởng và nút ở mục Trang trí ruộng, Việc hôm nay */
   --color-dewdrop: #38BDF8;         /* Giọt Sương: chữ và nền nhạt của ô giá */
-  --color-dewdrop-1: #38BDF8;       /* icon giọt: đỉnh, đáy, đốm sáng, cùng giá trị ở mọi bộ màu */
+  --color-dewdrop-1: #38BDF8;       /* icon giọt: nửa sáng, nửa tối, đốm sáng, cùng giá trị ở mọi bộ màu */
   --color-dewdrop-2: #0284C7;
   --color-dewdrop-shine: #E0F2FE;
   --color-seedling: #34D399;        /* Hạt Mầm: chữ thưởng, nhãn Đã nhận */
-  --color-seedling-1: #34D399;      /* icon mầm: ngọn lá, gốc, gân lá, cùng giá trị ở mọi bộ màu */
+  --color-seedling-1: #34D399;      /* icon mầm: nửa lá sáng, nửa lá tối và thân, cùng giá trị ở mọi bộ màu */
   --color-seedling-2: #059669;
-  --color-seedling-shine: #D1FAE5;
   --color-try: #6EE7B7;             /* chữ nút Xem thử */
   --color-cta-1: #10B981;           /* nút Làm ngay: hai đầu gradient, lúc thường và lúc rê chuột; chữ dùng --color-brand-on */
   --color-cta-2: #14B8A6;
@@ -23,6 +22,8 @@
   --color-level-mid: #FBBF24;
   --color-level-hard: #FB7185;
   --color-pulse-open: #FBBF24;      /* Dự Đoán Phiên Mai đang mở phiếu */
+  --color-on-duel: #06152B;         /* chữ nút của thẻ Đấu Trường Nến Mù, Vòng Quay trên nền --color-game-duel, --color-game-cycle */
+  --color-on-cycle: #170B36;
   --shadow-try: 0 0 12px rgb(16 185 129 / 0.25);        /* viền sáng của nút Xem thử khi rê chuột */
   --shadow-cta: 0 2px 10px rgb(16 185 129 / 0.25);      /* bóng nút Làm ngay */
   --shadow-cta-hover: 0 4px 16px rgb(16 185 129 / 0.4);
@@ -139,6 +140,8 @@
     --color-level-mid: #92400E;
     --color-level-hard: #BE123C;
     --color-pulse-open: #92400E;
+    --color-on-duel: #FFFFFF;
+    --color-on-cycle: #FFFFFF;
     --color-field-zenith: #4F9FD0;
     --color-field-mid: #A9D8E8;
     --color-field-horizon: #FFE9C4;

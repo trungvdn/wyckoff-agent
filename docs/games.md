@@ -776,7 +776,10 @@ Trang tràn ngang màn hình (`isWideFramePage`), nội dung trong khung 1.440px
   `+25/ván`, `+30/phiên`; trình đọc màn hình vẫn đọc đủ "Hạt Mầm").
 - **Thẻ lớn:** tên và mô tả (tối đa 2 dòng) ở trên; thông số và một dòng Giọt Sương ở đáy khối chữ nên bốn thẻ thẳng nhau dù tên dài ngắn khác nhau.
   Dòng Giọt Sương chỉ ghi điều kiện ngắn (`challenge.dew`), rê hoặc bấm thì tooltip `HelpTip` hiện đủ điều kiện và số giọt từng mức (`challenge.how`,
-  khớp `DEW_*` ở `wyckoff/arcade.py`). Thanh chân có viền trên: thành tích bên trái (đã chơi thì kèm cúp), nút cùng cỡ bên phải (`CARD_CTA`).
+  khớp `DEW_*` ở `wyckoff/arcade.py`). Thanh chân có viền trên: thành tích bên trái (đã chơi thì kèm cúp), nút cùng cỡ bên phải (`CARD_CTA`):
+  phím đặc có gờ đáy như nút chính trong trò, màu theo từng trò (`CARD_KEY` ở `styles.ts`: vàng chợ, xanh đấu trường, tím chu kỳ, hồng la bàn).
+- **Icon** (`RewardIcons.tsx`): đồng hồ, mầm, giọt, cúp, dấu hỏi, mũi tên vẽ phẳng hai tông, sáng trái, tối phải như tranh bìa; mầm và giọt dùng chung với
+  Trang trí ruộng, Việc hôm nay.
 - **Thẻ nhỏ:** tranh vuông bên trái; bên phải ba tầng: tên và mô tả một dòng, hàng nhãn, thành tích. Dự Đoán Phiên Mai thay thành tích bằng nhãn
   đếm ngược tới giờ chốt (`--color-pulse-open`) hoặc giờ mở phiếu.
 

@@ -81,6 +81,15 @@ def test_ruong_va_bo_loc(gl_browser, web_url, api_url, free_state, size, scheme)
         expect(_field(page)).to_be_visible()
 
 
+def _contrast(a: str, b: str) -> float:
+    """Tỷ lệ tương phản WCAG của hai màu rgb(...) mà trình duyệt trả về."""
+    def light(c):
+        v = [int(x) / 255 for x in re.findall(r"\d+", c)[:3]]
+        return sum(k * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) for k, x in zip((0.2126, 0.7152, 0.0722), v))
+    hi, lo = sorted((light(a), light(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
 @pytest.mark.parametrize("size,scheme,row", [((1440, 900), "dark", 4), ((1280, 800), "light", 4), ((768, 1024), "dark", 2), ((390, 844), "light", 1)],
                          ids=["may-tinh-toi", "laptop-sang", "may-tinh-bang", "dien-thoai"])
 def test_the_tro_choi(browser, web_url, api_url, free_state, size, scheme, row):
@@ -102,6 +111,10 @@ def test_the_tro_choi(browser, web_url, api_url, free_state, size, scheme, row):
           return [li.offsetHeight, y(dew.closest('div').previousElementSibling), y(dew), y(foot), cta.offsetWidth, cta.offsetHeight, dew.offsetHeight, dew.scrollWidth <= dew.clientWidth, foot.scrollWidth <= foot.clientWidth]; })""")
         assert len(tiers) == 4 and all(t[6] == 20 and t[7] and t[8] for t in tiers), tiers
         assert len({(t[4], t[5]) for t in tiers}) == 1, tiers
+        # Nút là phím đặc màu của từng trò, chữ đủ tương phản 4,5:1 ở cả hai bộ màu; icon vẽ riêng, không còn icon nét của lucide
+        keys = big.evaluate("(ul) => [...ul.children].map((li) => { const s = getComputedStyle(li.lastElementChild.lastElementChild); return [s.backgroundColor, s.color, s.boxShadow.includes('inset')]; })")
+        assert len({k[0] for k in keys}) == 4 and all(k[2] and _contrast(k[0], k[1]) >= 4.5 for k in keys), keys
+        expect(big.locator("svg.lucide")).to_have_count(0)
         for k in range(0, 4, row):
             assert len({tuple(t[:4]) for t in tiers[k:k + row]}) == 1, tiers
         # Tooltip đủ câu, đứng cạnh dòng Giọt Sương, bấm vào không rời trang; Escape đóng
