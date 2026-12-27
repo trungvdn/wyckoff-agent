@@ -364,7 +364,8 @@ export function createField(host: HTMLElement, { floors, theme, reduced, onFrame
 
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min((now - last) / 1000, 0.05);
+    // Khung đầu mang mốc giờ sớm hơn lúc dựng cảnh: không cho đồng hồ chạy lùi, các món đồ tính vị trí theo t >= 0
+    const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));
     last = now;
     if (!onScreen || document.hidden) return;
     t += dt;

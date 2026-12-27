@@ -757,7 +757,7 @@ Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. **Chỉ 
 Trang tràn ngang màn hình (`isWideFramePage`), nội dung trong khung 1.440px. `GamesHub.tsx` (server) dựng danh sách giải cho tab Thi đấu, phần còn lại là client (`ArcadeLobby`). Trang chia 5 tab (`GameSubNav.tsx`: vạch chân tab đang chọn trượt bằng `layoutId` của framer-motion, bên phải là ví Hạt Mầm, Giọt Sương, chuỗi ngày; badge số quà nhiệm vụ chưa nhận trên tab Sảnh chơi; `role="tablist"`, mũi tên trái phải chuyển tab, hàng tab cuộn ngang ở màn hẹp): **Sảnh chơi** (ruộng, Việc hôm nay, 11 trò chơi, Bảng Vàng tuần, Sắp ra mắt), **Bảng xếp hạng**, **Thi đấu**, **Đổi quà** (cửa hàng), **Túi đồ** (món đã đổi, badge số món đang có). Tab ghi vào `?muc=` (`sanh` bỏ trống, `bang-xep-hang`, `thi-dau`, `doi-qua`, `tui-do`; `web/components/games/arcade/tabs.ts`; link cũ `?muc=tro-choi` về Sảnh chơi) nên tải lại hay chia sẻ link vẫn mở đúng tab. Các tab giữ trong DOM, ẩn bằng `hidden`, nên đổi tab không gọi lại API; tab vừa hiện trượt vào 220ms (`animate-game-tab-in`). Ngoài mũi tên trái phải, Home, End về tab đầu, tab cuối. Giao diện Game Hub (07/12/2026) dùng bề mặt `game-card` / `game-card-hi` (viền gradient, bóng đổ sâu) và token `--color-game-*` ở `web/app/globals.css` (xem mục Giao diện Game Hub).
 
 - **Ruộng bậc thang** (`FieldHero.tsx`): số cây (Hạt Mầm tích lũy), còn bao nhiêu cây thì lên cấp, nút Tưới ruộng (+`WATER_SEEDS` = 5 Hạt Mầm, dòng sổ `source = 'water'`; tính vào cấp bậc, không tính Bảng Vàng tuần và chuỗi ngày chơi), xem [mục riêng](#ruộng-bậc-thang).
-- **Việc hôm nay** (`QuestsCard`, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15, và Rương Quà, trên một hàng 4 cột. Chưa làm có link Làm ngay; làm xong có nút Nhận thưởng (một lần mỗi ngày, bảng `game_quest_claims`), bấm thì 10 hạt bay về ví ở hàng tab (`CoinFlight.tsx`, `animate-game-fly`), số dư và ruộng cập nhật lúc hạt tới. Mỗi ô giữ chỗ cho nút nên đổi trạng thái không nhảy layout.
+- **Việc hôm nay** (`QuestsCard`, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15, và Rương Quà, trên một hàng 4 cột. Mỗi ô có thưởng kèm icon hạt mầm bên trái, nút bên phải. Chưa làm có nút gradient Làm ngay (link); làm xong có nút Nhận thưởng (một lần mỗi ngày, bảng `game_quest_claims`), bấm thì 10 hạt bay về ví ở hàng tab (`CoinFlight.tsx`, `animate-game-fly`), số dư và ruộng cập nhật lúc hạt tới. Mỗi ô giữ chỗ cho nút nên đổi trạng thái không nhảy layout.
 - **Chơi gì bây giờ?** (`GameShowcase`, danh sách ở `games.ts`): lọc theo thời lượng (Tất cả, 1–2, 3, 4–5 phút). Bốn **Thử thách Thực chiến** ở thẻ lớn (độ khó, 1–3 Giọt Sương và cách đạt), bảy trò luyện nhanh ở hàng nhỏ. Mỗi trò một tranh (`art/covers.ts`) có một chi tiết cử động khi rê, thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân từ `stats`; Dự Đoán Phiên Mai hiện giờ chốt hoặc giờ mở phiếu.
 - **Bảng Vàng tuần này** (`WeeklyTop.tsx`): top 5 từ `board` của `/api/games/lobby`, nút Xem mọi bảng mở tab Bảng xếp hạng.
 - **Đổi quà** (`GiftStore`), **Túi đồ** (`InventoryTab`): xem [Đổi quà](#đổi-quà) và [Túi đồ](#túi-đồ). Luật của hai món tiện ích ở server:
@@ -771,7 +771,7 @@ Trang tràn ngang màn hình (`isWideFramePage`), nội dung trong khung 1.440px
 ### Đổi quà
 
 Mockup duyệt ngày 24/12/2026, nhánh `improve/103-doi-qua`; giá, tác dụng của món cũ và cách kiếm Giọt Sương giữ nguyên. Danh mục là `STORE` ở
-`wyckoff/arcade.py`: 22 món, 19 món đổi được, 3 món "Sắp mở" (`soon`, chỉ xem giá). Thêm món thì thêm một dòng `Gift`, tranh cùng mã ở
+`wyckoff/arcade.py`: 29 món, 26 món đổi được, 3 món "Sắp mở" (`soon`, chỉ xem giá). Thêm món thì thêm một dòng `Gift`, tranh cùng mã ở
 `art/gifts.ts`; món mới có cách dùng riêng thì thêm câu ở `giftInfo.ts`.
 
 | Nhóm | Đổi được | Sắp mở |
@@ -779,7 +779,7 @@ Mockup duyệt ngày 24/12/2026, nhánh `improve/103-doi-qua`; giá, tác dụng
 | Tiện ích | Gói 5 Kính Lúp 2, Khiên Bảo Vệ Chuỗi 3, Thẻ Nhân Đôi 6 | Radar Dòng Tiền 8, Case Study 15 |
 | Tết 2027 (tới hết 21/02/2027, `TET_UNTIL`) | Nền Thẻ Lì Xì 3, Khung Hoa Đào 5, Cây Nêu 6 | |
 | Hồ sơ | Khung Sen Hồng 4, Khung Trống Đồng 9, Khung Bò Tót 12; danh hiệu Thợ Săn Spring 6, Tay Lái Vững 6, Nhà Tạo Lập 10 | |
-| Ruộng | Đèn Lồng 3, Đàn Cò 4, Cầu Tre 5, Trâu 8 | |
+| Ruộng | Đèn Lồng 3, Bù Nhìn Rơm 3, Đàn Cò 4, Đống Rơm 4, Cầu Tre 5, Hoa Ban 5, Chòi Canh 6, Hoa Đăng 6, Guồng Nước 7, Trâu 8, Cối Xay Gió 8 | |
 | Giải đấu và chia sẻ | Câu Cổ Vũ Nhà Nông 1, Nền Thẻ Đêm Sao 4, Áo Dài Trao Giải 7 | Vé VIP 5 |
 
 - **Trang** (`GiftStore.tsx`): số dư, mục tiêu, bộ lọc kèm số món, các nhóm, ba Thử thách cho giọt kèm số đã nhận hôm nay (`DewEarn`), Sổ Giọt Sương
@@ -788,7 +788,7 @@ Mockup duyệt ngày 24/12/2026, nhánh `improve/103-doi-qua`; giá, tác dụng
 - **Hộp đổi** (`GiftDialog`, `GiftPreview`): xem thử món trên hồ sơ, bảng giải, thẻ chia sẻ với nút Hiện tại / Khi dùng; bấm Đổi một lần là gửi
   `{confirm: true}`, vì hộp đã nói rõ số giọt dùng, số còn lại và không hoàn lại. Đổi xong có nút Trang bị ngay hoặc Kích hoạt ngay.
 - **Quà theo mùa** quá `until`: server từ chối đổi và chỉ trả món cho người đã có; món đã đổi dùng mãi.
-- **Món trang bị** có ô (`slot`): `frame`, `title`, `card`, `phrases`, `outfit` và năm ô của món trên ruộng, mỗi ô một món một lúc. Nơi khác đọc qua `ArcadeStore.worn(ô, người dùng)`:
+- **Món trang bị** có ô (`slot`): `frame`, `title`, `card`, `phrases`, `outfit` và mười hai ô của món trên ruộng, mỗi ô một món một lúc. Nơi khác đọc qua `ArcadeStore.worn(ô, người dùng)`:
   khung ở Bảng Vàng, bảng từng trò, bảng giải nhóm; danh hiệu cạnh biệt danh ở bảng giải nhóm (`AvatarFrame.tsx`: `AvatarFrame`, `HonorTag`);
   câu cổ vũ ở bảng tin giải nhóm; nền thẻ ở thẻ chia sẻ (`docs/contests.md#thẻ-chia-sẻ`);
   áo dài ở lễ trao giải (`docs/contests.md#nhân-vật`).
@@ -838,15 +838,27 @@ cảnh ruộng 3D (`FieldHero.tsx`): **mỗi Hạt Mầm tích lũy là một c�
 
 ### Trang trí ruộng
 
-Mockup duyệt ngày 24/12/2026, nhánh `improve/103-qua-3d`. Mục ngay dưới khung ruộng (`FieldArea.tsx`): Cây Nêu, Dây Đèn Lồng, Đàn Cò, Cầu Tre, Trâu
-Về Đồng, mỗi món một ô trang bị nên bày cùng lúc được cả năm. Món trang trí không cho Hạt Mầm, Giọt Sương, không ảnh hưởng xếp hạng.
+Mockup duyệt ngày 24/12/2026, nhánh `improve/103-qua-3d`; thanh trượt và bảy món làng quê thêm ngày 27/12/2026, nhánh `improve/103-trang-tri-ruong`.
+Mục ngay dưới khung ruộng (`FieldArea.tsx`, `DecorShelf.tsx`): Cây Nêu, Dây Đèn Lồng, Đàn Cò, Cầu Tre, Trâu Về Đồng, Chòi Canh Ruộng, Guồng Nước Tre,
+Bù Nhìn Rơm, Đống Rơm Vàng, Khóm Hoa Ban Trắng, Đèn Lồng Hoa Đăng, Cối Xay Gió Tre. Mỗi món một ô trang bị nên bày cùng lúc được cả mười hai. Món
+trang trí không cho Hạt Mầm, Giọt Sương, không ảnh hưởng xếp hạng.
+
+- **Thanh trượt:** mọi món trên một hàng, thẻ rộng bằng nhau: 5 thẻ khi mục rộng từ 1.080px, 4 từ 860px, 3 từ 640px, hẹp hơn thì thẻ 248px và mép thẻ
+  kế tiếp. Hai nút mũi tên ở góc phải tiêu đề cuộn một cụm (số thẻ đang thấy trọn, tối đa 3), mờ đi khi đã ở đầu hoặc cuối.
 
 - **Xem thử / Xem gần:** máy quay tới sát chỗ đặt món, khối chữ thay bằng tên món, trạng thái và nút; món chưa có cũng xem được, chưa đổi gì.
-  Về toàn cảnh bằng nút hoặc phím Escape.
+  Đang xem thử thì góc khung ruộng có nhãn "Đang xem thử: tên món" và nút Tắt xem thử; món đã có thì dùng nút Về toàn cảnh. Phím Escape đóng cả hai.
+- **Nút và giá** (`styles.ts`: `TRY`, `CTA`; `RewardIcons.tsx`): nút viền Xem thử có icon mắt; món đang mở thì nút tô xanh, ghi Đang thử (món đã có,
+  máy không có WebGL: Đang xem), bấm lần nữa là tắt. Giá là ô bo tròn có icon giọt sương. Nút cao 30px, vùng chạm nới tới 44px bằng `::before`; bề
+  rộng cố định và chỉ nhích bằng transform nên đổi trạng thái không xê dịch thẻ. Màu ở token `--color-dewdrop*`, `--color-seedling*`, `--color-try`,
+  `--color-cta-*` trong `web/app/arcade.css`.
 - **Đổi** tại chỗ gọi cùng API với hộp đổi (`{confirm: true}`), dòng trạng thái nói rõ số giọt còn lại và không hoàn lại; đổi xong bày luôn
   (gọi thêm `equip`). Đổi ở tab Đổi quà thì vẫn mặc định đang cất. Đã có thì bày hoặc cất bằng công tắc ở đây hoặc ở Túi đồ.
-- **Mô hình** ở `field/props.ts`: món bày hoặc xem thử lần đầu mới dựng; khối đứng yên cùng chất liệu được gộp (`bake`), nút tự chuyển động đánh dấu
-  bằng `moving`. Thêm món: một dòng `Gift` có ô riêng, mã ở `DECOR_IDS` (`giftInfo.ts`), một mục ở `recipes`, tranh ở `art/gifts.ts`.
+- **Mô hình** ở `field/props.ts` (chỗ đặt, góc nhìn, năm món đầu), `field/village.ts` (bảy món làng quê), `field/kit.ts` (khối dùng chung): món bày
+  hoặc xem thử lần đầu mới dựng; khối đứng yên cùng chất liệu được gộp (`bake`), nút tự chuyển động đánh dấu bằng `moving`, chuyển động tính trong
+  `tick(t)` với t luôn từ 0 trở lên. Thêm món: một dòng `Gift` có ô riêng, mã ở `DECOR_IDS` (`giftInfo.ts`), một mục ở `recipes`, tranh ở
+  `art/gifts.ts` hoặc `art/village.ts`. Chỗ đặt tránh cây mốc, nhãn cấp bậc và các món khác vì có thể bày cả mười hai món cùng lúc; màn hẹp có chỗ
+  đặt riêng.
 - Máy không chạy được WebGL vẫn đổi, bày được, dòng trạng thái báo không xem thử 3D được.
 - Nhãn cấp bậc đè lên khối chữ hay nút Tưới ruộng thì dời xuống dưới khối chữ, phải dời xa cây quá thì ẩn (hay gặp ở cấp 4, 5 trên màn hẹp).
 

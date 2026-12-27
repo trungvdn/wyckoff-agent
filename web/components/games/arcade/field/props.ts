@@ -1,86 +1,18 @@
-// Món quà bày trên ruộng (docs/games.md#trang-trí-ruộng): cây nêu, dây đèn lồng, đàn cò, cầu tre, trâu. Món nào bày hoặc xem thử lần đầu
+// Món quà bày trên ruộng (docs/games.md#trang-trí-ruộng): cây nêu, dây đèn lồng, đàn cò, cầu tre, trâu; bảy món làng quê ở
+// village.ts. Món nào bày hoặc xem thử lần đầu
 // mới dựng, nên ruộng chưa có món thì không tốn thêm gì. Khối đứng yên cùng chất liệu được gộp lại (`bake`) để máy yếu vẽ ít lượt.
 import * as T from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Color } from "./flora";
 import type { DecorId } from "../giftInfo";
+import { bake, createKit, moving, V, type Made, type P3 } from "./kit";
 import { edge, topOf } from "./terrain";
+import { createVillage } from "./village";
 
-type P3 = [number, number, number];
 /** Điểm nhìn và khoảng cách máy quay khi xem gần */
 type Prop = { group: T.Group; look: T.Vector3; far: number; tick: (t: number) => void };
-type Made = { g: T.Group; tick: (t: number) => void };
-
-const V = (p: P3) => new T.Vector3(...p);
-/** Đánh dấu nút tự chuyển động: `bake` không gộp nó vào khối cha */
-const moving = <O extends T.Object3D>(o: O) => { o.userData.moves = true; return o; };
-
-/** Gộp các lưới đứng yên cùng chất liệu dưới `root` thành một; mỗi nút chuyển động được gộp riêng bên trong nó */
-function bake(root: T.Object3D) {
-  const parts = new Map<T.Material, T.BufferGeometry[]>(), toRoot = new T.Matrix4(), at = new T.Matrix4();
-  root.updateMatrixWorld(true);
-  toRoot.copy(root.matrixWorld).invert();
-  const walk = (o: T.Object3D) => {
-    for (const c of [...o.children]) {
-      if (c.userData.moves) { bake(c); continue; }
-      walk(c);
-      if (!(c instanceof T.Mesh)) continue;
-      const src = c.geometry as T.BufferGeometry, flat = src.index ? src.toNonIndexed() : src.clone(), mat = c.material as T.Material;
-      for (const name of Object.keys(flat.attributes)) if (name !== "position" && name !== "normal") flat.deleteAttribute(name);
-      flat.applyMatrix4(at.multiplyMatrices(toRoot, c.matrixWorld));
-      parts.set(mat, [...(parts.get(mat) ?? []), flat]);
-      c.removeFromParent();
-    }
-  };
-  walk(root);
-  for (const [mat, geos] of parts) {
-    const m = new T.Mesh(mergeGeometries(geos), mat);
-    m.castShadow = true;
-    root.add(m);
-  }
-}
 
 export function createProps(color: Color, scene: T.Scene, mound: T.Material, narrow: () => boolean) {
-  const mats = new Map<string, T.MeshLambertMaterial>();
-  const lamb = (name: string, glow = 0) => {
-    const k = `${name}/${glow}`, m = mats.get(k) ?? new T.MeshLambertMaterial({ color: color(name), side: T.DoubleSide, emissive: glow ? color(name) : 0, emissiveIntensity: glow });
-    mats.set(k, m);
-    return m;
-  };
-  const mesh = (geo: T.BufferGeometry, mat: T.Material, at: P3 = [0, 0, 0], size: P3 = [1, 1, 1], rot: P3 = [0, 0, 0]) => {
-    const m = new T.Mesh(geo, mat);
-    m.position.set(...at);
-    m.scale.set(...size);
-    m.rotation.set(...rot);
-    m.castShadow = true;
-    return m;
-  };
-  const ball = (at: P3, size: P3, mat: T.Material, rot?: P3) => mesh(new T.SphereGeometry(1, 20, 14), mat, at, size, rot);
-  /** Ống uốn theo đường cong, bán kính đổi từ `r0` tới `r1` */
-  const tube = (pts: P3[], r0: number, r1: number, mat: T.Material, seg = 20, sides = 8) => {
-    const curve = new T.CatmullRomCurve3(pts.map(V)), geo = new T.TubeGeometry(curve, seg, 1, sides), pos = geo.attributes.position, c = new T.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      const u = Math.floor(i / (sides + 1)) / seg, r = r0 + (r1 - r0) * u;
-      curve.getPointAt(u, c);
-      pos.setXYZ(i, c.x + (pos.getX(i) - c.x) * r, c.y + (pos.getY(i) - c.y) * r, c.z + (pos.getZ(i) - c.z) * r);
-    }
-    geo.computeVertexNormals();
-    return mesh(geo, mat);
-  };
-  /** Cây tre: thân thuôn và các đốt */
-  const bamboo = (pts: P3[], r0: number, r1: number, knots: number, mat: T.Material, knot: T.Material) => {
-    const g = new T.Group(), curve = new T.CatmullRomCurve3(pts.map(V)), up = new T.Vector3(0, 0, 1);
-    g.add(tube(pts, r0, r1, mat, 28));
-    for (let i = 1; i < knots; i++) {
-      const u = i / knots, r = (r0 + (r1 - r0) * u) * 1.12;
-      const ring = mesh(new T.TorusGeometry(r, r * 0.24, 5, 12), knot);
-      ring.position.copy(curve.getPointAt(u));
-      ring.quaternion.setFromUnitVectors(up, curve.getTangentAt(u));
-      g.add(ring);
-    }
-    return g;
-  };
-
+  const kit = createKit(color), { lamb, mesh, ball, tube, bamboo } = kit;
   const cane = lamb("bamboo"), knot = lamb("bamboo-knot"), gold = lamb("trim", 0.25), rope = lamb("rope");
   let night = false;
   const glowMap = (() => {
@@ -97,6 +29,15 @@ export function createProps(color: Color, scene: T.Scene, mound: T.Material, nar
     return new T.CanvasTexture(c);
   })();
   const silk = new Map<string, { body: T.MeshLambertMaterial; halo: T.SpriteMaterial }>();
+  /** Chất liệu tự sáng (lụa, cánh sen, ngọn đèn) và quầng của nó: đêm sáng rõ, ngày chỉ ửng nhẹ */
+  const glowing = (name: string) => {
+    const made = silk.get(name) ?? {
+      body: new T.MeshLambertMaterial({ color: color(name), side: T.DoubleSide, emissive: color(name) }),
+      halo: new T.SpriteMaterial({ map: glowMap, color: color(name), transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }),
+    };
+    silk.set(name, made);
+    return made;
+  };
   const glow = () => silk.forEach(({ body, halo }) => { body.emissiveIntensity = night ? 0.95 : 0.28; halo.opacity = night ? 0.75 : 0.12; });
 
   /** Đèn lồng Hội An: thân bầu có nan, hai đế vàng, tua */
@@ -110,12 +51,7 @@ export function createProps(color: Color, scene: T.Scene, mound: T.Material, nar
       pos.setZ(i, pos.getZ(i) * k);
     }
     geo.computeVertexNormals();
-    const cloth = silk.get(name) ?? {
-      body: new T.MeshLambertMaterial({ color: color(name), side: T.DoubleSide, emissive: color(name) }),
-      halo: new T.SpriteMaterial({ map: glowMap, color: color(name), transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }),
-    };
-    silk.set(name, cloth);
-    const mat = cloth.body, h = new T.Sprite(cloth.halo);
+    const { body: mat, halo } = glowing(name), h = new T.Sprite(halo);
     h.scale.setScalar(1.9);
     g.add(mesh(geo, mat, [0, -0.5, 0]), mesh(new T.CylinderGeometry(0.12, 0.14, 0.07, 14), gold, [0, -0.21, 0]), mesh(new T.CylinderGeometry(0.14, 0.11, 0.07, 14), gold, [0, -0.79, 0]),
       mesh(new T.CylinderGeometry(0.012, 0.012, 0.2, 5), gold, [0, -0.1, 0]), ball([0, -0.86, 0], [0.045, 0.045, 0.045], gold), mesh(new T.ConeGeometry(0.06, 0.34, 10), mat, [0, -1.04, 0]), h);
@@ -318,6 +254,7 @@ export function createProps(color: Color, scene: T.Scene, mound: T.Material, nar
     } };
   }
 
+  const village = createVillage(kit, mound, glowing);
   const on = (step: number, x: number, back: number): P3 => { const a = edge(step, x), b = edge(step + 1, x); return [x, topOf(step), a + (b - a) * back]; };
   const bund = (k: number, x: number): P3 => [x, topOf(k) + 0.12, edge(k, x) - 0.1];
   const place = (m: Made, at: P3) => { m.g.position.set(...at); return m; };
@@ -344,6 +281,35 @@ export function createProps(color: Color, scene: T.Scene, mound: T.Material, nar
       const [x, y, z] = n ? on(4, 1.4, 0.5) : on(7, -0.1, 0.5), made = place(buffalo(), [x, y - 0.05, z]);
       made.g.rotation.y = -0.45;
       return { made, look: V([x + 0.3, y + 0.9, z]), far: 8.5 };
+    },
+    watch_hut: (n) => {
+      const [x, y, z] = n ? on(9, 0.6, 0.5) : on(9, 21.4, 0.5), made = place(village.watchHut(), [x, y, z]);
+      made.g.rotation.y = n ? 0.3 : -0.42;
+      return { made, look: V([x, y + 1.7, z]), far: 11.5 };
+    },
+    water_wheel: (n) => {
+      const step = n ? 1 : 4, p = n ? on(1, 10.9, 0.5) : on(4, 15, 0.5);
+      return { made: place(village.waterWheel(step, p), p), look: V([p[0] + 0.1, p[1] + 1.3, p[2]]), far: 9.5 };
+    },
+    scarecrow: (n) => {
+      const [x, y, z] = n ? on(3, 4.6, 0.45) : on(3, 1.9, 0.45), made = place(village.scarecrow(), [x, y, z]);
+      return { made, look: V([x, y + 1.35, z]), far: 7 };
+    },
+    haystack: (n) => {
+      const [x, y, z] = n ? on(4, 10.6, 0.5) : on(6, 11.4, 0.5), made = place(village.haystack(), [x, y, z]);
+      return { made, look: V([x, y + 1.2, z]), far: 8 };
+    },
+    ban_flower: (n) => {
+      const [x, y, z] = n ? on(6, -0.8, 0.5) : on(10, -7.8, 0.5), made = place(village.banFlower(), [x, y, z]);
+      return { made, look: V([x + 0.1, y + 1.4, z]), far: 7.5 };
+    },
+    float_lanterns: (n) => {
+      const step = n ? 1 : 3, x0 = n ? -1 : -6, x1 = n ? 4.4 : 0, x = (x0 + x1) / 2;
+      return { made: village.floatLanterns(step, x0, x1), look: V([x, topOf(step) + 0.5, edge(step, x)]), far: 10.5 };
+    },
+    windmill: (n) => {
+      const x = n ? 10.6 : 11.4, p: P3 = [x, topOf(14) + 0.1, edge(14, x) - 5.4], made = place(village.windmill(), p);
+      return { made, look: V([x, p[1] + 3, p[2]]), far: 13 };
     },
   };
   const built = new Map<DecorId, Prop>();

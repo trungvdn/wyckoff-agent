@@ -4,3 +4,11 @@ export const HEADING = "m-0 text-2xl leading-[1.2] font-bold tracking-[-0.015em]
 /** Nút viền; thêm `ACTION_MAIN` cho nút chính */
 export const ACTION = "inline-flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line-strong px-4 text-sm font-semibold whitespace-nowrap text-fg transition-colors hover:border-pos hover:text-pos disabled:cursor-progress disabled:opacity-60";
 export const ACTION_MAIN = "border-pos! bg-pos text-on-pos! hover:bg-pos-hover";
+/** Nút nhỏ trong thẻ món và ô nhiệm vụ. Vùng chạm nới ra ngoài nút cho đủ 44px; nút nhích lên bằng transform nên không đẩy layout */
+const COMPACT = "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs whitespace-nowrap transition-all duration-200 before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] hover:-translate-y-px motion-reduce:transform-none motion-reduce:transition-none disabled:cursor-progress disabled:opacity-60";
+/** Nút Xem thử, Xem gần của món trang trí; bề rộng cố định để đổi sang Đang thử không xê dịch */
+export const TRY = `${COMPACT} group/try w-[94px] border py-1.5 hover:shadow-try`;
+export const TRY_OFF = "border-brand/35 bg-brand/10 font-medium text-try hover:border-brand-light/60 hover:bg-brand/20";
+export const TRY_ON = "border-brand-light bg-brand font-semibold text-brand-on hover:bg-brand-light";
+/** Nút chính của một việc: Làm ngay, Nhận thưởng, Mở rương */
+export const CTA = `${COMPACT} group/cta bg-linear-to-r from-cta-1 to-cta-2 px-3.5 py-1.5 font-semibold text-brand-on shadow-cta hover:from-cta-1-hover hover:to-cta-2-hover hover:shadow-cta-hover`;

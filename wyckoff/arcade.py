@@ -28,7 +28,7 @@ Hai chỉ số của mục Trò chơi, tách bạch như XP và Gems:
     `ref = 'activate:<hết hạn>'`; đang hiệu lực thì không kích hoạt chồng. Thẻ Nhân Đôi đang hiệu lực thì mỗi lần cộng
     Hạt Mầm từ trò chơi, nhiệm vụ, Rương Quà, Dự Đoán Phiên Mai có thêm một dòng bằng số đó (`seed_bonus`, `source =
     'double'`), tính vào cấp bậc nhưng không tính vào Bảng Vàng tuần; tưới cây và quà khởi nghiệp không nhân.
-  - Món trang bị (`slot`: khung, danh hiệu, nền thẻ, bộ câu cổ vũ, năm món bày trên ruộng, áo dài): mỗi ô một món một lúc, bật tắt lưu ở `game_equips`,
+  - Món trang bị (`slot`: khung, danh hiệu, nền thẻ, bộ câu cổ vũ, mười hai món bày trên ruộng, áo dài): mỗi ô một món một lúc, bật tắt lưu ở `game_equips`,
     mới đổi thì chưa trang bị. `worn(slot, users)` cho bảng giải nhóm, bảng tin (`league_feed`), thẻ chia sẻ (`share_cards`), lễ trao giải.
 - **Quà theo mùa** (`Gift.until`): quá ngày thì không đổi được nữa và biến khỏi cửa hàng, người đã đổi giữ và dùng mãi.
 - **Mục tiêu** (`game_goals`, mỗi người một món) và **Sổ Giọt Sương** (`dew_book`: mọi dòng của `game_dew` kèm số còn lại).
@@ -121,7 +121,7 @@ STORE = (
     Gift("double_seeds", "Thẻ Nhân Đôi Hạt Mầm", "Nhân đôi Hạt Mầm từ trò chơi và nhiệm vụ trong 24 giờ.", 6, "use", "timed", once=False),
     Gift("lixi_card", "Nền Thẻ Lì Xì", "Nền đỏ cho thẻ chia sẻ kết quả giải đấu.", 3, "tet", slot="card", until=TET_UNTIL),
     Gift("peach_frame", "Khung Hoa Đào", "Cành đào nở quanh ảnh đại diện của bạn.", 5, "tet", slot="frame", until=TET_UNTIL),
-    Gift("neu", "Cây Nêu Ngày Tết", "Thân tre treo khánh, cá chép và cờ phướn, dựng trên ruộng của bạn ở Sảnh.", 6, "tet", slot="neu", until=TET_UNTIL),
+    Gift("neu", "Cây Nêu Ngày Tết", "Thân tre treo khánh, cá chép, cờ phướn, dựng trên ruộng.", 6, "tet", slot="neu", until=TET_UNTIL),
     Gift("lotus_frame", "Khung Sen Hồng", "Cánh sen xòe quanh ảnh đại diện của bạn.", 4, "me", slot="frame"),
     Gift("title_spring", "Danh Hiệu Thợ Săn Spring", "Hiện cạnh biệt danh trên bảng xếp hạng giải nhóm.", 6, "me", slot="title"),
     Gift("title_helm", "Danh Hiệu Tay Lái Vững", "Hiện cạnh biệt danh trên bảng xếp hạng giải nhóm.", 6, "me", slot="title"),
@@ -132,6 +132,13 @@ STORE = (
     Gift("storks", "Đàn Cò Trắng", "Ba cánh cò bay vòng trên ruộng.", 4, "land", slot="storks"),
     Gift("bridge", "Cầu Tre", "Nhịp cầu tre cong bắc ngang bậc ruộng.", 5, "land", slot="bridge"),
     Gift("buffalo", "Trâu Về Đồng", "Chú trâu đứng gặm cỏ, thỉnh thoảng ngẩng đầu và vẫy đuôi.", 8, "land", slot="buffalo"),
+    Gift("watch_hut", "Chòi Canh Ruộng", "Chòi tre mái lá cọ trên sườn ruộng cao, có ghế tre nghỉ chân.", 6, "land", slot="watch_hut"),
+    Gift("water_wheel", "Guồng Nước Tre", "Bánh xe tre quay bên khe suối, đưa nước lên ruộng.", 7, "land", slot="water_wheel"),
+    Gift("scarecrow", "Bù Nhìn Rơm", "Đội nón lá, mặc áo bà ba giữ lúa, đung đưa theo gió.", 3, "land", slot="scarecrow"),
+    Gift("haystack", "Đống Rơm Vàng", "Ụ rơm vàng óng sau mùa gặt, xếp gọn trên khoảng đất trống.", 4, "land", slot="haystack"),
+    Gift("ban_flower", "Khóm Hoa Ban Trắng", "Hoa ban Tây Bắc nở trắng sườn đồi, vài cánh bay theo gió.", 5, "land", slot="ban_flower"),
+    Gift("float_lanterns", "Đèn Lồng Hoa Đăng", "Đèn hoa sen trôi dọc mương nước, sáng dịu ở giao diện Tối.", 6, "land", slot="float_lanterns"),
+    Gift("windmill", "Cối Xay Gió Tre", "Cối xay gió bằng tre nứa trên đỉnh đồi, cánh quay đón gió.", 8, "land", slot="windmill"),
     Gift("phrases", "Bộ Câu Cổ Vũ Nhà Nông", "Thêm sáu câu để thả vào bảng tin giải nhóm.", 1, "team", slot="phrases"),
     Gift("night_card", "Nền Thẻ Đêm Sao", "Nền trời đêm cho thẻ chia sẻ kết quả giải đấu.", 4, "team", slot="card"),
     Gift("ao_dai", "Áo Dài Trao Giải", "Nhân vật của bạn mặc áo dài gấm đỏ, đội khăn đóng ở lễ trao giải.", 7, "team", slot="outfit"),
