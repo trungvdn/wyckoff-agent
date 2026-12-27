@@ -1,12 +1,11 @@
 "use client";
 
-// Xem trước nhân vật 3D (#86 bước 7b): bục tròn, kéo để xoay, tự xoay chậm (tắt khi người dùng chọn giảm chuyển động),
-// thử động tác. three.js nạp bằng import() khi component hiện, không vào bundle chung.
+// Xem trước nhân vật 3D (#86 bước 7b): bục tròn, kéo để xoay, tự xoay chậm (tắt khi người dùng chọn giảm chuyển động).
+// Dùng ở trang lễ trao giải; Studio nhân vật có sân khấu riêng (StudioStage.tsx). three.js nạp bằng import() khi component hiện, không vào bundle chung.
 import { useEffect, useRef, useState } from "react";
-import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Avatar } from "@/lib/avatar";
-import type { AvatarRig, Pose } from "./buildAvatar";
+import type { AvatarRig } from "./buildAvatar";
 
 type Three = typeof import("three");
 type Builder = typeof import("./buildAvatar");
@@ -16,32 +15,19 @@ interface Engine {
   B: Builder;
   scene: InstanceType<Three["Scene"]>;
   rig: AvatarRig | null;
-  /** Bục và vòng sáng quanh bục: đổi màu theo trang phục */
-  disc: InstanceType<Three["MeshStandardMaterial"]>;
-  ring: InstanceType<Three["MeshBasicMaterial"]>;
 }
 
-export function AvatarStage({ avatar, name, pose, height = 380, accent, className, gown = false }: {
+export function AvatarStage({ avatar, name, height = 380, gown = false }: {
   avatar: Avatar;
   name: string;
-  /** Màu chủ đạo (màu trang phục): bục 3D phát sáng và quầng sáng dưới chân theo màu này; không có thì xanh ngọc, vàng */
-  accent?: string;
-  className?: string;
   /** Mặc Áo Dài Trao Giải thay trang phục đã chọn */
   gown?: boolean;
-  /** Động tác thử; `at` đổi mỗi lần bấm để chạy lại */
-  pose: { kind: Pose; at: number } | null;
   height?: number;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
-  const poseRef = useRef(pose);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    poseRef.current = pose;
-  }, [pose]);
 
   // Dựng cảnh một lần
   useEffect(() => {
@@ -94,7 +80,7 @@ export function AvatarStage({ avatar, name, pose, height = 380, accent, classNam
       ring.rotation.x = Math.PI / 2;
       ring.position.y = 0.01;
       scene.add(ring);
-      engine.current = { T, B, scene, rig: null, disc: discMat, ring: ringMat };
+      engine.current = { T, B, scene, rig: null };
       setReady(true);
 
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -124,9 +110,6 @@ export function AvatarStage({ avatar, name, pose, height = 380, accent, classNam
         if (rig) {
           if (drag === null && !reduce) rot += dt * 0.25;
           rig.group.rotation.y = rot;
-          const p = poseRef.current;
-          const since = p ? (performance.now() - p.at) / 1000 : 99;
-          B.applyPose(rig, p && since < 3 ? p.kind : "idle", since);
           rig.group.position.y = reduce ? 0 : Math.abs(Math.sin(t * 2)) * 0.03;
           rig.head.rotation.z = reduce ? 0 : Math.sin(t * 1.2) * 0.05;
         }
@@ -160,14 +143,6 @@ export function AvatarStage({ avatar, name, pose, height = 380, accent, classNam
     };
   }, [height]);
 
-  // Bục phát sáng theo màu chủ đạo
-  useEffect(() => {
-    const e = engine.current;
-    if (!ready || !e || !accent) return;
-    e.disc.emissive.set(accent);
-    e.ring.color.set(accent);
-  }, [accent, ready]);
-
   // Dựng lại nhân vật khi đổi lựa chọn hay biệt danh
   useEffect(() => {
     const e = engine.current;
@@ -187,13 +162,13 @@ export function AvatarStage({ avatar, name, pose, height = 380, accent, classNam
       ref={wrap}
       role="img"
       aria-label={`Xem trước nhân vật của ${name}. Kéo để xoay.`}
-      className={cx("relative w-full overflow-hidden rounded-xl transition-[background] duration-500", className)}
+      className="relative w-full overflow-hidden rounded-xl"
       style={{
         height,
         // Sân khấu: đèn chiếu hắt từ trên xuống, quầng màu chủ đạo dưới chân bục, nền tối chuyển sắc (cả giao diện Sáng)
         background: [
           "radial-gradient(38% 70% at 50% -8%, rgb(255 255 255 / 0.20), rgb(255 255 255 / 0.05) 55%, transparent 75%)",
-          `radial-gradient(42% 18% at 50% 80%, color-mix(in srgb, ${accent ?? "var(--color-pos)"} 45%, transparent), transparent 75%)`,
+          "radial-gradient(42% 18% at 50% 80%, color-mix(in srgb, var(--color-pos) 45%, transparent), transparent 75%)",
           "linear-gradient(180deg, var(--color-stage-top), var(--color-stage-mid) 55%, var(--color-stage-bottom))",
         ].join(","),
       }}
