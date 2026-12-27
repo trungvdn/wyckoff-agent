@@ -96,8 +96,8 @@ def test_chenh_lech_loi_suat_chi_tinh_ngay_cung_co_so(store):
 
 
 def test_do_moi_chuoi_ngay(store):
-    store.save(daily("vix", "2026-11-02", [20.0, 21.0], published="2026-11-03"), fetched="2026-11-03")
-    c = mv.card(store, "vix", "2026-12-18")
+    store.save(daily("usd_broad", "2026-11-02", [20.0, 21.0], published="2026-11-03"), fetched="2026-11-03")
+    c = mv.card(store, "usd_broad", "2026-12-18")
     assert c["freshness"]["state"] == "stale"
 
 
@@ -158,8 +158,8 @@ def test_api_the_gioi(client, db):
     r = client.get("/api/macro/world/series", params={"keys": "us_fed_rate,us_10y", "res": "week"})
     assert r.status_code == 200 and r.json()["series"][0]["points"]
     assert client.get("/api/macro/world/series", params={"keys": "khong_co"}).status_code == 404
-    assert client.get("/api/macro/world/series", params={"keys": "vix", "start": "2026-13-01"}).status_code == 422
-    assert client.get("/api/macro/world/series", params={"keys": "vix", "res": "phut"}).status_code == 422
+    assert client.get("/api/macro/world/series", params={"keys": "brent", "start": "2026-13-01"}).status_code == 422
+    assert client.get("/api/macro/world/series", params={"keys": "brent", "res": "phut"}).status_code == 422
     vn = client.get("/api/macro?region=vn").json()
     assert vn["world"] is None          # trang Việt Nam không đổi
 
@@ -172,14 +172,15 @@ def _card(key, value, period, unit, h=None, freq="M", kind="pct", step=False):
             "world": {"horizons": h or {}, "rate": False}}
 
 
-def test_dong_va_quang_sat_tach_hai_dong():
-    cards = {"copper": _card("copper", 13108.5, "2026-11-30", "USD/tấn", {"3m": {"change": -8.5}}),
-             "iron_ore": _card("iron_ore", 93.4, "2026-11-30", "USD/tấn", {"3m": {"change": -6.2}})}
-    rows = {r["key"]: r for r in mw.impact(cards, {})}
-    assert set(rows) == {"copper", "iron_ore"}
-    assert rows["copper"]["value"] == 13108.5 and rows["copper"]["lead"] == "copper"
-    assert rows["iron_ore"]["value"] == 93.4 and "-6,2" in rows["iron_ore"]["move"]
-    assert "Thép" in rows["iron_ore"]["sector_list"] and "Thép" not in rows["copper"]["sector_list"]
+def test_nhom_gia_dau_theo_nguong_brent():
+    def group(change):
+        cards = {"brent": _card("brent", 80.0, "2026-12-16", "USD/thùng", {"1m": {"change": change}}, freq="D")}
+        return mw.pulse(cards, [], "2026-12-18", None)["groups"][0]
+    up, down, flat = group(12.0), group(-12.0), group(2.0)
+    assert (up["key"], up["label"], up["lead"], up["drivers"]) == ("commodities", "Giá dầu", "brent", ["brent"])
+    assert [g["state"] for g in (up, down, flat)] == ["pressure", "support", "neutral"]
+    assert up["headline"].startswith("Dầu Brent tăng 12") and flat["headline"] == "Giá dầu ít biến động"
+    assert mw.pulse({"wti": _card("wti", 75.0, "2026-12-16", "USD/thùng")}, [], "2026-12-18", None)["groups"] == []
 
 
 def test_tac_dong_kinh_te_tach_khoi_chieu_so_hoc():

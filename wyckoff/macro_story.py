@@ -32,7 +32,7 @@ CURVE_FLAT = 0.05       # điểm %: lợi suất đổi dưới 5 bps là ít �
 # Cụm từ của chỉ số trong câu kết luận trang Thế giới, theo thứ tự ưu tiên
 SUBJECT = (("us_10y", "lợi suất Mỹ", "Lợi suất Mỹ 10 năm"), ("usd_broad", "đồng USD", "Chỉ số USD"),
            ("us_fed_rate", "lãi suất Fed", "Lãi suất Fed hiệu dụng"), ("us_cpi_yoy", "lạm phát Mỹ", "CPI Mỹ"),
-           ("brent", "giá dầu", "Dầu Brent"), ("vix", "VIX", "VIX"))
+           ("brent", "giá dầu", "Dầu Brent"))
 
 
 def _cap(s: str) -> str:

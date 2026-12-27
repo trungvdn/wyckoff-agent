@@ -12,7 +12,6 @@ from wyckoff.agent.macro_summary import _date
 from wyckoff.fmt import vn_num
 from wyckoff.macro_insights import _outdated
 from wyckoff.macro_lab import amount, period_short
-from wyckoff.macro_world import VIX_HIGH, VIX_LOW
 
 SUPPORT, PRESSURE, MIXED, WATCH, UNKNOWN = "support", "pressure", "mixed", "watch", "unknown"
 EFFECT_LABEL = {SUPPORT: "Hỗ trợ", PRESSURE: "Gây áp lực", MIXED: "Hai chiều", WATCH: "Chưa vượt ngưỡng", UNKNOWN: "Chưa đánh giá"}
@@ -21,14 +20,13 @@ EFFECT_LABEL = {SUPPORT: "Hỗ trợ", PRESSURE: "Gây áp lực", MIXED: "Hai c
 FACTORS: tuple[tuple[str, str, str], ...] = (
     ("growth", "Tăng trưởng", "vn"), ("inflation", "Lạm phát", "vn"), ("monetary", "Lãi suất", "vn"), ("fx", "Tỷ giá", "vn"),
     ("usd", "Chỉ số USD", "world"), ("fed", "Lãi suất Fed", "world"), ("yield", "Lợi suất Mỹ", "world"),
-    ("oil", "Dầu Brent", "world"), ("vix", "VIX", "world"), ("cny", "USD/CNY", "world"), ("copper", "Giá đồng", "world"),
-    ("iron_ore", "Quặng sắt", "world"),
+    ("oil", "Dầu Brent", "world"), ("cny", "USD/CNY", "world"),
 )
 SECTORS: tuple[tuple[str, str], ...] = (
     ("bank", "Ngân hàng"), ("broker", "Chứng khoán"), ("property", "Bất động sản"), ("park", "Khu công nghiệp"), ("steel", "Thép"),
     ("build", "Xây dựng, vật liệu"), ("retail", "Bán lẻ, tiêu dùng"), ("export", "Dệt may, thủy sản, gỗ"),
     ("logistics", "Vận tải, logistics"), ("airline", "Hàng không"), ("energy", "Dầu khí"),
-    ("chemical", "Hóa chất, nhựa, phân bón"), ("electric", "Thiết bị điện"),
+    ("chemical", "Hóa chất, nhựa, phân bón"),
 )
 
 S, P, M = SUPPORT, PRESSURE, MIXED
@@ -50,9 +48,7 @@ LINKS: dict[str, dict[str, dict[str, tuple[str, str]]]] = {
         "fed": {"up": (P, "Fed tăng lãi suất, định giá và thanh khoản chịu áp lực."),
                 "down": (S, "Fed giảm lãi suất, định giá và thanh khoản bớt áp lực.")},
         "yield": {"up": (P, "Lợi suất tăng, định giá cổ phiếu chịu áp lực."),
-                  "down": (S, "Lợi suất giảm, định giá cổ phiếu bớt áp lực.")},
-        "vix": {"up": (P, "Nhà đầu tư né rủi ro, dòng vốn ngoại dễ rút khỏi thị trường mới nổi."),
-                "down": (S, "Tâm lý ổn định, dòng vốn ngoại ít biến động.")}},
+                  "down": (S, "Lợi suất giảm, định giá cổ phiếu bớt áp lực.")}},
     "property": {
         "inflation": {"up": (P, "Lạm phát tăng, lãi suất vay khó giảm thêm."), "down": (S, "Lạm phát dịu, bớt áp lực tăng lãi suất vay.")},
         "monetary": {"flat": (M, "Chi phí vốn điều hành chưa đổi."),
@@ -68,11 +64,9 @@ LINKS: dict[str, dict[str, dict[str, tuple[str, str]]]] = {
         "fx": {"up": (P, "VND yếu đi, quặng và than nhập khẩu đắt lên."), "down": (S, "VND mạnh lên, quặng và than nhập khẩu rẻ hơn.")},
         "usd": {"up": (P, "Quặng và than nhập bằng USD đắt lên."), "down": (S, "Quặng và than nhập bằng USD rẻ hơn.")},
         "cny": {"up": (P, "Nhân dân tệ yếu đi, thép Trung Quốc cạnh tranh gay gắt hơn."),
-                "down": (S, "Nhân dân tệ mạnh lên, thép Trung Quốc bớt lợi thế giá.")},
-        "iron_ore": {"up": (P, "Giá quặng tăng, giá thành thép lò cao tăng."), "down": (S, "Giá quặng giảm, giá thành thép lò cao giảm.")}},
+                "down": (S, "Nhân dân tệ mạnh lên, thép Trung Quốc bớt lợi thế giá.")}},
     "build": {
-        "growth": {"up": (S, "Sản xuất và đầu tư tăng, nhu cầu vật liệu tăng."), "down": (P, "Sản xuất và đầu tư chậm lại, nhu cầu vật liệu giảm.")},
-        "iron_ore": {"up": (P, "Thép xây dựng dễ đắt lên theo giá quặng."), "down": (S, "Thép xây dựng dễ rẻ đi theo giá quặng.")}},
+        "growth": {"up": (S, "Sản xuất và đầu tư tăng, nhu cầu vật liệu tăng."), "down": (P, "Sản xuất và đầu tư chậm lại, nhu cầu vật liệu giảm.")}},
     "retail": {
         "inflation": {"up": (P, "Giá tăng bào mòn sức mua của hộ gia đình."), "down": (S, "Giá dịu, sức mua của hộ gia đình được giữ.")},
         "cny": {"up": (S, "Hàng nhập từ Trung Quốc rẻ hơn."), "down": (P, "Hàng nhập từ Trung Quốc đắt lên.")}},
@@ -94,9 +88,6 @@ LINKS: dict[str, dict[str, dict[str, tuple[str, str]]]] = {
         "fx": {"up": (P, "VND yếu đi, nguyên liệu nhập khẩu đắt lên."), "down": (S, "VND mạnh lên, nguyên liệu nhập khẩu rẻ hơn.")},
         "usd": {"up": (P, "Nguyên liệu nhập bằng USD đắt lên."), "down": (S, "Nguyên liệu nhập bằng USD rẻ hơn.")},
         "oil": {"up": (P, "Nguyên liệu gốc dầu đắt lên."), "down": (S, "Nguyên liệu gốc dầu rẻ hơn.")}},
-    "electric": {
-        "copper": {"up": (P, "Đồng là nguyên liệu chính của dây cáp, thiết bị điện, giá đắt lên."),
-                   "down": (S, "Đồng là nguyên liệu chính của dây cáp, thiết bị điện, giá rẻ hơn.")}},
 }
 
 # Chuỗi truyền dẫn và điều kiện đổi đánh giá của bốn yếu tố trong nước; yếu tố thế giới lấy ở wyckoff/macro_world.py
@@ -181,24 +172,20 @@ def domestic(cards: dict[str, dict], pillars: list[dict]) -> dict[str, dict]:
 
 
 def external(rows: list[dict]) -> dict[str, dict]:
-    """Trạng thái tám yếu tố thế giới từ `macro_world.impact`: ngưỡng, chiều và chuỗi truyền dẫn lấy nguyên ở đó."""
+    """Trạng thái năm yếu tố thế giới từ `macro_world.impact`: ngưỡng, chiều và chuỗi truyền dẫn lấy nguyên ở đó."""
     out: dict[str, dict] = {}
     name = {k: n for k, n, _ in FACTORS}
     for r in rows:
-        k, level = r["key"], r["horizon"] == "level"
+        k = r["key"]
         if r["stale"]:
             out[k] = _fact("stale", "flat", "Chờ số mới", f"{name[k]}: chưa đánh giá", f"Số dừng ở {period_short(r['period'], r['freq'])}",
                            STALE_FLOW, r["change_if"])
             continue
         x = r["change"]
-        move = vn_num(r["value"]) if level else "Chưa đủ số" if x is None else f"{'+' if x > 0 else '-' if x < 0 else ''}{amount(x, r['lead'])}"
+        move = "Chưa đủ số" if x is None else f"{'+' if x > 0 else '-' if x < 0 else ''}{amount(x, r['lead'])}"
         active = r["direction"] != "flat"
-        if level:
-            note = f"Từ {vn_num(VIX_HIGH, 0)} là né rủi ro, tới {vn_num(VIX_LOW, 0)} là ổn định"
-            happened = f"{name[k]} ở {move} điểm"
-        else:
-            note = f"Ngưỡng theo dõi {amount(r['threshold'], r['lead']).replace(',00%', '%')}, {'đã vượt' if active else 'chưa vượt'}"
-            happened = f"{name[k]} {r['move']}" if x is not None else f"{name[k]}: chưa đủ số để so"
+        note = f"Ngưỡng theo dõi {amount(r['threshold'], r['lead']).replace(',00%', '%')}, {'đã vượt' if active else 'chưa vượt'}"
+        happened = f"{name[k]} {r['move']}" if x is not None else f"{name[k]}: chưa đủ số để so"
         out[k] = _fact("active" if active else "idle", r["direction"], move, happened, note,
                        r["flow"][1:3] if active else IDLE_FLOW, r["change_if"])
     return out

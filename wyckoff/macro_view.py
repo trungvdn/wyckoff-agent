@@ -15,6 +15,7 @@ from wyckoff.macro import SERIES, MacroStore, period_end
 from wyckoff.macro_sources import yoy
 
 SOURCE_LABEL = {"sbv": "NHNN", "nso": "Cục Thống kê", "imf": "IMF", "fred": "FRED", "spglobal": "S&P Global",
+                "treasury": "Bộ Tài chính Mỹ", "nyfed": "Fed New York", "fed": "Fed (H.10)", "bls": "BLS",
                 "worldbank": "World Bank", "banks": "Biểu lãi suất ngân hàng"}
 SPARK = 24          # số kỳ của đường diễn biến trên thẻ
 NEW_DAYS = 10       # nhãn "Mới" trên thẻ: số vừa công bố trong 10 ngày (ngày công bố và 9 ngày sau)
@@ -82,7 +83,6 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
     _ind("usd_jpy", "pct", "Số yên đổi một USD (Fed H.10)"),
     _ind("us_3m", "pt", "Lợi suất tín phiếu kho bạc Mỹ kỳ hạn 3 tháng, %"),
     _ind("us_unrate", "pt", "Tỷ lệ thất nghiệp Mỹ, %, theo tháng"),
-    _ind("vix", "pct", "Chỉ số biến động kỳ vọng của S&P 500 (CBOE)"),
     # Thế giới V1.0 (18/12/2026)
     _ind("us_10y2y", "pt", "Lợi suất 10 năm trừ lợi suất 2 năm của trái phiếu chính phủ Mỹ, cùng ngày quan sát, điểm %; "
          "âm là đường cong đảo ngược", name="Chênh lệch 10 năm – 2 năm", unit="%", freq="D", year_agg="avg",
@@ -98,9 +98,6 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
          "tính từ tổng số việc làm theo bản số liệu mới nhất", name="Việc làm phi nông nghiệp (NFP)",
          unit="nghìn việc làm", freq="M", year_agg="sum", base=("us_payrolls",)),
     _ind("us_gdp_qoq", "pt", "Tăng trưởng GDP thực Mỹ so quý trước, năm hóa (BEA), %"),
-    _ind("ecb_rate", "pt", "Lãi suất công cụ tiền gửi của Ngân hàng Trung ương châu Âu (ECB), %/năm"),
-    _ind("copper", "pct", "Giá đồng thế giới bình quân tháng (IMF), USD/tấn"),
-    _ind("iron_ore", "pct", "Giá quặng sắt bình quân tháng (IMF), USD/tấn"),
 ]}
 # Chuỗi % so cùng kỳ tính từ chuỗi chỉ số giá lưu trong database
 YOY_OF = {"us_cpi_yoy": "us_cpi_index", "us_core_cpi_yoy": "us_core_cpi_index", "us_core_pce_yoy": "us_core_pce_index"}
@@ -113,23 +110,23 @@ SPREAD_OF = {"us_10y2y": ("us_10y", "us_2y"), "us_10y3m": ("us_10y", "us_3m")}
 DEFAULTS = {
     "vn": ["vn_gdp_yoy", "vn_cpi_yoy", "vn_pmi", "vn_central_rate", "vn_refi_rate", "vn_exports", "vn_imports",
            "vn_trade_balance"],
-    # Thế giới V1.0 (18/12/2026): 8 thẻ theo 6 nhóm của Bức tranh vĩ mô toàn cầu (chính sách, lợi suất, USD, việc
-    # làm, lạm phát, hàng hóa và rủi ro)
-    "world": ["us_fed_rate", "us_10y", "us_2y", "usd_broad", "us_cpi_yoy", "us_unrate", "brent", "vix"],
+    # Thế giới: 7 thẻ theo 6 nhóm của Bức tranh vĩ mô toàn cầu (chính sách, lợi suất, USD, việc làm, lạm phát, giá dầu);
+    # thẻ VIX bỏ ngày 26/12/2026 (#84)
+    "world": ["us_fed_rate", "us_10y", "us_2y", "usd_broad", "us_cpi_yoy", "us_unrate", "brent"],
 }
-# Chỉ số Tóm tắt kỳ này đọc (wyckoff/agent/macro_summary.py): giữ riêng để đổi thẻ mặc định không đổi nội dung tóm tắt
+# Chỉ số Tóm tắt kỳ này đọc (wyckoff/agent/macro_summary.py): giữ riêng để đổi thẻ mặc định không đổi nội dung tóm tắt.
+# Không có `vn_pmi`: số của S&P Global chưa được phép dùng ngoài trang nên không gửi cho LLM (#84, docs/macro.md#pmi)
 SUMMARY_CARDS = {
-    "vn": ["vn_refi_rate", "vn_interbank_on", "vn_central_rate", "vn_usd_avg", "vn_cpi_yoy", "vn_gdp_yoy", "vn_pmi",
-           "vn_exports", "vn_imports", "vn_trade_balance"],
+    "vn": ["vn_refi_rate", "vn_interbank_on", "vn_central_rate", "vn_usd_avg", "vn_cpi_yoy", "vn_gdp_yoy", "vn_exports",
+           "vn_imports", "vn_trade_balance"],
     # giữ bộ thẻ cũ: đổi thẻ mặc định không đổi nội dung tóm tắt đã viết
     "world": ["us_fed_rate", "us_2y", "us_10y", "us_cpi_yoy", "brent", "usd_broad", "wti", "eur_usd"],
 }
 CATALOG = {
     "vn": DEFAULTS["vn"] + ["vn_interbank_on", "vn_usd_avg", "vn_deposit_12m", "vn_rediscount_rate", "vn_interbank_1w",
                             "vn_interbank_1m"],
-    "world": DEFAULTS["world"] + ["us_3m", "us_10y2y", "us_10y3m", "ecb_rate", "usd_cny", "usd_jpy", "eur_usd",
-                                  "us_core_cpi_yoy", "us_core_pce_yoy", "us_nfp", "us_gdp_qoq", "wti", "copper",
-                                  "iron_ore"],
+    "world": DEFAULTS["world"] + ["us_3m", "us_10y2y", "us_10y3m", "usd_cny", "usd_jpy", "eur_usd",
+                                  "us_core_cpi_yoy", "us_core_pce_yoy", "us_nfp", "us_gdp_qoq", "wti"],
 }
 REGIONS = tuple(DEFAULTS)
 
@@ -576,7 +573,9 @@ def overview(store: MacroStore, region: str, day: str, layout: list[str] | None 
             "extra": [every[k] for k in CATALOG[region] if k not in keys],
             "layout": {"cards": keys, "custom": keys != DEFAULTS[region], "defaults": DEFAULTS[region]},
             "catalog": catalog, "summary": summary,
-            "data_status": data_status(list(every.values()), sync)}
+            "data_status": data_status(list(every.values()), sync),
+            # lần lấy số BLS gần nhất: BLS yêu cầu ghi ngày lấy số cạnh thông báo nguồn (docs/macro.md#bản-quyền)
+            "bls_at": (sync.get("bls") or {}).get("last_ok")}
 
 
 def _aggregate(points: list[dict], how: str) -> float:

@@ -33,37 +33,96 @@ Giao dịch khối ngoại ở tab VN-Index của trang Thị trường (#11, [d
 
 ### Thế giới
 
-Lấy từ FRED API, chỉ dùng chuỗi thuộc phạm vi công cộng:
+Từ 26/12/2026 (#84) số liệu Mỹ lấy từ cơ quan công bố; FRED chỉ còn cho giá dầu, PCE lõi, GDP Mỹ và lịch công bố ([Nguồn gốc số liệu Mỹ](#nguồn-gốc-số-liệu-mỹ)).
 
-| Chỉ số | Chuỗi FRED | Gộp theo năm |
+| Chỉ số | Nguồn | Mã ở nguồn | Gộp theo năm |
+|---|---|---|---|
+| Lãi suất Fed | Fed New York | `EFFR` | Trung bình |
+| Lợi suất trái phiếu Mỹ 3 tháng, 2 năm, 10 năm | Bộ Tài chính Mỹ | Daily Treasury Par Yield Curve, cột `3 Mo`, `2 Yr`, `10 Yr` | Trung bình |
+| Chỉ số USD (rộng) | Fed | H.10, Nominal Broad Dollar Index | Giá trị cuối năm |
+| EUR/USD, USD/CNY, USD/JPY | Fed | H.10 | Trung bình |
+| CPI, CPI lõi Mỹ | BLS | `CUSR0000SA0`, `CUSR0000SA0L1E` (tính % so cùng kỳ) | Trung bình |
+| Thất nghiệp Mỹ | BLS | `LNS14000000` | Trung bình |
+| Việc làm phi nông nghiệp Mỹ (NFP) | BLS | `CES0000000001` (thay đổi so tháng trước, nghìn việc làm) | Tổng |
+| Dầu Brent, dầu WTI | FRED (số của EIA) | `DCOILBRENTEU`, `DCOILWTICO` | Trung bình |
+| PCE lõi Mỹ | FRED (số của BEA) | `PCEPILFE` (tính % so cùng kỳ) | Trung bình |
+| GDP Mỹ (quý so quý, năm hóa) | FRED (số của BEA) | `A191RL1Q225SBEA` (quý) | Trung bình |
+| Chênh lệch lợi suất 10 năm − 2 năm, 10 năm − 3 tháng | Bộ Tài chính Mỹ | Tính từ hai kỳ hạn cùng ngày | Trung bình |
+
+Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ bản quyền riêng, cần xin phép trước. VIX, lãi suất ECB, giá đồng, quặng sắt đã bỏ ngày 26/12/2026 ([Bản quyền](#bản-quyền)).
+
+### Bản quyền
+
+Kiểm tra ngày 26/12/2026 (#84). Đây là cách đọc điều khoản của nhóm phát triển, không phải ý kiến pháp lý.
+
+**Từng chuỗi** (`notes` của `fred/series` và `fred/series/release`, đọc cho cả 20 chuỗi đang dùng): bốn chuỗi ghi "Copyright" và đã bỏ khỏi đồng bộ, danh mục thẻ, Bản đồ nhiệt, Tác động. Bản kiểm tra ngày 22/11/2026 chỉ thấy `VIXCLS` vì ba chuỗi kia được thêm ngày 18/12/2026.
+
+| Chuỗi FRED | Chỉ số | Chủ bản quyền |
 |---|---|---|
-| Lãi suất Fed | `DFF` | Trung bình |
-| Lợi suất trái phiếu Mỹ 2 năm, 10 năm | `DGS2`, `DGS10` | Trung bình |
-| CPI Mỹ | `CPIAUCSL` (tính % so cùng kỳ) | Trung bình |
-| Dầu Brent, dầu WTI | `DCOILBRENTEU`, `DCOILWTICO` | Trung bình |
-| Chỉ số USD (rộng) | `DTWEXBGS` | Giá trị cuối năm |
-| EUR/USD, USD/CNY, USD/JPY | `DEXUSEU`, `DEXCHUS`, `DEXJPUS` | Trung bình |
-| Lợi suất tín phiếu Mỹ 3 tháng | `DGS3MO` | Trung bình |
-| Thất nghiệp Mỹ | `UNRATE` (tháng) | Trung bình |
-| VIX | `VIXCLS` (bản quyền CBOE, xem dưới bảng) | Trung bình |
-| Lạm phát lõi CPI, PCE lõi Mỹ | `CPILFESL`, `PCEPILFE` (tính % so cùng kỳ) | Trung bình |
-| Việc làm phi nông nghiệp Mỹ (NFP) | `PAYEMS` (thay đổi so tháng trước, nghìn việc làm) | Tổng |
-| GDP Mỹ (quý so quý, năm hóa) | `A191RL1Q225SBEA` (quý) | Trung bình |
-| Lãi suất tiền gửi ECB | `ECBDFR` | Giá trị cuối năm |
-| Giá đồng, quặng sắt | `PCOPPUSDM`, `PIORECRUSDM` (tháng, giá hàng hóa của IMF) | Trung bình |
-| Chênh lệch lợi suất 10 năm − 2 năm, 10 năm − 3 tháng | tính từ `DGS10`, `DGS2`, `DGS3MO` cùng ngày | Trung bình |
+| `VIXCLS` | VIX | CBOE |
+| `ECBDFR` | Lãi suất tiền gửi ECB | ECB |
+| `PCOPPUSDM`, `PIORECRUSDM` | Giá đồng, quặng sắt | IMF |
 
-Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ bản quyền riêng và cần xin phép trước khi dùng cho dịch vụ thu phí ở giai đoạn 3. Điều khoản FRED chỉ cho dùng miễn phí với mục đích phi thương mại, vì vậy bản quyền từng chuỗi phải được kiểm tra lại cùng #48.
+16 chuỗi còn lại là số của Fed (H.15, H.10), BLS, BEA và EIA, không ghi bản quyền. Test `test_khong_dung_chuoi_fred_co_ban_quyen` chặn việc thêm lại. Số cũ của bốn chuỗi vẫn nằm trong bảng `macro_observations`, không trang nào đọc ([dọn](#dọn-số-cũ-của-fred)).
 
-Bản quyền từng chuỗi (ghi chú `notes` của FRED API, đọc ngày 22/11/2026): chỉ `VIXCLS` ghi "Copyright, 2016, Chicago Board Options Exchange, Inc."; 12 chuỗi còn lại là số của Fed (H.15, H.10), BLS (CPI, việc làm) và EIA (giá dầu giao ngay), không ghi bản quyền. Trước giai đoạn 3: bỏ thẻ VIX khỏi danh mục hoặc xin phép CBOE; điều khoản chung của FRED vẫn xem cùng #48.
+Chưa kiểm tra: số Việt Nam lấy thẳng từ API của IMF (`vn_usd_avg`, lịch sử CPI, xuất nhập khẩu, tỷ giá trung tâm) theo điều khoản riêng của IMF, không qua FRED.
+
+**Điều khoản FRED** ([pháp lý](https://fred.stlouisfed.org/legal/), [FRED API](https://fred.stlouisfed.org/docs/api/terms_of_use.html)) áp dụng cho cả chuỗi không có bản quyền, nay chỉ còn liên quan tới 4 chuỗi (Brent, WTI, PCE lõi, GDP Mỹ) và lịch công bố:
+
+| Điều khoản | Hệ thống hiện nay |
+|---|---|
+| Cấm lưu, đệm nội dung FRED hoặc đưa vào database khác khi chưa có văn bản đồng ý | **Chưa đạt** với 4 chuỗi và lịch còn lại; số cũ của các chuỗi đã chuyển nguồn chờ [dọn](#dọn-số-cũ-của-fred) |
+| Dùng cho thương mại phải có văn bản đồng ý | Chưa thu phí thật; phải xử lý trước giai đoạn 3 |
+| Cấm dùng để phát triển, huấn luyện phần mềm học máy, LLM | Không huấn luyện. Tóm tắt kỳ này đưa giá dầu cho LLM lúc chạy, điều khoản không nói rõ trường hợp này |
+| Dẫn link điều khoản FRED API, ghi trong điều khoản của mình là người dùng đồng ý theo | Đã có link; văn bản pháp lý (`config/legal/`) chưa ghi |
+
+**Thông báo bắt buộc** ở `components/macro/story/SourceNotice.tsx`, cuối hai trang Vĩ mô, mọi tab; câu tiếng Anh giữ nguyên văn:
+
+| Nguồn | Điều khoản đọc ngày 26/12/2026 | Hệ thống |
+|---|---|---|
+| FRED | Hiện câu không được Fed St. Louis bảo chứng, chứng nhận | Có |
+| [Fed New York](https://www.newyorkfed.org/privacy/termsofuse) | Cho tải, lưu, dùng cả mục đích kinh doanh; lãi suất tham chiếu phải kèm đúng câu miễn trừ của họ | Có, điền tên EFFR và Paper2Pro |
+| [BLS](https://www.bls.gov/developers/termsOfService.htm) | Hiện câu "BLS.gov cannot vouch for..." và ngày lấy số | Có; ngày lấy số là lần đồng bộ `bls` thành công gần nhất (`bls_at` của `/api/macro`) |
+| Fed (Board) | Thuộc phạm vi công cộng trừ khi ghi khác, đề nghị ghi nguồn | Ghi nguồn "Fed (H.10)" |
+| Bộ Tài chính Mỹ | Trang chính sách không có mục bản quyền; số liệu của cơ quan liên bang | Ghi nguồn "Bộ Tài chính Mỹ" |
+
+### Nguồn gốc số liệu Mỹ
+
+Bốn nguồn không cần khóa, bộ tách số ở `wyckoff/macro_sources.py`:
+
+| Nguồn trong `sync_macro.py` | Địa chỉ | Ghi chú |
+|---|---|---|
+| `treasury` | `home.treasury.gov`, CSV mỗi năm một file | Đầu tháng 1 file năm mới chưa có (404) thì dùng năm trước |
+| `nyfed` | `markets.newyorkfed.org`, API theo khoảng ngày | Chỉ có ngày làm việc |
+| `fed` | `federalreserve.gov/releases/h10/`, trang lịch sử từng đồng tiền | Cập nhật mỗi thứ Hai, số tới thứ Sáu tuần trước |
+| `bls` | `api.bls.gov`, API v1 | Tối đa 25 lượt mỗi ngày, 10 năm mỗi lượt. Một lần đồng bộ hằng ngày dùng 1 lượt |
+
+- **Không dùng gói CSV của Data Download Program** (H.15, H.10): Fed báo gỡ gói tải sẵn ngày 31/03/2027 và bỏ cả trang ngày 01/07/2027 ([thông báo](https://www.federalreserve.gov/data/data-download-fred-information.htm)). Vì vậy lợi suất lấy từ Bộ Tài chính Mỹ, lãi suất Fed lấy từ Fed New York.
+- **Đối chiếu ngày 26/12/2026** trên bản sao database, `sync_macro.py --backfill 2015 --source treasury nyfed fed bls`: 24.518 kỳ từ 2015, gồm 24.475 kỳ đã có qua FRED đều trùng số và 43 kỳ mới hơn.
+- **Ngày nghỉ:** FRED chép lãi suất Fed của ngày làm việc liền trước sang ngày nghỉ, Fed New York thì không. Sau khi dọn số cũ, bình quân tháng của lãi suất Fed tính trên ngày làm việc.
+- **Đổi nhãn nguồn:** kỳ đã lưu qua FRED mà trùng số nguồn gốc thì `MacroStore.save` chỉ đổi nguồn thành nơi công bố, giữ số và ngày công bố.
+
+Chưa chuyển: Brent, WTI cần khóa miễn phí của [EIA](https://www.eia.gov/opendata/register.php) (chưa rõ giá giao ngay có lấy từ bên thứ ba không, phải kiểm tra trước); PCE lõi, GDP Mỹ cần khóa miễn phí của [BEA](https://apps.bea.gov/API/signup/). Lãi suất ECB có thể thêm lại từ ECB Data Portal (cho dùng cả thương mại nếu ghi nguồn; máy phát triển đang lỗi chứng chỉ khi gọi API). Giá đồng, quặng sắt chưa có nguồn xác nhận được giấy phép.
+
+#### Dọn số cũ của FRED
+
+Làm một lần cho mỗi database sau khi cập nhật code, theo thứ tự. Bước 3 dừng, không xóa gì nếu nguồn gốc chưa có đủ lịch sử (chưa chạy bước 1). Bước 3 xóa hẳn, không lấy lại được nếu không có bản sao lưu ([backup.md](backup.md)).
+
+```bash
+python scripts/sync_macro.py --backfill 2015 --source treasury nyfed fed bls   # 1. lấy lại lịch sử, đổi nhãn nguồn
+python scripts/sync_macro.py --purge-fred --dry-run                            # 2. đếm số còn lại lấy qua FRED
+python scripts/sync_macro.py --purge-fred                                      # 3. xóa
+```
+
+Bước 2 trên bản sao ngày 26/12/2026 còn 9.061 dòng: VIX 3.041, lãi suất ECB 4.369, giá đồng 143, quặng sắt 143, lãi suất Fed ngày nghỉ 1.365. Nếu một kỳ từng bị sửa số, bản công bố cũ lấy qua FRED cũng bị xóa.
 
 ## Giao diện
 
 | Khối | Nội dung |
 |---|---|
-| Tóm tắt kỳ này | 4 ý do LLM viết từ số của các thẻ mặc định (Lãi suất & Thanh khoản, Tiền tệ & Tỷ giá, Tăng trưởng & Thương mại, Lạm phát & Sự kiện sắp tới), mỗi ý nêu 1–2 con số đắt giá rồi giải thích ý nghĩa bằng lời đời thường, kèm nhãn Tích cực, Thận trọng, Ổn định hoặc Sự kiện. Mọi con số đã kiểm tra; không dùng được LLM thì hiện bản theo mẫu. Chưa có bản nào thì không hiện khối (xem [Tóm tắt kỳ này](#tóm-tắt-kỳ-này)) |
+| Tóm tắt kỳ này | 4 ý do LLM viết từ các chỉ số trong `SUMMARY_CARDS` (Lãi suất & Thanh khoản, Tiền tệ & Tỷ giá, Tăng trưởng & Thương mại, Lạm phát & Sự kiện sắp tới), mỗi ý nêu 1–2 con số đắt giá rồi giải thích ý nghĩa bằng lời đời thường, kèm nhãn Tích cực, Thận trọng, Ổn định hoặc Sự kiện. Mọi con số đã kiểm tra; không dùng được LLM thì hiện bản theo mẫu. Chưa có bản nào thì không hiện khối (xem [Tóm tắt kỳ này](#tóm-tắt-kỳ-này)) |
 | Thẻ chỉ số | Giá trị, kỳ số liệu, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, một dòng mô tả do code tính ("Tăng 4 tháng liên tiếp", "Cao nhất 3 tháng"), nguồn. Bấm thẻ để chọn chỉ số cho biểu đồ. Nhãn **Mới** cạnh tên khi số mới nhất vừa công bố trong 10 ngày (ngày công bố và 9 ngày sau, `NEW_DAYS`, cờ `fresh` của `/api/macro` do `is_new` ở `wyckoff/macro_view.py` tính, cũng hiện ở tiêu đề biểu đồ). Chuỗi theo ngày (tỷ giá, liên ngân hàng, thị trường Mỹ) không có nhãn vì đổi mỗi ngày; số bị sửa công bố lại thì thẻ có nhãn lại |
-| Bố cục thẻ | Việt Nam mặc định 10 chỉ số (từ 05/12/2026, thêm PMI sản xuất và Nhập khẩu), Thế giới 8. Ở tab con Chỉ số, danh sách bên trái và khung biểu đồ bên phải cao bằng nhau, 10 dòng vừa một màn hình 1440 × 900. Nút **Tùy chỉnh** ở đầu danh sách: thêm chỉ số từ danh mục của tab, bỏ (giữ ít nhất một), đổi chỗ bằng ↑ ↓, **Khôi phục mặc định**. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)). Trên trang Thế giới, Tổng quan hiện tối đa 8 thẻ, ưu tiên chỉ số ghim. Nút Tùy chỉnh ở Tổng quan mở trình sửa chung trong tab Chỉ số, cho phép sửa cả những thẻ ngoài lưới. Khôi phục mặc định áp dụng cho cả danh sách. |
+| Bố cục thẻ | Việt Nam mặc định 10 chỉ số (từ 05/12/2026, thêm PMI sản xuất và Nhập khẩu), Thế giới 7 (từ 26/12/2026). Ở tab con Chỉ số, danh sách bên trái và khung biểu đồ bên phải cao bằng nhau, 10 dòng vừa một màn hình 1440 × 900. Nút **Tùy chỉnh** ở đầu danh sách: thêm chỉ số từ danh mục của tab, bỏ (giữ ít nhất một), đổi chỗ bằng ↑ ↓, **Khôi phục mặc định**. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)). Trên trang Thế giới, Tổng quan hiện tối đa 8 thẻ, ưu tiên chỉ số ghim. Nút Tùy chỉnh ở Tổng quan mở trình sửa chung trong tab Chỉ số, cho phép sửa cả những thẻ ngoài lưới. Khôi phục mặc định áp dụng cho cả danh sách. |
 | Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột, gộp theo `year_agg` của chỉ số; năm chưa đủ kỳ trong khoảng tô màu nhạt, giá trị hiện khi rê chuột; GDP theo năm là cột quy mô tỷ USD ở trục trái cùng đường % ở trục phải, xem [Quy mô GDP](#quy-mô-gdp-tỷ-usd)) |
 | Bốn ô số | Trong khoảng đã chọn: kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi từ đầu đến cuối khoảng. Theo năm chỉ tính năm đủ kỳ |
 | Lịch công bố | Sắp công bố trong 60 ngày tới (ngày chính thức hoặc ước tính theo lịch quen thuộc của cơ quan công bố) và số vừa công bố trong 30 ngày qua; không có số dự báo (xem [Lịch công bố](#lịch-công-bố)) |
@@ -111,25 +170,24 @@ Bản đồ nhiệt là một tab riêng (`?muc=ban-do-nhiet`; đường dẫn c
 
 #### Tác động
 
-`ImpactMatrix.tsx`, `wyckoff/macro_impact.py`. Trên là chuỗi bốn bước (điều đã xảy ra, truyền qua, dẫn tới, chạm tới ngành) và điều kiện làm đánh giá đổi; dưới là bảng 13 nhóm ngành và 12 yếu tố. Thứ tự ngành cố định, không phải xếp hạng.
+`ImpactMatrix.tsx`, `wyckoff/macro_impact.py`. Trên là chuỗi bốn bước (điều đã xảy ra, truyền qua, dẫn tới, chạm tới ngành) và điều kiện làm đánh giá đổi; dưới là bảng 12 nhóm ngành và 9 yếu tố (26/12/2026 bỏ VIX, giá đồng, quặng sắt và ngành Thiết bị điện vốn chỉ gắn với giá đồng, #84). Thứ tự ngành cố định, không phải xếp hạng.
 
 Yếu tố chưa vượt ngưỡng hiện vòng tròn, số chậm cập nhật hiện dấu hỏi. Chiều tác động lấy từ bảng cố định `LINKS`, là cơ chế kinh tế thường gặp chứ không phải kết quả kiểm định. Yếu tố đi xuống thì chiều ngược lại; lãi suất điều hành giữ nguyên ghi "hai chiều". Tỷ giá, USD/CNY đi lên nghĩa là VND, nhân dân tệ yếu đi.
 
 | Ngành | Yếu tố đi lên thì |
 |---|---|
 | Ngân hàng | Hai chiều: Lãi suất, Lãi suất Fed, Lợi suất Mỹ |
-| Chứng khoán | Áp lực: Lãi suất, Lãi suất Fed, Lợi suất Mỹ, VIX |
+| Chứng khoán | Áp lực: Lãi suất, Lãi suất Fed, Lợi suất Mỹ |
 | Bất động sản | Áp lực: Lạm phát, Lãi suất, Lãi suất Fed, Lợi suất Mỹ |
 | Khu công nghiệp | Hỗ trợ: Tăng trưởng |
-| Thép | Áp lực: Tỷ giá, Chỉ số USD, USD/CNY, Quặng sắt |
-| Xây dựng, vật liệu | Hỗ trợ: Tăng trưởng; Áp lực: Quặng sắt |
+| Thép | Áp lực: Tỷ giá, Chỉ số USD, USD/CNY |
+| Xây dựng, vật liệu | Hỗ trợ: Tăng trưởng |
 | Bán lẻ, tiêu dùng | Áp lực: Lạm phát; Hỗ trợ: USD/CNY |
 | Dệt may, thủy sản, gỗ | Hỗ trợ: Tỷ giá, Chỉ số USD; Hai chiều: USD/CNY |
 | Vận tải, logistics | Hỗ trợ: Tăng trưởng; Áp lực: Dầu Brent |
 | Hàng không | Áp lực: Tỷ giá, Chỉ số USD, Dầu Brent |
 | Dầu khí | Hỗ trợ: Dầu Brent |
 | Hóa chất, nhựa, phân bón | Áp lực: Tỷ giá, Chỉ số USD, Dầu Brent |
-| Thiết bị điện | Áp lực: Giá đồng |
 
 #### Lịch
 
@@ -396,7 +454,8 @@ khung: Tổng quan, Chỉ số, Lịch công bố; một khu trạng thái dữ 
 Chưa làm và lý do: đường cong lợi suất đủ kỳ hạn (mới có 3 tháng, 2 năm, 10 năm nên hiện chênh lệch), Risk-on/off (chưa có
 quy tắc đủ căn cứ), số dự báo, nhắc nhở qua chuông hay email, giá vàng, DXY, S&P 500 (bản quyền, xem trên), ISM PMI, PMI
 và GDP Trung Quốc, Baltic Dry, lãi suất BOJ, bảng cân đối Fed (chuỗi tuần chưa hỗ trợ). Lịch phát hành FRED hiện chỉ có tới
-hết năm, lịch năm sau hiện khi cơ quan công bố đăng. Giá đồng, quặng sắt là số của IMF qua FRED: kiểm tra điều khoản cùng #48.
+hết năm, lịch năm sau hiện khi cơ quan công bố đăng. Giá đồng, quặng sắt, VIX, lãi suất ECB có trong bản này
+đã bỏ ngày 26/12/2026 ([Bản quyền](#bản-quyền)).
 
 ### Vĩ mô Thế giới V1.1 (19/12/2026)
 
@@ -465,7 +524,7 @@ Danh mục và mặc định ở `DEFAULTS`, `CATALOG` trong `wyckoff/macro_view
 | Tab | Mặc định (theo thứ tự) | Thêm được |
 |---|---|---|
 | Việt Nam | GDP, CPI, PMI sản xuất, Tỷ giá trung tâm, Tái cấp vốn, Xuất khẩu, Nhập khẩu, Cán cân thương mại (từ 18/12/2026) | Liên ngân hàng qua đêm, 1 tuần, 1 tháng, USD/VND bình quân, Huy động 12 tháng, Tái chiết khấu |
-| Thế giới | Lãi suất Fed, Lợi suất 2 năm, 10 năm, CPI Mỹ, Dầu Brent, Chỉ số USD, Dầu WTI, EUR/USD | USD/CNY, USD/JPY, Lợi suất 3 tháng, Thất nghiệp Mỹ, VIX |
+| Thế giới | Lãi suất Fed, Lợi suất 10 năm, 2 năm, Chỉ số USD, CPI Mỹ, Thất nghiệp Mỹ, Dầu Brent (từ 26/12/2026) | Lợi suất 3 tháng, chênh lệch 10 năm – 2 năm, 10 năm – 3 tháng, USD/CNY, USD/JPY, EUR/USD, CPI lõi, PCE lõi, NFP, GDP Mỹ, Dầu WTI |
 
 - Bố cục lưu ở cột `user_settings.macro_cards` (JSON `{vùng: [mã]}`, migration bước 2 của `wyckoff/user_settings.py`), mỗi tài khoản một bản. Vùng chưa tùy chỉnh, hoặc lưu đúng bằng mặc định, thì không lưu gì: đổi mặc định về sau người dùng nhận bản mới.
 - `PUT /api/macro/layout` kiểm tra danh sách bằng `valid_cards`: ít nhất một thẻ, không trùng, mọi mã thuộc danh mục của vùng; sai thì 422. Mã đã bỏ khỏi danh mục trong bố cục cũ được bỏ qua khi đọc.
@@ -488,10 +547,10 @@ Danh mục và mặc định ở `DEFAULTS`, `CATALOG` trong `wyckoff/macro_view
 
 ```
 python scripts/sync_macro.py --dry-run            # lấy số, in số kỳ, không ghi
-python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Thống kê (bài mới nhất), World Bank (GDP tỷ USD), FRED từ năm trước
+python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Thống kê (bài mới nhất), World Bank (GDP tỷ USD), số liệu Mỹ (Bộ Tài chính, Fed, BLS, FRED) từ năm trước
 python scripts/sync_macro.py --source qd          # lịch sử lãi suất điều hành từ bảng quyết định (không gọi mạng)
 python scripts/sync_macro.py --source lich        # lịch phát hành FRED của CPI, thất nghiệp Mỹ (cần khóa FRED; chạy cả hằng ngày)
-python scripts/sync_macro.py --backfill 2015      # một lần: IMF (cả tỷ giá trung tâm cuối tháng từ 2016), World Bank (GDP năm trước 2016), FRED từ 2015, mọi bài trên trang danh sách của Cục Thống kê
+python scripts/sync_macro.py --backfill 2015      # một lần: IMF (cả tỷ giá trung tâm cuối tháng từ 2016), World Bank (GDP năm trước 2016), số liệu Mỹ từ 2015, mọi bài trên trang danh sách của Cục Thống kê
 python scripts/sync_macro.py --source gdp         # bảng GDP quý và cả năm của Cục Thống kê (không gọi mạng, chạy cả hằng ngày)
 python scripts/sync_macro.py --manual vn_gdp_yoy 2026-12 9,1 --published 2027-01-05   # nhập tay GDP quý mới (tháng cuối quý)
 python scripts/sync_macro.py --summary-only [--dry-run]   # chỉ viết lại Tóm tắt kỳ này; --dry-run in bản theo mẫu, không gọi LLM
@@ -593,7 +652,7 @@ Khối cuối mỗi tab Vĩ mô (`wyckoff/macro_calendar.py`, trong `calendar` c
 | Họp FOMC | Thế giới | Bảng `FOMC_MEETINGS`, chép từ [lịch của Fed](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) ngày 22/11/2026: ngày thứ hai của cuộc họp (ngày ra tuyên bố, 14:00 giờ Washington, tức rạng sáng hôm sau giờ Việt Nam), đánh dấu cuộc họp có dự phóng kinh tế (SEP) | Chính thức; Fed ghi mỗi ngày họp là tạm định tới khi cuộc họp liền trước xác nhận, nên cuộc họp có cuộc họp liền trước chưa diễn ra ghi "Dự kiến khoảng" |
 | CPI Mỹ, Thất nghiệp Mỹ | Thế giới | Lịch phát hành FRED (`fred/release/dates`, release 10 Consumer Price Index và 50 Employment Situation, có cả ngày sắp tới chưa có số); kỳ là tháng trước tháng phát hành | Chính thức |
 
-- Chuỗi có số mỗi ngày làm việc (lãi suất, lợi suất, tỷ giá, dầu, VIX) không đưa vào lịch. FRED không có lịch họp FOMC dùng được: release 101 (FOMC Press Release) có dòng cho mọi ngày.
+- Chuỗi có số mỗi ngày làm việc (lãi suất, lợi suất, tỷ giá, dầu) không đưa vào lịch. FRED không có lịch họp FOMC dùng được: release 101 (FOMC Press Release) có dòng cho mọi ngày.
 - **FOMC:** 2026 đối chiếu thêm lịch đã công bố từ năm 2025; 2027 mới có một nguồn và trang Fed (cập nhật 18/11/2026) chưa ghi cuộc họp tháng 12/2027 (cuộc họp sau 16-17/11/2027 là 25-26/01/2028). Bảng có tới 26/01/2028: thêm năm mới thì chép lại từ trang Fed.
 - **Dữ liệu:** lịch FRED lưu ở bảng `macro_calendar` (migration bước 3 của phần `macro`: `item`, `release_date`, `source`, `fetched`), do nguồn `lich` của `sync_macro.py` ghi hằng ngày: lấy từ 30 ngày trước, thay lịch đã lưu từ ngày đó (FRED dời ngày thì ngày cũ bị bỏ). Lịch ước tính và họp FOMC tính trong code, không lưu. Trang chỉ đọc dòng lịch đã lấy về tới ngày xem và số đã công bố tới ngày xem.
 - **Vừa công bố:** kỳ mới nhất của chỉ số có ngày công bố trong 30 ngày qua, kèm số và thay đổi như thẻ chỉ số (ngày công bố ước tính thì ghi "Ngày công bố ước tính"). Kỳ đã qua ngày dự kiến (ước tính hoặc lịch FRED) mà kho chưa có số thì ghi **Chưa có số**; họp FOMC đã diễn ra ghi **Đã họp**.
@@ -641,7 +700,7 @@ Thử thêm sau bước 3, cho ba thẻ còn thiếu so với mockup. Trang củ
 
 Thẻ "PMI sản xuất" (`vn_pmi`, điểm, theo tháng) nằm trong 10 thẻ mặc định của tab Việt Nam từ 05/12/2026 (trước đó là thẻ thêm được), cạnh GDP. Mô tả thẻ ghi mốc 50 (trên 50 là điều kiện kinh doanh cải thiện so với tháng trước), không gắn tốt xấu.
 
-- **Bản quyền:** số liệu thuộc S&P Global. Chủ hệ thống quyết định hiển thị trước và sẽ xin đồng ý bằng văn bản ở giai đoạn 3; chưa có văn bản thì đây là rủi ro đã biết. Không hiện thẻ trong tin Telegram, email hay payload LLM.
+- **Bản quyền:** số liệu thuộc S&P Global. Chủ hệ thống quyết định hiển thị trước và sẽ xin đồng ý bằng văn bản ở giai đoạn 3; chưa có văn bản thì đây là rủi ro đã biết. PMI chỉ hiện trên trang Vĩ mô, không vào tin Telegram, email hay payload LLM. Tới 26/12/2026 PMI vẫn nằm trong payload của Tóm tắt kỳ này, trái với quy định này; đã bỏ khỏi `SUMMARY_CARDS`, có test `test_pmi_khong_gui_cho_llm` (#84).
 - **Không lấy tự động được:** `pmi.spglobal.com` (trang danh sách và file PDF bản tin) trả 403 từ CloudFront cho mọi yêu cầu không phải trình duyệt (thử ngày 20/11/2026 bằng curl với nhiều User-Agent). Đây là chặn truy cập tự động, không tìm cách vượt.
 - **Lịch sử:** `PMI_HISTORY` trong `wyckoff/macro_sources.py`, 24 tháng 11/2024 – 10/2026, mỗi tháng đối chiếu ít nhất hai bài đưa tin bản tin S&P Global (VnEconomy, VietnamPlus, Vietnam News, VCCI, VIR) ngày 20/11/2026. Kiểm tra chéo: bản tin 10/2026 ghi tháng thứ 16 liên tiếp trên 50 (từ 07/2025), bản 03/2026 ghi tháng thứ chín. Ngày công bố ước tính là ngày làm việc đầu tiên của tháng sau, bỏ 01/01 (`pmi_release_day`), thẻ ghi "khoảng". Nguồn `pmi` của `sync_macro.py` nạp bảng này, chạy cả hằng ngày (kỳ đã có thì bỏ qua).
 - **Tháng mới:** sau khi S&P Global công bố (ngày làm việc đầu tháng, 07:30 giờ VN), nhập tay trên VM:
@@ -689,7 +748,7 @@ Kết luận cho bước 2:
 
 - **Số mới nhất** lấy từ nguồn Việt Nam: tỷ giá trung tâm (NHNN, ngày), CPI, xuất nhập khẩu (Excel tháng của Cục Thống kê), GDP (Excel quý).
 - **Lịch sử** dựng một lần từ IMF (CPI, tỷ giá, xuất nhập khẩu, theo tháng), rồi nối tiếp bằng số của Cục Thống kê.
-- **Thế giới** lấy từ FRED, đủ cả sáu chuỗi.
+- **Thế giới** lấy từ FRED, đủ cả sáu chuỗi (đổi nguồn ngày 26/12/2026, [Nguồn gốc số liệu Mỹ](#nguồn-gốc-số-liệu-mỹ)).
 - **Chưa có nguồn:** lãi suất điều hành, liên ngân hàng và tín dụng (`dttktt.sbv.gov.vn` không mở được; thử IMF `MFS_IR` và thông cáo của NHNN ở bước 2), PMI. Cập nhật 20/11/2026: lãi suất đã có nguồn, xem [Lãi suất, tín dụng, PMI](#lãi-suất-tín-dụng-pmi-20112026).
 - File Excel của Cục Thống kê đổi bố cục theo từng kỳ, nên bộ tách số phải tìm theo tiêu đề hàng và cột, không theo vị trí ô, và báo lỗi khi không thấy thay vì đoán.
 - Script đọc Excel cần `openpyxl`; gói này chưa có trong `requirements-prod.txt`, sẽ thêm ở bước 2.
@@ -698,7 +757,7 @@ Kết luận cho bước 2:
 
 Khối đầu trang Vĩ mô Việt Nam và Thế giới (bước 4, 21/11/2026). Luồng giống diễn giải mã ([llm-usage.md](llm-usage.md)): code tính mọi con số, LLM chỉ viết câu.
 
-1. **Payload** (`wyckoff/agent/macro_summary.py::build_payload`, `SUMMARY_VERSION`): các thẻ mặc định của vùng (`DEFAULTS`, không theo bố cục riêng của từng người), số đã công bố tới ngày chạy nên không look-ahead. Mỗi chỉ số có:
+1. **Payload** (`wyckoff/agent/macro_summary.py::build_payload`, `SUMMARY_VERSION`): các chỉ số cố định của vùng (`SUMMARY_CARDS`, không theo bố cục riêng của từng người, không có PMI), số đã công bố tới ngày chạy nên không look-ahead. Mỗi chỉ số có:
    - số mới nhất (kỳ, giá trị đã định dạng, ngày công bố);
    - thay đổi so với kỳ có số liền trước (`change`), kèm `gap` khi kỳ liền trước chưa có số (xuất khẩu 10/2026 so với 08/2026);
    - diễn biến theo tháng hoặc quý (`trend`): chiều, số kỳ liên tiếp, đổi chiều kèm độ dài chuỗi trước (`reversal`), cao hoặc thấp nhất 24 kỳ, `partial` khi tháng hiện tại chưa trọn (số ngày);

@@ -115,3 +115,33 @@ def test_ghi_trang_thai_dong_bo_tung_nguon(sync, db, pg_env, monkeypatch, capsys
     st = MacroStore(db).sync_status()
     assert st["sbv"]["status"] == "failed" and "tỷ giá trung tâm" in st["sbv"]["error"] and st["sbv"]["last_ok"] is None
     assert st["nso"]["status"] == "ok" and st["nso"]["error"] is None
+
+
+def test_nguon_goc_my_doi_nhan_va_don_so_fred(sync, db, pg_env, monkeypatch, capsys):
+    store = MacroStore(db)
+    store.save([Observation("us_10y", "2026-12-15", 4.84, "fred"), Observation("us_fed_rate", "2026-12-12", 4.14, "fred")],
+               fetched="2026-12-18")
+    monkeypatch.setattr(sync.ms, "fetch_treasury", lambda a, b: [Observation("us_10y", "2026-12-15", 4.84, "treasury")])
+    assert sync.main(["--source", "treasury", "--no-summary"]) == 0
+    assert "đổi nhãn nguồn từ FRED 1" in capsys.readouterr().out
+    assert store.sync_status()["treasury"]["status"] == "ok"
+
+    assert sync.main(["--purge-fred", "--dry-run"]) == 0
+    assert "Sẽ xóa 1 dòng" in capsys.readouterr().out
+    assert len(store.history("us_fed_rate", "2026-12-18")) == 1
+    # chưa có số của Fed New York: xóa là mất lịch sử nên lệnh dừng
+    assert sync.main(["--purge-fred"]) == 1
+    assert "Không xóa gì" in capsys.readouterr().err
+    assert len(store.history("us_fed_rate", "2026-12-18")) == 1
+
+    store.save([Observation("us_fed_rate", "2026-12-11", 4.14, "nyfed")], fetched="2026-12-19")
+    assert sync.main(["--purge-fred"]) == 0
+    assert "Đã xóa 1 dòng" in capsys.readouterr().out
+    assert [r["period"] for r in store.history("us_fed_rate", "2026-12-19")] == ["2026-12-11"]
+    assert len(store.history("us_10y", "2026-12-18")) == 1
+
+
+def test_nguon_my_chay_hang_ngay_va_khi_dung_lich_su(sync):
+    for order in (sync.DAILY, sync.BACKFILL):
+        assert {"treasury", "nyfed", "fed", "bls", "fred"} <= set(order)
+    assert set(sync.fetchers(2026, 3)) >= set(sync.DAILY) - {"lich"}

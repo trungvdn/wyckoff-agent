@@ -55,8 +55,8 @@ export interface AgendaData { today: string; ahead: number; back: number; events
 /** Yếu tố ở tab Tác động ứng với một chỉ số; không có thì chỉ số đó chưa nằm trong bảng. */
 export const FACTOR_OF: Record<string, string> = {
   vn_gdp_yoy: "growth", vn_pmi: "growth", vn_cpi_yoy: "inflation", vn_refi_rate: "monetary", vn_rediscount_rate: "monetary",
-  vn_central_rate: "fx", vn_usd_avg: "fx", usd_broad: "usd", us_fed_rate: "fed", us_10y: "yield", brent: "oil", vix: "vix",
-  usd_cny: "cny", copper: "copper", iron_ore: "iron_ore",
+  vn_central_rate: "fx", vn_usd_avg: "fx", usd_broad: "usd", us_fed_rate: "fed", us_10y: "yield", brent: "oil",
+  usd_cny: "cny",
 };
 /** Dòng lịch công bố của một chỉ số, khi lịch ghi theo tên khác. */
 const ITEM_OF: Record<string, string> = {

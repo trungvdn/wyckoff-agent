@@ -51,12 +51,12 @@ def test_bo_cuc_the_vi_mo_theo_vung_va_nguoi_dung(db):
     s = SettingsStore(db, "a")
     assert s.macro_cards("vn") is None
     s.set_macro_cards("vn", ["vn_cpi_yoy", "vn_exports"])
-    s.set_macro_cards("world", ["vix"])
-    assert s.macro_cards("vn") == ["vn_cpi_yoy", "vn_exports"] and s.macro_cards("world") == ["vix"]
+    s.set_macro_cards("world", ["brent"])
+    assert s.macro_cards("vn") == ["vn_cpi_yoy", "vn_exports"] and s.macro_cards("world") == ["brent"]
     assert s.get().theme == "dark"                            # lưu bố cục không đổi giao diện
     s.set_theme("light")
     s.set_macro_cards("vn", None)                             # về mặc định, vùng khác giữ nguyên
-    assert s.macro_cards("vn") is None and s.macro_cards("world") == ["vix"] and s.get().theme == "light"
+    assert s.macro_cards("vn") is None and s.macro_cards("world") == ["brent"] and s.get().theme == "light"
     assert s.for_user("b").macro_cards("world") is None
 
 
@@ -75,20 +75,18 @@ def test_api_bo_cuc_the_vi_mo(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     new_user(c, mailer, "lan@vidu.vn")
     body = c.get("/api/macro?region=world").json()
-    assert body["layout"]["custom"] is False and len(body["indicators"]) == 8
-    assert "vix" in [x["key"] for x in body["catalog"]]
-
-    assert "vix" in body["layout"]["cards"]
-    cards = body["layout"]["cards"] + ["wti", "usd_jpy"]       # VIX đã có sẵn, thêm hai thẻ khác
+    assert body["layout"]["custom"] is False and len(body["indicators"]) == 7
+    assert "vix" not in [x["key"] for x in body["catalog"]]       # có bản quyền, bỏ khỏi danh mục (#84)
+    cards = body["layout"]["cards"] + ["wti", "usd_jpy"]
     r = c.put("/api/macro/layout", json={"region": "world", "cards": cards})
     assert r.status_code == 200 and [x["key"] for x in r.json()["indicators"]] == cards
     assert c.get("/api/macro?region=world").json()["layout"] == {
         "cards": cards, "custom": True, "defaults": body["layout"]["defaults"]}
     assert c.get("/api/macro?region=vn").json()["layout"]["custom"] is False
 
-    for bad in ([], ["vix", "vix"], ["vn_cpi_yoy"], ["khong_co"]):
+    for bad in ([], ["brent", "brent"], ["vn_cpi_yoy"], ["khong_co"]):
         assert c.put("/api/macro/layout", json={"region": "world", "cards": bad}).status_code == 422
-    assert c.put("/api/macro/layout", json={"region": "eu", "cards": ["vix"]}).status_code == 422
+    assert c.put("/api/macro/layout", json={"region": "eu", "cards": ["brent"]}).status_code == 422
 
     new_user(c, mailer, "minh@vidu.vn")                        # người khác giữ mặc định
     assert c.get("/api/macro?region=world").json()["layout"]["custom"] is False

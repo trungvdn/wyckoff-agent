@@ -141,11 +141,11 @@ def test_di_ngang_ca_khoang_khong_phai_cao_nhat():
 
 
 def test_danh_muc_va_kiem_tra_bo_cuc(store):
-    assert len(mv.DEFAULTS["vn"]) == 8 and len(mv.DEFAULTS["world"]) == 8   # Việt Nam 8 thẻ từ 18/12/2026
+    assert len(mv.DEFAULTS["vn"]) == 8 and len(mv.DEFAULTS["world"]) == 7   # Thế giới bỏ thẻ VIX ngày 26/12/2026 (#84)
     for region in mv.REGIONS:
         assert set(mv.DEFAULTS[region]) <= set(mv.CATALOG[region]) and all(k in mv.INDICATORS for k in mv.CATALOG[region])
     assert mv.valid_cards("vn", ["vn_imports", "vn_cpi_yoy"]) == ["vn_imports", "vn_cpi_yoy"]
-    for bad in ([], ["vn_cpi_yoy", "vn_cpi_yoy"], ["vix"]):
+    for bad in ([], ["vn_cpi_yoy", "vn_cpi_yoy"], ["brent"]):
         with pytest.raises(ValueError):
             mv.valid_cards("vn", bad)
     # mã đã bỏ khỏi danh mục trong bố cục cũ thì bỏ qua; không còn mã nào thì về mặc định

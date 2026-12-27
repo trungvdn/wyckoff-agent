@@ -125,3 +125,55 @@ def test_trang_thai_dong_bo_giu_lan_thanh_cong_cuoi(db):
     assert store.sync_status()["nso"]["last_ok"] == "2026-12-19T08:00+07:00"
     with pytest.raises(ValueError):
         store.record_sync("nso", "2026-12-19T08:00+07:00", "lạ")
+
+
+def test_dong_lay_qua_fred_doi_nhan_khi_trung_so_nguon_goc(db):
+    """#84: số giống hệt thì chỉ đổi nhãn nguồn, giữ ngày công bố; số khác vẫn theo quy tắc sửa số."""
+    store = MacroStore(db)
+    store.save([Observation("us_10y", "2026-12-15", 4.84, "fred"), Observation("us_10y", "2026-12-16", 4.90, "fred")], fetched="2026-12-18")
+    rep = store.save([Observation("us_10y", "2026-12-15", 4.84, "treasury"), Observation("us_10y", "2026-12-16", 4.91, "treasury"),
+                      Observation("us_10y", "2026-12-17", 4.99, "treasury")], fetched="2026-12-19")
+    assert (rep.new, rep.revised, rep.unchanged, rep.resourced) == (1, 1, 1, 1)
+    rows = [(r["period"], r["value"], r["published"], r["source"]) for r in store.history("us_10y", "2026-12-19")]
+    assert rows == [("2026-12-15", 4.84, "2026-12-18", "treasury"), ("2026-12-16", 4.91, "2026-12-19", "treasury"),
+                    ("2026-12-17", 4.99, "2026-12-19", "treasury")]
+    assert store.series_as_of("us_10y", "2026-12-18") == [("2026-12-15", 4.84), ("2026-12-16", 4.90)]   # quá khứ không đổi
+    again = store.save([Observation("us_10y", "2026-12-15", 4.84, "treasury")], fetched="2026-12-20")
+    assert (again.unchanged, again.resourced) == (1, 0)
+    # nguồn không phải cơ quan công bố thì không đổi nhãn
+    store.save([Observation("brent", "2026-12-15", 83.33, "fred")], fetched="2026-12-18")
+    assert store.save([Observation("brent", "2026-12-15", 83.33, "imf")], fetched="2026-12-19").resourced == 0
+
+
+def test_dem_va_xoa_so_cu_cua_fred(db):
+    store = MacroStore(db)
+    store.save([Observation("us_fed_rate", "2026-12-12", 4.14, "fred"), Observation("us_fed_rate", "2026-12-14", 4.14, "nyfed"),
+                Observation("brent", "2026-12-15", 83.33, "fred")], fetched="2026-12-18")
+    assert store.fred_leftovers(["brent"]) == {"us_fed_rate": 1}
+    assert len(store.history("us_fed_rate", "2026-12-18")) == 2                 # chỉ đếm thì không xóa
+    assert store.fred_leftovers(["brent"], delete=True) == {"us_fed_rate": 1}
+    assert [r["period"] for r in store.history("us_fed_rate", "2026-12-18")] == ["2026-12-14"]
+    assert store.fred_leftovers(["brent"]) == {} and len(store.history("brent", "2026-12-18")) == 1
+
+
+def test_mot_me_co_hai_so_cung_ky(db):
+    """Cùng một kỳ xuất hiện hai lần trong một lần ghi: số sau so với số vừa ghi, không so với kho lúc đầu."""
+    store = MacroStore(db)
+    rep = store.save([Observation("brent", "2026-12-15", 83.0, "fred", published="2026-12-16"),
+                      Observation("brent", "2026-12-15", 83.0, "fred", published="2026-12-16"),
+                      Observation("brent", "2026-12-15", 84.0, "fred", published="2026-12-17")], fetched="2026-12-18")
+    assert (rep.new, rep.revised, rep.unchanged) == (1, 1, 1)
+    assert store.series_as_of("brent", "2026-12-16") == [("2026-12-15", 83.0)]
+    assert store.series_as_of("brent", "2026-12-17") == [("2026-12-15", 84.0)]
+
+
+def test_khong_xoa_so_fred_khi_nguon_goc_chua_du_lich_su(db):
+    """Mới đồng bộ hằng ngày (từ năm trước) mà xóa số FRED thì mất lịch sử cũ: phải từ chối, không xóa dòng nào."""
+    store = MacroStore(db)
+    store.save([Observation("us_10y", "2015-06-01", 2.19, "fred"), Observation("us_10y", "2026-12-15", 4.84, "fred"),
+                Observation("us_10y", "2026-12-16", 4.90, "treasury")], fetched="2026-12-18")
+    with pytest.raises(ValueError, match="Lợi suất TP Mỹ 10 năm"):
+        store.fred_leftovers(["brent"], delete=True)
+    assert store.fred_leftovers(["brent"]) == {"us_10y": 2}
+    store.save([Observation("us_10y", "2015-06-02", 2.27, "treasury")], fetched="2026-12-18", backfill=True)
+    assert store.fred_leftovers(["brent"], delete=True) == {"us_10y": 2}

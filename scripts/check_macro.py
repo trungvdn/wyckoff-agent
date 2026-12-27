@@ -137,6 +137,10 @@ SOURCES: dict[str, Callable[[date], list[Check]]] = {
     "nso": lambda t: grouped("nso", "Cục Thống kê", ms.fetch_nso, t),
     "imf": lambda t: grouped("imf", "IMF", lambda: ms.fetch_imf(t.year - 1), t),
     "wb": check_wb,
+    "treasury": lambda t: grouped("treasury", "Bộ Tài chính Mỹ", lambda: ms.fetch_treasury(t.year - 1, t.year), t),
+    "nyfed": lambda t: grouped("nyfed", "Fed New York", lambda: ms.fetch_nyfed(f"{t.year - 1}-01-01", t.isoformat()), t),
+    "fed": lambda t: grouped("fed", "Fed (H.10)", lambda: ms.fetch_h10(f"{t.year - 1}-01-01"), t),
+    "bls": lambda t: grouped("bls", "BLS", lambda: ms.fetch_bls(t.year - 1, t.year), t),
     "fred": check_fred,
 }
 STATUS_LABEL = {"ok": "OK  ", "loi": "LỖI", "thieu-khoa": "KHÓA"}

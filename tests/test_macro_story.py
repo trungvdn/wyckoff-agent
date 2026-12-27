@@ -135,7 +135,7 @@ def test_duong_cong_loi_suat_dung_phien_chung():
 
 
 @pytest.mark.parametrize("pct,expect", [
-    ({"us_10y": 95, "usd_broad": 89, "vix": 82}, "Lợi suất Mỹ và đồng USD cùng ở vùng cao của 5 năm"),
+    ({"us_10y": 95, "usd_broad": 89, "brent": 82}, "Lợi suất Mỹ và đồng USD cùng ở vùng cao của 5 năm"),
     ({"us_10y": 95, "brent": 10}, "Lợi suất Mỹ ở vùng cao, giá dầu ở vùng thấp của 5 năm"),
     ({"brent": 10, "usd_broad": 50}, "Giá dầu ở vùng thấp của 5 năm"),
     ({"brent": 50}, None),

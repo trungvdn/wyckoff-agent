@@ -18,7 +18,7 @@ import json
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
-from typing import Iterable, Iterator
+from typing import Any, Iterable, Iterator
 
 from wyckoff.db import Conn, Database, sql_step
 
@@ -68,6 +68,8 @@ MIGRATIONS = [
                  error TEXT)"""),
 ]
 
+# Cơ quan công bố số liệu Mỹ; FRED chỉ chép lại số của họ (docs/macro.md#nguồn-gốc-số-liệu-mỹ)
+ORIGINS = frozenset({"treasury", "nyfed", "fed", "bls"})
 SYNC_ERROR_MAX = 300   # ký tự lỗi lưu lại cho mỗi nguồn
 
 
@@ -107,27 +109,24 @@ SERIES: dict[str, Series] = {s.key: s for s in [
     Series("vn_gdp_annual", "GDP cả năm", "vn", "%", "A", "end", ("nso", "worldbank"), 200),
     # Quy mô GDP theo giá hiện hành, tỷ USD (World Bank NY.GDP.MKTP.CD): cột của biểu đồ GDP theo năm
     Series("vn_gdp_usd", "Quy mô GDP", "vn", "tỷ USD", "A", "end", ("worldbank",), 200),
-    Series("us_fed_rate", "Lãi suất Fed", "world", "%", "D", "avg", ("fred",), 1),
-    Series("us_2y", "Lợi suất TP Mỹ 2 năm", "world", "%", "D", "avg", ("fred",), 1),
-    Series("us_10y", "Lợi suất TP Mỹ 10 năm", "world", "%", "D", "avg", ("fred",), 1),
-    Series("us_cpi_index", "CPI Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 14),
+    Series("us_fed_rate", "Lãi suất Fed", "world", "%", "D", "avg", ("nyfed",), 1),
+    Series("us_2y", "Lợi suất TP Mỹ 2 năm", "world", "%", "D", "avg", ("treasury",), 1),
+    Series("us_10y", "Lợi suất TP Mỹ 10 năm", "world", "%", "D", "avg", ("treasury",), 1),
+    Series("us_cpi_index", "CPI Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("bls",), 14),
     Series("brent", "Dầu Brent", "world", "USD/thùng", "D", "avg", ("fred",), 7),
-    Series("usd_broad", "Chỉ số USD (rộng)", "world", "chỉ số", "D", "end", ("fred",), 7),
+    Series("usd_broad", "Chỉ số USD (rộng)", "world", "chỉ số", "D", "end", ("fed",), 7),
     Series("wti", "Dầu WTI", "world", "USD/thùng", "D", "avg", ("fred",), 7),
-    Series("eur_usd", "EUR/USD", "world", "USD", "D", "avg", ("fred",), 7),
-    Series("usd_cny", "USD/CNY", "world", "CNY", "D", "avg", ("fred",), 7),
-    Series("usd_jpy", "USD/JPY", "world", "JPY", "D", "avg", ("fred",), 7),
-    Series("us_3m", "Lợi suất TP Mỹ 3 tháng", "world", "%", "D", "avg", ("fred",), 1),
-    Series("us_unrate", "Thất nghiệp Mỹ", "world", "%", "M", "avg", ("fred",), 7),
-    Series("vix", "VIX", "world", "chỉ số", "D", "avg", ("fred",), 1),
-    # Thế giới V1.0 (18/12/2026): thêm chuỗi FRED cho lạm phát lõi, việc làm, tăng trưởng, ECB, kim loại công nghiệp
-    Series("us_core_cpi_index", "CPI lõi Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 14),
+    Series("eur_usd", "EUR/USD", "world", "USD", "D", "avg", ("fed",), 7),
+    Series("usd_cny", "USD/CNY", "world", "CNY", "D", "avg", ("fed",), 7),
+    Series("usd_jpy", "USD/JPY", "world", "JPY", "D", "avg", ("fed",), 7),
+    Series("us_3m", "Lợi suất TP Mỹ 3 tháng", "world", "%", "D", "avg", ("treasury",), 1),
+    Series("us_unrate", "Thất nghiệp Mỹ", "world", "%", "M", "avg", ("bls",), 7),
+    # Thế giới V1.0 (18/12/2026): thêm chuỗi FRED cho lạm phát lõi, việc làm, tăng trưởng. VIX, lãi suất ECB, giá đồng,
+    # quặng sắt bỏ ngày 26/12/2026 vì có chủ bản quyền (#84, docs/macro.md#bản-quyền)
+    Series("us_core_cpi_index", "CPI lõi Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("bls",), 14),
     Series("us_core_pce_index", "PCE lõi Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 30),
-    Series("us_payrolls", "Việc làm phi nông nghiệp Mỹ", "world", "nghìn người", "M", "end", ("fred",), 7),
+    Series("us_payrolls", "Việc làm phi nông nghiệp Mỹ", "world", "nghìn người", "M", "end", ("bls",), 7),
     Series("us_gdp_qoq", "GDP thực Mỹ (quý, năm hóa)", "world", "%", "Q", "avg", ("fred",), 30),
-    Series("ecb_rate", "Lãi suất tiền gửi ECB", "world", "%", "D", "end", ("fred",), 1),
-    Series("copper", "Đồng (giá thế giới)", "world", "USD/tấn", "M", "avg", ("fred",), 10),
-    Series("iron_ore", "Quặng sắt", "world", "USD/tấn", "M", "avg", ("fred",), 10),
 ]}
 
 
@@ -165,6 +164,7 @@ class SaveReport:
     new: int = 0          # kỳ lần đầu có số
     revised: int = 0      # kỳ đã có, số khác số mới nhất: thêm dòng công bố mới
     unchanged: int = 0
+    resourced: int = 0    # trong `unchanged`: dòng lấy qua FRED nay trùng số nguồn gốc, đổi nhãn nguồn
 
 
 class MacroStore:
@@ -188,16 +188,26 @@ class MacroStore:
         dòng đó; quan sát không có cả hai (đồng bộ hằng ngày gặp số khác) coi như mới công bố hôm nay.
         """
         report = SaveReport()
+        observations = list(observations)
+        moved: list[tuple[str, str, str, str]] = []      # (chuỗi, kỳ, ngày công bố, nguồn mới) của dòng đổi nhãn nguồn
         with self._connect(write=True) as c:
             c.lock("macro_observations")
+            # bản công bố mới nhất của từng kỳ, đọc một lần cho cả mẻ (dựng lịch sử có hàng chục nghìn kỳ)
+            latest = {(r[0], r[1]): (float(r[2]), r[3], r[4]) for r in c.execute(
+                "SELECT DISTINCT ON (series, period) series, period, value, published, source FROM macro_observations "
+                "WHERE series = ANY(?) ORDER BY series, period, published DESC",
+                (sorted({o.series for o in observations}),)).fetchall()}
             for obs in observations:
                 if obs.series not in SERIES:
                     raise ValueError(f"chuỗi lạ: {obs.series}")
                 source_day = obs.published or obs.reported   # ngày nguồn ghi nhận số này, nếu biết
                 if obs.published is None:
                     obs = estimate_published(obs) if backfill else replace(obs, published=fetched, published_est=False)
-                last = c.execute("SELECT value, published FROM macro_observations WHERE series = ? AND period = ? "
-                                 "ORDER BY published DESC LIMIT 1", (obs.series, obs.period)).fetchone()
+                last = latest.get((obs.series, obs.period))
+                if last and last[2] == "fred" and obs.source in ORIGINS and abs(last[0] - obs.value) < 1e-9:
+                    # số lấy qua FRED nay lấy được từ cơ quan công bố: giữ số, ngày công bố; ghi đúng nguồn (#84)
+                    moved.append((obs.series, obs.period, last[1], obs.source))
+                    latest[(obs.series, obs.period)] = (last[0], last[1], obs.source)
                 if last is None:
                     published, est = obs.published, obs.published_est
                 elif abs(last[0] - obs.value) < 1e-9 or backfill or (source_day and source_day <= last[1]):
@@ -214,10 +224,17 @@ class MacroStore:
                 c.execute("INSERT INTO macro_observations (series, period, value, published, published_est, source, fetched) "
                           "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                           (obs.series, obs.period, obs.value, published, int(est), obs.source, fetched))
+                latest[(obs.series, obs.period)] = (obs.value, published, obs.source)
                 if last is None:
                     report.new += 1
                 else:
                     report.revised += 1
+            if moved:
+                c.execute("UPDATE macro_observations AS m SET source = v.source, fetched = ? "
+                          "FROM unnest(?::text[], ?::text[], ?::text[], ?::text[]) AS v(series, period, published, source) "
+                          "WHERE m.series = v.series AND m.period = v.period AND m.published = v.published",
+                          (fetched, *map(list, zip(*moved))))
+                report.resourced = len(moved)
         return report
 
     def series_as_of(self, key: str, day: str, *, start: str | None = None) -> list[tuple[str, float]]:
@@ -264,6 +281,33 @@ class MacroStore:
                           (series, period)).fetchone()[0]
             c.execute("DELETE FROM macro_observations WHERE series = ? AND period = ?", (series, period))
         return int(n)
+
+    def fred_leftovers(self, using_fred: Iterable[str], *, delete: bool = False) -> dict[str, int]:
+        """{chuỗi: số dòng nguồn FRED} của những chuỗi không còn lấy qua FRED (`using_fred` là các chuỗi còn dùng): bốn
+        chuỗi có bản quyền đã bỏ, ngày nghỉ FRED tự chép số, bản công bố cũ. `delete` thì xóa hẳn (#84), nhưng dừng với
+        ValueError nếu chuỗi đang dùng chưa có số nguồn gốc cho cả lịch sử, vì xóa lúc đó là mất lịch sử."""
+        keep = sorted(using_fred)
+        with self._connect(write=delete) as c:
+            if delete:
+                c.lock("macro_observations")
+            rows = c.execute("SELECT series, COUNT(*) FROM macro_observations WHERE source = 'fred' GROUP BY series "
+                             "ORDER BY series").fetchall()
+            left = {r[0]: int(r[1]) for r in rows if r[0] not in keep}
+            if delete:
+                short = [SERIES[s].name for s in left if s in SERIES and not self._origin_covers(c, s)]
+                if short:
+                    raise ValueError("chưa lấy lại đủ lịch sử từ nguồn gốc: " + ", ".join(short))
+                for series in left:
+                    c.execute("DELETE FROM macro_observations WHERE source = 'fred' AND series = ?", (series,))
+        return left
+
+    @staticmethod
+    def _origin_covers(c: Any, series: str) -> bool:
+        """Mọi kỳ đang có nguồn FRED của `series` đều có số nguồn gốc trong 10 ngày quanh kỳ đó (ngày nghỉ thì có ngày kề)."""
+        return c.execute("SELECT 1 FROM macro_observations f WHERE f.series = ? AND f.source = 'fred' AND NOT EXISTS ("
+                         "SELECT 1 FROM macro_observations o WHERE o.series = f.series AND o.source <> 'fred' "
+                         "AND o.period BETWEEN to_char(f.period::date - 10, 'YYYY-MM-DD') AND to_char(f.period::date + 10, 'YYYY-MM-DD')"
+                         ") LIMIT 1", (series,)).fetchone() is None
 
     def save_summary(self, region: str, day: str, payload_hash: str, payload: str, summary: dict, source: str,
                      model: str | None, created: str) -> None:

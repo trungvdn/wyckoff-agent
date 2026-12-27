@@ -8,6 +8,7 @@ File Excel của Cục Thống kê đổi bố cục theo kỳ, nên bộ tách 
 """
 from __future__ import annotations
 
+import csv
 import html
 import io
 import json
@@ -17,7 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Callable
 
 from wyckoff.macro import SERIES, Observation, period_end, quarter_end
@@ -114,19 +115,35 @@ WB_HISTORY = "https://api.worldbank.org/v2/country/VN/indicator/{indicator}?form
 WB_SERIES = {"NY.GDP.MKTP.KD.ZG": ("vn_gdp_annual", 1.0), "NY.GDP.MKTP.CD": ("vn_gdp_usd", 1e-9)}
 FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
 FRED_KEY_ENV = "WYCKOFF_FRED_API_KEY"
-FRED_SERIES = {"DFF": "us_fed_rate", "DGS2": "us_2y", "DGS10": "us_10y", "CPIAUCSL": "us_cpi_index",
-               "DCOILBRENTEU": "brent", "DTWEXBGS": "usd_broad", "DCOILWTICO": "wti", "DEXUSEU": "eur_usd",
-               "DEXCHUS": "usd_cny", "DEXJPUS": "usd_jpy", "DGS3MO": "us_3m", "UNRATE": "us_unrate",
-               "VIXCLS": "vix", "CPILFESL": "us_core_cpi_index", "PCEPILFE": "us_core_pce_index",
-               "PAYEMS": "us_payrolls", "A191RL1Q225SBEA": "us_gdp_qoq", "ECBDFR": "ecb_rate",
-               "PCOPPUSDM": "copper", "PIORECRUSDM": "iron_ore"}
+# Chỉ thêm chuỗi mà ghi chú (`notes`) trên FRED không có chữ "Copyright" (docs/macro.md#bản-quyền)
+# và chưa lấy được từ nguồn gốc: giá dầu (EIA), PCE lõi và GDP Mỹ (BEA) cần khóa riêng
+FRED_SERIES = {"DCOILBRENTEU": "brent", "DCOILWTICO": "wti", "PCEPILFE": "us_core_pce_index",
+               "A191RL1Q225SBEA": "us_gdp_qoq"}
 # FRED ghi ngày đầu kỳ, kho lưu ngày cuối kỳ (tháng, quý)
-FRED_MONTHLY = {"us_cpi_index", "us_unrate", "us_core_cpi_index", "us_core_pce_index", "us_payrolls", "copper",
-                "iron_ore"}
+FRED_MONTHLY = {"us_core_pce_index"}
 FRED_QUARTERLY = {"us_gdp_qoq"}
+# Nguồn gốc số liệu Mỹ, không cần khóa (docs/macro.md#nguồn-gốc-số-liệu-mỹ). Không dùng gói CSV của Data Download
+# Program: Fed gỡ ngày 31/03/2027.
+TREASURY_URL = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all"
+                "?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv")
+TREASURY_SERIES = {"3 Mo": "us_3m", "2 Yr": "us_2y", "10 Yr": "us_10y"}   # cột của file -> chuỗi
+NYFED_URL = "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate={start}&endDate={end}"
+H10_URL = "https://www.federalreserve.gov/releases/h10/{page}"
+H10_SERIES = {"hist/dat00_eu.htm": "eur_usd", "hist/dat00_ch.htm": "usd_cny", "hist/dat00_ja.htm": "usd_jpy",
+              "summary/jrxwtfb_nb.htm": "usd_broad"}
+BLS_URL = "https://api.bls.gov/publicAPI/v1/timeseries/data/"
+BLS_SERIES = {"CUSR0000SA0": "us_cpi_index", "CUSR0000SA0L1E": "us_core_cpi_index", "LNS14000000": "us_unrate",
+              "CES0000000001": "us_payrolls"}
+BLS_YEARS = 10      # API v1 không khóa: tối đa 10 năm một lượt, 25 lượt một ngày
+# chuỗi -> (cơ quan công bố, mã ở nguồn) cho bảng Nguồn dữ liệu của trang Thế giới
+ORIGIN_IDS = {**{k: ("treasury", f"Par yield {c}") for c, k in TREASURY_SERIES.items()}, "us_fed_rate": ("nyfed", "EFFR"),
+              "eur_usd": ("fed", "H.10 EUR"), "usd_cny": ("fed", "H.10 CNY"), "usd_jpy": ("fed", "H.10 JPY"),
+              "usd_broad": ("fed", "H.10 Broad"), **{k: ("bls", c) for c, k in BLS_SERIES.items()},
+              **{k: ("fred", c) for c, k in FRED_SERIES.items()}}
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4}
 
 Fetch = Callable[[str, str], bytes]
+Post = Callable[[str, dict], bytes]
 
 logger = logging.getLogger(__name__)
 
@@ -138,8 +155,17 @@ def transient(exc: Exception) -> bool:
     return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError))
 
 
+def http_post(url: str, body: dict) -> bytes:
+    """POST thân JSON, thử lại như `http_get` (BLS nhận danh sách chuỗi và khoảng năm qua POST)."""
+    return _open(urllib.request.Request(url, data=json.dumps(body).encode(),
+                                        headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"}))
+
+
 def http_get(url: str, accept: str = "*/*") -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
+    return _open(urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept}))
+
+
+def _open(req: urllib.request.Request) -> bytes:
     for wait in (*RETRY_WAITS, None):
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310 - chỉ URL cố định của module
@@ -423,6 +449,47 @@ def imf_month_end(period: str) -> str:
 def parse_fred(data: dict) -> list[tuple[str, float]]:
     """[(ngày, giá trị)], bỏ ngày FRED ghi "." (không có số)."""
     return [(r["date"], float(r["value"])) for r in data.get("observations") or [] if r.get("value") not in (None, "", ".")]
+
+
+def parse_treasury(text: str) -> list[tuple[str, str, float]]:
+    """[(chuỗi, ngày, lợi suất %)] từ file CSV một năm của Bộ Tài chính Mỹ; ô trống (ngày không có kỳ hạn đó) bỏ qua."""
+    rows = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    missing = {"Date", *TREASURY_SERIES} - set(rows.fieldnames or [])
+    if missing:
+        raise ValueError(f"file lợi suất của Bộ Tài chính Mỹ thiếu cột {', '.join(sorted(missing))}")
+    return [(key, datetime.strptime(r["Date"].strip(), "%m/%d/%Y").date().isoformat(), float(r[col]))
+            for r in rows for col, key in TREASURY_SERIES.items() if (r[col] or "").strip() not in ("", "N/A")]
+
+
+def parse_nyfed_effr(data: dict) -> list[tuple[str, float]]:
+    """[(ngày, lãi suất Fed hiệu dụng %)] từ API của Fed New York, tăng dần; ngày chưa có số thì bỏ."""
+    return sorted((r["effectiveDate"], float(r["percentRate"])) for r in data["refRates"]
+                  if r.get("type") == "EFFR" and r.get("percentRate") is not None)
+
+
+def parse_h10(page: str) -> list[tuple[str, float]]:
+    """[(ngày, giá trị)] từ một trang lịch sử H.10 của Fed (`18-DEC-26`, từ năm 2000); ngày nghỉ ghi ND thì bỏ."""
+    out = [(datetime.strptime(d.title(), "%d-%b-%y").date().isoformat(), float(v))
+           for d, v in re.findall(r"(?<!\d)(\d{1,2}-[A-Z]{3}-\d{2})\s+(\d+(?:\.\d+)?)(?![\d-])", html_text(page), re.I)]
+    if not out:
+        raise ValueError("không thấy bảng số trong trang H.10")
+    return out
+
+
+def parse_bls(data: dict) -> list[tuple[str, str, float]]:
+    """[(chuỗi, ngày cuối tháng, giá trị)] từ API BLS; bỏ số cả năm (M13) và tháng BLS không công bố (ghi "-")."""
+    if data.get("status") != "REQUEST_SUCCEEDED":
+        raise ValueError("BLS từ chối: " + ("; ".join(data.get("message") or []) or str(data.get("status"))))
+    out = []
+    for s in data["Results"]["series"]:
+        key = BLS_SERIES[s["seriesID"]]
+        if not s.get("data"):
+            raise ValueError(f"BLS không trả số cho {s['seriesID']}")
+        for r in s["data"]:
+            month = int(r["period"][1:])
+            if r["period"][0] == "M" and month <= 12 and r["value"].strip() not in ("", "-"):
+                out.append((key, period_end(int(r["year"]), month), float(r["value"])))
+    return out
 
 
 def yoy(points: list[tuple[str, float]]) -> list[tuple[str, float]]:
@@ -738,6 +805,42 @@ def fetch_fred(api_key: str, start: str, get: Fetch = lambda u, a: http_get(u, a
                 day = period_end(int(day[:4]), (int(day[5:7]) - 1) // 3 * 3 + 3)   # 2026-07-01 là quý III: 30/09
             out.append(Observation(key, day, value, "fred"))
     return out
+
+
+def fetch_treasury(start_year: int, year: int, get: Fetch = lambda u, a: http_get(u, a)) -> list[Observation]:
+    """Lợi suất 3 tháng, 2 năm, 10 năm, mỗi năm một file. Đầu tháng 1 năm mới chưa có file (404) thì dùng năm trước."""
+    out: list[Observation] = []
+    for y in range(start_year, year + 1):
+        try:
+            text = get(TREASURY_URL.format(year=y), "text/csv").decode("utf-8", "replace")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404 and y == year and out:
+                break
+            raise
+        out += [Observation(key, day, value, "treasury") for key, day, value in parse_treasury(text)]
+    return sorted(out, key=lambda o: (o.series, o.period))
+
+
+def fetch_nyfed(start: str, end: str, get: Fetch = lambda u, a: http_get(u, a)) -> list[Observation]:
+    rows = parse_nyfed_effr(json.loads(get(NYFED_URL.format(start=start, end=end), "application/json")))
+    if not rows:
+        raise ValueError(f"Fed New York không trả lãi suất nào từ {start} tới {end}")
+    return [Observation("us_fed_rate", day, value, "nyfed") for day, value in rows]
+
+
+def fetch_h10(start: str, get: Fetch = lambda u, a: http_get(u, a)) -> list[Observation]:
+    """Tỷ giá và chỉ số USD rộng (H.10, Fed cập nhật mỗi thứ Hai) từ ngày `start`."""
+    return [Observation(key, day, value, "fed") for page, key in H10_SERIES.items()
+            for day, value in parse_h10(get(H10_URL.format(page=page), "text/html").decode("utf-8", "replace")) if day >= start]
+
+
+def fetch_bls(start_year: int, year: int, post: Post = lambda u, b: http_post(u, b)) -> list[Observation]:
+    """CPI, CPI lõi, thất nghiệp, việc làm phi nông nghiệp (đều đã điều chỉnh mùa vụ), mỗi lượt tối đa `BLS_YEARS` năm."""
+    out: list[Observation] = []
+    for y in range(start_year, year + 1, BLS_YEARS):
+        body = {"seriesid": list(BLS_SERIES), "startyear": str(y), "endyear": str(min(y + BLS_YEARS - 1, year))}
+        out += [Observation(key, day, value, "bls") for key, day, value in parse_bls(json.loads(post(BLS_URL, body)))]
+    return sorted(out, key=lambda o: (o.series, o.period))
 
 
 FRED_RELEASE_DATES_URL = "https://api.stlouisfed.org/fred/release/dates"

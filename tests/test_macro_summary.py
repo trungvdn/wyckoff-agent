@@ -91,6 +91,15 @@ def test_payload_viet_nam(store):
     assert "vn_gdp_yoy" not in by                                    # chưa có số thì bỏ khỏi payload
 
 
+def test_pmi_khong_gui_cho_llm(store):
+    """PMI thuộc S&P Global: chỉ hiện trên trang, không vào payload hay bản theo mẫu (docs/macro.md#pmi, #84)."""
+    before = sm.payload_json(sm.build_payload(store, "vn", DAY))
+    store.save(monthly("vn_pmi", [50.0 + i * 0.1 for i in range(12)], year=2025, month=11, source="spglobal"), fetched="2026-11-06")
+    after = sm.build_payload(store, "vn", DAY)
+    assert sm.payload_json(after) == before and "PMI" not in before
+    assert "PMI" not in json.dumps(sm.template_summary(after), ensure_ascii=False)
+
+
 def test_payload_khong_look_ahead(store):
     store.save([Observation("vn_cpi_yoy", "2026-11-30", 3.9, "nso", published="2026-12-06")], fetched="2026-12-06")
     before = {b["id"]: b for b in sm.build_payload(store, "vn", DAY)["indicators"]}
