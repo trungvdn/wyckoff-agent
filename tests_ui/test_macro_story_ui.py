@@ -89,14 +89,16 @@ def test_chon_dong_doi_bieu_do_va_tua_quy(page: Page, story_data) -> None:
 
 
 def test_dai_kpi_va_vung_chu_ky(page: Page, story_data) -> None:
-    """Dải KPI chỉ gồm trụ cột đã có số (ở đây GDP, CPI) và mở được biểu đồ; bản đồ chu kỳ gọi tên vùng của quý đang xem."""
+    """Dải KPI chỉ gồm trụ cột đã có số và mở được biểu đồ; bản đồ chu kỳ gọi tên vùng của quý đang xem. Không đếm tổng số
+    ô: các file test dùng chung database, file lịch công bố ghi thêm lãi suất nên có lúc có cả ô Tiền tệ."""
     page.goto("/thi-truong/vi-mo")
     now = page.get_by_role("region", name="Tình hình hiện tại theo trụ cột")
-    expect(now.get_by_role("listitem")).to_have_count(2)
-    growth = now.get_by_role("listitem").filter(has_text="Tăng trưởng kinh tế")
+    tile = lambda name: now.get_by_role("listitem").filter(has=page.get_by_role("heading", name=name, exact=True))  # noqa: E731
+    growth = tile("Tăng trưởng kinh tế")
     expect(growth).to_contain_text("7,20")                                   # quý cuối: 5 + 11 × 0,2
     expect(growth).to_contain_text("Q4/2025")
-    expect(now.get_by_role("listitem").filter(has_text="Lạm phát")).to_contain_text("CPI so cùng kỳ")
+    expect(tile("Lạm phát")).to_contain_text("CPI so cùng kỳ")
+    expect(tile("Tỷ giá và thương mại")).to_have_count(0)                    # không file test nào ghi tỷ giá, xuất nhập khẩu
     cycle = page.get_by_role("region", name="Vị trí trong chu kỳ tăng trưởng và lạm phát")
     expect(cycle).to_contain_text("Q4/2025 nằm ở vùng tăng nhanh")
     expect(cycle).to_contain_text("So với Q3/2025: GDP tăng nhanh hơn")
