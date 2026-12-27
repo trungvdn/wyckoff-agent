@@ -112,7 +112,7 @@ SERIES: dict[str, Series] = {s.key: s for s in [
     Series("us_fed_rate", "Lãi suất Fed", "world", "%", "D", "avg", ("nyfed",), 1),
     Series("us_2y", "Lợi suất TP Mỹ 2 năm", "world", "%", "D", "avg", ("treasury",), 1),
     Series("us_10y", "Lợi suất TP Mỹ 10 năm", "world", "%", "D", "avg", ("treasury",), 1),
-    Series("us_cpi_index", "CPI Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("bls",), 14),
+    Series("us_cpi_index", "CPI Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 14),
     Series("brent", "Dầu Brent", "world", "USD/thùng", "D", "avg", ("fred",), 7),
     Series("usd_broad", "Chỉ số USD (rộng)", "world", "chỉ số", "D", "end", ("fed",), 7),
     Series("wti", "Dầu WTI", "world", "USD/thùng", "D", "avg", ("fred",), 7),
@@ -120,12 +120,12 @@ SERIES: dict[str, Series] = {s.key: s for s in [
     Series("usd_cny", "USD/CNY", "world", "CNY", "D", "avg", ("fed",), 7),
     Series("usd_jpy", "USD/JPY", "world", "JPY", "D", "avg", ("fed",), 7),
     Series("us_3m", "Lợi suất TP Mỹ 3 tháng", "world", "%", "D", "avg", ("treasury",), 1),
-    Series("us_unrate", "Thất nghiệp Mỹ", "world", "%", "M", "avg", ("bls",), 7),
+    Series("us_unrate", "Thất nghiệp Mỹ", "world", "%", "M", "avg", ("fred",), 7),
     # Thế giới V1.0 (18/12/2026): thêm chuỗi FRED cho lạm phát lõi, việc làm, tăng trưởng. VIX, lãi suất ECB, giá đồng,
     # quặng sắt bỏ ngày 26/12/2026 vì có chủ bản quyền (#84, docs/macro.md#bản-quyền)
-    Series("us_core_cpi_index", "CPI lõi Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("bls",), 14),
+    Series("us_core_cpi_index", "CPI lõi Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 14),
     Series("us_core_pce_index", "PCE lõi Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 30),
-    Series("us_payrolls", "Việc làm phi nông nghiệp Mỹ", "world", "nghìn người", "M", "end", ("bls",), 7),
+    Series("us_payrolls", "Việc làm phi nông nghiệp Mỹ", "world", "nghìn người", "M", "end", ("fred",), 7),
     Series("us_gdp_qoq", "GDP thực Mỹ (quý, năm hóa)", "world", "%", "Q", "avg", ("fred",), 30),
 ]}
 

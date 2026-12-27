@@ -184,7 +184,7 @@ export function MacroWorldView({ data }: { data: MacroOverview }) {
       <div {...pane("lich")}>
         {seen.has("lich") && <Agenda region="world" stamp={stamp} rid={rid} focus={event} onPick={pick} />}
       </div>
-      <SourceNotice blsAt={d?.bls_at} className="mt-4" />
+      <SourceNotice className="mt-4" />
     </main>
   );
 }

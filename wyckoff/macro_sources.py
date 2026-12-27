@@ -116,11 +116,13 @@ WB_SERIES = {"NY.GDP.MKTP.KD.ZG": ("vn_gdp_annual", 1.0), "NY.GDP.MKTP.CD": ("vn
 FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
 FRED_KEY_ENV = "WYCKOFF_FRED_API_KEY"
 # Chỉ thêm chuỗi mà ghi chú (`notes`) trên FRED không có chữ "Copyright" (docs/macro.md#bản-quyền)
-# và chưa lấy được từ nguồn gốc: giá dầu (EIA), PCE lõi và GDP Mỹ (BEA) cần khóa riêng
+# và chưa lấy được từ nguồn gốc: giá dầu (EIA), PCE lõi và GDP Mỹ (BEA) cần khóa riêng; CPI, việc làm (BLS) tạm lấy
+# qua FRED vì BLS chặn VM Azure (docs/macro.md#bls-chặn-vm)
 FRED_SERIES = {"DCOILBRENTEU": "brent", "DCOILWTICO": "wti", "PCEPILFE": "us_core_pce_index",
-               "A191RL1Q225SBEA": "us_gdp_qoq"}
+               "A191RL1Q225SBEA": "us_gdp_qoq", "CPIAUCSL": "us_cpi_index", "CPILFESL": "us_core_cpi_index",
+               "UNRATE": "us_unrate", "PAYEMS": "us_payrolls"}
 # FRED ghi ngày đầu kỳ, kho lưu ngày cuối kỳ (tháng, quý)
-FRED_MONTHLY = {"us_core_pce_index"}
+FRED_MONTHLY = {"us_core_pce_index", "us_cpi_index", "us_core_cpi_index", "us_unrate", "us_payrolls"}
 FRED_QUARTERLY = {"us_gdp_qoq"}
 # Nguồn gốc số liệu Mỹ, không cần khóa (docs/macro.md#nguồn-gốc-số-liệu-mỹ). Không dùng gói CSV của Data Download
 # Program: Fed gỡ ngày 31/03/2027.
@@ -131,6 +133,7 @@ NYFED_URL = "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json
 H10_URL = "https://www.federalreserve.gov/releases/h10/{page}"
 H10_SERIES = {"hist/dat00_eu.htm": "eur_usd", "hist/dat00_ch.htm": "usd_cny", "hist/dat00_ja.htm": "usd_jpy",
               "summary/jrxwtfb_nb.htm": "usd_broad"}
+# BLS: chưa dùng khi đồng bộ, VM Azure bị chặn 403; chạy tay trên máy khác bằng `--source bls` (docs/macro.md#bls-chặn-vm)
 BLS_URL = "https://api.bls.gov/publicAPI/v1/timeseries/data/"
 BLS_SERIES = {"CUSR0000SA0": "us_cpi_index", "CUSR0000SA0L1E": "us_core_cpi_index", "LNS14000000": "us_unrate",
               "CES0000000001": "us_payrolls"}
@@ -138,7 +141,7 @@ BLS_YEARS = 10      # API v1 không khóa: tối đa 10 năm một lượt, 25 l
 # chuỗi -> (cơ quan công bố, mã ở nguồn) cho bảng Nguồn dữ liệu của trang Thế giới
 ORIGIN_IDS = {**{k: ("treasury", f"Par yield {c}") for c, k in TREASURY_SERIES.items()}, "us_fed_rate": ("nyfed", "EFFR"),
               "eur_usd": ("fed", "H.10 EUR"), "usd_cny": ("fed", "H.10 CNY"), "usd_jpy": ("fed", "H.10 JPY"),
-              "usd_broad": ("fed", "H.10 Broad"), **{k: ("bls", c) for c, k in BLS_SERIES.items()},
+              "usd_broad": ("fed", "H.10 Broad"),
               **{k: ("fred", c) for c, k in FRED_SERIES.items()}}
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4}
 

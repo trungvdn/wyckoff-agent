@@ -674,8 +674,6 @@ export interface MacroOverview {
   /** Lịch công bố (#83, wyckoff/macro_calendar.py): sắp công bố `ahead` ngày tới, vừa công bố `back` ngày qua */
   calendar: MacroCalendar;
   data_status?: MacroDataStatus;
-  /** lần lấy số BLS gần nhất, ghi cạnh thông báo nguồn (BLS yêu cầu) */
-  bls_at?: string | null;
   story?: MacroStory | null;
   /** nhóm, tên gọn, câu đọc của tab Chỉ số (wyckoff/macro_lab.py) */
   lab?: import("@/lib/macroLab").LabPage;
