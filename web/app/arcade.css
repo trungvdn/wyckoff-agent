@@ -19,6 +19,10 @@
   --color-cta-2: #14B8A6;
   --color-cta-1-hover: #34D399;
   --color-cta-2-hover: #2DD4BF;
+  --color-level-easy: #34D399;      /* nhãn độ khó ở thẻ trò chơi: dễ, vừa, khó */
+  --color-level-mid: #FBBF24;
+  --color-level-hard: #FB7185;
+  --color-pulse-open: #FBBF24;      /* Dự Đoán Phiên Mai đang mở phiếu */
   --shadow-try: 0 0 12px rgb(16 185 129 / 0.25);        /* viền sáng của nút Xem thử khi rê chuột */
   --shadow-cta: 0 2px 10px rgb(16 185 129 / 0.25);      /* bóng nút Làm ngay */
   --shadow-cta-hover: 0 4px 16px rgb(16 185 129 / 0.4);
@@ -131,6 +135,10 @@
     --color-dewdrop: #0369A1;
     --color-seedling: #047857;
     --color-try: #047857;
+    --color-level-easy: #047857;
+    --color-level-mid: #92400E;
+    --color-level-hard: #BE123C;
+    --color-pulse-open: #92400E;
     --color-field-zenith: #4F9FD0;
     --color-field-mid: #A9D8E8;
     --color-field-horizon: #FFE9C4;

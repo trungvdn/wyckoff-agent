@@ -81,6 +81,51 @@ def test_ruong_va_bo_loc(gl_browser, web_url, api_url, free_state, size, scheme)
         expect(_field(page)).to_be_visible()
 
 
+@pytest.mark.parametrize("size,scheme,row", [((1440, 900), "dark", 4), ((1280, 800), "light", 4), ((768, 1024), "dark", 2), ((390, 844), "light", 1)],
+                         ids=["may-tinh-toi", "laptop-sang", "may-tinh-bang", "dien-thoai"])
+def test_the_tro_choi(browser, web_url, api_url, free_state, size, scheme, row):
+    """Thẻ lớn cùng hàng bằng nhau từng tầng, dòng Giọt Sương một dòng có tooltip đủ điều kiện; thẻ nhỏ ba tầng, không cụt chữ."""
+    def played(data):
+        data["stats"]["duel"] = {"plays": 6, "best": 20, "wins": 5, "seeds": 60}
+        data["stats"]["redflag"] = {"plays": 7, "best": 10, "wins": 0, "seeds": 70}
+        data["stats"].pop("order", None)
+
+    with _lobby(browser, web_url, api_url, free_state, size, scheme, edit=played) as page:
+        big, small = page.get_by_role("list", name="Thử thách có Giọt Sương"), page.get_by_role("list", name="Luyện nhanh")
+        order, duel = (big.get_by_role("listitem").filter(has_text=t) for t in ("Bản Lĩnh Vào Lệnh", "Đấu Trường Nến Mù"))
+        expect(order.get_by_text("Chưa chơi")).to_be_visible(timeout=30_000)
+        expect(duel.get_by_text("Thắng 5/6 trận")).to_be_visible()
+        for text in ("3 phút", "Độ khó Vừa", "Hạt Mầm Tối đa 90"):
+            expect(order).to_contain_text(text)
+        # Từng tầng của các thẻ cùng hàng: mép trên thông số, dòng Giọt Sương, thanh chân; nút cùng cỡ; dòng Giọt Sương không cụt
+        tiers = big.evaluate("""(ul) => [...ul.children].map((li) => { const y = (e) => Math.round(e.getBoundingClientRect().top * 2) / 2, foot = li.lastElementChild, dew = li.querySelector('.line-clamp-1'), cta = foot.lastElementChild;
+          return [li.offsetHeight, y(dew.closest('div').previousElementSibling), y(dew), y(foot), cta.offsetWidth, cta.offsetHeight, dew.offsetHeight, dew.scrollWidth <= dew.clientWidth, foot.scrollWidth <= foot.clientWidth]; })""")
+        assert len(tiers) == 4 and all(t[6] == 20 and t[7] and t[8] for t in tiers), tiers
+        assert len({(t[4], t[5]) for t in tiers}) == 1, tiers
+        for k in range(0, 4, row):
+            assert len({tuple(t[:4]) for t in tiers[k:k + row]}) == 1, tiers
+        # Tooltip đủ câu, đứng cạnh dòng Giọt Sương, bấm vào không rời trang; Escape đóng
+        tip = order.get_by_role("button", name="Giải thích: 1–3 Giọt Sương · Đạt mốc phiên")
+        tip.scroll_into_view_if_needed()
+        tip.hover()
+        note = page.get_by_role("tooltip")
+        expect(note).to_contain_text("khi đạt một, hai hoặc cả ba phiên")
+        a, b = tip.bounding_box(), note.bounding_box()
+        assert b["x"] >= 0 and b["x"] + b["width"] <= size[0] and min(abs(b["y"] - a["y"] - a["height"]), abs(a["y"] - b["y"] - b["height"])) <= 10, (a, b)
+        tip.click()
+        expect(note).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(note).to_have_count(0)
+        assert page.url.endswith("/tro-choi")
+        # Thẻ nhỏ: cao bằng nhau, tên và mô tả một dòng mà không cụt
+        expect(small.get_by_role("listitem").filter(has_text="Thám Tử Báo Cáo Tài Chính")).to_contain_text("Kỷ lục 10 điểm · 7 lượt")
+        expect(small.get_by_role("listitem").filter(has_text="Dự Đoán Phiên Mai")).to_contain_text(re.compile(r"(Đang mở|Đã gieo) · Chốt sau \d\d:\d\d:\d\d|Mở phiếu sau \d"))
+        cards = small.evaluate("""(ul) => [...ul.children].map((li) => { const c = [...li.querySelectorAll('.line-clamp-1')].map((e) => e.scrollHeight <= e.clientHeight + 1), s = li.lastElementChild.children[2];
+          return [li.offsetHeight, c[0], c[1], s.offsetHeight, li.querySelector('h3').textContent]; })""")
+        assert len(cards) == 7 and len({(c[0], c[3]) for c in cards}) == 1 and all(c[1] and c[2] for c in cards), cards
+        _no_overflow(page)
+
+
 def test_tuoi_ruong(gl_browser, web_url, api_url, free_state):
     with _lobby(gl_browser, web_url, api_url, free_state) as page:
         expect(_field(page)).to_have_attribute("aria-label", re.compile("có 50 trên 7.000 cây"))
@@ -283,6 +328,13 @@ def test_thanh_truot_trang_tri(browser, web_url, api_url, free_state, gift_user,
           return [...document.querySelectorAll('#arcade-decor-row > li')].map((l) => l.getBoundingClientRect()).map((r) => [Math.round(r.top), Math.round(r.width), r.left >= u.left - 1 && r.right <= u.right + 1]); }"""
         cards = page.evaluate(seen)
         assert len({(top, w) for top, w, _ in cards}) == 1            # một hàng, thẻ rộng bằng nhau
+        # Hai nút ở hai mép hàng, ngang giữa tranh, không ra ngoài màn hình
+        row, art = page.locator("#arcade-decor-row > li").first.bounding_box(), page.locator("#arcade-decor-row .game-art").first.bounding_box()
+        wide = decor.bounding_box()
+        for button, edge in ((back, row["x"]), (ahead, wide["x"] + wide["width"])):
+            b = button.bounding_box()
+            assert abs(b["x"] + b["width"] / 2 - edge) <= 11 and abs(b["y"] + b["height"] / 2 - art["y"] - art["height"] / 2) <= 1
+            assert b["x"] >= 0 and b["x"] + b["width"] <= size[0]
         shown = [k for k, c in enumerate(cards) if c[2]]
         assert shown[0] == 0 and len(shown) >= full
         expect(back).to_have_attribute("aria-disabled", "true")

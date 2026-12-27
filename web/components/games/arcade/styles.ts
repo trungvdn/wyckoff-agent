@@ -12,3 +12,5 @@ export const TRY_OFF = "border-brand/35 bg-brand/10 font-medium text-try hover:b
 export const TRY_ON = "border-brand-light bg-brand font-semibold text-brand-on hover:bg-brand-light";
 /** Nút chính của một việc: Làm ngay, Nhận thưởng, Mở rương */
 export const CTA = `${COMPACT} group/cta bg-linear-to-r from-cta-1 to-cta-2 px-3.5 py-1.5 font-semibold text-brand-on shadow-cta hover:from-cta-1-hover hover:to-cta-2-hover hover:shadow-cta-hover`;
+/** Nhãn nút ở chân thẻ trò chơi (cả thẻ là link): rộng bằng nhau, tô đầy khi rê vào thẻ */
+export const CARD_CTA = "inline-flex h-8 min-w-[116px] shrink-0 items-center justify-center gap-1 rounded-lg border border-brand/35 bg-brand/10 px-3.5 text-xs font-semibold whitespace-nowrap text-try transition-all duration-200 group-hover:border-brand-light group-hover:bg-brand group-hover:text-brand-on group-hover:shadow-cta motion-reduce:transition-none";

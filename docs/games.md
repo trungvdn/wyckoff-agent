@@ -758,7 +758,7 @@ Trang tràn ngang màn hình (`isWideFramePage`), nội dung trong khung 1.440px
 
 - **Ruộng bậc thang** (`FieldHero.tsx`): số cây (Hạt Mầm tích lũy), còn bao nhiêu cây thì lên cấp, nút Tưới ruộng (+`WATER_SEEDS` = 5 Hạt Mầm, dòng sổ `source = 'water'`; tính vào cấp bậc, không tính Bảng Vàng tuần và chuỗi ngày chơi), xem [mục riêng](#ruộng-bậc-thang).
 - **Việc hôm nay** (`QuestsCard`, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15, và Rương Quà, trên một hàng 4 cột. Mỗi ô có thưởng kèm icon hạt mầm bên trái, nút bên phải. Chưa làm có nút gradient Làm ngay (link); làm xong có nút Nhận thưởng (một lần mỗi ngày, bảng `game_quest_claims`), bấm thì 10 hạt bay về ví ở hàng tab (`CoinFlight.tsx`, `animate-game-fly`), số dư và ruộng cập nhật lúc hạt tới. Mỗi ô giữ chỗ cho nút nên đổi trạng thái không nhảy layout.
-- **Chơi gì bây giờ?** (`GameShowcase`, danh sách ở `games.ts`): lọc theo thời lượng (Tất cả, 1–2, 3, 4–5 phút). Bốn **Thử thách Thực chiến** ở thẻ lớn (độ khó, 1–3 Giọt Sương và cách đạt), bảy trò luyện nhanh ở hàng nhỏ. Mỗi trò một tranh (`art/covers.ts`) có một chi tiết cử động khi rê, thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân từ `stats`; Dự Đoán Phiên Mai hiện giờ chốt hoặc giờ mở phiếu.
+- **Chơi gì bây giờ?** (`GameShowcase`, danh sách ở `games.ts`): lọc theo thời lượng (Tất cả, 1–2, 3, 4–5 phút). Bốn **Thử thách Thực chiến** ở thẻ lớn, bảy trò luyện nhanh ở hàng nhỏ, cách trình bày ở [Thẻ trò chơi](#thẻ-trò-chơi). Mỗi trò một tranh (`art/covers.ts`) có một chi tiết cử động khi rê, thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân từ `stats`; Dự Đoán Phiên Mai hiện giờ chốt hoặc giờ mở phiếu.
 - **Bảng Vàng tuần này** (`WeeklyTop.tsx`): top 5 từ `board` của `/api/games/lobby`, nút Xem mọi bảng mở tab Bảng xếp hạng.
 - **Đổi quà** (`GiftStore`), **Túi đồ** (`InventoryTab`): xem [Đổi quà](#đổi-quà) và [Túi đồ](#túi-đồ). Luật của hai món tiện ích ở server:
   - **Khiên Bảo Vệ Chuỗi**: hôm qua không chơi, hôm kia có chơi (hoặc đã được khiên giữ) thì lần mở ví kế tiếp tự trừ một khiên (`game_items`, `ref = 'freeze:<ngày lỡ>'`), ngày đó tính như có chơi trong chuỗi. Lỡ từ hai ngày liên tiếp thì khiên không cứu và không bị trừ. Chuỗi của người khác trên Bảng Vàng chỉ được giữ sau khi chính họ mở ví.
@@ -767,6 +767,18 @@ Trang tràn ngang màn hình (`isWideFramePage`), nội dung trong khung 1.440px
 - Thi đấu: thẻ Đấu trí bảng điện (giải đấu). Từ màn `lg` có thêm khung **Khu Giải đấu ở trang riêng** (`ContestGateway` trong `GamesHub.tsx`): nói rõ thi đấu diễn ra ở trang `/giai-dau` bằng tài khoản giải riêng, không dùng Hạt Mầm, liên kết Giải tháng, Giải nhóm của bạn, Tạo giải nhóm, Thể lệ (icon mũi tên ra ngoài) và nút Đi tới khu Giải đấu.
 - **Sắp ra mắt** (`LockedDeck.tsx`, cuối tab Sảnh chơi): Đọc vị dòng tiền, Giữ vững tay chèo. Nút **Nhắc tôi** ghi vào danh sách chờ ở server (xem [Nhắc tôi](#nhắc-tôi)); bấm lần nữa để bỏ.
 - Mọi trang `/tro-choi/*` có nút **Quay lại Sảnh Gieo Hạt** ở góc trên bên trái (`BackToLobby` trong `web/app/tro-choi/layout.tsx`).
+
+### Thẻ trò chơi
+
+`GameShowcase.tsx`, chữ và số ở `games.ts`; sắp lại ngày 27/12/2026. Cả thẻ là một link.
+
+- **Hàng nhãn thông số** (`Specs`): thời lượng, độ khó (Dễ, Vừa, Khó mỗi mức một màu, token `--color-level-*`), Hạt Mầm viết gọn (`Tối đa 90`,
+  `+25/ván`, `+30/phiên`; trình đọc màn hình vẫn đọc đủ "Hạt Mầm").
+- **Thẻ lớn:** tên và mô tả (tối đa 2 dòng) ở trên; thông số và một dòng Giọt Sương ở đáy khối chữ nên bốn thẻ thẳng nhau dù tên dài ngắn khác nhau.
+  Dòng Giọt Sương chỉ ghi điều kiện ngắn (`challenge.dew`), rê hoặc bấm thì tooltip `HelpTip` hiện đủ điều kiện và số giọt từng mức (`challenge.how`,
+  khớp `DEW_*` ở `wyckoff/arcade.py`). Thanh chân có viền trên: thành tích bên trái (đã chơi thì kèm cúp), nút cùng cỡ bên phải (`CARD_CTA`).
+- **Thẻ nhỏ:** tranh vuông bên trái; bên phải ba tầng: tên và mô tả một dòng, hàng nhãn, thành tích. Dự Đoán Phiên Mai thay thành tích bằng nhãn
+  đếm ngược tới giờ chốt (`--color-pulse-open`) hoặc giờ mở phiếu.
 
 ### Đổi quà
 
@@ -844,7 +856,7 @@ Bù Nhìn Rơm, Đống Rơm Vàng, Khóm Hoa Ban Trắng, Đèn Lồng Hoa Đă
 trang trí không cho Hạt Mầm, Giọt Sương, không ảnh hưởng xếp hạng.
 
 - **Thanh trượt:** mọi món trên một hàng, thẻ rộng bằng nhau: 5 thẻ khi mục rộng từ 1.080px, 4 từ 860px, 3 từ 640px, hẹp hơn thì thẻ 248px và mép thẻ
-  kế tiếp. Hai nút mũi tên ở góc phải tiêu đề cuộn một cụm (số thẻ đang thấy trọn, tối đa 3), mờ đi khi đã ở đầu hoặc cuối.
+  kế tiếp. Hai nút mũi tên ở mép trái, mép phải của hàng, ngang giữa tranh, cuộn một cụm (số thẻ đang thấy trọn, tối đa 3), mờ đi khi đã ở đầu hoặc cuối.
 
 - **Xem thử / Xem gần:** máy quay tới sát chỗ đặt món, khối chữ thay bằng tên món, trạng thái và nút; món chưa có cũng xem được, chưa đổi gì.
   Đang xem thử thì góc khung ruộng có nhãn "Đang xem thử: tên món" và nút Tắt xem thử; món đã có thì dùng nút Về toàn cảnh. Phím Escape đóng cả hai.

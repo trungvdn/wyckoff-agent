@@ -1,6 +1,6 @@
 "use client";
 
-// Mục Trang trí ruộng ngay dưới khung ruộng (#103): các món nằm trên một hàng cuộn ngang, hai nút mũi tên ở góc phải tiêu đề cuộn từng cụm thẻ.
+// Mục Trang trí ruộng ngay dưới khung ruộng (#103): các món nằm trên một hàng cuộn ngang, hai nút mũi tên ở mép trái, mép phải của hàng cuộn từng cụm thẻ.
 // Số thẻ một lượt theo bề rộng của chính mục này (menu trái mở hay thu gọn): 5, 4, 3 thẻ, màn hẹp một thẻ và mép thẻ kế tiếp.
 // docs/games.md#trang-trí-ruộng.
 import { Check, ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react";
@@ -46,23 +46,27 @@ export function DecorShelf({ items, look, busy, flat, worn, onLook, onWear }: {
     const on = dir < 0 ? edges.l : edges.r, Icon = dir < 0 ? ChevronLeft : ChevronRight;
     return (
       <button type="button" aria-controls="arcade-decor-row" aria-label={dir < 0 ? "Xem các món phía trước" : "Xem các món tiếp theo"} aria-disabled={!on} onClick={() => { if (on) move(dir); }}
-        className={cx("inline-flex size-11 cursor-pointer items-center justify-center rounded-full border border-pos/30 bg-surface/80 text-pos shadow-field-mark backdrop-blur transition hover:bg-pos/20", !on && "pointer-events-none opacity-30")}>
-        <Icon aria-hidden className="size-5" strokeWidth={2.25} />
+        className={cx("group/arrow pointer-events-auto absolute top-1/2 inline-flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-pos/30 bg-surface/80 text-pos shadow-field-mark backdrop-blur transition",
+          dir < 0 ? "left-0 -translate-x-3 sm:-translate-x-1/2" : "right-0 translate-x-3 sm:translate-x-1/2", !on && "pointer-events-none opacity-30")}>
+        {/* Lớp màu khi rê nằm trên nền mờ: nút không trong suốt trên tranh */}
+        <span aria-hidden className="absolute inset-0 transition-colors group-hover/arrow:bg-pos/20" />
+        <Icon aria-hidden className="relative size-5" strokeWidth={2.25} />
       </button>
     );
   };
   return (
     <section aria-labelledby="arcade-decor" className="@container mx-auto w-full max-w-[1392px] pt-7">
-      <div className="flex items-center justify-between gap-4">
-        <h2 id="arcade-decor" className={HEADING}>Trang trí ruộng</h2>
-        <div className="flex shrink-0 gap-2.5">{arrow(-1)}{arrow(1)}</div>
-      </div>
+      <h2 id="arcade-decor" className={HEADING}>Trang trí ruộng</h2>
       <p className="m-0 mt-1 max-w-[100ch] text-[15px] text-pretty text-fg-2">Xem thử món nào cũng được, ngay trên ruộng của bạn, trước khi đổi. Món đã đổi thì bày hoặc cất tùy thích.</p>
+      <div className="relative mt-2">
+      {/* Lớp phủ cao đúng bằng tranh của thẻ (khung ẩn cùng cỡ) nên hai nút luôn ngang giữa tranh ở mọi bề rộng */}
+      <div className="pointer-events-none absolute inset-x-0 top-2 z-1"><div className={cx(CARD, "aspect-video")} />{arrow(-1)}{arrow(1)}</div>
       {/* Lề âm và đệm: viền của thẻ đang xem không bị khung cuộn cắt */}
-      <ul ref={row} id="arcade-decor-row" className="no-scrollbar -mx-2 mt-2 mb-0 flex snap-x snap-mandatory scroll-px-2 list-none flex-nowrap gap-5 overflow-x-auto overscroll-x-contain px-2 py-2 motion-safe:scroll-smooth">
+      <ul ref={row} id="arcade-decor-row" className="no-scrollbar -mx-2 my-0 flex snap-x snap-mandatory scroll-px-2 list-none flex-nowrap gap-5 overflow-x-auto overscroll-x-contain px-2 py-2 motion-safe:scroll-smooth">
         {items ? items.map((it) => <DecorCard key={it.id} it={it} on={worn(it.id)} active={look === it.id} busy={busy} flat={flat} onLook={() => onLook(it.id)} onWear={(on) => onWear(it, on)} />)
           : DECOR_IDS.map((id) => <li key={id} aria-hidden className={CARD}><Skeleton className="aspect-video rounded-[14px]" /><Skeleton className="mt-3 h-[126px] rounded-lg" /></li>)}
       </ul>
+      </div>
     </section>
   );
 }

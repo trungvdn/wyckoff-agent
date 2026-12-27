@@ -4,6 +4,9 @@ import { useId } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 
+/** Nhãn thông số nhỏ ở thẻ trò chơi */
+export const PILL = "inline-flex h-[22px] shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] whitespace-nowrap tabular-nums";
+
 type IconProps = { size?: number; className?: string };
 
 export function DewDropIcon({ size = 14, className }: IconProps) {
@@ -46,6 +49,15 @@ export function DewPrice({ amount }: { amount: number }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-dewdrop/20 bg-dewdrop/10 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-dewdrop tabular-nums">
       <DewDropIcon />{fmtInt(amount)} giọt
+    </span>
+  );
+}
+
+/** Thưởng Hạt Mầm của một trò: "Tối đa 90", "+30/phiên" */
+export function SeedPill({ text }: { text: string }) {
+  return (
+    <span className={cx(PILL, "border-seedling/25 bg-seedling/10 font-medium text-seedling")}>
+      <SeedlingIcon size={12} /><span className="sr-only">Hạt Mầm </span>{text}
     </span>
   );
 }
