@@ -1,26 +1,22 @@
 import { Skeleton } from "@/components/ui/Skeleton";
-import { NARROW_FRAME } from "@/lib/market";
+import { MONTH_FRAME } from "@/lib/market";
 
-/** Khung chờ của trang Giải tháng (#86): giữ chỗ tiêu đề, Vị trí của bạn, Đường đua (cùng chiều cao biểu đồ), ba áo và bảng. */
+const COLS = "grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.14fr)_minmax(0,1fr)]";
+
+/** Khung chờ của trang Giải tháng (#86): hàng mục, banner cùng dải bốn số, Đường đua cạnh bảng xếp hạng, thưởng và lịch. */
 export default function Loading() {
   return (
-    <main className={`flex flex-col gap-4 sm:gap-5 ${NARROW_FRAME}`} aria-busy="true" aria-label="Đang tải giải đấu">
-      <Skeleton className="h-11 w-64" />
-      <div className="flex flex-col gap-2.5">
-        <Skeleton className="h-6 w-28 rounded-full" />
-        <Skeleton className="h-10 w-72" />
-        <Skeleton className="h-4 w-80 max-w-full" />
+    <main className={`flex flex-col gap-3 sm:gap-4 ${MONTH_FRAME}`} aria-busy="true" aria-label="Đang tải giải đấu">
+      <Skeleton className="my-2 h-6 w-64" />
+      <Skeleton className="h-[495px] rounded-[13px] md:h-[343px]" />
+      <div className={COLS}>
+        <Skeleton className="h-[470px] rounded-xl sm:h-[620px]" />
+        <Skeleton className="h-[620px] rounded-xl" />
       </div>
-      <Skeleton className="h-[300px] rounded-2xl wide:h-[118px]" />
-      <div className="game-card overflow-hidden rounded-2xl">
-        <div className="px-4 pt-4 sm:px-5 sm:pt-5"><Skeleton className="h-12 w-56" /></div>
-        <div className="mt-1 h-[340px] p-4 sm:h-[430px] sm:p-5"><Skeleton className="h-full rounded-xl" /></div>
-        <div className="border-t border-line bg-sunken px-3 py-2.5 sm:px-5"><Skeleton className="h-11 rounded-full" /></div>
+      <div className={COLS}>
+        <Skeleton className="h-[170px] rounded-xl sm:h-[140px]" />
+        <Skeleton className="h-[125px] rounded-xl sm:h-[140px]" />
       </div>
-      <div className="grid grid-cols-1 gap-3 wide:grid-cols-3">
-        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-[114px] rounded-2xl" />)}
-      </div>
-      <Skeleton className="h-[600px] rounded-2xl" />
     </main>
   );
 }

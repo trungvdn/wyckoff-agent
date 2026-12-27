@@ -7,26 +7,29 @@ import { Download, ImageDown } from "lucide-react";
 import { useRef, useState } from "react";
 import { Modal } from "@/components/portfolio/OrderTicket";
 import { CopyButton } from "@/components/contests/SharePreview";
+import { Crest } from "@/components/contests/month/Crest";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtVnd } from "@/lib/format";
 import { leagueInviteHref } from "@/lib/market";
 import { SHARE_COLORS as C, SHARE_DISCLAIMER } from "@/lib/share";
 import type { LeagueDetail } from "@/lib/types";
-import { FORMAT_LABEL } from "./leagueUi";
+import { FORMAT_LABEL, LEAGUE_CRESTS } from "./leagueUi";
 
 const EXPORT_WIDTH = 1080;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
 function InviteArt({ lg, nodeRef }: { lg: LeagueDetail; nodeRef: React.Ref<HTMLDivElement> }) {
+  const crest = lg.crest == null ? undefined : LEAGUE_CRESTS[lg.crest];
   return (
     <div ref={nodeRef} style={{ containerType: "inline-size" }} className="relative aspect-square w-full max-w-[420px]">
       <div className="absolute inset-0 flex flex-col overflow-hidden"
         style={{
-          color: C.fg, fontFamily: "var(--font-sans)", padding: "7cqw",
+          color: C.fg, fontFamily: "var(--font-sans)", padding: "7cqw", lineHeight: 1.3,
           border: `1px solid ${C.posBorder}`,
           background: `radial-gradient(120% 70% at 100% 0%, ${C.posGlow}, transparent 60%), linear-gradient(165deg, ${C.surface} 0%, ${C.bg} 70%)`,
         }}>
+        {crest && <Crest emblem={crest.emblem} tone={crest.tone} className="absolute top-[5cqw] right-[6cqw] size-[17cqw]" />}
         <div className="flex items-center" style={{ gap: "2cqw" }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- ảnh thường để html-to-image chụp được */}
           <img src="/images/logo-paper2pro-mark.png" alt="" style={{ width: "9cqw", height: "auto" }} />
@@ -34,9 +37,9 @@ function InviteArt({ lg, nodeRef }: { lg: LeagueDetail; nodeRef: React.Ref<HTMLD
             <span style={{ color: C.pos }}>Paper</span>2Pro
           </span>
         </div>
-        <div className="flex flex-1 flex-col justify-center" style={{ gap: "3cqw" }}>
+        <div className="flex flex-1 flex-col justify-center" style={{ gap: "2.4cqw" }}>
           <span style={{ fontSize: "4cqw", color: C.muted }}>Mời bạn vào giải nhóm</span>
-          <span style={{ fontSize: "7.2cqw", fontWeight: 700, lineHeight: 1.15, overflowWrap: "anywhere" }}>{lg.name}</span>
+          <span style={{ fontSize: lg.name.length > 24 ? "6.2cqw" : "7.2cqw", fontWeight: 700, lineHeight: 1.15, overflowWrap: "anywhere" }}>{lg.name}</span>
           <span style={{ fontSize: "3.8cqw", color: C.muted }}>
             {FORMAT_LABEL[lg.format]} · {fmtInt(lg.sessions)} phiên · bắt đầu {fmtDate(lg.start_day)}
           </span>

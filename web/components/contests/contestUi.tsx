@@ -14,6 +14,11 @@ export const STATUS_PILL: Record<ContestStatus, string> = {
 
 export const roiTone = (x: number | null | undefined) => (x == null || x === 0 ? "text-fg" : x > 0 ? "text-pos" : "text-neg");
 
+/** Khung thẻ của trang Giải tháng: nền phẳng, viền mảnh, bo góc lớn */
+export const monthPanel = "rounded-xl border border-line bg-surface";
+export const monthHead = "flex min-h-14 items-center justify-between gap-3 px-3 py-2.5 sm:min-h-[66px] sm:px-[21px] sm:py-4";
+export const monthTitle = "m-0 flex items-center gap-2 text-base font-semibold tracking-tight whitespace-nowrap sm:text-[19px]";
+
 export const linkBtn = "inline-flex h-11 items-center rounded-lg px-[18px] text-sm font-semibold whitespace-nowrap transition-colors";
 export const primaryLink = cx(linkBtn, "bg-pos text-on-pos hover:bg-pos-hover");
 export const ghostLink = cx(linkBtn, "border border-line-strong text-fg hover:border-muted");

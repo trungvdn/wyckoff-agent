@@ -92,6 +92,12 @@ def test_moi_vao_giai_sua_luat_va_dong_y_lai(tmp_path, db_url):
     assert [m["agreed"] for m in upd["member_list"]] == [True, False]
     assert minh.get(f"/api/leagues/{code}").json()["agreed"] is False
     assert minh.post(f"/api/leagues/{code}/rules", json={"accept_rules": True, "rules_version": 2}).json()["agreed"]
+    # huy hiệu nhóm chỉ để hiển thị: đổi thì không phải đồng ý lại
+    assert upd["crest"] is None
+    upd = c.patch(f"/api/leagues/{code}", json={"crest": 4}).json()
+    assert (upd["crest"], upd["rules_version"]) == (4, 2) and [m["agreed"] for m in upd["member_list"]] == [True, True]
+    assert c.patch(f"/api/leagues/{code}", json={"crest": 8}).status_code == 422
+    assert minh.get("/api/leagues").json()["leagues"][0]["crest"] == 4
     # mã mời mới: mã cũ hết hiệu lực
     new = c.post(f"/api/leagues/{code}/invite-code", json={"confirm": True}).json()["invite_code"]
     assert new != invite and minh.get(f"/api/leagues/invite/{invite}").status_code == 404

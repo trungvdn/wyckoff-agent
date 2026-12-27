@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from wyckoff.contests import ContestError
 from wyckoff.league_feed import FeedItemNotFound, LeagueFeed
 from wyckoff.league_summary import LeagueSummary
-from wyckoff.leagues import (CAPITALS, DESC_MAX, DURATIONS, MEMBERS, NAME_LEN, START_WITHIN_DAYS, WEIGHTS,
+from wyckoff.leagues import (CAPITALS, CRESTS, DESC_MAX, DURATIONS, MEMBERS, NAME_LEN, START_WITHIN_DAYS, WEIGHTS,
                              LeagueNotFound, LeagueStore, NotOwner, first_open_session)
 from wyckoff.paper.calendar import TZ, is_trading_day
 from wyckoff.paper.quotes import CloseSource
@@ -36,6 +36,7 @@ class CreateBody(BaseModel):
     max_weight_pct: int | None = 30
     late_join: bool = True
     max_members: int = Field(default=MEMBERS[1], ge=MEMBERS[0], le=MEMBERS[1])
+    crest: int | None = Field(default=None, ge=0, lt=CRESTS)   # huy hiệu nhóm
     rematch: str | None = Field(default=None, max_length=40)   # mã giải đã kết thúc: mời lại nhóm cũ (#102 bước 5)
 
 
@@ -49,6 +50,7 @@ class UpdateBody(BaseModel):
     max_weight_pct: int | None = None
     late_join: bool | None = None
     max_members: int | None = Field(default=None, ge=MEMBERS[0], le=MEMBERS[1])
+    crest: int | None = Field(default=None, ge=0, lt=CRESTS)
 
 
 class AcceptBody(BaseModel):
@@ -118,7 +120,7 @@ def league_router(*, store: LeagueStore, clock: Callable[[], datetime], current_
         lg = run(lambda: store.create(user, now, name=body.name, description=body.description, duration=body.duration,
                                       start=body.start, capital=body.capital, fmt=body.format,
                                       max_weight_pct=body.max_weight_pct, late_join=body.late_join,
-                                      max_members=body.max_members, rematch=body.rematch))
+                                      max_members=body.max_members, rematch=body.rematch, crest=body.crest))
         return store.detail(lg.code, user, now)
 
     # Trang mời: khai báo trước /api/leagues/{code}. Giới hạn tần suất để không dò được mã mời.

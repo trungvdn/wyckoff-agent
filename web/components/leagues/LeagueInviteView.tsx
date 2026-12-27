@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { errMessage, inputCls } from "@/components/portfolio/OrderTicket";
-import { ContestTabs } from "@/components/contests/ContestTabs";
+import { ContestBar } from "@/components/contests/ContestBar";
 import { primaryLink } from "@/components/contests/contestUi";
 import { Button } from "@/components/ui/Button";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
@@ -14,7 +14,7 @@ import { joinLeague, setContestNickname } from "@/lib/api";
 import { fmtInt } from "@/lib/format";
 import { LEAGUES_HREF, NARROW_FRAME, leagueHref } from "@/lib/market";
 import type { LeagueInvite } from "@/lib/types";
-import { FORMAT_HINT, FORMAT_LABEL, LeagueRules, LeagueStatusPill, VIRTUAL_NOTE, progressText } from "./leagueUi";
+import { FORMAT_HINT, FORMAT_LABEL, LeagueCrest, LeagueRules, LeagueStatusPill, VIRTUAL_NOTE, progressText } from "./leagueUi";
 
 export function LeagueInviteView({ invite, data, nickname }: { invite: string; data: LeagueInvite; nickname: string | null }) {
   const router = useRouter();
@@ -41,10 +41,12 @@ export function LeagueInviteView({ invite, data, nickname }: { invite: string; d
 
   return (
     <main className={cx("flex flex-col gap-4 sm:gap-5", NARROW_FRAME)}>
-      <ContestTabs />
+      <ContestBar active="league" />
       <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
         <Card labelledBy="invite-h">
-          <div className="flex flex-col gap-1">
+          <div className="flex items-start gap-3">
+          <LeagueCrest name={data.name} status={data.status} crest={data.crest} />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
             <p className="m-0 text-[13px] text-muted">{data.owner} mời bạn vào giải nhóm</p>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h1 id="invite-h" className="m-0 text-xl font-semibold text-fg">{data.name}</h1>
@@ -52,6 +54,7 @@ export function LeagueInviteView({ invite, data, nickname }: { invite: string; d
             </div>
             <p className="m-0 text-[13px] text-muted">{fmtInt(data.members)}/{fmtInt(data.max_members)} người · {progressText(data)}</p>
             {data.description && <p className="m-0 mt-1 text-sm text-fg-2">{data.description}</p>}
+          </div>
           </div>
           <LeagueRules lg={data} />
           <p className="m-0 text-[13px] text-muted">{FORMAT_LABEL[data.format]}: {FORMAT_HINT[data.format]}</p>
@@ -98,7 +101,7 @@ export function LeagueInviteView({ invite, data, nickname }: { invite: string; d
 export function LeagueMissing({ title, message }: { title: string; message: string }) {
   return (
     <main className={cx("flex flex-col gap-4 sm:gap-5", NARROW_FRAME)}>
-      <ContestTabs />
+      <ContestBar active="league" />
       <Card labelledBy="league-missing-h" className="mx-auto w-full max-w-[640px]">
         <h1 id="league-missing-h" className="m-0 text-lg font-semibold text-fg">{title}</h1>
         <p className="m-0 text-sm text-fg-2">{message}</p>

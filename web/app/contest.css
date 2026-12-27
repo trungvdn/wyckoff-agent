@@ -1,0 +1,140 @@
+/* Trang Giải tháng (#86, docs/contests.md#đường-đua): huy hiệu hình khiên, sân khấu và bục vinh danh ở banner.
+   Nạp từ globals.css; bộ Sáng ghi đè ở cuối file. */
+
+@theme static {
+  --color-crest-coral: #F59E8B;   /* huy hiệu người ngoài Top 3 (cùng jersey-climb, jersey-steady) */
+  --color-crest-olive: #BBCA79;
+  --color-crest-field: #0E1118;   /* lòng khiên, tối ở mọi giao diện */
+  --color-crest-shine: #FFFFFF;   /* vệt sáng kim loại trên khiên, cùng giá trị ở mọi giao diện */
+  /* Phần hình của thẻ mời giải nhóm: tối ở mọi giao diện, cùng giá trị */
+  --color-stage-1: #10504A;       /* quầng sáng giữa */
+  --color-stage-2: #102727;       /* thân nền */
+  --color-stage-3: #111C20;       /* mép nền */
+  --color-stage-fg: #F3FAF9;      /* tên giải, lời nhắn trên nền */
+  --color-stage-fg-2: #B7DED8;    /* dòng phụ trên nền, chấm sao */
+  /* Đường và số của từng người ở Đường đua, theo thứ tự bảng xếp hạng; của mình là --color-pos */
+  --color-lane-1: #F5C04A;
+  --color-lane-2: #8AB4FF;
+  --color-lane-3: #FF935E;
+  --color-lane-4: #BC96FF;
+  --color-lane-5: #ED91C4;
+  --color-lane-6: #F87171;
+  --color-lane-7: #BEDF73;
+}
+
+.ct-banner {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--color-pos) 7%, var(--color-surface)), var(--color-sunken) 39%, var(--color-surface));
+}
+.ct-banner::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 42% 80% at 71% 110%, color-mix(in srgb, var(--color-pos) 16%, transparent), transparent),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-pos) 7%, transparent), transparent 47%);
+}
+.ct-arena {
+  position: absolute; z-index: -2; right: 0; bottom: 0; width: 120%; max-width: none; height: 220px; stroke: var(--color-pos); pointer-events: none;
+  mask-image: linear-gradient(0deg, black, transparent);
+}
+
+.ct-podium { display: flex; align-items: flex-end; justify-content: center; width: 100%; max-width: 480px; height: 208px; margin: 0 auto; padding: 0; list-style: none; }
+.ct-step { position: relative; isolation: isolate; width: 31%; min-width: 0; }
+.ct-step-1 { width: 36%; z-index: 2; }
+.ct-step button { display: flex; flex-direction: column; align-items: center; width: 100%; cursor: pointer; transition: filter .2s; }
+.ct-step button:hover { filter: brightness(1.12); }
+.ct-step button:focus-visible { outline: 2px solid var(--color-pos); outline-offset: -2px; }
+.ct-step::before {   /* quầng sáng sau huy hiệu */
+  content: ""; position: absolute; inset: -14px 0 0; z-index: -1;
+  background: radial-gradient(ellipse 55% 75% at 50% 63%, color-mix(in srgb, var(--metal) 14%, transparent), transparent 90%);
+}
+.ct-step::after {    /* chùm đèn chiếu từ trên */
+  content: ""; position: absolute; bottom: 0; height: 200px; inset-inline: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--metal) 12%, transparent), transparent);
+  clip-path: polygon(29% 0, 71% 0, 100% 100%, 0 100%); mask-image: linear-gradient(transparent, black 40%);
+}
+.ct-glory { position: relative; display: grid; place-items: center; color: var(--metal); }
+.ct-glory .ct-crest { width: 49px; height: 49px; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .5)); transition: transform .2s; }
+.ct-step-1 .ct-crest { width: 59px; height: 59px; }
+.ct-step button:hover .ct-crest { transform: translateY(-3px); }
+.ct-crown { position: absolute; bottom: 100%; width: 18px; height: 18px; }
+.ct-leaves { position: absolute; width: 155%; max-width: none; height: 140%; opacity: .9; }
+.ct-name { max-width: 100%; padding-inline: 4px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; letter-spacing: -.25px; }
+.ct-roi { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--metal); }
+.ct-step-1 .ct-roi { color: var(--color-medal-gold-fg); }
+.ct-block {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 32px; margin-top: 16px; border-top: 2px solid var(--metal);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-bg) 60%, transparent), transparent 28% 72%, color-mix(in srgb, var(--color-bg) 60%, transparent)),
+    linear-gradient(color-mix(in srgb, var(--metal) 28%, var(--color-surface)), var(--color-sunken));
+  box-shadow: 0 -3px 15px color-mix(in srgb, var(--metal) 15%, transparent);
+}
+.ct-block::before {  /* mặt trên của bục */
+  content: ""; position: absolute; top: -12px; height: 10px; inset-inline: 0; clip-path: polygon(7% 0, 93% 0, 100% 100%, 0 100%);
+  background: linear-gradient(color-mix(in srgb, var(--metal) 28%, var(--color-surface)), color-mix(in srgb, var(--metal) 50%, var(--color-surface)));
+}
+.ct-step-2 .ct-block::before { clip-path: polygon(9% 0, 100% 0, 100% 100%, 0 100%); }
+.ct-step-3 .ct-block::before { clip-path: polygon(0 0, 91% 0, 100% 100%, 0 100%); }
+.ct-block > span { font-size: 22px; font-weight: 700; font-style: italic; line-height: 1; color: var(--metal); }
+.ct-step-1 .ct-block { height: 49px; }
+.ct-step-1 .ct-block > span { font-size: 32px; }
+.ct-step-3 .ct-block { height: 26px; }
+.ct-step-3 .ct-block > span { font-size: 20px; }
+
+@media (min-width: 48rem) {
+  .ct-arena { width: 87%; height: 100%; mask-image: linear-gradient(90deg, transparent 3%, black 40%); }
+  .ct-podium { width: 52%; max-width: 680px; height: 100%; margin: 0; }
+  .ct-step::before { inset: -65px -10px 0; }
+  .ct-step::after { height: 250px; }
+  .ct-glory .ct-crest { width: 65px; height: 65px; }
+  .ct-step-1 .ct-crest { width: 79px; height: 79px; }
+  .ct-crown { width: 25px; height: 25px; }
+  .ct-name, .ct-roi { font-size: 16px; }
+  .ct-block { height: 46px; }
+  .ct-block > span { font-size: 32px; }
+  .ct-step-1 .ct-block { height: 69px; }
+  .ct-step-1 .ct-block > span { font-size: 46px; }
+  .ct-step-3 .ct-block { height: 36px; }
+  .ct-step-3 .ct-block > span { font-size: 27px; }
+}
+
+/* Trang một giải nhóm (#102, docs/private-league.md#đường-đua): đầu trang, dải ba hạng đầu, khung hai người đối đầu */
+.lg-club { background: linear-gradient(105deg, color-mix(in srgb, var(--color-pos) 13%, var(--color-surface)), var(--color-surface) 48%); }
+.lg-leaders { background: linear-gradient(105deg, color-mix(in srgb, var(--color-medal-gold) 13%, var(--color-surface)), var(--color-surface) 45%, color-mix(in srgb, var(--color-medal-gold) 9%, var(--color-surface))); }
+.lg-versus {
+  background: radial-gradient(ellipse 54% 175% at 0% 25%, color-mix(in srgb, var(--color-pos) 32%, transparent), transparent),
+    radial-gradient(ellipse 56% 170% at 100% 25%, color-mix(in srgb, var(--color-medal-gold) 26%, transparent), transparent), var(--color-sunken);
+}
+
+/* Thẻ mời xem trước ở trang Tạo giải nhóm (docs/private-league.md#trang-tạo-giải) */
+.lg-stage { color: var(--color-stage-fg-2); background: radial-gradient(ellipse 80% 115% at 50% 38%, var(--color-stage-1), var(--color-stage-2) 55%, var(--color-stage-3)); }
+.lg-seam { position: relative; height: 1px; margin: 0 14px; border-top: 1px dashed var(--color-line-strong); }
+.lg-seam::before, .lg-seam::after {   /* hai khuyết tròn như cuống vé */
+  content: ""; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%;
+  border: 1px solid var(--color-line-strong); background: var(--color-surface);
+}
+.lg-seam::before { left: -26px; }
+.lg-seam::after { right: -26px; }
+
+@layer base {
+  :root[data-theme="light"] {
+    --color-crest-coral: #B4472F;
+    --color-crest-olive: #5F6F1C;
+    --color-lane-1: #8A5D00;
+    --color-lane-2: #2563EB;
+    --color-lane-3: #B8480B;
+    --color-lane-4: #7C3AED;
+    --color-lane-5: #B83280;
+    --color-lane-6: #C62828;
+    --color-lane-7: #55700F;
+  }
+  /* Lòng khiên tối nên hình trên khiên giữ màu bộ Tối */
+  :root[data-theme="light"] :is(.ct-crest, .lg-stage) {
+    --color-pos-hover: #5EEAD4;
+    --color-medal-gold: #F5C04A;
+    --color-medal-silver: #C5D0D8;
+    --color-medal-bronze: #D08A55;
+    --color-pos: #2DD4BF;
+    --color-jersey-climb: #A78BFA;
+    --color-jersey-steady: #60A5FA;
+    --color-crest-coral: #F59E8B;
+    --color-crest-olive: #BBCA79;
+  }
+}

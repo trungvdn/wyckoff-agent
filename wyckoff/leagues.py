@@ -38,6 +38,7 @@ WEIGHTS = (None, 20, 30, 50)                          # tỷ trọng tối đa m
 MEMBERS = (2, 50)
 NAME_LEN = (3, 40)
 DESC_MAX = 200
+CRESTS = 8                                            # số huy hiệu nhóm chọn được (hình ở web/components/contests/month/Crest.tsx)
 START_WITHIN_DAYS = 14                                # ngày bắt đầu chọn được trong bấy nhiêu ngày tới
 LATE_JOIN_SHARE = 0.25                                # vào muộn tới hết 25% số phiên
 SESSION_CLOSE = time(15, 0)
@@ -79,6 +80,7 @@ class LeagueSettings:
     return_span_pct: float = 20.0
     mdd_span_pct: float = 20.0
     version: int = 1
+    crest: int | None = None          # huy hiệu nhóm 0 – 7, chỉ để hiển thị; None (giải cũ) thì khiên chữ cái đầu
 
     @classmethod
     def of(cls, raw: dict[str, Any]) -> "LeagueSettings":
@@ -268,7 +270,7 @@ class LeagueStore:
                 "owner": names.get(lg.owner_key or "", "Nhà đầu tư"), "is_owner": lg.owner_key == user,
                 "start_day": lg.start_day.isoformat(), "end_day": lg.end_day.isoformat(), "capital": lg.capital,
                 "format": lg.format, "max_weight_pct": st.max_weight_pct, "late_join_sessions": late_join_sessions(st),
-                "max_members": st.max_members, "sessions": st.sessions, "rules_version": st.version,
+                "max_members": st.max_members, "sessions": st.sessions, "rules_version": st.version, "crest": st.crest,
                 "members": len(members),
                 "session_no": (sessions_between(lg.start_day, min(today, lg.end_day), self.holidays)
                                if today >= lg.start_day else 0)}
@@ -415,7 +417,7 @@ class LeagueStore:
     # ------------------------------------------------------------------ tạo, sửa
 
     def _validate(self, name: str, description: str | None, duration: str, capital: int, fmt: str,
-                  max_weight_pct: int | None, max_members: int) -> None:
+                  max_weight_pct: int | None, max_members: int, crest: int | None = None) -> None:
         if not NAME_LEN[0] <= len(name) <= NAME_LEN[1]:
             raise ContestError(f"Tên giải dài {NAME_LEN[0]} – {NAME_LEN[1]} ký tự.")
         if description is not None and len(description) > DESC_MAX:
@@ -433,6 +435,8 @@ class LeagueStore:
             raise ContestError("Tỷ trọng tối đa một mã phải là Tắt, 20%, 30% hoặc 50%.")
         if not MEMBERS[0] <= max_members <= MEMBERS[1]:
             raise ContestError(f"Số thành viên từ {MEMBERS[0]} tới {MEMBERS[1]}.")
+        if crest is not None and not 0 <= crest < CRESTS:
+            raise ContestError("Huy hiệu nhóm không hợp lệ.")
 
     def _window(self, start: date | None, duration: str, now: datetime) -> tuple[date, date]:
         earliest = first_open_session(now, self.holidays)
@@ -452,7 +456,7 @@ class LeagueStore:
     def create(self, owner: str, now: datetime, *, name: str, description: str | None = None, duration: str = "month",
                start: date | None = None, capital: int = CAPITALS[0], fmt: str = "score",
                max_weight_pct: int | None = 30, late_join: bool = True, max_members: int = MEMBERS[1],
-               rematch: str | None = None) -> Contest:
+               rematch: str | None = None, crest: int | None = None) -> Contest:
         """Tạo giải nhóm, chủ giải vào giải ngay (đồng ý luật bản 1). Cần biệt danh; phiên chơi thử không tạo được.
         `rematch`: mã giải đã kết thúc mà chủ giải là thành viên; thành viên còn lại của giải đó nhận thông báo kèm link
         trang mời của giải mới (vẫn tự vào bằng mã mời, đồng ý luật)."""
@@ -461,7 +465,7 @@ class LeagueStore:
         if self.contests.profile(owner) is None:
             raise ContestError("Đặt biệt danh trước khi tạo giải.")
         name, description = name.strip(), (description or "").strip() or None
-        self._validate(name, description, duration, capital, fmt, max_weight_pct, max_members)
+        self._validate(name, description, duration, capital, fmt, max_weight_pct, max_members, crest)
         start_day, end_day = self._window(start, duration, now)
         today = now.astimezone(TZ).date()
         old = self._member(rematch, owner) if rematch else None
@@ -470,7 +474,7 @@ class LeagueStore:
         if (issue := self.create_issue(owner, now)) is not None:
             raise ContestError(issue)
         st = LeagueSettings(duration=duration, sessions=DURATIONS[duration], format=fmt, max_weight_pct=max_weight_pct,
-                            late_join=late_join, max_members=max_members,
+                            late_join=late_join, max_members=max_members, crest=crest,
                             return_span_pct=self.cfg.league_return_span_pct, mdd_span_pct=self.cfg.league_mdd_span_pct)
         with self.contests._connect(write=True) as c:
             c.lock(f"league-owner:{owner}")
@@ -521,33 +525,34 @@ class LeagueStore:
                        key=f"league:{lg.id}:join:{acc.id}:{_iso(now)}", code=lg.code, name=lg.name, at=now)
 
     def update(self, code: str, owner: str, now: datetime, **changes: Any) -> Contest:
-        """Chủ giải sửa tên, mô tả, luật trước phiên đầu. Luật đổi thì `version` tăng: thành viên khác đồng ý lại (bước
+        """Chủ giải sửa tên, mô tả, huy hiệu, luật trước phiên đầu. Luật đổi thì `version` tăng: thành viên khác đồng ý lại (bước
         3), chủ giải coi như đã đồng ý. Đổi thời lượng hay ngày bắt đầu tính lại phiên cuối."""
         lg = self._owned(code, owner)
         if self.status(lg, now) != "upcoming":
             raise ContestError("Giải đã bắt đầu, luật đã khóa.")
         allowed = {"name", "description", "duration", "start", "capital", "fmt", "max_weight_pct", "late_join",
-                   "max_members"}
+                   "max_members", "crest"}
         bad = set(changes) - allowed
         if bad:
             raise ContestError(f"Không sửa được: {', '.join(sorted(bad))}.")
         st = self.settings(lg)
         cur = {"name": lg.name, "description": lg.description, "duration": st.duration, "start": lg.start_day,
                "capital": lg.capital, "fmt": lg.format, "max_weight_pct": st.max_weight_pct, "late_join": st.late_join,
-               "max_members": st.max_members}
+               "max_members": st.max_members, "crest": st.crest}
         new = {**cur, **changes}
         new["name"] = str(new["name"]).strip()
         new["description"] = (new["description"] or "").strip() or None
         self._validate(new["name"], new["description"], new["duration"], new["capital"], new["fmt"],
-                       new["max_weight_pct"], new["max_members"])
+                       new["max_weight_pct"], new["max_members"], new["crest"])
         if new["max_members"] < len(self._members(lg)):
             raise ContestError("Số thành viên tối đa nhỏ hơn số người đã vào.")
         start_day, end_day = ((lg.start_day, lg.end_day) if (new["start"], new["duration"]) == (cur["start"], cur["duration"])
                               else self._window(new["start"], new["duration"], now))
-        rules = {k: new[k] for k in allowed - {"name", "description"}} != {k: cur[k] for k in allowed - {"name", "description"}}
+        looks = {"name", "description", "crest"}   # chỉ hiển thị, không phải luật
+        rules = {k: new[k] for k in allowed - looks} != {k: cur[k] for k in allowed - looks}
         st2 = replace(st, duration=new["duration"], sessions=DURATIONS[new["duration"]], format=new["fmt"],
                       max_weight_pct=new["max_weight_pct"], late_join=new["late_join"], max_members=new["max_members"],
-                      version=st.version + (1 if rules else 0))
+                      crest=new["crest"], version=st.version + (1 if rules else 0))
         nt.ensure(self.contests.db)
         with self.contests._connect(write=True) as c:
             c.execute("UPDATE contests SET name = ?, description = ?, start_day = ?, end_day = ?, capital = ?, format = ?, "

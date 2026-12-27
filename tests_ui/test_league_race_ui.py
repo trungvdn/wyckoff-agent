@@ -1,5 +1,5 @@
-"""Đường đua của giải nhóm ở /giai-dau/nhom/<mã> (#102): tua, ba phần điểm, so găng, thể thức Lợi nhuận, nhóm 2 người và
-50 người, đã kết thúc, chưa xếp hạng, điện thoại."""
+"""Đường đua của giải nhóm ở /giai-dau/nhom/<mã> (#102): tua, Cả nhóm, Đối đầu, so sánh điểm, thể thức Lợi nhuận, nhóm 2 người và
+50 người, đã kết thúc, chưa xếp hạng, sảnh chờ, điện thoại."""
 from __future__ import annotations
 
 import json
@@ -45,7 +45,7 @@ def league(server_env: dict[str, str]) -> Iterator[Callable[..., str]]:
 
     def clean() -> None:
         with store._connect(write=True) as c:
-            for t in ("contest_standings", "contest_entries", "contests", "contest_profiles"):
+            for t in ("league_reactions", "contest_standings", "contest_entries", "contests", "contest_profiles"):
                 c.execute(f"DELETE FROM {t}")
 
     def make(done: int, n: int = 8, fmt: str = "score", *, ranked: bool = True, closed: bool = False) -> str:
@@ -89,27 +89,34 @@ def region(page: Page, name: str):
     return page.get_by_role("region", name=name, exact=True)
 
 
-def test_tua_doi_diem_hang_va_so_gang(page: Page, league) -> None:
+def test_tua_ca_nhom_va_doi_dau(page: Page, league) -> None:
     page.goto(league(13))
-    track, mine, board = region(page, "Đường đua"), region(page, "Vị trí của bạn"), region(page, "Bảng xếp hạng nhóm")
+    track, board = region(page, "Đường đua"), region(page, "Bảng xếp hạng")
     expect(track).to_contain_text("Phiên 13/20")
-    expect(track.get_by_role("img", name=re.compile("^Điểm của 8 người"))).to_be_visible()     # thể thức Kỷ luật mở ở Điểm
-    expect(track).to_contain_text("Nguoi_07")                                                  # nhóm nhỏ: ai cũng có tên
-    for part in ("Hiệu suất", "Rủi ro", "Kỷ luật"):
-        expect(mine).to_contain_text(part)
+    expect(track.get_by_role("button", name="Cả nhóm")).to_have_attribute("aria-pressed", "true")
+    expect(track.get_by_role("img", name=re.compile("^Điểm của cả nhóm"))).to_be_visible()     # thể thức Kỷ luật mở ở Điểm
+    expect(track.get_by_role("list", name="Ba hạng đầu").get_by_role("listitem")).to_have_count(3)
+    expect(track.get_by_role("list", name="Người trong đường đua").get_by_role("listitem")).to_have_count(8)
     expect(board.get_by_role("listitem")).to_have_count(8)
     expect(board).to_contain_text("Composite Man")
-    before = mine.inner_text()
+    before = board.inner_text()
     track.get_by_role("slider", name="Chọn phiên").fill("3")
     expect(track).to_contain_text("Phiên 3/20")
-    expect(mine).not_to_have_text(before)
-    expect(mine).to_contain_text("10,00/20")                                                   # chưa có lần quy tắc đạt
+    assert board.inner_text() != before
+    expect(board.get_by_role("img", name=re.compile("Kỷ luật 10,00$"))).to_have_count(8)       # chưa có lần quy tắc đạt
+    # Bấm một người ở bảng: đối đầu với mình, bảng tô hai dòng
     board.get_by_role("button", name=re.compile("Nguoi_03")).click()
-    duel = region(page, "Bạn và Nguoi_03")
-    expect(duel).to_contain_text("Tổng điểm")
-    expect(duel).to_contain_text("Số phiên đứng trên")
-    duel.get_by_role("button", name="Bỏ chọn").click()
-    expect(region(page, "So găng")).to_be_visible()
+    expect(track.get_by_role("button", name="Đối đầu", exact=True)).to_have_attribute("aria-pressed", "true")
+    expect(track.get_by_role("group", name="Minh_Long đối đầu Nguoi_03")).to_contain_text("điểm")
+    expect(board.locator("button[aria-pressed=true]")).to_have_count(2)
+    board.get_by_role("button", name="So sánh điểm").click()
+    dialog = page.get_by_role("dialog", name="So sánh điểm")
+    for part in ("Hiệu suất", "Rủi ro", "Kỷ luật", "Tổng điểm"):
+        expect(dialog).to_contain_text(part)
+    dialog.get_by_role("button", name="Đóng").click()
+    # Chọn đúng người đang ở bên kia thì hai bên đổi chỗ
+    track.get_by_label("Người thứ nhất").select_option(label="Nguoi_03")
+    expect(track.get_by_role("group", name="Nguoi_03 đối đầu Minh_Long")).to_be_visible()
     track.get_by_role("button", name="Phát lại cuộc đua").click()
     expect(track).to_contain_text("Phiên 5/20")
     track.get_by_role("button", name="Tạm dừng").click()
@@ -117,11 +124,12 @@ def test_tua_doi_diem_hang_va_so_gang(page: Page, league) -> None:
 
 def test_the_thuc_loi_nhuan_khong_co_diem(page: Page, league) -> None:
     page.goto(league(9, fmt="roi"))
-    track = region(page, "Đường đua")
+    track, board = region(page, "Đường đua"), region(page, "Bảng xếp hạng")
     expect(track.get_by_role("button", name="ROI")).to_have_attribute("aria-pressed", "true")
     expect(track.get_by_role("button", name="Điểm", exact=True)).to_have_count(0)
-    expect(region(page, "Vị trí của bạn")).to_contain_text("So với VN-Index")
-    expect(region(page, "Bảng xếp hạng nhóm")).to_contain_text("5 phiên gần nhất")
+    expect(board.get_by_text("Cơ cấu điểm")).to_have_count(0)
+    board.get_by_role("button", name="Chọn cặp đối đầu").click()
+    expect(track.get_by_role("group", name=re.compile("đối đầu"))).to_contain_text("điểm %")
 
 
 @pytest.mark.parametrize("n", [1, 2, 50])
@@ -132,25 +140,54 @@ def test_nhom_nho_nhat_va_dong_nhat(page: Page, league, n: int) -> None:
     for size in ({"width": 1440, "height": 900}, {"width": 390, "height": 844}):
         page.set_viewport_size(size)
         page.goto(url)
-        expect(region(page, "Đường đua")).to_be_visible()
-        expect(region(page, "Bảng xếp hạng nhóm").get_by_role("listitem")).to_have_count(n)
+        track, board = region(page, "Đường đua"), region(page, "Bảng xếp hạng")
+        duel = track.get_by_role("button", name="Đối đầu", exact=True)
+        expect(duel).to_have_attribute("aria-pressed", "true" if n == 2 else "false")          # hai người thì mở thẳng Đối đầu
+        expect(duel).to_be_disabled() if n == 1 else expect(duel).to_be_enabled()
+        expect(board.get_by_role("listitem")).to_have_count(n)
         assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0
         # khung cuộn không đẩy dài trang: chân trang là phần tử cuối
         assert page.evaluate("document.documentElement.scrollHeight - scrollY - document.querySelector('footer').getBoundingClientRect().bottom") <= 120
-    expect(region(page, "Vị trí của bạn")).to_contain_text("Chưa có đối thủ" if n == 1 else "hạng")
+    if n == 50:
+        expect(region(page, "Đường đua")).to_contain_text("42 người khác là các đường mờ")
+        # Cuộn tới cuối bảng: dòng của mình vẫn nằm trong khung
+        assert board.get_by_role("group", name="Danh sách cuộn được").evaluate(
+            """el => { el.scrollTop = el.scrollHeight; const b = el.getBoundingClientRect();
+                const r = [...el.querySelectorAll('li')].find(x => x.textContent.includes('Minh_Long')).getBoundingClientRect();
+                return r.top >= b.top - 1 && r.bottom <= b.bottom + 1 }""")
     assert errors == []
 
 
 def test_ket_thuc_va_chua_xep_hang(page: Page, league) -> None:
     page.goto(league(20, closed=True))
     expect(region(page, "Bảng chung cuộc")).to_be_visible()
-    expect(region(page, "Vị trí của bạn")).to_contain_text("Hạng chung cuộc")
     expect(region(page, "Tổng kết giải")).to_be_visible()
+    expect(page.get_by_role("button", name="Rời giải")).to_have_count(0)
     region(page, "Đường đua").get_by_role("slider", name="Chọn phiên").fill("4")
-    expect(region(page, "Vị trí của bạn")).to_contain_text("Hạng của bạn")
-    page.goto(league(1, ranked=False))
-    expect(page.get_by_text("Cuộc đua hiện sau phiên đầu tiên được xếp hạng")).to_be_visible()
-    expect(page.get_by_role("region", name=re.compile("^Bản tin nhóm"))).to_be_visible()
+    expect(region(page, "Bảng xếp hạng")).to_be_visible()
+    page.goto(league(1, n=3, ranked=False))
+    wait = region(page, "Chờ kết quả xếp hạng đầu tiên")
+    expect(wait.get_by_role("group", name="Minh_Long đối đầu Nguoi_02")).to_contain_text("Chờ xếp hạng")      # Nguoi_02 là chủ phòng
+    expect(region(page, "Thành viên đã gia nhập").get_by_role("listitem")).to_have_count(3)
+    expect(region(page, "Bản tin nhóm")).to_be_visible()
+
+
+def test_chu_phong_moi_ban_va_moi_ra(page: Page, league) -> None:
+    """Sảnh chờ có đếm ngược, mã mời, Sửa luật, Hủy giải; lúc đang đua thì mã mời, thành viên nằm trong hộp thoại"""
+    page.goto(league(0, n=1))
+    expect(page.get_by_role("timer")).to_be_visible()
+    expect(page.get_by_label("Mã mời MML-ABC234")).to_be_visible()
+    expect(page.get_by_role("button", name="Hủy giải")).to_be_visible()
+    region(page, "Luật giải").get_by_role("button", name="Sửa luật").click()
+    expect(page.get_by_role("timer")).to_have_count(0)
+    page.goto(league(6, n=1))
+    page.get_by_role("button", name="Mời bạn").click()
+    dialog = page.get_by_role("dialog", name="Thành viên 1/50")
+    expect(dialog.get_by_label("Mã mời MML-ABC234")).to_be_visible()
+    expect(dialog).to_contain_text("Chủ phòng")
+    dialog.get_by_role("button", name="Đóng").click()
+    page.get_by_role("button", name="Kết thúc sớm").click()
+    expect(page.get_by_role("dialog", name="Kết thúc giải sớm?")).to_be_visible()
 
 
 def test_loi_tai_duong_dua_van_con_trang(page: Page, league, server_env: dict[str, str]) -> None:
@@ -165,16 +202,20 @@ def test_loi_tai_duong_dua_van_con_trang(page: Page, league, server_env: dict[st
     expect(page.get_by_role("button", name="Thử lại")).to_be_visible()
 
 
-def test_dien_thoai_chuyen_tab(page: Page, league) -> None:
+def test_dien_thoai_mot_cot_va_ban_tin(page: Page, league) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(league(13))
-    expect(region(page, "Đường đua")).to_be_visible()
-    page.get_by_role("tab", name="Bản tin").click()
-    expect(region(page, "Đường đua")).to_be_hidden()
-    expect(page.get_by_role("region", name=re.compile("^Bản tin nhóm"))).to_be_visible()
-    page.get_by_role("tab", name="Đường đua").click()
-    expect(region(page, "So găng")).to_be_visible()
-    expect(region(page, "Bảng xếp hạng nhóm").get_by_role("img", name=re.compile("^Hiệu suất")).first).to_be_visible()
+    tops = [region(page, name).bounding_box()["y"] for name in ("Đường đua", "Bảng xếp hạng", "Bản tin nhóm", "Luật giải")]
+    assert tops == sorted(tops)
+    feed = region(page, "Bản tin nhóm")
+    item = feed.get_by_role("list", name="Các tin").locator(":scope > li").first
+    item.get_by_role("button", name=re.compile("^Lửa, 0")).click()
+    expect(item.get_by_role("button", name=re.compile("^Lửa, 1"))).to_have_attribute("aria-pressed", "true")
+    item.get_by_role("button", name="Trả lời").click()
+    item.get_by_role("button", name="Chúc mừng!").click()
+    expect(item.get_by_role("listitem")).to_contain_text("Chúc mừng!")
+    region(page, "Luật giải").get_by_role("button", name="Cách tính điểm").click()
+    expect(page.get_by_role("dialog", name="Cách tính điểm")).to_contain_text("VN-Index từ đầu giải")
 
 
 @pytest.fixture
@@ -203,7 +244,7 @@ def test_khung_danh_hieu_va_nen_the(page: Page, league, wear, api_url: str) -> N
     url = league(9, n=8)
     wear(ME, "peach_frame"), wear(ME, "title_helm"), wear(ME, "lixi_card"), wear("n3@example.test", "founder_badge")
     page.goto(url)
-    board = region(page, "Bảng xếp hạng nhóm")
+    board = region(page, "Bảng xếp hạng")
     expect(board.get_by_text("Khung Hoa Đào")).to_have_count(1)
     expect(board.get_by_text("Tay Lái Vững")).to_be_visible()
     expect(board.get_by_text("Nhà Tạo Lập")).to_be_visible()

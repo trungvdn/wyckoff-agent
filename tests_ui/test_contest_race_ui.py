@@ -1,4 +1,4 @@
-"""Đường đua của giải tháng ở /giai-dau (#86): phát lại, thứ hạng, so găng, ba áo, đóng băng, trang chi tiết, điện thoại."""
+"""Giải tháng ở /giai-dau (#86): bục, dải số, Đường đua (Cả nhóm, Đối đầu), phát lại, chọn đối thủ, thể lệ, đóng băng, trang chi tiết, điện thoại."""
 from __future__ import annotations
 
 import math
@@ -83,54 +83,112 @@ def contest(server_env: dict[str, str]) -> Iterator[Callable[..., str]]:
     clean()
 
 
-def test_tua_lai_doi_hang_ao_va_bang(page: Page, contest) -> None:
+def test_ca_trang_di_theo_phien_dang_xem(page: Page, contest) -> None:
     contest(12)
     page.goto("/giai-dau")
-    track = page.get_by_role("region", name="Đường đua")
-    mine = page.get_by_role("region", name="Vị trí của bạn")
-    slider = track.get_by_role("slider", name="Chọn phiên")
-    expect(track).to_contain_text("Phiên 12/20")
+    duel = page.get_by_role("region", name="Đường đua")
+    mine = page.get_by_role("list", name="Vị trí của bạn")
+    board = page.get_by_role("region", name="Bảng xếp hạng")
+    podium = page.get_by_role("list", name="Ba người đang dẫn đầu")
+    slider = duel.get_by_role("slider", name="Chọn phiên")
+    expect(mine.get_by_role("listitem")).to_have_count(4)
     expect(mine).to_contain_text("+1,70%")                 # -2,5 + 0,35 × 12
-    expect(mine).to_contain_text("3/3")
-    expect(page.get_by_role("region", name="Ba chiếc áo").get_by_role("listitem")).to_have_count(3)
+    expect(mine).to_contain_text("Đã đủ")
+    expect(mine).to_contain_text("Đến Top 3")
+    expect(page.get_by_text("Phiên 12 / 20")).to_be_visible()
+    expect(podium.get_by_role("button")).to_have_count(3)
+    first = lambda s: f"Nguoi_{min(range(1, N), key=lambda i: (-roi(i, s), i)):02d}"          # noqa: E731
+    expect(podium.get_by_role("button", name=re.compile("^Hạng 1: "))).to_contain_text(first(12))
     slider.fill("2")
-    expect(track).to_contain_text("Phiên 2/20")
-    expect(mine).to_contain_text("-1,80%")
-    expect(mine).to_contain_text("Còn thiếu 1 phiên")
-    track.get_by_role("button", name="Thứ hạng").click()
-    expect(track.get_by_role("img", name=re.compile("^Thứ hạng của 14 người"))).to_be_visible()
+    expect(page.get_by_text("Xem lại phiên 2 / 20")).to_be_visible()
+    for part in (mine, duel):
+        expect(part).to_contain_text("-1,80%")
+    expect(mine).to_contain_text("Thiếu 1 phiên")
+    expect(podium.get_by_role("button", name=re.compile("^Hạng 1: "))).to_contain_text(first(2))
+    expect(board.get_by_role("listitem").first).to_contain_text(first(2))
+    expect(board).to_contain_text("Xem lại")
+    duel.get_by_role("button", name="Thứ hạng").click()
+    expect(duel.get_by_role("img", name=re.compile("^Thứ hạng của cả nhóm "))).to_be_visible()
     slider.fill("12")
-    track.get_by_role("button", name="Phát lại cuộc đua").click()
-    expect(track.get_by_role("button", name="Tạm dừng")).to_be_visible()
-    expect(track).to_contain_text("Phiên 3/20")            # đang chạy từ vạch xuất phát
-    track.get_by_role("button", name="Tạm dừng").click()
-    expect(track.get_by_role("button", name="Phát lại cuộc đua")).to_be_visible()
+    duel.get_by_role("button", name="Phát lại cuộc đua").click()
+    expect(duel.get_by_role("button", name="Tạm dừng")).to_be_visible()
+    duel.get_by_role("button", name="Tạm dừng").click()
+    expect(duel.get_by_role("button", name="Phát lại cuộc đua")).to_be_visible()
 
 
-def test_so_gang_va_bo_chon(page: Page, contest) -> None:
+def test_ca_nhom_va_doi_dau(page: Page, contest) -> None:
     contest(12)
     page.goto("/giai-dau")
     board = page.get_by_role("region", name="Bảng xếp hạng")
-    expect(board.get_by_role("listitem")).to_have_count(11)
-    first = board.get_by_role("button", name=re.compile("Nguoi_01"))
-    first.click()
-    expect(first).to_have_attribute("aria-pressed", "true")
-    duel = page.get_by_role("region", name="Bạn và Nguoi_01")
-    expect(duel).to_contain_text("Số phiên đứng trên")
-    duel.get_by_role("button", name="Bỏ chọn").click()
-    expect(page.get_by_role("region", name="So găng")).to_be_visible()
+    race = page.get_by_role("region", name="Đường đua")
+    order = sorted(range(N), key=lambda i: (-roi(i, 12), i))
+    me, name = order.index(0), lambda i: "Minh_Long (Bạn)" if i == 0 else f"Nguoi_{i:02d}"
+
+    # Mở ở Cả nhóm: 8 người có tên, còn lại là đường mờ; không dòng nào đang được chọn
+    expect(race.get_by_role("button", name="Cả nhóm")).to_have_attribute("aria-pressed", "true")
+    named = race.get_by_role("list", name="Người trong đường đua").get_by_role("button")
+    expect(named).to_have_count(8)
+    expect(named.nth(0)).to_contain_text(name(order[0]))
+    expect(race).to_contain_text(f"{N - 8} người khác")
+    expect(race).to_contain_text(f"{name(order[0])} dẫn đầu với ROI")
+    expect(board.locator('[aria-pressed="true"]')).to_have_count(0)
+
+    # Đối đầu: mặc định mình với người liền trên
+    race.get_by_role("button", name="Đối đầu", exact=True).click()
+    one, two = race.get_by_label("Người thứ nhất"), race.get_by_label("Người thứ hai")
+    expect(one).to_have_value(str(one.locator("option", has_text="(Bạn)").get_attribute("value")))
+    expect(two.locator("option:checked")).to_have_text(name(order[me - 1]))
+    gap = f"{roi(order[me - 1], 12) - roi(0, 12):.2f}".replace(".", ",")
+    expect(race).to_contain_text(f"ROI của {name(order[me - 1])} cao hơn bạn {gap} điểm %.")
+
+    # Hai người bất kỳ; chọn trùng người bên kia thì đổi chỗ
+    one.select_option(label=name(order[0]))
+    two.select_option(label=name(order[2]))
+    expect(race.get_by_role("img", name=re.compile(f"^ROI của {name(order[0])} và {name(order[2])} "))).to_be_visible()
+    expect(board.locator('[aria-pressed="true"]')).to_have_count(2)
+    race.get_by_role("button", name="Thứ hạng").click()
+    expect(race).to_contain_text(f"{name(order[0])} xếp trên {name(order[2])} 2 bậc.")
+    one.select_option(label=name(order[2]))
+    expect(two.locator("option:checked")).to_have_text(name(order[0]))
+
+    # Bấm ở bảng, bục, tên trong đường đua đều vào Đối đầu với mình
+    rows = board.get_by_role("listitem")
+    rows.nth(1).get_by_role("button").click()
+    expect(one.locator("option:checked")).to_have_text(name(0))
+    expect(two.locator("option:checked")).to_have_text(name(order[1]))
+    board.get_by_role("button", name=re.compile("Minh_Long")).click()
+    expect(two.locator("option:checked")).to_have_text(name(order[me - 1]))
+    page.get_by_role("button", name=re.compile("^Hạng 3: ")).click()
+    expect(two.locator("option:checked")).to_have_text(name(order[2]))
+    race.get_by_role("button", name="Cả nhóm").click()
+    named.nth(0).click()
+    expect(two.locator("option:checked")).to_have_text(name(order[0]))
+
+
+def test_the_le_va_lich_su(page: Page, contest) -> None:
+    contest(12)
+    page.goto("/giai-dau")
+    page.get_by_role("button", name="Điều kiện nhận giải").click()
+    rules = page.get_by_role("dialog", name=re.compile("Thể lệ tóm tắt"))
+    expect(rules).to_contain_text("ROI = ")
+    rules.get_by_role("button", name="Đóng").click()
+    expect(rules).to_have_count(0)
+    page.get_by_role("button", name="Lịch sử giải").click()
+    expect(page.get_by_role("dialog", name="Lịch sử giải")).to_contain_text("Chưa có mùa giải nào kết thúc")
 
 
 def test_dong_bang_khong_lo_hang_moi(page: Page, contest, api_url: str) -> None:
     code = contest(18)                                     # 5 phiên cuối: đóng băng từ phiên 16
     page.goto("/giai-dau")
-    mine = page.get_by_role("region", name="Vị trí của bạn")
+    mine = page.get_by_role("list", name="Vị trí của bạn")
     expect(mine).to_contain_text("Hạng trước đóng băng")
     expect(mine).to_contain_text("Chờ công bố")
     expect(mine).to_contain_text("+3,80%")                 # ROI của mình vẫn tới phiên 18
-    expect(page.get_by_role("note").filter(has_text="Bảng đóng băng")).to_be_visible()
-    board = page.get_by_role("region", name="Bảng xếp hạng")
-    expect(board).to_contain_text("Tính tới phiên")        # bảng dừng trước, ROI của mình đi tiếp
+    duel = page.get_by_role("region", name="Đường đua")
+    expect(duel).to_contain_text("hạng chung cuộc công bố ở lễ trao giải")
+    duel.get_by_role("button", name="Đối đầu", exact=True).click()
+    expect(duel).to_contain_text("Chờ công bố")
+    expect(page.get_by_role("region", name="Bảng xếp hạng")).to_contain_text("Đóng băng ở phiên")
     data = page.request.get(f"{api_url}/api/contests/{code}/race").json()
     assert data["public_to"] == 15 and data["last"] == 18 and data["freeze_from"] == 16
     assert all((f["jerseys"]["steady"] or {}).get("max_drawdown_pct") is None or f["jerseys"]["steady"]["you"] for f in data["frames"])
@@ -143,6 +201,7 @@ def test_chua_xep_hang_va_sap_mo(page: Page, contest) -> None:
     expect(page.get_by_text("Cuộc đua hiện sau phiên đầu tiên được xếp hạng")).to_be_visible()
     contest(0)
     page.goto("/giai-dau")
+    expect(page.get_by_role("list", name="Ba người đang dẫn đầu").get_by_role("button")).to_have_count(0)      # bục trống
     start = page.get_by_role("region", name="Xuất phát sau")
     expect(start.get_by_role("timer")).to_contain_text("ngày")
     expect(start.get_by_role("list", name="Người đã ghi danh").get_by_role("listitem")).to_have_count(6)
@@ -158,8 +217,8 @@ def test_trang_chi_tiet_va_dien_thoai_khong_tran_ngang(page: Page, contest) -> N
     expect(page.get_by_role("region", name="Đường đua")).to_be_visible()
     expect(page.get_by_role("list", name="Top 3")).to_have_count(0)      # bục chỉ cho giải đã kết thúc
     page.set_viewport_size({"width": 390, "height": 844})
-    for path in (f"/giai-dau/{code}", "/giai-dau"):
+    for path, region in ((f"/giai-dau/{code}", "Đường đua"), ("/giai-dau", "Đường đua")):
         page.goto(path)
-        expect(page.get_by_role("region", name="Đường đua")).to_be_visible()
+        expect(page.get_by_role("region", name=region)).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0
     assert errors == []
