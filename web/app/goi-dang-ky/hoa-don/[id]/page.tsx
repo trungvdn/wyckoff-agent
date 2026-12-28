@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { BillingTitle } from "@/components/billing/BillingView";
+import { SandboxNote } from "@/components/billing/BillingView";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { Card, CardHeader, Eyebrow } from "@/components/ui/Card";
 import { ApiError, getInvoice, getSubscription } from "@/lib/api";
@@ -33,12 +33,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   ];
   return (
     <>
-      <BillingTitle sandbox={inv.sandbox} />
-      <main className="flex flex-col gap-4 sm:gap-5">
-        <Card labelledBy="invoice-title">
+      <SandboxNote sandbox={inv.sandbox} />
+      <div className="mt-6">
+        <Card labelledBy="invoice-title" className="rounded-[15px]">
           <CardHeader>
             <Eyebrow id="invoice-title">Phiếu thu</Eyebrow>
-            <Link href={BILLING_HREF} className="flex h-9 items-center rounded-lg border border-line-strong px-3.5 text-[13px] font-semibold hover:border-muted">← Về trang gói</Link>
+            <Link href={BILLING_HREF} className="flex h-[34px] items-center rounded-full bg-set-btn px-3.5 text-[13px] font-medium hover:bg-set-btn-hover">← Về trang gói</Link>
           </CardHeader>
           <div className="grid max-w-[720px] gap-[18px] rounded-xl border border-line bg-sunken p-6">
             <div className="flex flex-wrap justify-between gap-3">
@@ -83,7 +83,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             </p>
           </div>
         </Card>
-      </main>
+      </div>
     </>
   );
 }

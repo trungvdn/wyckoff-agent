@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AccountView } from "@/components/account/AccountView";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
-import { ApiError, getAccount, getAskQuota, getProfile, getSubscription } from "@/lib/api";
+import { ApiError, getAccount, getAskQuota, getMfa, getProfile, getSubscription } from "@/lib/api";
 import { ACCOUNT_SECURITY_HREF } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Tài khoản" };
 
 type Params = { "hai-lop"?: string | string[]; google?: string | string[]; facebook?: string | string[] };
 
-/** /tai-khoan (#50): Hồ sơ & Tổng quan (tên hiển thị, ảnh đại diện, thông tin tài khoản, hạn mức).
+/** /tai-khoan (#50): hồ sơ, gói đang dùng, hạn mức, trạng thái hai lớp.
  *  `?hai-lop=1` (cần bật xác thực hai lớp, #78), `?google=` và `?facebook=` (FastAPI trả kết quả liên kết) chuyển sang
  *  trang Bảo mật, nơi có các mục đó. */
 export default async function AccountPage({ searchParams }: { searchParams: Promise<Params> }) {
@@ -29,7 +29,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     return <ErrorPanel title={title} message={result.message} />;
   }
   const [account, sub, quota] = result;
-  // Hồ sơ hiển thị không đọc được thì vẫn hiện phần còn lại, chỉ ẩn phần sửa tên và ảnh
-  const profile = account.enabled ? await getProfile().catch(() => null) : null;
-  return <AccountView account={account} sub={sub} quota={quota} profile={profile} />;
+  // Hồ sơ hoặc trạng thái hai lớp không đọc được thì vẫn hiện phần còn lại, chỉ ẩn nút sửa và nhóm Bảo mật
+  const [profile, mfa] = account.enabled
+    ? await Promise.all([getProfile().catch(() => null), getMfa().catch(() => null)])
+    : [null, null];
+  return <AccountView account={account} sub={sub} quota={quota} profile={profile} mfa={mfa} />;
 }

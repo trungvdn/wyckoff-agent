@@ -22,7 +22,7 @@ def test_tai_khoan_thuong_chi_thay_loi_giai_thich(page: Page) -> None:
 def test_ket_noi_roi_dong_bo_vao_nam_giu(admin_page: Page) -> None:
     page = admin_page
     page.goto("/tai-khoan/ket-noi")
-    expect(page.get_by_role("heading", name="Kết nối DNSE")).to_be_visible()
+    expect(page.get_by_role("heading", name="Kết nối DNSE", exact=True)).to_be_visible()
     page.get_by_label("API key").fill(DNSE_KEY)
     page.get_by_label("API secret").fill(DNSE_SECRET)
     page.get_by_role("button", name="Kết nối", exact=True).click()
@@ -51,5 +51,5 @@ def test_ket_noi_roi_dong_bo_vao_nam_giu(admin_page: Page) -> None:
         # Trả về như cũ cho test sau: ngắt kết nối (Nắm giữ được reset_demo đưa về seed)
         page.goto("/tai-khoan/ket-noi")
         page.get_by_role("button", name="Ngắt kết nối").click()
-        page.get_by_role("button", name="Ngắt kết nối").click()
+        page.get_by_role("dialog", name="Ngắt kết nối DNSE?").get_by_role("button", name="Ngắt kết nối").click()
         expect(page.get_by_role("button", name="Kết nối", exact=True)).to_be_visible()

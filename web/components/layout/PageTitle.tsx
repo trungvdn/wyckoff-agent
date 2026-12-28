@@ -9,7 +9,7 @@ import { StockBar } from "@/components/layout/Header";
 import { cx } from "@/components/ui/Card";
 import {
   ACCOUNT_HREF, ADMIN_HREF, AVATAR_HREF, BILLING_HREF, CONTESTS_HREF, COURSE_HREF, COMPASS_GAME_HREF, COMPOSITE_GAME_HREF, CYCLE_GAME_HREF, GOVERNOR_GAME_HREF, ORDER_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF, GAMES_HREF, GEM_SHOP_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, JOURNEY_HREF, MARKET_HREF,
-  NOTIFICATIONS_HREF, pageFrameClass, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, isBarePage, isContestPage, isFundamentalPage, isLeaguePage, isPaperPage, isPortfolioPage, isStocksPage,
+  NOTIFICATIONS_HREF, pageFrameClass, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, isBarePage, isContestPage, isFundamentalPage, isLeaguePage, isPaperPage, isPortfolioPage, isSettingsPage, isStocksPage,
 } from "@/lib/market";
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -44,7 +44,8 @@ export function PageTitle() {
   // Hành trình tự vẽ h1 cùng hàng số nhiệm vụ, XP, Ngọc (JourneyView)
   // Studio nhân vật có đường dẫn về Đấu trí bảng điện và h1 riêng (AvatarEditor)
   // Giải tháng, Giải nhóm tự vẽ tên mục cùng hàng Giải tháng, Giải nhóm (ContestBar)
-  const title = pathname === TODAY_HREF || pathname === CONTESTS_HREF || pathname === AVATAR_HREF || isLeaguePage(pathname) || pathname === SCREENER_HREF || isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) || pathname === REPLAY_GAME_HREF || pathname === REDFLAG_GAME_HREF || pathname === DUEL_GAME_HREF || pathname === PULSE_GAME_HREF || pathname === CYCLE_GAME_HREF || pathname === VALUATION_GAME_HREF || pathname === GOVERNOR_GAME_HREF || pathname === SIGNAL_GAME_HREF || pathname === ORDER_GAME_HREF || pathname === COMPOSITE_GAME_HREF || pathname === COMPASS_GAME_HREF || pathname === GAMES_HREF || pathname === JOURNEY_HREF ? null : menuTitle(pathname);
+  // Tài khoản, Gói dịch vụ: khung Cài đặt tự vẽ h1 (SettingsShell)
+  const title = isSettingsPage(pathname) || pathname === TODAY_HREF || pathname === CONTESTS_HREF || pathname === AVATAR_HREF || isLeaguePage(pathname) || pathname === SCREENER_HREF || isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) || pathname === REPLAY_GAME_HREF || pathname === REDFLAG_GAME_HREF || pathname === DUEL_GAME_HREF || pathname === PULSE_GAME_HREF || pathname === CYCLE_GAME_HREF || pathname === VALUATION_GAME_HREF || pathname === GOVERNOR_GAME_HREF || pathname === SIGNAL_GAME_HREF || pathname === ORDER_GAME_HREF || pathname === COMPOSITE_GAME_HREF || pathname === COMPASS_GAME_HREF || pathname === GAMES_HREF || pathname === JOURNEY_HREF ? null : menuTitle(pathname);
   if (!title) return null;
   // Trang một mã (Phân tích cơ bản, Phương pháp Wyckoff): ô mã, Theo dõi nằm bên phải cùng hàng với tiêu đề (không chiếm hàng riêng)
   if (isStocksPage(pathname) && pathname !== STOCKS_HREF) {

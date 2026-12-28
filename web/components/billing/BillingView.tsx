@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, Check, Lock, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { planNote } from "@/components/account/AccountView";
+import { PillButton, PillLink, SettingRow, SettingsDialog, SettingsSection, StatusOk } from "@/components/settings/SettingsUi";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { ApiError, cancelOrder, createOrder, getBilling, getOrder, simulatePaid } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtInt, fmtVnd } from "@/lib/format";
@@ -14,10 +15,10 @@ import { QrCode } from "./QrCode";
 const POLL_MS = 3000;
 
 const SUB_PILL: Record<SubscriptionStatus, { label: string; className: string }> = {
-  active: { label: "Đang dùng", className: "bg-pos-soft text-pos-hover" },
-  expiring: { label: "Sắp hết hạn", className: "bg-event-soft text-event" },
-  expired: { label: "Đã hết hạn", className: "bg-neg-soft text-neg" },
-  none: { label: "Chưa có gói", className: "bg-raised text-muted" },
+  active: { label: "Đang dùng", className: "text-pos" },
+  expiring: { label: "Sắp hết hạn", className: "text-event" },
+  expired: { label: "Đã hết hạn", className: "text-neg" },
+  none: { label: "Chưa có gói", className: "text-muted" },
 };
 
 const ORDER_TAG: Record<OrderStatus, { label: string; className: string }> = {
@@ -31,15 +32,6 @@ const ORDER_TAG: Record<OrderStatus, { label: string; className: string }> = {
 const errText = (err: unknown) => (err instanceof ApiError ? err.message : "Có lỗi, thử lại sau.");
 const notifyChanged = () => window.dispatchEvent(new Event(BILLING_CHANGED_EVENT));
 export const invoiceHref = (id: number) => `${BILLING_HREF}/hoa-don/${id}`;
-
-function Pill({ className, children }: { className: string; children: React.ReactNode }) {
-  return (
-    <span className={cx("inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold", className)}>
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-      {children}
-    </span>
-  );
-}
 
 function Tag({ status }: { status: OrderStatus }) {
   const t = ORDER_TAG[status];
@@ -59,63 +51,24 @@ function KV({ rows, className }: { rows: [string, React.ReactNode][]; className?
   );
 }
 
-/** Gói hiện tại. Chưa có gói hoặc gói đã hết hạn: tên là bản Miễn phí (`freeName`), cùng tên với cột đầu bảng chọn gói. */
-function CurrentCard({ sub, freeName }: { sub: Subscription; freeName: string }) {
+/** Gói hiện tại. Chưa có gói hoặc gói đã hết hạn: tên là bản Miễn phí (`freeName`), cùng tên với dòng đầu Lựa chọn gói. */
+function CurrentSection({ sub, freeName, orders }: { sub: Subscription; freeName: string; orders: Order[] }) {
+  const [history, setHistory] = useState(false);
   const pill = SUB_PILL[sub.status];
-  if (sub.status === "none") {
-    return (
-      <Card labelledBy="sub-current">
-        <CardHeader><Eyebrow id="sub-current">Gói hiện tại</Eyebrow><Pill className={pill.className}>{pill.label}</Pill></CardHeader>
-        <p className="m-0 mt-1 text-xl font-semibold">{freeName}</p>
-        <p className="m-0 text-fg-2">Tài khoản đang dùng bản {freeName.toLowerCase()}. Chọn một gói trả phí bên dưới để mở thêm tính năng.</p>
-      </Card>
-    );
-  }
-  const expired = sub.status === "expired";
-  const tone = sub.status === "active" ? "bg-pos" : sub.status === "expiring" ? "bg-event" : "bg-neg";
-  const pct = sub.total_days > 0 ? Math.max(sub.days_left > 0 ? 4 : 0, Math.round((sub.days_left / sub.total_days) * 100)) : 0;
-  // Hết hạn, sắp hết hạn: viền và nền ngả màu cảnh báo nhẹ thay cho banner riêng
-  const alert = sub.status === "expired"
-    ? "border-neg/30 bg-linear-to-br from-neg/[0.07] via-surface to-surface"
-    : sub.status === "expiring" ? "border-event/30 bg-linear-to-br from-event/[0.06] via-surface to-surface" : undefined;
+  const paid = sub.status === "active" || sub.status === "expiring";
+  const note = sub.status === "none" ? "Chọn một gói bên dưới để mở thêm tính năng"
+    : sub.status === "expired" ? `${sub.plan_name} đã hết hạn ${fmtDate(sub.end)}` : planNote(sub);
   return (
-    <Card labelledBy="sub-current" className={alert}>
-      <CardHeader><Eyebrow id="sub-current">Gói hiện tại</Eyebrow><Pill className={pill.className}>{pill.label}</Pill></CardHeader>
-      <div className="grid items-center gap-6 sm:grid-cols-[1.3fr_1fr]">
-        <div>
-          <p className="m-0 mt-1 text-xl font-semibold">{expired ? freeName : sub.plan_name}</p>
-          <KV
-            className="mt-2"
-            rows={[
-              ...(expired ? [["Gói trước", sub.plan_name] as [string, React.ReactNode]] : []),
-              ["Bắt đầu", <span key="s" className="font-mono">{fmtDate(sub.start)}</span>],
-              ["Hết hạn", <span key="e" className="font-mono">{fmtDate(sub.end)} · 23:59</span>],
-              ["Gia hạn", "Không tự động trừ tiền, bạn chủ động gia hạn"],
-            ]}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <p className="m-0 font-mono text-[40px] leading-none font-semibold tabular-nums">
-            {fmtInt(sub.days_left)}
-            <span className="ml-1.5 font-sans text-sm font-normal text-muted">{sub.status === "expired" ? "ngày còn lại · đã hết hạn" : "ngày còn lại"}</span>
-          </p>
-          <div
-            role="progressbar"
-            aria-label="Thời gian còn lại"
-            aria-valuemin={0}
-            aria-valuemax={sub.total_days}
-            aria-valuenow={sub.days_left}
-            className="h-2 overflow-hidden rounded-full bg-raised"
-          >
-            <span className={cx("block h-full rounded-full", tone)} style={{ width: `${pct}%` }} />
-          </div>
-          <div className="flex justify-between font-mono text-xs text-faint">
-            <span>{fmtDate(sub.start)}</span>
-            <span>{fmtDate(sub.end)}</span>
-          </div>
-        </div>
-      </div>
-    </Card>
+    <SettingsSection title="Gói hiện tại" hint={paid ? "Không tự động trừ tiền, bạn chủ động gia hạn." : undefined}>
+      <SettingRow
+        title={paid ? sub.plan_name : freeName}
+        note={note}
+        value={sub.status === "active" ? <StatusOk>{pill.label}</StatusOk> : <span className={pill.className}>{pill.label}</span>}
+      />
+      {paid && <SettingRow title="Ngày bắt đầu" value={fmtDate(sub.start)} />}
+      <SettingRow title="Lịch sử thanh toán" actions={<PillButton onClick={() => setHistory(true)}>Xem lịch sử</PillButton>} />
+      {history && <HistoryDialog orders={orders} onClose={() => setHistory(false)} />}
+    </SettingsSection>
   );
 }
 
@@ -129,10 +82,10 @@ export const FEATURE_LABEL: Record<PlanFeature, string> = {
 
 const limitText = (n: number | null, what: string) => (n == null ? `${what} không giới hạn` : `${what} tối đa ${fmtInt(n)} mã`);
 
-/** Một dòng quyền trên thẻ chọn gói. `key` giống nhau giữa các gói để tìm gói mở được dòng đang khóa. */
+/** Một dòng quyền trên thẻ chọn gói. */
 type AccessItem = { key: string; text: string; on: boolean; perk?: boolean };
 
-/** Mở cho mọi tài khoản đã đăng nhập (docs/subscription.md#phân-quyền): chỉ ghi ở thẻ Miễn phí. */
+/** Mở cho mọi tài khoản đã đăng nhập (docs/subscription.md#phân-quyền): chỉ ghi ở bản Miễn phí. */
 const ALWAYS_ON: AccessItem[] = [
   { key: "paper", text: "Đầu tư giả lập", on: true },
   { key: "market", text: "Thị trường", on: true },
@@ -161,7 +114,7 @@ function accessItems(access: PlanRow["access"], perks: string[], allFeatures: Pl
   return [...items.filter((x) => x.on), ...items.filter((x) => !x.on)];
 }
 
-/** Dòng quyền dạng span (dùng được trong nút chọn gói). */
+/** Dòng quyền: có (dấu tích) hoặc không có ở gói này (gạch ngang). */
 function AccessRow({ item }: { item: AccessItem }) {
   return (
     <span
@@ -180,112 +133,48 @@ function AccessRow({ item }: { item: AccessItem }) {
   );
 }
 
-/** Dòng khóa ở thẻ Miễn phí: rê chuột (hoặc focus) thì ✕ đổi thành ổ khóa, chữ sáng lên và hiện tên gói mở được;
- * bấm thì chọn gói đó ở thanh thanh toán. */
-function LockedRow({ item, plan, onPick }: { item: AccessItem; plan: PlanRow; onPick: (id: string) => void }) {
-  return (
-    <button
-      type="button"
-      onClick={() => onPick(plan.id)}
-      aria-label={`${item.text}: chưa có ở bản miễn phí. Chọn ${plan.name}`}
-      className="group/lock -mx-1.5 flex cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-left text-[13px] text-faint transition-colors duration-200 hover:bg-raised hover:text-fg-2 focus-visible:bg-raised focus-visible:text-fg-2 focus-visible:outline-none"
-    >
-      <span aria-hidden="true" className="relative size-3.5 flex-none">
-        <X
-          strokeWidth={2.5}
-          className="absolute inset-0 size-3.5 text-faint/70 transition-all duration-200 group-hover/lock:scale-50 group-hover/lock:opacity-0 group-focus-visible/lock:scale-50 group-focus-visible/lock:opacity-0"
-        />
-        <Lock
-          strokeWidth={2.5}
-          className="absolute inset-0 size-3.5 scale-50 text-event opacity-0 transition-all duration-200 group-hover/lock:scale-100 group-hover/lock:opacity-100 group-focus-visible/lock:scale-100 group-focus-visible/lock:opacity-100 motion-safe:group-hover/lock:animate-lock-wiggle"
-        />
-      </span>
-      <span className="min-w-0 flex-1 line-through decoration-faint/50 group-hover/lock:no-underline group-focus-visible/lock:no-underline">{item.text}</span>
-      <span
-        aria-hidden="true"
-        className="inline-flex flex-none translate-x-1 items-center gap-0.5 text-2xs font-semibold whitespace-nowrap text-pos opacity-0 transition-all duration-200 group-hover/lock:translate-x-0 group-hover/lock:opacity-100 group-focus-visible/lock:translate-x-0 group-focus-visible/lock:opacity-100"
-      >
-        Có ở {plan.name}
-        <ArrowRight className="size-3" strokeWidth={2.5} />
-      </span>
-    </button>
-  );
-}
-
-function PlanBadge({ tone, children }: { tone: "pos" | "event" | "muted"; children: React.ReactNode }) {
-  return (
-    <span
-      className={cx(
-        "inline-flex h-5 items-center rounded-full px-2 text-2xs font-bold whitespace-nowrap",
-        tone === "pos" ? "border border-pos-dim bg-pos-soft text-pos"
-          : tone === "event" ? "bg-event text-bg" : "border border-line-strong bg-raised text-muted",
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
-/** Cột đầu bảng giá: bản Miễn phí (hạng `free`). Không phải gói để mua nên không có radio, không đưa xuống thanh thanh toán. */
-function FreeCard({ data, allFeatures, onPick }: { data: Billing; allFeatures: PlanFeature[]; onPick: (id: string) => void }) {
-  const using = data.access.tier === "free";
-  const items = [...ALWAYS_ON, ...accessItems(data.free.access, [], allFeatures)];
-  // Gói rẻ nhất mở được từng dòng khóa (gói xếp theo số ngày tăng dần)
-  const unlockBy = (key: string) => data.plans.find((p) => accessItems(p.access, p.perks, allFeatures).some((x) => x.key === key && x.on));
-  return (
-    <section aria-labelledby="plan-free" className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-[18px] text-fg">
-      <div className="flex min-h-5 items-center justify-between gap-2">
-        <h3 id="plan-free" className="m-0 text-[15px] font-semibold">{data.free.name}</h3>
-        <PlanBadge tone={using ? "pos" : "muted"}>{using ? "Đang dùng" : "Mặc định"}</PlanBadge>
-      </div>
-      <p className="m-0 font-mono text-2xl font-semibold tabular-nums">
-        {fmtVnd(0)}
-        <span className="font-sans text-[13px] font-normal text-muted"> / vĩnh viễn</span>
-      </p>
-      <p className="m-0 text-[13px] text-muted">Dùng trọn đời, không cần thẻ</p>
-      <ul className="m-0 flex list-none flex-col gap-1.5 border-t border-line p-0 pt-3 text-[13px]">
-        {items.map((x) => {
-          const plan = x.on ? undefined : unlockBy(x.key);
-          return <li key={x.key}>{plan ? <LockedRow item={x} plan={plan} onPick={onPick} /> : <AccessRow item={x} />}</li>;
-        })}
-      </ul>
-    </section>
-  );
-}
-
-function PlansCard({ data, onOrder }: { data: Billing; onOrder: (o: Order) => void }) {
-  const sub = data.subscription;
-  const renewing = sub.status === "active" || sub.status === "expiring";
-  // Chỉ chọn giữa các gói trả phí; mặc định gói đang dùng, chưa có thì gói tháng
-  const [selected, setSelected] = useState(() => data.plans.find((p) => p.id === sub.plan_id)?.id ?? data.plans.find((p) => p.days >= 30)?.id ?? data.plans[0]?.id);
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [coupon, setCoupon] = useState("");
-  const [couponMsg, setCouponMsg] = useState<string | null>(null);
-  // Tăng mỗi lần bấm dòng khóa ở thẻ Miễn phí: sau khi vẽ lại thì focus nút thanh toán của gói vừa chọn
-  const [focusCta, setFocusCta] = useState(0);
-  useEffect(() => {
-    if (focusCta) document.getElementById("checkout-cta")?.focus();
-  }, [focusCta]);
-  const plan = data.plans.find((p) => p.id === selected) ?? data.plans[0];
-  if (!plan) return null;
-  const verb = renewing ? "Gia hạn" : "Đăng ký";
-  // Tính năng có ở ít nhất một gói hoặc bản miễn phí, theo thứ tự của FEATURE_LABEL: thiếu thì hiện dòng khóa
-  const allFeatures = (Object.keys(FEATURE_LABEL) as PlanFeature[]).filter(
+/** Tính năng có ở ít nhất một gói hoặc bản miễn phí, theo thứ tự của FEATURE_LABEL: gói thiếu thì hiện dòng gạch ngang. */
+function featuresOf(data: Billing): PlanFeature[] {
+  return (Object.keys(FEATURE_LABEL) as PlanFeature[]).filter(
     (f) => data.free.access.features.includes(f) || data.plans.some((p) => p.access.features.includes(f)),
   );
+}
 
-  function pick(id: string) {
-    setSelected(id);
-    setConfirming(false);
-  }
+function AccessList({ items }: { items: AccessItem[] }) {
+  return (
+    <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]">
+      {items.map((x) => <li key={x.key}><AccessRow item={x} /></li>)}
+    </ul>
+  );
+}
 
-  // Bấm dòng khóa ở thẻ Miễn phí: chọn gói mở được dòng đó rồi đưa nút thanh toán vào tầm mắt
-  function pickFromFree(id: string) {
-    pick(id);
-    setFocusCta((n) => n + 1);
-  }
+function BenefitsDialog({ data, onClose }: { data: Billing; onClose: () => void }) {
+  const features = featuresOf(data);
+  const columns = [
+    { id: "free", name: data.free.name, items: [...ALWAYS_ON, ...accessItems(data.free.access, [], features)] },
+    ...data.plans.map((p) => ({ id: p.id, name: p.name, items: accessItems(p.access, p.perks, features) })),
+  ];
+  return (
+    <SettingsDialog title="Quyền lợi từng gói" wide onClose={onClose}>
+      <div className="grid gap-5 sm:grid-cols-3">
+        {columns.map((c) => (
+          <section key={c.id} aria-label={c.name} className="flex flex-col gap-2.5">
+            <h3 className="m-0 text-sm font-semibold">{c.name}</h3>
+            <AccessList items={c.items} />
+          </section>
+        ))}
+      </div>
+      <PillButton onClick={onClose} className="self-start">Đóng</PillButton>
+    </SettingsDialog>
+  );
+}
+
+/** Xác nhận trước khi tạo đơn: giá, hạn mới nếu mua hôm nay, quyền lợi của gói. */
+function OrderDialog({ data, plan, verb, onOrder, onClose }: { data: Billing; plan: PlanRow; verb: string; onOrder: (o: Order) => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sub = data.subscription;
+  const renewing = sub.status === "active" || sub.status === "expiring";
 
   async function submit() {
     setBusy(true);
@@ -298,98 +187,57 @@ function PlansCard({ data, onOrder }: { data: Billing; onOrder: (o: Order) => vo
     }
   }
 
-  // Máy chủ chưa có chương trình giảm giá: đơn luôn theo giá gói, mã nhập vào không được áp dụng
-  function applyCoupon(e: React.FormEvent) {
-    e.preventDefault();
-    setCouponMsg(coupon.trim() ? "Mã không áp dụng được: hiện chưa có chương trình giảm giá." : "Nhập mã giảm giá trước.");
-  }
-
   return (
-    <section aria-labelledby="sub-plans" id="chon-goi" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-        <Eyebrow id="sub-plans">{renewing ? "Gia hạn" : "Chọn gói"}</Eyebrow>
-        <span className="text-xs text-faint">Giá đã gồm thuế</span>
+    <SettingsDialog title={`${verb} · ${plan.name}`} onClose={onClose}>
+      <KV
+        rows={[
+          ["Số tiền", <b key="a" className="font-semibold">{fmtVnd(plan.price)}</b>],
+          ["Thời hạn", `${fmtInt(plan.days)} ngày`],
+          ["Hạn mới", fmtDate(plan.new_end)],
+        ]}
+      />
+      <p className="m-0 text-[13px] text-muted">
+        {renewing ? `Cộng tiếp từ ngày hết hạn hiện tại ${fmtDate(sub.end)}.` : "Tính từ ngày thanh toán thành công."}
+      </p>
+      <AccessList items={accessItems(plan.access, plan.perks, featuresOf(data))} />
+      <p className="m-0 text-[13px] text-muted">
+        Mã QR có hiệu lực 15 phút. Tạo đơn nghĩa là bạn đồng ý{" "}
+        <Link href="/dieu-khoan" target="_blank" className="text-fg underline underline-offset-4">Điều khoản sử dụng</Link>.
+      </p>
+      {error && <p role="alert" className="m-0 text-neg">{error}</p>}
+      <div className="flex items-center justify-between gap-3">
+        <PillButton disabled={busy} onClick={onClose}>Hủy</PillButton>
+        <PillButton variant="primary" disabled={busy} onClick={() => void submit()}>{busy ? "Đang tạo đơn…" : "Tạo đơn và hiện QR"}</PillButton>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        <FreeCard data={data} allFeatures={allFeatures} onPick={pickFromFree} />
-        <div role="radiogroup" aria-label="Gói trả phí" className="grid gap-3 md:col-span-2 md:grid-cols-2">
-          {data.plans.map((p) => {
-            const on = p.id === plan.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => pick(p.id)}
-                className={cx(
-                  "relative flex cursor-pointer flex-col gap-2.5 rounded-xl border p-[18px] text-left text-fg transition-colors",
-                  on ? "border-pos bg-pos-soft shadow-[0_0_0_1px_var(--color-pos)]" : "border-line bg-surface hover:border-line-strong",
-                )}
-              >
-                <span className="flex min-h-5 items-center justify-between gap-2 text-[15px] font-semibold">
-                  {p.name}
-                  <span className="flex items-center gap-2">
-                    {p.badge && <PlanBadge tone="pos">{p.badge}</PlanBadge>}
-                    {p.savings_pct != null && <PlanBadge tone="event">Tiết kiệm {fmtInt(p.savings_pct)}%</PlanBadge>}
-                    <span aria-hidden="true" className={cx("size-[18px] flex-none rounded-full border-2", on ? "border-[5px] border-pos" : "border-line-strong")} />
-                  </span>
-                </span>
-                <span className="font-mono text-2xl font-semibold tabular-nums">
-                  {fmtVnd(p.price)}
-                  <span className="font-sans text-[13px] font-normal text-muted"> / {fmtInt(p.days)} ngày</span>
-                </span>
-                <span className="text-[13px] text-muted">{p.days === 1 ? "Dùng 1 ngày" : `≈ ${fmtVnd(p.per_day)}/ngày`}</span>
-                <span className="flex flex-col gap-1.5 border-t border-line pt-3 text-[13px]">
-                  {accessItems(p.access, p.perks, allFeatures).map((x) => <AccessRow key={x.key} item={x} />)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <div className="flex flex-col gap-3 rounded-xl border border-line-strong bg-raised p-4 sm:px-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-          <p className="m-0 min-w-0 text-fg-2">
-            {verb} <b className="text-fg">{plan.name}</b> · Hạn mới: <b className="font-mono text-fg">{fmtDate(plan.new_end)}</b>
-            <br />
-            <span className="text-xs text-faint">
-              {renewing ? <>Cộng tiếp từ ngày hết hạn hiện tại <span className="font-mono">{fmtDate(sub.end)}</span></> : "Tính từ ngày thanh toán thành công"}
-            </span>
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <form onSubmit={applyCoupon} className="flex gap-2">
-              <label htmlFor="coupon" className="sr-only">Mã giảm giá</label>
-              <input
-                id="coupon"
-                value={coupon}
-                onChange={(e) => { setCoupon(e.target.value); setCouponMsg(null); }}
-                placeholder="Mã giảm giá"
-                autoComplete="off"
-                maxLength={32}
-                className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-sunken px-3 text-sm text-fg placeholder:text-faint focus:border-pos focus:outline-none sm:w-40 sm:flex-none"
-              />
-              <Button type="submit" variant="ghost">Áp dụng</Button>
-            </form>
-            {!confirming && <Button id="checkout-cta" onClick={() => setConfirming(true)}>{verb} · {fmtVnd(plan.price)}</Button>}
-          </div>
-        </div>
-        {couponMsg && <p role="status" className="m-0 text-xs text-muted lg:text-right">{couponMsg}</p>}
-        {confirming && (
-          <div role="group" aria-labelledby="order-confirm" className="flex flex-wrap items-center gap-2.5 rounded-lg border border-line-strong bg-surface px-3.5 py-3">
-            <p id="order-confirm" className="m-0 min-w-[220px] flex-1">
-              Tạo đơn <b>{plan.name}</b>, số tiền <b className="font-mono">{fmtVnd(plan.price)}</b>? Mã QR có hiệu lực 15 phút.
-              {" "}Tạo đơn nghĩa là bạn đồng ý <Link href="/dieu-khoan" target="_blank" className="text-pos hover:underline">Điều khoản sử dụng</Link>.
-            </p>
-            <Button variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>Hủy</Button>
-            <Button disabled={busy} onClick={() => void submit()} autoFocus>
-              {busy ? "Đang tạo đơn…" : "Tạo đơn và hiện QR"}
-            </Button>
-          </div>
-        )}
-        {error && <p role="alert" className="m-0 text-neg">{error}</p>}
-      </div>
-    </section>
+    </SettingsDialog>
+  );
+}
+
+function PlansSection({ data, onOrder }: { data: Billing; onOrder: (o: Order) => void }) {
+  const sub = data.subscription;
+  const renewing = sub.status === "active" || sub.status === "expiring";
+  const [ordering, setOrdering] = useState<PlanRow | null>(null);
+  const [benefits, setBenefits] = useState(false);
+  const verbOf = (p: PlanRow) => (!renewing ? "Đăng ký" : p.id === sub.plan_id ? "Gia hạn" : "Đổi gói");
+  return (
+    <SettingsSection title="Lựa chọn gói" id="chon-goi" hint="Giá đã gồm thuế.">
+      <SettingRow title={data.free.name} note="Dùng trọn đời, không cần thẻ" value={fmtVnd(0)} />
+      {data.plans.map((p) => (
+        <SettingRow
+          key={p.id}
+          title={`${p.name} · ${fmtVnd(p.price)}`}
+          note={[
+            `${fmtInt(p.days)} ngày`,
+            p.days > 1 && `khoảng ${fmtVnd(p.per_day)}/ngày`,
+            p.savings_pct != null && `tiết kiệm ${fmtInt(p.savings_pct)}%`,
+          ].filter(Boolean).join(" · ")}
+          actions={<PillButton aria-label={`${verbOf(p)}: ${p.name}`} onClick={() => setOrdering(p)}>{verbOf(p)}</PillButton>}
+        />
+      ))}
+      <SettingRow title="Quyền lợi từng gói" actions={<PillButton onClick={() => setBenefits(true)}>So sánh</PillButton>} />
+      {ordering && <OrderDialog data={data} plan={ordering} verb={verbOf(ordering)} onOrder={onOrder} onClose={() => setOrdering(null)} />}
+      {benefits && <BenefitsDialog data={data} onClose={() => setBenefits(false)} />}
+    </SettingsSection>
   );
 }
 
@@ -436,7 +284,7 @@ function PendingCard({ order, sandbox, canSimulate, onDone }: { order: Order; sa
   }
 
   return (
-    <Card labelledBy="sub-pay">
+    <Card labelledBy="sub-pay" className="rounded-[15px]">
       <CardHeader>
         <Eyebrow id="sub-pay">Thanh toán đơn {order.display_code}</Eyebrow>
         <Tag status="pending" />
@@ -477,11 +325,11 @@ function PendingCard({ order, sandbox, canSimulate, onDone }: { order: Order; sa
             Đang chờ xác nhận từ cổng thanh toán…
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" disabled={busy} onClick={() => void act(() => cancelOrder(order.id))}>Hủy đơn</Button>
+            <PillButton variant="ghost" disabled={busy} onClick={() => void act(() => cancelOrder(order.id))}>Hủy đơn</PillButton>
             {canSimulate && (
-              <Button variant="ghost" disabled={busy} onClick={() => void act(() => simulatePaid(order.id))}>
+              <PillButton variant="ghost" disabled={busy} onClick={() => void act(() => simulatePaid(order.id))}>
                 Giả lập đã thanh toán
-              </Button>
+              </PillButton>
             )}
           </div>
           {error && <p role="alert" className="m-0 text-neg">{error}</p>}
@@ -493,7 +341,7 @@ function PendingCard({ order, sandbox, canSimulate, onDone }: { order: Order; sa
 
 function PaidCard({ order, previousEnd, newEnd, onBack }: { order: Order; previousEnd: string | null; newEnd: string | null; onBack: () => void }) {
   return (
-    <Card labelledBy="sub-paid">
+    <Card labelledBy="sub-paid" className="rounded-[15px]">
       <div className="flex flex-col items-start gap-3">
         <span className="grid size-11 place-items-center rounded-full bg-pos-soft text-pos">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
@@ -507,71 +355,47 @@ function PaidCard({ order, previousEnd, newEnd, onBack }: { order: Order; previo
         />
         <div className="flex flex-wrap gap-2">
           {order.invoice_id != null && (
-            <Link href={invoiceHref(order.invoice_id)} className="flex h-11 items-center rounded-lg bg-pos px-[18px] text-sm font-semibold text-on-pos hover:bg-pos-hover">
+            <Link href={invoiceHref(order.invoice_id)} className="inline-flex h-[34px] items-center rounded-full bg-fg px-3.5 text-[13px] font-medium text-bg hover:bg-fg-2">
               Xem phiếu thu
             </Link>
           )}
-          <Button variant="ghost" onClick={onBack}>Về trang gói</Button>
+          <PillButton variant="ghost" onClick={onBack}>Về trang gói</PillButton>
         </div>
       </div>
     </Card>
   );
 }
 
-function HistoryCard({ orders }: { orders: Order[] }) {
+function HistoryDialog({ orders, onClose }: { orders: Order[]; onClose: () => void }) {
   return (
-    <Card labelledBy="sub-history">
-      <CardHeader><Eyebrow id="sub-history">Lịch sử đơn và phiếu thu</Eyebrow></CardHeader>
+    <SettingsDialog title="Lịch sử thanh toán" wide onClose={onClose}>
       {orders.length === 0 ? (
-        <p className="m-0 py-2 text-muted">Chưa có đơn nào.</p>
+        <p className="m-0 text-muted">Chưa có đơn nào. Đơn và phiếu thu sẽ hiện ở đây sau khi bạn đăng ký gói.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse">
-            <thead>
-              <tr className="text-left text-xs font-semibold text-muted">
-                <th className="border-b border-line px-3 py-2 font-semibold whitespace-nowrap">Thời gian</th>
-                <th className="border-b border-line px-3 py-2 font-semibold">Mã đơn</th>
-                <th className="border-b border-line px-3 py-2 font-semibold">Gói</th>
-                <th className="border-b border-line px-3 py-2 text-right font-semibold">Số tiền</th>
-                <th className="border-b border-line px-3 py-2 font-semibold">Trạng thái</th>
-                <th className="border-b border-line px-3 py-2 font-semibold">Phiếu thu</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((o) => (
-                <tr key={o.id} className="[&:last-child>td]:border-b-0">
-                  <td className="border-b border-line px-3 py-2.5 font-mono whitespace-nowrap">{fmtDateTime(o.created)}</td>
-                  <td className="border-b border-line px-3 py-2.5 font-mono whitespace-nowrap">{o.display_code}</td>
-                  <td className="border-b border-line px-3 py-2.5 whitespace-nowrap">{o.plan_name}</td>
-                  <td className="border-b border-line px-3 py-2.5 text-right font-mono whitespace-nowrap">{fmtVnd(o.amount)}</td>
-                  <td className="border-b border-line px-3 py-2.5"><Tag status={o.status} /></td>
-                  <td className="border-b border-line px-3 py-2.5">
-                    {o.invoice_id != null ? <Link href={invoiceHref(o.invoice_id)} className="font-mono text-pos hover:underline">Xem</Link> : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
+          {orders.map((o) => (
+            <li key={o.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3">
+              <div className="min-w-0 flex-[1_1_200px]">
+                <p className="m-0">{o.plan_name} · {fmtVnd(o.amount)}</p>
+                <p className="m-0 mt-[3px] text-[13px] text-muted">{fmtDateTime(o.created)} · {o.display_code}</p>
+              </div>
+              <div className="ml-auto flex items-center gap-2.5">
+                <Tag status={o.status} />
+                {o.invoice_id != null && <PillLink href={invoiceHref(o.invoice_id)} label={`Xem phiếu thu đơn ${o.display_code}`}>Phiếu thu</PillLink>}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </Card>
+      <PillButton onClick={onClose} className="self-start">Đóng</PillButton>
+    </SettingsDialog>
   );
 }
 
-export function BillingTitle({ sandbox }: { sandbox: boolean }) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="m-0 text-lg font-semibold">Gói dịch vụ</h1>
-        <p className="m-0 mt-0.5 text-muted">Hạn dùng, gia hạn và phiếu thu của tài khoản.</p>
-      </div>
-      {sandbox && (
-        <span title="WYCKOFF_PAYMENT_GATEWAY=sandbox" className="inline-flex h-7 items-center rounded-full border border-dashed border-event-dim px-2.5 text-xs font-semibold text-event">
-          Chế độ thử: không trừ tiền thật
-        </span>
-      )}
-    </div>
-  );
+/** Nhãn cổng giả lập; tiêu đề trang do khung Cài đặt vẽ. */
+export function SandboxNote({ sandbox }: { sandbox: boolean }) {
+  if (!sandbox) return null;
+  return <p title="WYCKOFF_PAYMENT_GATEWAY=sandbox" className="m-0 mt-1 text-[13px] text-event">Chế độ thử: không trừ tiền thật</p>;
 }
 
 /** /goi-dang-ky: gói hiện tại, chọn gói và gia hạn, thanh toán qua mã QR, lịch sử đơn. Mọi con số do API tính. */
@@ -607,21 +431,18 @@ export function BillingView({ data: initial }: { data: Billing }) {
 
   return (
     <>
-      <BillingTitle sandbox={data.sandbox} />
-      <main className="flex flex-col gap-4 sm:gap-5">
-        {pending ? (
-          <PendingCard order={pending} sandbox={data.sandbox} canSimulate={data.can_simulate} onDone={finished} />
-        ) : paid ? (
-          <PaidCard order={paid.order} previousEnd={paid.previousEnd} newEnd={paidEnd} onBack={() => setPaid(null)} />
-        ) : (
-          <>
-            {notice && <p role="status" className="m-0 text-event">{notice}</p>}
-            <CurrentCard sub={sub} freeName={data.free.name} />
-            <PlansCard key={sub.end ?? "none"} data={data} onOrder={(o) => { setNotice(null); setPending(o); void reload(); }} />
-          </>
-        )}
-        <HistoryCard orders={data.orders} />
-      </main>
+      <SandboxNote sandbox={data.sandbox} />
+      {notice && <p role="status" className="m-0 mt-3 text-event">{notice}</p>}
+      {pending ? (
+        <div className="mt-6"><PendingCard order={pending} sandbox={data.sandbox} canSimulate={data.can_simulate} onDone={finished} /></div>
+      ) : paid ? (
+        <div className="mt-6"><PaidCard order={paid.order} previousEnd={paid.previousEnd} newEnd={paidEnd} onBack={() => setPaid(null)} /></div>
+      ) : (
+        <>
+          <CurrentSection sub={sub} freeName={data.free.name} orders={data.orders} />
+          <PlansSection key={sub.end ?? "none"} data={data} onOrder={(o) => { setNotice(null); setPending(o); void reload(); }} />
+        </>
+      )}
     </>
   );
 }

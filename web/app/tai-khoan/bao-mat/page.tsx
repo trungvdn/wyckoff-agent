@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SecurityView } from "@/components/account/AccountView";
+import { SecurityView } from "@/components/account/SecurityView";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { ApiError, getAccount, getConsent, getMfa } from "@/lib/api";
 

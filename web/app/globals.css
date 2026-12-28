@@ -139,6 +139,9 @@
   --color-avatar-bg: rgb(16 185 129 / 0.2);   /* ảnh đại diện tròn trên thanh: nền xanh ngọc nhạt */
   --color-avatar-rim: rgb(16 185 129 / 0.4);  /* viền mảnh ảnh đại diện */
   --color-avatar-fg: #6EE7B7;     /* chữ cái đầu trong ảnh đại diện */
+  --color-toggle-on: var(--color-pos);  /* nút gạt khi Bật; khung Cài đặt dùng màu chữ */
+  --color-set-btn: #373737;       /* khung Cài đặt: nền nút viên thuốc (Chỉnh sửa, Quản lý) */
+  --color-set-btn-hover: #474747;
   --color-toggle-off: #334155;    /* nút gạt (Toggle) khi Tắt: rãnh xám; khi Bật dùng --color-pos */
   --color-toggle-thumb: #FFFFFF;  /* nút tròn của nút gạt, trắng ở mọi bộ màu */
   /* Màu nhận diện nhóm ở cột Danh mục của tab Đặt lệnh (PaperWatchPanel): nút nhóm đang chọn, vạch đầu danh sách */
@@ -648,12 +651,6 @@
     30% { transform: scale(0.9) rotate(-4deg); }
     60% { transform: scale(1.08) rotate(3deg); }
   }
-  /* Dòng khóa ở thẻ Miễn phí (trang Gói dịch vụ): ổ khóa lắc nhẹ khi rê chuột */
-  --animate-lock-wiggle: lock-wiggle 400ms ease-out;
-  @keyframes lock-wiggle {
-    25% { rotate: -14deg; }
-    60% { rotate: 10deg; }
-  }
 }
 
 /* Dock menu trái thu gọn (lib/dock.ts): `<html data-dock="collapsed">`, dùng kèm `xl:` vì chỉ cột trái từ 1280px có dock */
@@ -1021,6 +1018,8 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-avatar-bg: rgb(4 120 87 / 0.14);
     --color-avatar-rim: rgb(4 120 87 / 0.4);
     --color-avatar-fg: #065F46;
+    --color-set-btn: #EFEFEF;
+    --color-set-btn-hover: #E2E2E2;
     --color-toggle-off: #CBD5E1;
     --color-toggle-thumb: #FFFFFF;
     --color-list-vn30: #0F766E;
@@ -1211,6 +1210,65 @@ body:has([data-support-docked]) .support-fab { display: none; }
 }
 [data-frame="wide"] .app-frame {
   max-width: none;
+}
+
+/* Khung Cài đặt (/tai-khoan/*, /goi-dang-ky; components/settings/SettingsShell.tsx): khung 1024px giữa trang (màn hẹp thì tràn), không chân trang, bộ xám
+   trung tính theo mockup 28/12/2026. Chỉ đổi nền, viền, chữ, màu xác nhận và nút gạt; đỏ, vàng cảnh báo giữ token chung. */
+[data-frame="settings"] {
+  --color-bg: #FFFFFF;
+  --color-surface: #FFFFFF;      /* khung nhóm cài đặt */
+  --color-sunken: #F7F7F7;       /* cột menu trái, ô lồng */
+  --color-raised: #EAEAEA;       /* mục đang chọn, rê chuột */
+  --color-line: #E4E4E4;
+  --color-line-strong: #D0D0D0;
+  --color-field-line: #8A8A8A;
+  --color-fg: #181818;
+  --color-fg-2: #3D3D3D;
+  --color-muted: #656565;
+  --color-faint: #6F6F6F;
+  --color-pos: #16835E;          /* Đã xác minh, Đã bật, Đang dùng */
+  --color-pos-hover: #0F6749;
+  --color-pos-soft: #E4F4ED;
+  --color-on-pos: #FFFFFF;
+  --color-toggle-on: #181818;
+  --color-toggle-off: #8A8A8A;
+  --color-toggle-thumb: #FFFFFF;
+  --color-avatar-bg: #D0C5F1;    /* chữ viết tắt: tím nhạt, chữ tím đậm ở cả hai bộ màu */
+  --color-avatar-fg: #312458;
+  color: var(--color-fg);
+}
+@media screen {
+  :root:not([data-theme="light"]) [data-frame="settings"] {
+    --color-bg: #202020;
+    --color-surface: #242424;
+    --color-sunken: #181818;
+    --color-raised: #303030;
+    --color-line: #393939;
+    --color-line-strong: #4A4A4A;
+    --color-field-line: #7A7A7A;
+    --color-fg: #F2F2F2;
+    --color-fg-2: #D0D0D0;
+    --color-muted: #ABABAB;
+    --color-faint: #9A9A9A;
+    --color-pos: #77D4B1;
+    --color-pos-hover: #9BE3C8;
+    --color-pos-soft: #22382F;
+    --color-on-pos: #0B1F18;
+    --color-toggle-on: #F2F2F2;
+    --color-toggle-off: #6E6E6E;
+    --color-toggle-thumb: #202020;
+  }
+}
+/* Huy hiệu khiên giữ xanh ngọc như ở giải nhóm, không theo xanh xác nhận của khung */
+[data-frame="settings"] .ct-crest {
+  --color-pos: #2DD4BF;
+}
+[data-frame="settings"] #content {
+  max-width: none;
+  padding: 0;
+}
+[data-frame="settings"] > footer {
+  display: none;
 }
 
 /* Trang VN-Index V3 (components/market/MarketView.tsx, lớp `market-v3` ở lib/marketFont.ts): bộ Tối riêng của trang, nền

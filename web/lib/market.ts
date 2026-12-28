@@ -156,15 +156,11 @@ export const COURSE_HREF = "/khoa-hoc";
 export const NARROW_FRAME = "mx-auto w-full max-w-[1200px]";
 /** Khung của trang Giải tháng (/giai-dau), Giải nhóm và một giải nhóm: rộng hơn để biểu đồ và bảng xếp hạng nằm cạnh nhau. */
 export const MONTH_FRAME = "mx-auto w-full max-w-[1352px]";
-/** Khung căn giữa của trang Tài khoản (tiêu đề và hai cột menu, nội dung). */
-export const ACCOUNT_FRAME = "mx-auto w-full max-w-5xl";
 /** Trang Giải tháng (/giai-dau), Giải nhóm (/giai-dau/nhom, /giai-dau/nhom/<mã>) dùng MONTH_FRAME; chi tiết một giải (/giai-dau/<mã>), Tạo giải
  *  nhóm và trang mời (/giai-dau/vao/<mã>) dùng khung hẹp; trang nhân vật, thể lệ, lễ trao giải thì không. */
 export function pageFrameClass(pathname: string): string {
   if (pathname === CONTESTS_HREF || (isLeaguePage(pathname) && pathname !== LEAGUE_NEW_HREF && !pathname.startsWith(`${CONTESTS_HREF}/vao/`))) return MONTH_FRAME;
   if (isLeaguePage(pathname)) return NARROW_FRAME;
-  // Trang Tài khoản: tiêu đề thẳng mép trái với menu dọc trong khung max-w-5xl của app/tai-khoan/layout.tsx
-  if (pathname === "/tai-khoan" || pathname.startsWith("/tai-khoan/")) return ACCOUNT_FRAME;
   const m = /^\/giai-dau(?:\/([^/]+))?$/.exec(pathname);
   return m && m[1] !== "nhan-vat" && m[1] !== "the-le" ? NARROW_FRAME : "";
 }
@@ -229,6 +225,10 @@ export const MFA_HREF = `${ACCOUNT_SECURITY_HREF}?hai-lop=1`;
 export const ACCOUNT_NOTIFY_HREF = "/tai-khoan/thong-bao";
 export const ACCOUNT_BROKER_HREF = "/tai-khoan/ket-noi";
 export const ACCOUNT_SETTINGS_HREF = "/tai-khoan/cai-dat";   // cài đặt cá nhân (#73)
+/** Khung Cài đặt (components/settings/SettingsShell.tsx): Tài khoản và Gói dịch vụ có menu trái riêng, không có thanh menu, tiêu đề
+ *  lớn và chân trang của ứng dụng. */
+export const isSettingsPage = (pathname: string) =>
+  [ACCOUNT_HREF, BILLING_HREF].some((h) => pathname === h || pathname.startsWith(`${h}/`));
 /** Trang quản trị (#42): chỉ admin thấy mục này trên menu, API trả 403 với người khác. */
 export const ADMIN_HREF = "/quan-tri";
 /** Điều khoản, quyền riêng tư, miễn trừ (#40): xem được khi chưa đăng nhập. */

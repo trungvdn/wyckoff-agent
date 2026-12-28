@@ -6,7 +6,7 @@ import { Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { Crest } from "@/components/contests/month/Crest";
-import type { CrestTone } from "@/lib/contestMonth";
+import { CREST_ORDER, LEAGUE_CRESTS } from "@/lib/crests";
 import { fmtDate, fmtInt, fmtVnd } from "@/lib/format";
 import type { LeagueFormat, LeagueItem, LeagueStatus } from "@/lib/types";
 
@@ -27,13 +27,7 @@ export const FORMAT_HINT: Record<LeagueFormat, string> = {
   roi: "Xếp theo ROI như giải tháng; bằng ROI thì sụt giảm thấp hơn đứng trên.",
 };
 
-/** Huy hiệu nhóm chủ giải chọn lúc tạo: vị trí là số `crest` server lưu (0 – 7), không đổi thứ tự */
-export const LEAGUE_CRESTS: { name: string; emblem: number; tone: CrestTone }[] = [
-  { name: "Đại bàng", emblem: 0, tone: "gold" }, { name: "Sói", emblem: 1, tone: "silver" }, { name: "Bò tót", emblem: 2, tone: "bronze" }, { name: "Chim ưng", emblem: 3, tone: "you" },
-  { name: "Cáo", emblem: 4, tone: "violet" }, { name: "Cú", emblem: 5, tone: "blue" }, { name: "Cá heo", emblem: 6, tone: "coral" }, { name: "Cừu", emblem: 7, tone: "olive" },
-];
-/** Thứ tự bày ở form; huy hiệu đầu là mặc định */
-export const CREST_ORDER = [3, 0, 1, 2, 4, 5, 6, 7];
+export { CREST_ORDER, LEAGUE_CRESTS };
 
 export const DURATION_LABEL: Record<string, string> = { week: "1 tuần", month: "1 tháng", quarter: "1 quý" };
 

@@ -3,6 +3,7 @@ import { IBM_Plex_Mono, IBM_Plex_Sans, Montserrat, Nunito } from "next/font/goog
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { ReauthDialog } from "@/components/auth/ReauthDialog";
+import { AppPageMemory } from "@/components/settings/AppPageMemory";
 import { SupportWidget } from "@/components/common/SupportWidget";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
@@ -113,6 +114,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           </QuoteProvider>
         </StatusProvider>
         <ReauthDialog />
+        <Suspense fallback={null}><AppPageMemory /></Suspense>
         {/* Nút Hỗ trợ và góp ý (docs/feedback.md): mọi trang có menu, ẩn ở trang đăng nhập, văn bản pháp lý (isBarePage) */}
         <SupportWidget />
         {/* Lỗi JavaScript và trang xem gửi Application Insights khi máy chủ bật (docs/monitoring.md#trình-duyệt) */}
