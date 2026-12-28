@@ -101,6 +101,17 @@ Lệnh này chạy tuần tự mọi mã trong `cache/`; `--symbols HPG,FPT` ch�
 
 Các job sau phiên trên máy cá nhân: quét thị trường 15:15 ([screener.md](screener.md#chạy-tự-động)), cảnh báo Telegram 15:30 ([alerts.md](alerts.md#chạy-tự-động-trên-windows)), đồng bộ lên VPS sau đó. Mỗi job tự tải giá phần mình cần nên không phụ thuộc thứ tự. Lượt quét trên máy cá nhân ghi vào database của máy đó; VM Azure tự quét lúc 16:15 trên giá vừa đồng bộ ([screener.md](screener.md#trên-vm-azure)) và tự tải khối ngoại lúc 16:30 ([data-source.md](data-source.md#khối-ngoại), cài timer một lần).
 
+## Mở các trang Công cụ
+
+Mặc định người dùng thường chỉ thấy hai mục Phân tích cơ bản và Phương pháp Wyckoff trong menu Công cụ. Toàn cảnh Wyckoff, Lọc cổ phiếu, Thử nắm giữ, Cổ tức hay tiết kiệm (cùng Danh mục và Hôm nay, vào bằng đường dẫn) chỉ admin thấy. Hai cờ trong `.env` trên VM, đổi xong chạy `docker compose -f docker-compose.azure.yml up -d`:
+
+| Cờ | Tác dụng khi đặt `0` |
+|---|---|
+| `WYCKOFF_SOON_PAGES` | Hiện đủ sáu mục và cho người dùng vào các trang trên |
+| `WYCKOFF_ANALYSIS_DEMO_ONLY` | Cho người dùng xem số liệu mọi mã ([Mã DEMO](#mã-demo)) |
+
+Chỉ đặt cờ thứ nhất thì Lọc cổ phiếu dùng được, còn Toàn cảnh Wyckoff, Thử nắm giữ và Cổ tức hay tiết kiệm báo "Đang đàm phán nguồn dữ liệu" vì API vẫn trả 403 `demo_only`.
+
 ## Mã DEMO
 
 Chưa có hợp đồng nguồn dữ liệu nên người dùng thường chỉ xem được mã `DEMO` ở Phân tích cổ phiếu (`WYCKOFF_ANALYSIS_DEMO_ONLY`, mặc định bật, admin không giới hạn). Mở mọi mã: đặt `WYCKOFF_ANALYSIS_DEMO_ONLY=0` trong `.env` trên VM rồi `docker compose -f docker-compose.azure.yml up -d`. Mở mã khác thì API trả 403 `demo_only` và trang hiện "Đang đàm phán nguồn dữ liệu, vui lòng thử lại sau!". Chi tiết giao diện ở [handoff-dashboard.md](handoff-dashboard.md#trang-tài-khoản).

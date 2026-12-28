@@ -61,6 +61,13 @@ def load_sync_demo():
     return mod
 
 
+def test_compose_azure_truyen_du_co_mo_trang():
+    """Thiếu dòng trong environment thì đặt cờ trong .env trên VM không có tác dụng, người dùng chỉ thấy hai mục Công cụ."""
+    compose = (Path(__file__).resolve().parents[1] / "docker-compose.azure.yml").read_text(encoding="utf-8")
+    for name in ("WYCKOFF_SOON_PAGES", "WYCKOFF_ANALYSIS_DEMO_ONLY"):
+        assert f"{name}: ${{{name}:-}}" in compose, name
+
+
 def test_sync_demo_dry_run_chi_in_lenh(monkeypatch, capsys):
     mod = load_sync_demo()
     monkeypatch.setattr(mod.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("không được gọi ssh")))
