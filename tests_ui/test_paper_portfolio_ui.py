@@ -40,10 +40,9 @@ def test_chua_giu_ma_nao(page: Page) -> None:
 def test_dat_sua_xoa_quy_tac_roi_sang_dat_lenh(holding: Page) -> None:
     page = holding
     page.goto(f"{PATH}/danh-muc")
-    row = page.get_by_role("region", name="Cổ phiếu đang giữ").get_by_role("listitem").get_by_role("button")
-    expect(row).to_contain_text("Chưa đặt")
-    detail = page.get_by_role("region", name="Chi tiết vị thế DEMO")
-    expect(detail).to_contain_text("200 / 200 cp")
+    detail = page.get_by_role("region", name="Chi tiết vị thế DEMO")      # mã tỷ trọng lớn nhất mở sẵn
+    expect(detail).to_contain_text("200 cp")
+    expect(detail).to_contain_text("Chưa đặt quy tắc bán.")
     expect(page.get_by_text("-0%", exact=True)).to_have_count(0)
     detail.get_by_role("button", name="Thêm quy tắc bán cho DEMO").click()
     dialog = page.get_by_role("dialog")
@@ -54,18 +53,37 @@ def test_dat_sua_xoa_quy_tac_roi_sang_dat_lenh(holding: Page) -> None:
         body: JSON.stringify(body)}).then(r => r.status)""", {"symbol": "DEMO", "kind": "loss_pct", "value": 90, "side": "loss"})
     assert status == 201
     page.reload()
-    expect(row).to_contain_text("Theo dõi")
-    page.get_by_role("button", name="Chưa đặt 0").click()
-    expect(page.get_by_text("Không có mã nào thuộc nhóm này.")).to_be_visible()
-    page.get_by_role("button", name="Tất cả vị thế").click()
-    detail.get_by_role("button", name="Sửa quy tắc Chốt lỗ -90%").click()
+    detail.get_by_role("button", name="Sửa quy tắc Chốt lỗ -90% của DEMO, theo dõi").click()
     dialog.get_by_role("button", name="Xóa quy tắc").click()
     dialog.get_by_role("button", name="Xóa", exact=True).click()
     expect(dialog).to_have_count(0)
-    expect(row).to_contain_text("Chưa đặt")
+    expect(detail).to_contain_text("Chưa đặt quy tắc bán.")
     detail.get_by_role("button", name="Bán", exact=True).click()
     page.wait_for_url(re.compile(rf"{PATH}(\?|$)"))
     expect(page.get_by_role("button", name="Đặt lệnh Bán")).to_be_visible()
+
+
+def test_dong_mo_chi_tiet_doi_so_phien_va_sap_xep(holding: Page) -> None:
+    page = holding
+    page.goto(f"{PATH}/danh-muc")
+    table = page.get_by_role("table", name="Cổ phiếu đang giữ")
+    row = table.get_by_role("button", name="Chi tiết DEMO")
+    detail = page.get_by_role("region", name="Chi tiết vị thế DEMO")
+    expect(row).to_have_attribute("aria-expanded", "true")
+    detail.get_by_role("button", name="90 phiên").click()
+    expect(detail.get_by_role("img", name=re.compile("^Giá đóng cửa và khối lượng 90 phiên của DEMO"))).to_be_visible()
+    row.click()
+    expect(detail).to_have_count(0)
+    page.get_by_role("region", name="Phân bổ tài sản").get_by_role("button", name=re.compile("^DEMO ")).click()
+    expect(detail).to_be_visible()
+    table.get_by_role("cell", name=re.compile(r"^200$")).click()      # bấm đâu trên dòng cũng đóng, mở được
+    expect(detail).to_have_count(0)
+    head = table.get_by_role("columnheader", name="Sắp xếp theo Tỷ trọng")
+    expect(head).to_have_attribute("aria-sort", "descending")
+    page.get_by_role("button", name="Chuyển sang tăng dần").click()
+    expect(head).to_have_attribute("aria-sort", "ascending")
+    page.get_by_role("combobox", name="Sắp xếp theo").select_option(label="Mã cổ phiếu")
+    expect(table.get_by_role("columnheader", name="Sắp xếp theo Mã cổ phiếu")).to_have_attribute("aria-sort", "ascending")
 
 
 def test_an_so_tien_va_thu_gon_nho_qua_tai_lai(holding: Page) -> None:
@@ -77,6 +95,7 @@ def test_an_so_tien_va_thu_gon_nho_qua_tai_lai(holding: Page) -> None:
     expect(amount).to_have_css("filter", "blur(8px)")
     page.get_by_role("button", name="Thu gọn").click()
     expect(amount).to_be_hidden()
+    expect(page.get_by_role("table", name="Cổ phiếu đang giữ")).to_be_visible()
     page.reload()
     expect(page.get_by_role("button", name="Tổng quan")).to_be_visible()
     page.get_by_role("button", name="Tổng quan").click()
@@ -92,7 +111,7 @@ def test_lua_chon_da_luu_ap_dung_truoc_khi_ve(holding: Page) -> None:
     page.evaluate("localStorage.setItem('paper-portfolio-masked', '1'); localStorage.setItem('paper-portfolio-collapsed', '1')")
     page.reload()
     expect(page.locator("#danh-muc-tong-quan")).to_be_hidden()
-    expect(page.get_by_role("region", name="Cổ phiếu đang giữ").get_by_text("200 cp")).to_have_css("filter", "blur(8px)")
+    expect(page.get_by_role("region", name="Chi tiết vị thế DEMO").get_by_text("200 cp")).to_have_css("filter", "blur(8px)")
 
 
 def test_phan_bo_mo_tien_kha_dung(holding: Page) -> None:
@@ -134,7 +153,7 @@ def test_tai_loi_giu_so_cu_va_thu_lai(holding: Page) -> None:
 def test_can_ty_trong_mo_phieu_dien_san_va_luu(holding: Page) -> None:
     page = holding
     page.goto(f"{PATH}/danh-muc")
-    page.get_by_role("tab", name="Cân tỷ trọng").click()
+    page.get_by_role("button", name="Cân tỷ trọng").click()
     card = page.get_by_role("region", name="Tỷ trọng mục tiêu")
     side = page.get_by_role("region", name="Kiểm tra phương án")
     review = side.get_by_role("button", name="Xem lại")
@@ -158,7 +177,7 @@ def test_can_ty_trong_mo_phieu_dien_san_va_luu(holding: Page) -> None:
     expect(page.get_by_role("button", name="Đặt lệnh Bán")).to_be_visible()
     expect(page.get_by_role("textbox", name="Khối lượng (cổ phiếu)")).to_have_value("200")
     page.goto(f"{PATH}/danh-muc")                                            # tỷ trọng đã lưu lúc mở phiếu, chưa có lệnh nào được đặt
-    page.get_by_role("tab", name="Cân tỷ trọng").click()
+    page.get_by_role("button", name="Cân tỷ trọng").click()
     expect(box).to_have_value("0")
     expect(card).to_contain_text("Bán 200")
 
@@ -167,7 +186,7 @@ def test_thu_kich_ban_keo_muc_va_tai_loi(holding: Page) -> None:
     page = holding
     page.route("**/api/paper/scenario*", lambda r: r.abort())
     page.goto(f"{PATH}/danh-muc")
-    page.get_by_role("tab", name="Thử kịch bản").click()
+    page.get_by_role("button", name="Thử kịch bản").click()
     alert = page.get_by_role("alert").filter(has_text="Không tính được kịch bản")
     expect(alert).to_be_visible()
     page.unroute("**/api/paper/scenario*")
@@ -175,3 +194,8 @@ def test_thu_kich_ban_keo_muc_va_tai_loi(holding: Page) -> None:
     card = page.get_by_role("region", name="Nếu VN-Index thay đổi")
     expect(card).to_be_visible()
     expect(page.get_by_role("region", name="Các mã biến động cùng nhau?")).to_contain_text("Cần giữ từ hai mã")
+    table = page.get_by_role("table", name="Cổ phiếu đang giữ")
+    expect(table).to_be_hidden()
+    page.get_by_role("button", name="Về bảng vị thế").click()
+    expect(table).to_be_visible()
+    expect(card).to_be_hidden()

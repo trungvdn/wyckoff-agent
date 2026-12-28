@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { PaperTab } from "@/lib/paperTabCache";
+import portfolioCss from "./portfolio/Portfolio.module.css";
 
 /** Khung giữ chỗ khi tab chưa có số liệu hoặc gói JS chưa về; cao gần bằng nội dung thật để chân trang không nhảy. */
 export function TabSkeleton() {
@@ -34,18 +35,24 @@ export function AssetsSkeleton() {
   );
 }
 
-/** Khung giữ chỗ của tab Danh mục: tổng tài sản | phân bổ, hàng tab, bảng vị thế | chi tiết, cùng lưới với nội dung thật. */
+/** Khung giữ chỗ của tab Danh mục: tổng tài sản, bốn số, thanh phân bổ, bảng vị thế với dòng đầu đang mở, cùng khung với nội dung thật. */
 export function PortfolioSkeleton() {
   return (
-    <main aria-busy="true" className="flex flex-col gap-3 sm:gap-4">
-      <div className="pf-overview grid gap-3 sm:gap-4 wide:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
-        <Card className="min-h-[174px] sm:min-h-[196px]"><Skeleton className="h-5 w-32" /><Skeleton className="h-10 w-64 max-w-full" /><Skeleton className="h-12 w-full" /></Card>
-        <Card className="min-h-[174px] sm:min-h-[196px]"><Skeleton className="h-6 w-40" /><Skeleton className="h-3.5 w-full" /><Skeleton className="h-20 w-full" /></Card>
-      </div>
-      <Skeleton className="h-11 w-80 max-w-full" />
-      <div className="grid items-start gap-3 sm:gap-4 wide:grid-cols-[minmax(0,1.95fr)_minmax(340px,1fr)]">
-        <Card className="min-h-[460px]"><Skeleton className="h-6 w-44" /><Skeleton className="h-8 w-80 max-w-full" />{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</Card>
-        <Card className="min-h-[520px]"><Skeleton className="h-12 w-full" /><Skeleton className="h-36 w-full" /><Skeleton className="h-28 w-full" /><Skeleton className="h-24 w-full" /></Card>
+    <main aria-busy="true" className={portfolioCss.frame}>
+      <div className={portfolioCss.field}>
+        <div className="pf-overview">
+          <div className={portfolioCss.headline}>
+            <div className="flex flex-col gap-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-14 w-72 max-w-full" /><Skeleton className="h-5 w-40" /></div>
+            <Skeleton className="h-[78px] w-2/5" />
+          </div>
+          <div className={portfolioCss.kpis}>{[0, 1, 2, 3].map((i) => <div key={i}><Skeleton className="h-[52px] w-32 max-w-full" /></div>)}</div>
+          <div className={portfolioCss.allocation}><Skeleton className="h-[9px] w-full" /><Skeleton className="mt-3 h-6 w-full" /></div>
+        </div>
+        <div className={portfolioCss.sheet}>
+          <div className={portfolioCss.topline}><Skeleton className="h-6 w-24" /><Skeleton className="h-[34px] w-40" /></div>
+          <Skeleton className="mb-4 h-14 w-full" /><Skeleton className="mb-4 h-[376px] w-full" />
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="mb-4 h-14 w-full" />)}
+        </div>
       </div>
     </main>
   );

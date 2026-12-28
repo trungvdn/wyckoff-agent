@@ -23,6 +23,16 @@ BETA_MIN = 60            # ít phiên chung hơn thì không báo độ nhạy
 NAV_SESSIONS = 30        # số phiên của đường tổng tài sản nhỏ ở đầu trang
 
 
+Volumes = dict[date, tuple[int | None, bool | None]]      # ngày -> (khối lượng khớp, đóng cửa không thấp hơn mở cửa)
+
+
+def session_volumes(bars: list[dict[str, Any]]) -> Volumes:
+    """Nến của view model (`t` ISO, `o`, `c`, `v`) -> khối lượng từng phiên và chiều của nến (tô màu cột khối lượng)."""
+    return {date.fromisoformat(str(b["t"])[:10]): (int(b["v"]) if b.get("v") is not None else None,
+                                                   b["c"] >= b["o"] if b.get("o") is not None else None)
+            for b in bars if b.get("c") is not None}
+
+
 def beta(series: Closes, index: Closes) -> float | None:
     """Độ nhạy của mã với VN-Index: hiệp phương sai % từng phiên chia phương sai chỉ số, `BETA_SESSIONS` phiên chung gần
     nhất. Chỉ mô tả quá khứ; chưa đủ `BETA_MIN` phiên thì None."""
@@ -78,10 +88,12 @@ def review(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def portfolio(*, summary: dict[str, Any], balance: Balance, fills: list[FillRow], states: dict[str, dict[str, Any]],
               closes: Callable[[str], Closes], index: Closes, cfg: PaperConfig,
               name_of: Callable[[str], str | None] = lambda _: None, until: date | None = None,
-              exchange_of: Callable[[str], str | None] = lambda _: None, navs: Iterable[Point] = ()) -> dict[str, Any]:
+              exchange_of: Callable[[str], str | None] = lambda _: None, navs: Iterable[Point] = (),
+              volumes: Callable[[str], Volumes] = lambda _: {}) -> dict[str, Any]:
     """Toàn bộ số liệu tab Danh mục từ `summary` (cùng giá với Đặt lệnh, Tài sản) và `states` (`rule_rows` theo mã). Mã
     giá trị lớn trước, cùng thứ tự với biểu đồ tròn của tab Tài sản. `until`: ngày đóng tài khoản giải, biểu đồ và số phiên giữ dừng ở đó.
-    `navs`: tổng tài sản cuối từng phiên (`assets.nav_points`), chỉ lấy `NAV_SESSIONS` phiên cuối."""
+    `navs`: tổng tài sản cuối từng phiên (`assets.nav_points`), chỉ lấy `NAV_SESSIONS` phiên cuối. `volumes`: khối lượng
+    từng phiên của mã (`session_volumes`) cho cột dưới biểu đồ; phiên không có nến ngày thì None."""
     alloc = allocation(summary, name_of)
     weight = {h["symbol"]: h["pct"] for h in alloc["holdings"]}
     order = {h["symbol"]: i for i, h in enumerate(alloc["holdings"])}
@@ -90,8 +102,9 @@ def portfolio(*, summary: dict[str, Any], balance: Balance, fills: list[FillRow]
         sym = p["symbol"]
         try:
             series = sorted(x for x in closes(sym) if until is None or x[0] <= until)
+            volume = volumes(sym) if series else {}
         except Exception:  # noqa: BLE001 - mã mất dữ liệu: thiếu biểu đồ và độ nhạy, các số khác vẫn đủ
-            series = []
+            series, volume = [], {}
         state = states.get(sym) or {"rules": [], "exit": {s: {"ready": False, "near": False} for s in ("profit", "loss")}}
         rules = state["rules"]
         if p["price"] is not None and p["day_session"] and series and until is None:
@@ -112,7 +125,8 @@ def portfolio(*, summary: dict[str, Any], balance: Balance, fills: list[FillRow]
                      "sessions": max(1, sum(1 for d, _ in series if d >= since)) if since and series else None,
                      "arrives_at": max(coming) if coming else None,
                      "beta": beta(series, index),
-                     "chart": [{"date": d.isoformat(), "close": c} for d, c in chart],
+                     "chart": [{"date": d.isoformat(), "close": c, "volume": v, "up": up}
+                               for d, c in chart for v, up in (volume.get(d, (None, None)),)],
                      "marks": trade_marks([f for f in fills if f.symbol == sym], first) if first else []})
     # Lãi lỗ trong phiên và tạm tính lấy thẳng từ `summary` để khớp với các tab khác
     keys = ("total", "capital", "pnl_vnd", "pnl_pct", "stock_value", "available_cash", "pending_cash", "locked", "debt",

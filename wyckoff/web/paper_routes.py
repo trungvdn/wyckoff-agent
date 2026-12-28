@@ -22,7 +22,7 @@ from wyckoff.paper.assets import Closes, analytics, nav_points
 from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, finish_row, merge_depth
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
-from wyckoff.paper.holdings import portfolio
+from wyckoff.paper.holdings import portfolio, session_volumes
 from wyckoff.paper import rebalance, scenario as sc
 from wyckoff.paper.impact import EMA_PERIODS, ema_values, order_impact
 from wyckoff.paper.lists import HELD_ID, MAX_LISTS, MAX_SYMBOLS, NAME_MAX, ListError, ListStore, PaperList
@@ -754,7 +754,8 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         navs = nav_points(opened=opened, today=min(until or date.max, now.astimezone(TZ).date()), summary=s,
                           ledger=mine.ledger(), fills=st.fills, closes=closes, index=idx) if held else []
         return {**portfolio(summary=s, balance=bal, fills=st.fills, states=states, closes=closes, index=idx,
-                            cfg=cfg, name_of=name_of, until=until, exchange_of=exchange_of, navs=navs),
+                            cfg=cfg, name_of=name_of, until=until, exchange_of=exchange_of, navs=navs,
+                            volumes=lambda x: session_volumes(bars(x))),
                 "as_of": now.isoformat(timespec="seconds"), "closed": st.account.closed_at is not None,
                 "max_rules": MAX_RULES, "near_pct": NEAR_RULE_PCT, "fee_pct": cfg.fee_pct, "sell_tax_pct": cfg.sell_tax_pct,
                 "live_prices": engine is not None and engine.in_session(now)}

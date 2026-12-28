@@ -3116,8 +3116,9 @@ export interface PaperHolding extends PaperPosition {
   arrives_at: string | null;
   /** Độ nhạy với VN-Index, 120 phiên gần nhất; null khi chưa đủ dữ liệu */
   beta: number | null;
-  /** Đóng cửa tối đa 90 phiên, nghìn đồng; phiên chưa có nến ngày thì điểm cuối là giá đang dùng */
-  chart: { date: string; close: number }[];
+  /** Đóng cửa tối đa 90 phiên, nghìn đồng; phiên chưa có nến ngày thì điểm cuối là giá đang dùng, `volume` và `up` null.
+   *  `up`: đóng cửa không thấp hơn mở cửa (màu cột khối lượng) */
+  chart: { date: string; close: number; volume: number | null; up: boolean | null }[];
   marks: PaperAssets["trades"];
 }
 
