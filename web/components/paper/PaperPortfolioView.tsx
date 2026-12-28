@@ -1,17 +1,16 @@
 "use client";
 
-// Tab Danh mục của Đầu tư giả lập (#85, docs/paper-trading.md#danh-mục): tổng tài sản và phân bổ, rồi ba phần: Vị thế (bảng mã đang giữ
-// theo trạng thái quy tắc bán, chi tiết mã đang chọn), Cân tỷ trọng, Thử kịch bản. Mọi con số do /api/paper/portfolio tính
-// (wyckoff/paper/holdings.py). Hai phần sau tải số riêng khi mở lần đầu và giữ sống để không mất tỷ trọng đang chỉnh. Nút Ẩn số tiền,
-// Thu gọn và giờ số liệu nằm ở hàng tiêu đề (portfolio/HeaderTools.tsx).
+// Tab Danh mục của Đầu tư giả lập (#85, docs/paper-trading.md#danh-mục): Tổng quan (tổng tài sản, bốn số, phân bổ), bảng Vị thế có chi tiết
+// mở ngay dưới dòng. Cân tỷ trọng, Thử kịch bản mở từ chân khung, thay chỗ bảng Vị thế; tải số riêng khi mở lần đầu và giữ sống để không
+// mất tỷ trọng đang chỉnh. Mọi con số do /api/paper/portfolio tính (wyckoff/paper/holdings.py). Tên tab, tài khoản, nút Ẩn số tiền và
+// Thu gọn ở hàng tiêu đề chung (PaperTabs, portfolio/HeaderTools.tsx).
 // Tab giữ sống (PaperTabShell): quay lại tab hoặc đổi tài khoản thì tải lại, giữ số cũ (làm mờ) tới khi số mới về; trong
 // phiên thì tự tải lại theo giá trực tiếp.
-import { ChartNoAxesCombined, Info, SlidersHorizontal, Table2, type LucideIcon } from "lucide-react";
+import { ChartNoAxesCombined, Info, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Card, cx } from "@/components/ui/Card";
-import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
+import { cx } from "@/components/ui/Card";
 import { getPaperPortfolio, withPaperAccount } from "@/lib/api";
-import { fmtDateTime, fmtInt, fmtMoney, fmtRate } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtHourMinute, fmtMoney, fmtRate } from "@/lib/format";
 import { PAPER_HREF } from "@/lib/market";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import type { PaperPortfolio, RuleItem } from "@/lib/types";
@@ -22,18 +21,15 @@ import { PaperRuleDialog } from "./PaperRuleDialog";
 import { onPaperTabClick, usePaperTabActivated, usePaperTabActive, useSendToOrder } from "./PaperTabShell";
 import { setShownAt, useMasked } from "./portfolio/chrome";
 import { BOX, LINK_BTN, Modal } from "./portfolio/parts";
-import { Positions } from "./portfolio/Positions";
+import css from "./portfolio/Portfolio.module.css";
+import { holdingName, Positions } from "./portfolio/Positions";
 import { RebalanceCard } from "./portfolio/RebalanceCard";
 import { ScenarioCard } from "./portfolio/ScenarioCard";
 import { Summary } from "./portfolio/Summary";
-import type { RuleFilter } from "./rules/ruleView";
 import { EmptyState } from "./ui/EmptyState";
 
 const LIVE_MS = 5000;
 type Part = "positions" | "rebalance" | "scenario";
-const PARTS: { key: Part; label: string; icon: LucideIcon }[] = [
-  { key: "positions", label: "Vị thế", icon: Table2 }, { key: "rebalance", label: "Cân tỷ trọng", icon: SlidersHorizontal }, { key: "scenario", label: "Thử kịch bản", icon: ChartNoAxesCombined },
-];
 
 /** `latest`: số mới do PaperTabShell tải sau khi đã hiện bản cache. */
 export function PaperPortfolioView({ initial, latest = null }: { initial: PaperPortfolio; latest?: PaperPortfolio | null }) {
@@ -43,8 +39,7 @@ export function PaperPortfolioView({ initial, latest = null }: { initial: PaperP
   const [view, setView] = useState({ d: initial, account });
   const [error, setError] = useState(false);
   const [tick, setTick] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [filter, setFilter] = useState<RuleFilter>("all");
+  const [opened, setOpened] = useState<string | null | undefined>(undefined);      // undefined: chưa bấm dòng nào, mở sẵn mã tỷ trọng lớn nhất
   const [help, setHelp] = useState(false);
   const masked = useMasked();
   const [rule, setRule] = useState<{ symbol: string; rule: RuleItem | null } | null>(null);
@@ -53,13 +48,19 @@ export function PaperPortfolioView({ initial, latest = null }: { initial: PaperP
   const [seen, setSeen] = useState<ReadonlySet<Part>>(new Set());
   const [visit, setVisit] = useState(0);      // quay lại tab: Cân tỷ trọng, Thử kịch bản tính lại (không theo nhịp giá 5 giây)
   usePaperTabActivated("portfolio", useCallback(() => { reload(); setVisit((n) => n + 1); }, [reload]));
-  const openPart = (p: Part) => { setPart(p); setSeen((s) => new Set(s).add(p)); };
+  const openPart = (p: Part) => {
+    setPart(p);
+    setSeen((s) => new Set(s).add(p));
+    requestAnimationFrame(() => {      // nút mở nằm dưới bảng: đưa đầu khung mới vào màn hình nếu đã cuộn qua
+      const el = document.getElementById("danh-muc-phan");
+      if (el && el.getBoundingClientRect().top < 112) el.scrollIntoView({ block: "start" });
+    });
+  };
   const [prevAccount, setPrevAccount] = useState(account);
   if (account !== prevAccount) {    // lỗi, mã đang chọn của tài khoản trước không áp cho tài khoản đang tải
     setPrevAccount(account);
     setError(false);
-    setSelected(null);
-    setFilter("all");
+    setOpened(undefined);
     setRule(null);
   }
   const [prevLatest, setPrevLatest] = useState(latest);
@@ -90,49 +91,48 @@ export function PaperPortfolioView({ initial, latest = null }: { initial: PaperP
   const asOf = d.positions.length === 0 ? null : d.day_session && d.day_session !== d.as_of.slice(0, 10) ? d.day_session : d.as_of;
   useEffect(() => { setShownAt(asOf); return () => setShownAt(null); }, [asOf]);
   const color = useMemo(() => new Map(d.by_symbol.map((s, i) => [s.key, partCls(s.key, i).bg])), [d.by_symbol]);
-  const current = d.positions.find((p) => p.symbol === selected)?.symbol ?? d.by_symbol.find((s) => d.positions.some((p) => p.symbol === s.key))?.key ?? null;
+  const names = useMemo(() => new Map(d.positions.map((p) => [p.symbol, holdingName(p)])), [d.positions]);
+  const open = opened === undefined ? d.by_symbol.find((s) => d.positions.some((p) => p.symbol === s.key))?.key ?? null : opened;
   const show = (symbol: string | null) => {
-    setFilter("all");
     setPart("positions");
-    if (!symbol) return;
-    setSelected(symbol);
-    if (window.matchMedia("(width >= 1081px)").matches) return;
+    if (symbol) setOpened(symbol);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    requestAnimationFrame(() => document.getElementById("vi-the-chi-tiet")?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" }));
+    requestAnimationFrame(() => document.getElementById(symbol ? `vi-the-${symbol}` : "paper-holdings-h")?.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }));
   };
   const shown = d.closed && part === "rebalance" ? "positions" : part;
-  const panel = (p: Part) => ({ id: `danh-muc-${p}`, role: "tabpanel", "aria-labelledby": `danh-muc-tab-${p}`, className: cx("flex min-w-0 flex-col gap-3 sm:gap-4", shown !== p && "hidden") });
+  const panel = (p: Part) => (shown === p ? undefined : "hidden");
   const held = rule && !dim ? d.positions.find((p) => p.symbol === rule.symbol) : null;
   return (
-    <main className="flex flex-col gap-3 sm:gap-4" aria-busy={(dim && !error) || undefined}>
-      {error && <LoadError onRetry={() => { setError(false); reload(); }}
+    <main className={css.frame} aria-busy={(dim && !error) || undefined}>
+      {error && <LoadError className="m-3 sm:mx-[26px]" onRetry={() => { setError(false); reload(); }}
         message={dim ? "Không tải được danh mục của tài khoản này. Bên dưới vẫn là số của tài khoản trước." : `Chưa cập nhật được danh mục. Đang hiện số lúc ${fmtDateTime(d.as_of)}.`} />}
-      <div inert={dim} className={cx("flex min-w-0 flex-col gap-3 transition-opacity sm:gap-4", dim && "opacity-60")}>
+      <div inert={dim} className={cx("transition-opacity", dim && "opacity-60")}>
         {d.positions.length === 0 ? <NoHoldings d={d} account={account} /> : (
           <>
-            <Summary d={d} selected={shown === "positions" ? current : null} onPick={show} onAll={() => show(null)} />
-            <UnderlineTabs label="Phần của Danh mục" className="max-wide:sticky! max-wide:top-0 max-wide:z-10 max-wide:bg-bg" tabsClassName="gap-4 max-sm:w-full max-sm:justify-between sm:gap-6" tabs={PARTS.filter((p) => !d.closed || p.key !== "rebalance").map(({ key, label, icon: Icon }) => ({
-              key, id: `danh-muc-tab-${key}`, controls: `danh-muc-${key}`, active: shown === key, onClick: () => openPart(key), ariaLabel: key === "positions" ? `${label}, ${fmtInt(d.positions.length)} mã` : label,
-              label: (
-                <span className={cx("flex items-center gap-2", shown === key && "text-pos")}>
-                  <Icon aria-hidden="true" className="size-4 max-sm:hidden" />{label}
-                  {key === "positions" && <span className="rounded-md bg-raised px-[7px] py-px text-xs tabular-nums max-sm:hidden">{fmtInt(d.positions.length)}</span>}
-                </span>
-              ) }))} />
-            <div {...panel("positions")}>
-              <Positions d={d} color={color} filter={filter} onFilter={setFilter} selected={current} onSelect={setSelected} onOrder={(symbol, side) => sendToOrder(symbol, side)} onRule={(symbol, r) => setRule({ symbol, rule: r })} />
+            <div className={css.field}>
+              <div id="danh-muc-tong-quan" className="pf-overview"><Summary d={d} onPick={show} /></div>
+              <div id="danh-muc-phan" className="scroll-mt-28">
+                <div className={panel("positions")}>
+                  <Positions d={d} color={color} open={open} onOpen={setOpened} onOrder={(symbol, side) => sendToOrder(symbol, side)} onRule={(symbol, r) => setRule({ symbol, rule: r })} />
+                  <p className={css.note}>Giá theo nghìn đồng · Giá trị và lãi/lỗ theo đồng</p>
+                </div>
+                {!d.closed && <div className={panel("rebalance")}>{seen.has("rebalance") && <RebalanceCard key={account ?? ""} account={account} visit={visit} color={color} names={names} onBack={() => openPart("positions")} onOrder={(s, side, price, qty) => sendToOrder(s, side, price, qty)} />}</div>}
+                <div className={panel("scenario")}>{seen.has("scenario") && <ScenarioCard key={account ?? ""} account={account} visit={visit} names={names} onBack={() => openPart("positions")} />}</div>
+              </div>
             </div>
-            {!d.closed && <div {...panel("rebalance")}>{seen.has("rebalance") && <RebalanceCard key={account ?? ""} account={account} visit={visit} color={color} onOrder={(s, side, price, qty) => sendToOrder(s, side, price, qty)} />}</div>}
-            <div {...panel("scenario")}>{seen.has("scenario") && <ScenarioCard key={account ?? ""} account={account} visit={visit} />}</div>
-            <div className="flex flex-wrap items-center justify-between gap-x-4 text-xs text-muted">
-              <span>Tài khoản giả lập · Giá theo nghìn đồng</span>
-              <button type="button" aria-haspopup="dialog" onClick={() => setHelp(true)} className={cx(LINK_BTN, "-mx-2")}>Cách tính và giả định<Info aria-hidden="true" className="size-3.5" /></button>
-            </div>
+            <footer className={css.foot}>
+              <div className="-ml-2 flex flex-wrap">
+                {!d.closed && <button type="button" aria-pressed={shown === "rebalance"} onClick={() => openPart("rebalance")} className={cx(LINK_BTN, "aria-pressed:text-fg")}><SlidersHorizontal aria-hidden="true" className="size-3.5" />Cân tỷ trọng</button>}
+                <button type="button" aria-pressed={shown === "scenario"} onClick={() => openPart("scenario")} className={cx(LINK_BTN, "aria-pressed:text-fg")}><ChartNoAxesCombined aria-hidden="true" className="size-3.5" />Thử kịch bản</button>
+                <button type="button" aria-haspopup="dialog" onClick={() => setHelp(true)} className={LINK_BTN}><Info aria-hidden="true" className="size-3.5" />Cách tính</button>
+              </div>
+              <span className="max-sm:pb-2">Đầu tư giả lập · {fmtHourMinute(d.as_of)} · {fmtDate(d.as_of)}</span>
+            </footer>
           </>
         )}
       </div>
       {rule && held && (
-        <PaperRuleDialog symbol={rule.symbol} rule={rule.rule} removable quantity={masked ? null : held.quantity} onClose={() => setRule(null)} onSaved={() => { setRule(null); setFilter("all"); setSelected(rule.symbol); reload(); }} />
+        <PaperRuleDialog symbol={rule.symbol} rule={rule.rule} removable quantity={masked ? null : held.quantity} onClose={() => setRule(null)} onSaved={() => { setRule(null); setOpened(rule.symbol); reload(); }} />
       )}
       {help && <Help d={d} onClose={() => setHelp(false)} />}
     </main>
@@ -154,7 +154,7 @@ function Help({ d, onClose }: { d: PaperPortfolio; onClose: () => void }) {
 function NoHoldings({ d, account }: { d: PaperPortfolio; account: string | null }) {
   const waiting = d.locked > 0;
   return (
-    <Card className="items-center">
+    <div className={css.field}>
       <EmptyState title={waiting ? "Lệnh mua của bạn đang chờ khớp" : "Bạn chưa giữ mã nào"}
         text={waiting ? `Đang phong tỏa ${fmtMoney(d.locked)}. Khi lệnh khớp, mã đó hiện ở đây.` : d.closed ? "Tài khoản giải đã đóng và không còn cổ phiếu nào."
           : "Khi lệnh mua khớp, trang này hiện từng mã, trạng thái quy tắc bán bạn đặt và tỷ trọng trong tài khoản."}
@@ -164,6 +164,6 @@ function NoHoldings({ d, account }: { d: PaperPortfolio; account: string | null 
             {waiting ? "Xem ở Đặt lệnh" : "Đặt lệnh mua"}
           </a>
         )} />
-    </Card>
+    </div>
   );
 }

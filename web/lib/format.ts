@@ -144,11 +144,6 @@ export function fmtNetVnd(vnd: Num): string {
   return fmtMoney(vnd, true);
 }
 
-/** Giá trị theo triệu, luôn một chữ số thập phân để thẳng cột: 36000000 -> "36,0 tr"; 1250400000 -> "1.250,4 tr". */
-export function fmtMillion1(vnd: Num): string {
-  return vnd == null ? "—" : `${P1.format(vnd / 1e6)}${NBSP}tr`;
-}
-
 /** Lãi lỗ rút gọn cùng một đơn vị cho cả dãy hẹp (biểu đồ bậc thang trên điện thoại): 620000 -> "+0,62 Tr"; -1610000 -> "-1,61 Tr"; 0 -> "0 Tr". */
 export function fmtSignedMillions(vnd: Num): string {
   if (vnd == null) return "—";

@@ -198,6 +198,25 @@
   --color-alloc-4: #D28E05;
   --color-alloc-5: #E24D8B;
   --color-alloc-6: #9887EF;
+  /* Bảng Vị thế và khung chi tiết ở tab Danh mục giả lập (Portfolio.module.css), chép từ mockup 28/12/2026 */
+  --color-hold: #171824;             /* nền bảng */
+  --color-hold-hover: #212233;       /* dòng đang rê, đang mở */
+  --color-hold-line: #303141;        /* viền bảng, vạch giữa hai dòng, vạch dọc của biểu đồ */
+  --color-hold-inset: #10111D;       /* nền khung chi tiết, phần biểu đồ */
+  --color-hold-inset-line: #333649;  /* viền khung chi tiết, vạch giữa hai quy tắc, vạch ngang của biểu đồ */
+  --color-hold-side: #1C1E2E;        /* nền cột Quy tắc bán */
+  --color-hold-ctl: #262736;         /* ô sắp xếp, nút đổi chiều, nền chữ thay biểu tượng mã */
+  --color-hold-ctl-line: #424354;
+  --color-hold-seg: #202233;         /* nền nhóm nút số phiên */
+  --color-hold-seg-on: #383B50;      /* nút số phiên đang chọn */
+  --color-hold-track: #353648;       /* nền thanh tỷ trọng */
+  --color-hold-fg: #FAFAFF;
+  --color-hold-muted: #B9BBD0;
+  --color-hold-accent: #E0F99A;      /* vàng chanh: đường giá, cột đang sắp, nút Chi tiết, Thêm */
+  --color-hold-accent-soft: #303534;
+  --color-hold-on-accent: #15171A;   /* chữ trên nền accent */
+  --color-hold-cost: #AC925D;        /* đường giá vốn */
+  --color-hold-cost-soft: #2B281E;   /* nền nhãn Vốn */
   --color-board-match: rgb(15 23 42 / 0.5); /* Bảng giá: nền nhóm cột Khớp lệnh */
   /* Báo cáo tài chính (trang Phân tích cơ bản): tài sản tông xanh dương, nợ tông cam, vốn chủ xanh lá; doanh thu, lợi
      nhuận, dòng tiền trung tính (cột âm vẫn dùng --color-neg) */
@@ -1137,6 +1156,24 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-alloc-4: #F2A600;
     --color-alloc-5: #EE7FAC;
     --color-alloc-6: #6A4CE2;
+    --color-hold: #FFFFFF;
+    --color-hold-hover: #F3F4F9;
+    --color-hold-line: #DFE1EC;
+    --color-hold-inset: #F9F9FC;
+    --color-hold-inset-line: #D6D9E6;
+    --color-hold-side: #F1F2F8;
+    --color-hold-ctl: #F3F4F9;
+    --color-hold-ctl-line: #B9BDD0;
+    --color-hold-seg: #E8EAF3;
+    --color-hold-seg-on: #FFFFFF;
+    --color-hold-track: #E1E3EE;
+    --color-hold-fg: #141524;
+    --color-hold-muted: #585C74;
+    --color-hold-accent: #4A6500;
+    --color-hold-accent-soft: #EDF4D6;
+    --color-hold-on-accent: #FFFFFF;
+    --color-hold-cost: #9A7B3C;
+    --color-hold-cost-soft: #F5EEDA;
     --color-board-match: rgb(226 232 240 / 0.6);
     --color-fin-asset-2: #5DA9E0;
     --color-fin-asset-4: #0F4C81;

@@ -11,12 +11,12 @@ import { fmtBoardPrice, fmtInt, fmtMoney, fmtShare1 } from "@/lib/format";
 import type { PaperRebalance, PaperRebalanceRow, PaperSide } from "@/lib/types";
 import { LoadError } from "../LoadError";
 import { PRIVATE } from "./chrome";
-import { BOX, BTN, BTN_MAIN, Dot, Heading, Line, LINK_BTN, Modal, PAD, Panel, SPLIT } from "./parts";
+import { BOX, BTN, Modal, SheetHead, SymbolCell } from "./parts";
+import css from "./Portfolio.module.css";
 import { WeightInput } from "./WeightInput";
 
 type Targets = Record<string, number>;
 const WAIT_MS = 200;
-const COLS = "grid-cols-[52px_48px_minmax(0,1fr)_84px] gap-x-2 sm:grid-cols-[78px_60px_minmax(0,1fr)_88px_126px] sm:gap-x-3.5";
 /** Bỏ các mã không còn trong phương án (đã bán hết); không có gì để bỏ thì giữ nguyên đối tượng để không tính lại. */
 const keep = (t: Targets, rows: PaperRebalanceRow[]) => {
   const held = new Set(rows.map((r) => r.symbol));
@@ -24,11 +24,13 @@ const keep = (t: Targets, rows: PaperRebalanceRow[]) => {
 };
 const same = (a: Targets, b: Targets) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
 
-export function RebalanceCard({ account, visit, color, onOrder }: {
+export function RebalanceCard({ account, visit, color, names, onBack, onOrder }: {
   account: string | null;
   /** Tăng mỗi lần quay lại tab hoặc danh mục đổi: tính lại theo giá, lệnh mới */
   visit: number;
   color: Map<string, string>;
+  names: Map<string, string>;
+  onBack: () => void;
   onOrder: (symbol: string, side: PaperSide, price: number, quantity: number) => void;
 }) {
   const [plan, setPlan] = useState<PaperRebalance | null>(null);
@@ -59,15 +61,18 @@ export function RebalanceCard({ account, visit, color, onOrder }: {
       .finally(() => setSaving(false));
   };
   const failed = error && (
-    <LoadError message={error === "save" ? "Chưa lưu được tỷ trọng." : plan ? "Chưa tính lại được lệnh. Số bên dưới là của lần tính trước." : "Không tải được tỷ trọng."}
+    <LoadError className="mb-3" message={error === "save" ? "Chưa lưu được tỷ trọng." : plan ? "Chưa tính lại được lệnh. Số bên dưới là của lần tính trước." : "Không tải được tỷ trọng."}
       onRetry={() => { if (error === "save") save(); else { setError(null); setRetry((n) => n + 1); } }} />
   );
   if (!plan || !targets) {
-    return failed || (
-      <div aria-busy="true" className={SPLIT}>
-        <Panel className={cx(PAD, "flex min-h-[420px] flex-col gap-4")}><Skeleton className="h-6 w-48" /><Skeleton className="h-5 w-72 max-w-full" />{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</Panel>
-        <Panel className={cx(PAD, "flex min-h-[420px] flex-col gap-4")}><Skeleton className="h-6 w-44" /><Skeleton className="h-20 w-full" /><Skeleton className="h-40 w-full" /><Skeleton className="h-10 w-full" /></Panel>
-      </div>
+    return (
+      <section aria-labelledby="paper-rebalance-h" aria-busy={!failed} className={cx(css.sheet, css.split)}>
+        <div className={css.main}>
+          <SheetHead id="paper-rebalance-h" title="Tỷ trọng mục tiêu" onBack={onBack} />
+          {failed || <div className="flex min-h-[420px] flex-col gap-5 pt-3">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-[52px] w-full" />)}</div>}
+        </div>
+        <div className={css.rules}>{!failed && <div className="flex flex-col gap-4"><Skeleton className="h-5 w-40" /><Skeleton className="h-14 w-full" /><Skeleton className="h-52 w-full" /><Skeleton className="h-10 w-full" /></div>}</div>
+      </section>
     );
   }
   const stale = !planned || !same(targets, planned);
@@ -94,63 +99,60 @@ export function RebalanceCard({ account, visit, color, onOrder }: {
         : orders.length ? `${fmtInt(orders.length)} thay đổi dự kiến. Chưa gửi lệnh.` : "Chưa có thay đổi đủ một lô 100 cp.";
   return (
     <>
-      {failed}
-      <div className={SPLIT}>
-        <Panel aria-labelledby="paper-rebalance-h" className={PAD}>
-          <div className="flex items-center justify-between gap-3">
-            <Heading id="paper-rebalance-h">Tỷ trọng mục tiêu</Heading>
-            <button type="button" className={BTN} disabled={Object.keys(targets).length === 0} onClick={() => setTargets({})}><RotateCcw aria-hidden="true" className="size-3.5" />Đặt lại</button>
-          </div>
-          <p className="m-0 mt-1 text-[13px] text-muted">Kéo thanh hoặc nhập tỷ lệ trên tổng tài sản.</p>
-          <div aria-hidden="true" className={cx("grid border-b border-line py-3 text-xs text-muted sm:text-[13px]", COLS)}>
-            <span>Mã</span><span>Đang có</span><span>Điều chỉnh</span><span>Mục tiêu</span><span className="text-right max-sm:hidden">Thay đổi dự tính</span>
-          </div>
-          <ul className="m-0 list-none p-0">
+      <div className={cx(css.sheet, css.split)}>
+        <section aria-labelledby="paper-rebalance-h" className={css.main}>
+          <SheetHead id="paper-rebalance-h" title="Tỷ trọng mục tiêu" count={plan.rows.length} onBack={onBack}>
+            <button type="button" className={css.ctl} disabled={Object.keys(targets).length === 0} onClick={() => setTargets({})}><RotateCcw aria-hidden="true" className="size-3.5" />Đặt lại</button>
+          </SheetHead>
+          {failed}
+          <div aria-hidden="true" className={cx(css.target, css.targetHead)}><span>Mã</span><span>Đang có</span><span>Điều chỉnh</span><span>Mục tiêu</span><span>Thay đổi</span></div>
+          <ul className={css.targets}>
             {plan.rows.map((r) => {
               const value = targets[r.symbol] ?? r.current_pct ?? 0;
               return (
-                <li key={r.symbol} className={cx("grid items-center border-b border-line py-2.5 sm:min-h-[68px]", COLS)}>
-                  <span className="flex items-center gap-1.5 text-sm font-semibold text-fg sm:gap-2"><Dot className={color.get(r.symbol) ?? "bg-faint"} />{r.symbol}</span>
-                  <span className="text-[13px] text-muted tabular-nums"><span className="sr-only">Đang có </span>{fmtShare1(r.current_pct)}</span>
+                <li key={r.symbol} className={css.target}>
+                  <SymbolCell symbol={r.symbol} name={names.get(r.symbol)} />
+                  <span><span className="sr-only">Đang có </span>{fmtShare1(r.current_pct)}<span aria-hidden="true" className={css.track}><i className={color.get(r.symbol) ?? "bg-faint"} style={{ width: `${Math.min(100, r.current_pct ?? 0)}%` }} /></span></span>
                   <input type="range" min={0} max={100} step={0.1} value={Math.min(100, value)} aria-label={`Tỷ trọng mục tiêu của ${r.symbol}`} aria-valuetext={fmtShare1(value)}
                     onChange={(e) => set(r.symbol, Number(e.target.value))} style={{ "--fill": `${Math.min(100, value)}%` } as CSSProperties} className="weight-range" />
                   <WeightInput value={value} onCommit={(v) => set(r.symbol, v)} label={`Tỷ trọng mục tiêu của ${r.symbol}, phần trăm`} className="w-full" />
-                  <Change r={r} className={cx(dim, "max-sm:col-span-2 max-sm:col-start-3")} />
+                  <Change r={r} className={dim} />
                 </li>
               );
             })}
           </ul>
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <label htmlFor="paper-cap" className="text-[13px] text-muted">Tối đa mỗi mã</label>
-            <WeightInput id="paper-cap" value={cap} onCommit={setCap} className="w-[88px]" />
-            <button type="button" className={BTN} disabled={cap == null} onClick={applyCap}>Áp dụng</button>
+          <div className={css.under}>
+            <label htmlFor="paper-cap">Tối đa mỗi mã</label>
+            <WeightInput id="paper-cap" value={cap} onCommit={setCap} className="w-[86px]" />
+            <button type="button" className={css.ctl} disabled={cap == null} onClick={applyCap}>Áp dụng</button>
+            <span className="ml-auto">Kéo thanh hoặc nhập tỷ lệ trên tổng tài sản.</span>
           </div>
-        </Panel>
-        <Panel aria-labelledby="paper-plan-h" className={PAD}>
-          <Heading id="paper-plan-h">Kiểm tra phương án</Heading>
+        </section>
+        <section aria-labelledby="paper-plan-h" className={css.rules}>
+          <div className={css.rulesHead}>
+            <h2 id="paper-plan-h">Kiểm tra phương án</h2>
+            <button type="button" className={css.add} disabled={!dirty || Object.keys(plan.saved).length === 0} onClick={() => setTargets(plan.saved)}>Dùng tỷ trọng đã lưu</button>
+          </div>
           <div className={dim}>
-            <div className={cx(BOX, "my-3.5")}>
-              <p className="m-0 text-[13px] text-muted">Tiền còn lại sau khớp dự kiến</p>
-              <p className={cx("m-0 text-[25px] leading-snug font-bold tracking-tight whitespace-nowrap tabular-nums", plan.cash_after < 0 ? "text-neg" : "text-pos", PRIVATE)}>{fmtMoney(plan.cash_after)}</p>
-            </div>
-            <dl className="m-0">
-              <Line label="Tổng tỷ trọng mục tiêu" value={fmtShare1(plan.target_sum)} tone={plan.over ? "text-neg" : undefined} />
-              <Line label="Tiền hiện có" value={fmtMoney(plan.cash_now)} className={PRIVATE} />
-              {plan.waiting_sell_vnd > 0 && <Line label="Từ lệnh bán đang chờ khớp" value={fmtMoney(plan.waiting_sell_vnd)} className={PRIVATE} />}
-              <Line label="Giá trị bán" value={fmtMoney(plan.sell_vnd)} className={PRIVATE} />
-              <Line label="Giá trị mua" value={fmtMoney(plan.buy_vnd)} className={PRIVATE} />
-              <Line label="Phí và thuế" value={fmtMoney(plan.cost_vnd)} className={PRIVATE} />
-              {plan.repay_vnd > 0 && <Line label="Trả nợ Margin từ tiền bán" value={fmtMoney(plan.repay_vnd)} className={PRIVATE} />}
+            <p className={cx(css.dim, "m-0 mt-3")}>Tiền còn lại sau khớp dự kiến</p>
+            <p className={cx(css.big, plan.cash_after < 0 && "text-neg", PRIVATE)}>{fmtMoney(plan.cash_after)}</p>
+            <dl className={css.sum}>
+              <Sum label="Tổng tỷ trọng mục tiêu" value={fmtShare1(plan.target_sum)} className={plan.over ? "text-neg" : undefined} />
+              <Sum label="Tiền hiện có" value={fmtMoney(plan.cash_now)} className={PRIVATE} />
+              {plan.waiting_sell_vnd > 0 && <Sum label="Từ lệnh bán đang chờ khớp" value={fmtMoney(plan.waiting_sell_vnd)} className={PRIVATE} />}
+              <Sum label="Giá trị bán" value={fmtMoney(plan.sell_vnd)} className={PRIVATE} />
+              <Sum label="Giá trị mua" value={fmtMoney(plan.buy_vnd)} className={PRIVATE} />
+              <Sum label="Phí và thuế" value={fmtMoney(plan.cost_vnd)} className={PRIVATE} />
+              {plan.repay_vnd > 0 && <Sum label="Trả nợ Margin từ tiền bán" value={fmtMoney(plan.repay_vnd)} className={PRIVATE} />}
             </dl>
           </div>
-          <p role="status" className={cx(BOX, "m-0 my-3 tabular-nums", bad ? "text-neg" : "text-muted")}>{message}</p>
-          <p className="m-0 text-xs text-muted">Làm tròn xuống lô 100 cp. {plan.rows.some((r) => r.limited) && "Đã giới hạn số bán theo lượng khả dụng. "}Tỷ trọng sau khớp có thể khác mục tiêu.</p>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <button type="button" className={cx(BTN, "max-wide:h-11")} disabled={!dirty || saving} onClick={save}>{saving ? "Đang lưu…" : dirty ? "Lưu tỷ trọng" : "Đã lưu"}</button>
-            <button type="button" className={cx(BTN_MAIN, "max-wide:h-11")} disabled={!ready} aria-haspopup="dialog" onClick={() => setReview(true)}>Xem lại</button>
+          <p role="status" className={cx(css.verdict, bad && "text-neg")}>{message}</p>
+          <p className={css.footnote}>Làm tròn xuống lô 100 cp. {plan.rows.some((r) => r.limited) && "Đã giới hạn số bán theo lượng khả dụng. "}Tỷ trọng sau khớp có thể khác mục tiêu.</p>
+          <div className={css.actions}>
+            <button type="button" className={css.quiet} disabled={!dirty || saving} onClick={save}>{saving ? "Đang lưu…" : dirty ? "Lưu tỷ trọng" : "Đã lưu"}</button>
+            <button type="button" className={css.lead} disabled={!ready} aria-haspopup="dialog" onClick={() => setReview(true)}>Xem lại</button>
           </div>
-          <button type="button" className={cx(LINK_BTN, "mt-1.5 -ml-2")} disabled={!dirty || Object.keys(plan.saved).length === 0} onClick={() => setTargets(plan.saved)}>Dùng tỷ trọng đã lưu</button>
-        </Panel>
+        </section>
       </div>
       {review && (
         <Modal title="Phương án dự kiến" onClose={() => setReview(false)}>
@@ -176,13 +178,15 @@ const IDLE: Record<Exclude<PaperRebalanceRow["status"], "order">, string> = {
   none: "Giữ nguyên", small: "Chưa đủ một lô", not_arrived: "Chưa có cổ phiếu bán được", no_price: "Chưa có giá",
 };
 
+const Sum = ({ label, value, className }: { label: string; value: string; className?: string }) => <div><dt>{label}</dt><dd className={className}>{value}</dd></div>;
+
 function Change({ r, className }: { r: PaperRebalanceRow; className?: string }) {
   const note = r.limited ? "Giới hạn khả dụng" : r.waiting ? `Đang chờ ${r.waiting > 0 ? "mua" : "bán"} ${fmtInt(Math.abs(r.waiting))}` : null;
   return (
-    <span className={cx("min-w-0 text-right text-[13px] tabular-nums", className)}>
-      {r.side ? <b className={cx("text-sm font-semibold", r.side === "buy" ? "text-pos" : "text-neg", PRIVATE)}>{r.side === "buy" ? "Mua" : "Bán"} {fmtInt(r.quantity)}</b>
-        : <span className="text-muted">{r.status === "order" ? "" : IDLE[r.status]}</span>}
-      {note && <span className={cx("block text-xs text-muted", !r.limited && PRIVATE)}>{note}</span>}
+    <span className={cx(css.change, className)}>
+      {r.side ? <span className={cx("inline-block", r.side === "buy" ? "text-pos" : "text-neg", PRIVATE)}>{r.side === "buy" ? "Mua" : "Bán"} {fmtInt(r.quantity)}</span>
+        : <span className={css.idle}>{r.status === "order" ? "" : IDLE[r.status]}</span>}
+      {note && <small className={r.limited ? undefined : PRIVATE}>{note}</small>}
     </span>
   );
 }

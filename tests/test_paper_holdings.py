@@ -8,7 +8,7 @@ from tests.test_paper_api import client, demo_ref
 from tests.test_paper_rules import hold
 from wyckoff.db import Database
 from wyckoff.paper.calendar import TZ, load_holidays
-from wyckoff.paper.holdings import beta, level_of, portfolio, review
+from wyckoff.paper.holdings import beta, level_of, portfolio, review, session_volumes
 from wyckoff.paper.matching import MinuteBar
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import PaperStore
@@ -102,8 +102,10 @@ def test_bieu_do_them_gia_dang_dung_cua_phien_chua_co_nen(db):
     s = summary(st.balance, st.account.capital, lambda _: 27.0,
                 marks=lambda sym, close: LiveMark(28.5, 27.0, None, today.isoformat(), "live"))
     p = portfolio(summary=s, balance=st.balance, fills=st.fills, states={}, closes=lambda _: [(DAY, 27.0)], index=[], cfg=CFG,
-                  exchange_of=lambda _: "HOSE")["positions"][0]
-    assert p["chart"] == [{"date": DAY.isoformat(), "close": 27.0}, {"date": today.isoformat(), "close": 28.5}]
+                  exchange_of=lambda _: "HOSE",
+                  volumes=lambda _: session_volumes([{"t": DAY.isoformat(), "o": 27.5, "c": 27.0, "v": 50_000}]))["positions"][0]
+    assert p["chart"] == [{"date": DAY.isoformat(), "close": 27.0, "volume": 50_000, "up": False},
+                          {"date": today.isoformat(), "close": 28.5, "volume": None, "up": None}]
     assert p["exchange"] == "HOSE" and p["sessions"] == 2
 
 

@@ -883,28 +883,36 @@ Tab `/dau-tu-gia-lap/danh-muc` (22/12/2026): quản lý các mã đang giữ. Th
 nên các tab cùng số; giao diện `web/components/paper/PaperPortfolioView.tsx` và `web/components/paper/portfolio/`. Dữ liệu
 riêng, không gửi LLM. Trong phiên có giá trực tiếp thì tự tải lại 5 giây một lần khi tab đang mở.
 
-Giao diện làm lại ngày 27/12/2026 theo mockup người dùng chọn:
+Giao diện làm lại ngày 28/12/2026 theo mockup màu tối người dùng chọn; hàng tiêu đề giữ như bản 27/12/2026. Nội dung tab là một
+khung: Tổng quan, rồi một trong ba phần Vị thế, Cân tỷ trọng, Thử kịch bản. Kiểu dáng ở `portfolio/Portfolio.module.css`, đổi bố cục
+theo bề rộng của khung (container query), không theo màn hình.
 
-- **Hàng tiêu đề:** giờ của số liệu (ngày nghỉ, trước phiên thì ghi phiên của giá), nút Ẩn số tiền (làm mờ tiền và khối lượng của
-  tab này) và Thu gọn hai khung đầu; hai lựa chọn nhớ trong trình duyệt và áp trước khi vẽ
+- **Màu:** phần tổng quan dùng token chung của dự án (`pos`, `surface`, `nav`); bảng Vị thế, khung chi tiết, Cân tỷ trọng và Thử kịch bản dùng
+  nhóm token riêng `--color-hold-*` (nền chàm, nhấn vàng chanh), có đủ bộ tối và sáng.
+- **Hàng tiêu đề:** cùng hàng với các tab khác (`PaperTabs`), thêm giờ của số liệu (ngày nghỉ, trước phiên thì ghi phiên của giá), nút Ẩn
+  số tiền (làm mờ tiền và khối lượng của tab này) và Thu gọn phần tổng quan; hai lựa chọn nhớ trong trình duyệt và áp trước khi vẽ
   (`web/lib/portfolioView.ts`, `portfolio/chrome.ts`, `HeaderTools.tsx`).
-- **Tổng tài sản ròng:** % so với vốn ban đầu, đường tài sản tối đa 30 phiên gần nhất (`nav[]`, cùng cách tính với tab Tài sản:
-  `assets.nav_points`), lãi lỗ hôm nay (giá của phiên trước thì ghi ngày phiên), lãi lỗ tạm tính, tiền khả dụng.
-- **Phân bổ tài sản** (`by_symbol`, `stock_pct`): cùng số và cùng màu với biểu đồ tròn của tab Tài sản (`assets/colors.ts`). Bấm
-  một mã để xem vị thế; bấm Tiền để xem tiền khả dụng, tiền chờ về, tiền phong tỏa, dư nợ Margin.
-- **Bảng vị thế:** lọc theo trạng thái quy tắc bán, sắp theo giá trị hoặc lãi lỗ; đang lọc thì dòng
-  tổng cộng số đồng nguyên của các mã trong nhóm ở trình duyệt. Mỗi mã thuộc một nhóm, ưu tiên Đã đạt, Gần đạt,
-  Theo dõi, Chưa đặt; dùng chung cách xếp với tab Quy tắc bán (`rules/ruleView.ts`). Chỉ theo quy tắc người dùng tự đặt; hệ
-  thống không tự bán, không khuyên bán.
-- **Chi tiết mã đang chọn:** đóng cửa 10, 30 hoặc 90 phiên với đường giá vốn, rê chuột hoặc phím mũi tên để đọc từng phiên và lệnh đã
-  khớp; giá trị, lãi lỗ tạm tính, khả dụng trên tổng, chờ về T+2 (thêm lệnh bán chờ khớp, dư nợ Margin khi có); quy tắc bán,
-  bấm để sửa hoặc xóa; Mua thêm, Bán đưa sang Đặt lệnh với mã và chiều đã chọn. Phiên chưa có nến ngày trong `cache/` thì
-  điểm cuối là giá đang dùng để tính giá trị.
+- **Tổng quan** (`Summary.tsx`): tổng tài sản ròng, % so với vốn ban đầu, đường tài sản tối đa 30 phiên gần nhất (`nav[]`, cùng cách
+  tính với tab Tài sản: `assets.nav_points`), lãi lỗ hôm nay (giá của phiên trước thì ghi ngày phiên), lãi lỗ tạm tính, tiền khả
+  dụng, dư nợ Margin. Thanh phân bổ (`by_symbol`) cùng số và cùng màu với biểu đồ tròn của tab Tài sản (`assets/colors.ts`): bấm
+  một mã để mở vị thế, bấm Tiền để xem tiền khả dụng, tiền chờ về, tiền phong tỏa, dư nợ Margin.
+- **Bảng Vị thế** (`Positions.tsx`): sắp theo cột bất kỳ, mặc định tỷ trọng giảm dần, mã lớn nhất mở sẵn. Bấm một dòng để mở hoặc đóng
+  chi tiết ngay dưới dòng đó, mỗi lúc một mã. Khung hẹp thì bớt cột (khối lượng, rồi giá và giá trị); số đầy đủ vẫn ở khung chi tiết.
+- **Khung chi tiết:** đóng cửa và khối lượng 10, 30 hoặc 90 phiên với đường giá vốn (`PriceChart.tsx`), rê chuột hoặc phím mũi tên để
+  đọc từng phiên và lệnh đã khớp; giá vốn, khối lượng, giá trị; phần bán được, chờ về T+2 khi chưa khả dụng hết. Mỗi điểm của `chart[]` có `close`,
+  `volume`, `up` (đóng cửa không thấp hơn mở cửa, chỉ để tô cột khối lượng). Phiên chưa có nến ngày trong `cache/` thì điểm cuối là
+  giá đang dùng để tính giá trị, `volume` và `up` là `null`.
+- **Quy tắc bán** trong khung chi tiết: trạng thái Đã đạt, Gần đạt, Theo dõi dùng chung cách xếp với tab Quy tắc bán
+  (`rules/ruleView.ts`), bấm để sửa hoặc xóa. Chỉ theo quy tắc người dùng tự đặt; hệ thống không tự bán, không khuyên bán. Mua, Bán
+  đưa sang Đặt lệnh với mã và chiều đã chọn.
+- **Hình cạnh mã** (`SymbolMark.tsx`): mã có tên trong `MARKS` dùng `web/public/images/co-phieu/<MÃ>.svg`, mã khác hiện chữ của mã. Năm
+  hình hiện có là hình vẽ phỏng theo mockup, không phải logo chính thức; thêm mã thì thêm file và tên vào `MARKS`.
 - `review` (quy tắc đang đạt, gần đạt, mã chưa đặt chốt lỗ) vẫn có trong API, trang Hôm nay dùng cho Việc cần xem.
 - Tài khoản giải đã đóng: chỉ xem, ẩn các nút.
 
-Dưới hai khung đầu có ba phần: Vị thế (bảng và chi tiết ở trên), [Cân tỷ trọng](#cân-tỷ-trọng), [Thử kịch bản](#thử-kịch-bản). Nút
-Cách tính và giả định ở chân tab ghi ngưỡng gần đạt, phí, thuế đang dùng.
+Chân khung có [Cân tỷ trọng](#cân-tỷ-trọng), [Thử kịch bản](#thử-kịch-bản) và Cách tính (ngưỡng gần đạt, phí, thuế đang dùng). Hai phần
+đầu mở thay chỗ bảng, cùng khung với bảng Vị thế (`.sheet.split`): dòng mã, thanh tỷ trọng giống bảng, cột phải giống cột Quy tắc bán;
+nút mũi tên cạnh tên khung (`SheetHead` ở `parts.tsx`) đưa về bảng.
 
 ### Cân tỷ trọng
 

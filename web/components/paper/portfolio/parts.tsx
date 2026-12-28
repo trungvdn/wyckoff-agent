@@ -1,45 +1,34 @@
 "use client";
 
-// Mảnh ghép chung của tab Danh mục: khung, hộp thoại, nhãn trạng thái, nút chọn nhỏ.
-import { X } from "lucide-react";
-import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from "react";
+// Mảnh ghép chung của tab Danh mục: nút, tiêu đề khung, ô mã, hộp thoại.
+import { ArrowLeft, X } from "lucide-react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
+import { fmtInt } from "@/lib/format";
+import css from "./Portfolio.module.css";
+import { SymbolMark } from "./SymbolMark";
 
-export function Panel({ className, ...rest }: ComponentProps<"section">) {
-  return <section {...rest} className={cx("min-w-0 rounded-[14px] border border-line bg-surface", className)} />;
-}
-
-export const PAD = "p-4 sm:p-5";
 export const BOX = "rounded-[10px] bg-sunken p-3.5";
-/** Hai cột của cả ba phần: nội dung chính và khung bên phải. */
-export const SPLIT = "grid items-start gap-3 sm:gap-4 wide:grid-cols-[minmax(0,1.95fr)_minmax(340px,1fr)]";
 export const BTN = "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm font-semibold whitespace-nowrap text-fg transition-colors hover:enabled:border-muted hover:enabled:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos disabled:cursor-default disabled:opacity-45";
-export const BTN_MAIN = "inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-pos px-3 text-sm font-semibold whitespace-nowrap text-on-pos transition-colors hover:enabled:bg-pos-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos disabled:cursor-default disabled:opacity-45";
 export const LINK_BTN = "inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] text-muted transition-colors hover:enabled:text-fg focus-visible:outline-2 focus-visible:outline-pos disabled:cursor-default disabled:opacity-45";
 
-export function Heading({ id, children }: { id: string; children: ReactNode }) {
-  return <h2 id={id} className="m-0 text-base font-semibold text-fg sm:text-[17px]">{children}</h2>;
-}
-
-export const Dot = ({ className }: { className?: string }) => <span aria-hidden="true" className={cx("inline-block size-[7px] flex-none rounded-full", className ?? "bg-current")} />;
-
-/** Nhãn trạng thái: màu chữ quyết định cả nền nhạt. */
-export function Pill({ tone, children, title }: { tone: string; children: ReactNode; title?: string }) {
-  return <span title={title} className={cx("inline-flex items-center rounded-md bg-current/10 px-1.5 py-1 text-[11px] leading-none font-semibold whitespace-nowrap sm:px-2 sm:text-xs", tone)}>{children}</span>;
-}
-
-/** Nhóm nút chọn một (số phiên, mức VN-Index). */
-export function Choices<T extends number>({ label, options, value, text, onPick }: { label: string; options: readonly T[]; value: number; text: (v: T) => string; onPick: (v: T) => void }) {
+/** Hàng đầu khung Cân tỷ trọng, Thử kịch bản, cùng chỗ với tiêu đề bảng Vị thế: nút về bảng, tên khung, nút riêng của khung. */
+export function SheetHead({ id, title, count, onBack, children }: { id: string; title: string; count?: number; onBack: () => void; children?: ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1">
-      {options.map((v) => (
-        <button key={v} type="button" aria-pressed={v === value} onClick={() => onPick(v)}
-          className={cx("h-8 cursor-pointer rounded-lg border px-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-pos max-wide:h-10 sm:px-2.5 wide:h-7",
-            v === value ? "border-transparent bg-pos-soft text-pos" : "border-line text-muted hover:border-muted hover:text-fg")}>{text(v)}</button>
-      ))}
+    <div className={css.topline}>
+      <div className={css.heading}>
+        <button type="button" aria-label="Về bảng vị thế" title="Về bảng vị thế" onClick={onBack} className={css.back}><ArrowLeft aria-hidden="true" className="size-4" /></button>
+        <h2 id={id}>{title}{count != null && <> <em>{fmtInt(count)}</em></>}</h2>
+      </div>
+      {children}
     </div>
   );
 }
+
+/** Ô mã của một dòng: hình, mã, tên ngắn như bảng Vị thế, không bấm được. */
+export const SymbolCell = ({ symbol, name }: { symbol: string; name?: string }) => (
+  <span className={css.identity}><SymbolMark symbol={symbol} /><span>{symbol}{name && <small>{name}</small>}</span></span>
+);
 
 /** Hộp thoại nhỏ: Esc, bấm nền hoặc nút Đóng để đóng. Nằm trong khung tab nên cũng theo nút Ẩn số tiền. */
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
