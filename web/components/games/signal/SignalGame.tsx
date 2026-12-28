@@ -193,13 +193,13 @@ export function SignalGame() {
       {!done && <div className="flex flex-col items-center gap-1 px-1 text-center text-sm text-fg-2 lg:hidden"><p className="m-0">{rule}</p><FactorKey className="justify-center" /></div>}
 
       <section ref={panel} aria-label="Bàn điều khiển" className={cx("game-card z-10 flex rounded-2xl lg:min-h-[156px] lg:items-center lg:gap-5 lg:px-5 lg:py-3",
-        done ? "scroll-mb-3 flex-col gap-3 p-3.5 lg:flex-row" : "items-center gap-3 py-2 pr-[4.5rem] pl-3 max-lg:sticky max-lg:bottom-3")}>
+        done ? "scroll-mb-3 flex-col gap-3 p-3.5 lg:flex-row" : "items-center gap-3 py-2 pr-support pl-3 max-lg:sticky max-lg:bottom-3")}>
         {done ? <StageResult log={done} sunk={lives === 0} /> : (
           <div className="flex flex-1 flex-col gap-1.5 text-base text-fg-2 max-lg:hidden">
             <p className="m-0">{rule}</p><FactorKey /><p className="m-0">Đoán sai là mất một mạng. Không chắc thì cắm ít cờ thôi.</p>
           </div>
         )}
-        <div className={cx("flex items-center gap-3 lg:flex-col lg:gap-2", done ? "max-lg:pr-14" : "flex-1 lg:flex-none")}>
+        <div className={cx("flex items-center gap-3 lg:flex-col lg:gap-2", done ? "max-lg:pr-support" : "flex-1 lg:flex-none")}>
           {!done && (
             <p role="img" aria-label={`Còn ${FLAGS - used} trên ${FLAGS} cờ`} className="m-0 flex gap-1">
               {Array.from({ length: FLAGS }, (_, i) => <Flag key={i} className={cx("size-6", i < FLAGS - used ? "fill-current text-game-signal" : "text-line-strong")} aria-hidden />)}

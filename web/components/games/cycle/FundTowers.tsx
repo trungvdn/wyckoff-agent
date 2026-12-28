@@ -47,8 +47,8 @@ export function FundTowers({ weights, onChange, locked, busy, result, label, err
             onShift={(d) => k !== "cash" && onChange(shiftWeight(weights, k, d))} />
         ))}
       </div>
-      {/* pr-14 khi dính đáy trên điện thoại: chừa chỗ cho nút Hỗ trợ nổi (SupportWidget) */}
-      <div className="sticky bottom-3 z-10 pr-14 lg:static lg:pr-0">
+      {/* pr-support khi dính đáy trên điện thoại: chừa chỗ cho nút Hỗ trợ nổi (SupportWidget) */}
+      <div className="sticky bottom-3 z-10 pr-support lg:static lg:pr-0">
         {error && <p role="alert" className="m-0 mb-2 rounded-md bg-surface px-2 py-1 text-sm text-neg">{error}</p>}
         <Button ref={main} onClick={onNext} disabled={busy}
           className="inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-xl text-base font-bold shadow-[0_8px_20px_-8px_var(--color-game-shadow)]">

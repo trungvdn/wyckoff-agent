@@ -241,6 +241,7 @@
   --text-2xs: 11px;
 
   /* > 1080px: bố cục 2 cột như thiết kế 1440; nhỏ hơn: một cột */
+  --spacing-support: 4.5rem;     /* cỡ Pip ở nút Hỗ trợ nổi (72px, trên 760px là 96px); thanh dính đáy chừa `pr-support` */
   --breakpoint-wide: 1081px;
 
   /* Hộp thoại xác nhận (hủy lệnh): hiện dần và phóng nhẹ 150ms */
@@ -785,6 +786,39 @@
     &:where([data-dock="top"], [data-dock="top"] *) { @slot; }
   }
 }
+
+@media (width > 760px) { :root { --spacing-support: 6rem; } }
+/* Robot Pip của nút Hỗ trợ và góp ý (components/common/PipMascot.tsx): màu nét vẽ và chuyển động chép nguyên từ mockup
+   Pip-Paper2Pro.svg, giống nhau ở mọi bộ màu. */
+.pip {
+  --pip-drop: rgb(0 0 0 / 0.267);   /* bóng đổ dưới Pip */
+  --pip-1: #FFFFFF; --pip-2: #F3F8FF; --pip-3: #CBDAF7; --pip-4: #95A9E1; --pip-5: #778AC1; --pip-6: #A5ABFF;
+  --pip-7: #757DFF; --pip-8: #4949DB; --pip-9: #292C96; --pip-10: #34456B; --pip-11: #121F40; --pip-12: #060D24;
+  --pip-13: #DAFFFF; --pip-14: #6AFFED; --pip-15: #1ED3DB; --pip-16: #050925; --pip-17: #121B40; --pip-18: #6071B3;
+  --pip-19: #10162B; --pip-20: #8193C4; --pip-21: #14B5AF; --pip-22: #4CD8B3; --pip-23: #148182; --pip-24: #0E626D;
+  --pip-25: #29C39B; --pip-26: #26B998; --pip-27: #182453; --pip-28: #A3AFFB; --pip-29: #A8FCFF; --pip-30: #899DD1;
+  --pip-31: #829BD3; --pip-32: #78FFF1; --pip-33: #8CFFF1; --pip-34: #9594FF;
+  filter: drop-shadow(0 3px 3px var(--pip-drop));
+}
+.pip .pip-float{animation:pip-bob 3s ease-in-out infinite}
+.pip .pip-head{transform-origin:120px 131px;animation:pip-tilt 6s ease-in-out infinite}
+.pip .pip-eyes{transform-origin:116px 98px;animation:pip-blink 6s linear infinite}
+.pip .pip-arm{transform-origin:169px 151px;animation:pip-hello 6s ease-in-out infinite}
+.pip .pip-happy{opacity:0;animation:pip-smile 6s linear infinite}
+.pip .pip-look{animation:pip-look 6s ease-in-out infinite}
+.pip .pip-shade{transform-origin:120px 220px;animation:pip-shade 3s ease-in-out infinite}
+@keyframes pip-shade{50%{transform:scaleX(.72);opacity:.55}}
+@keyframes pip-bob{50%{transform:translateY(-10px)}}
+@keyframes pip-tilt{0%,32%,76%,100%{transform:rotate(0)}45%,62%{transform:rotate(-8deg)}}
+@keyframes pip-blink{0%,17%,21%,40%,69%,88%,92%,100%{transform:scaleY(1)}19%,42%,67%,90%{transform:scaleY(.06)}43%,66%{opacity:0}42%,67%{opacity:1}44%,65%{transform:scaleY(.02)}}
+@keyframes pip-smile{0%,42%,67%,100%{opacity:0}43%,66%{opacity:1}}
+@keyframes pip-look{0%,15%,74%,100%{transform:translateX(0)}21%,33%{transform:translateX(-6px)}44%,65%{transform:translateX(3px)}}
+@keyframes pip-hello{0%,34%,76%,100%{transform:rotate(0)}43%,54%,65%{transform:rotate(-99deg)}48%,59%{transform:rotate(-75deg)}}
+.pip:hover .pip-arm,.pip-hi .pip-arm{animation:pip-wave .58s ease-in-out infinite alternate}
+.pip:hover .pip-happy,.pip-hi .pip-happy{animation:none;opacity:1}
+.pip:hover .pip-eyes,.pip-hi .pip-eyes{visibility:hidden}
+@keyframes pip-wave{from{transform:rotate(-72deg)}to{transform:rotate(-110deg)}}
+@media(prefers-reduced-motion:reduce){.pip g,.pip:hover .pip-arm,.pip-hi .pip-arm{animation:none!important}}
 
 /* Nút Paper2Pro Lắng Nghe đã ẩn (lib/support.ts): `<html data-support="hidden">`, bật lại ở Cài đặt */
 :root[data-support="hidden"] .support-fab { display: none; }

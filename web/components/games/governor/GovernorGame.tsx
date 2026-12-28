@@ -201,8 +201,8 @@ export function GovernorGame() {
               <p aria-live="polite" className="m-0 min-h-[21px] text-center text-sm text-muted">{hint}</p>
             </>
           )}
-          {/* Có kết quả thì nút đi tiếp dính đáy trên điện thoại; pr-16 chừa chỗ cho nút Hỗ trợ nổi (SupportWidget) */}
-          <div className={cx(phase === "result" && "max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:pr-14")}>
+          {/* Có kết quả thì nút đi tiếp dính đáy trên điện thoại; pr-support chừa chỗ cho nút Hỗ trợ nổi (SupportWidget) */}
+          <div className={cx(phase === "result" && "max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:pr-support")}>
             <button key={phase === "result" ? "next" : "close"} type="button" autoFocus={phase === "result"} disabled={phase === "news"} onClick={phase === "result" ? next : close}
               className="h-[54px] w-full cursor-pointer rounded-xl bg-game-governor text-[17px] font-bold text-on-governor shadow-[inset_0_-4px_0_var(--color-game-shadow)] transition-[transform,opacity] active:enabled:translate-y-0.5 disabled:cursor-default disabled:opacity-50">
               {phase !== "result" ? `Chốt quý ${index + 1}` : ending ? "Xem tổng kết" : `Sang quý ${index + 2}`}

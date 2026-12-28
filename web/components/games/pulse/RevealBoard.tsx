@@ -85,7 +85,7 @@ export function RevealBoard({ beds, yields, round, next, onNext, onSettled }: {
             <p className="m-0 mt-1">Bướm đang tìm ô để đậu.</p>
           </div>
         )}
-        {done && <div className="flex max-lg:pr-14"><button type="button" autoFocus onClick={onNext} className={`${PRIMARY} max-lg:w-full`}>{next}</button></div>}
+        {done && <div className="flex max-lg:pr-support"><button type="button" autoFocus onClick={onNext} className={`${PRIMARY} max-lg:w-full`}>{next}</button></div>}
       </section>
     </>
   );

@@ -34,7 +34,7 @@ export function SleepingGarden({ beds, yields, round, crowd, resultsAt, lockAt, 
           <p className="m-0">{lockAt ? "Cách gieo của hệ thống chỉ mở sau khi chốt sổ." : round.machine ? "Đã chốt sổ nên hệ thống cho xem cách gieo của nó (máy)." : "Đã chốt sổ, chờ kết quả phiên."}</p>
           {crowd?.pct && <p className="m-0 text-sm text-muted">Cả vườn: tỷ lệ hạt của {crowd.sample ? "mọi người (số liệu mẫu, máy phát triển)" : `${fmtInt(crowd.total)} phiếu`} ở từng ô.</p>}
         </div>
-        <div className="flex flex-col gap-2 max-lg:pr-14">
+        <div className="flex flex-col gap-2 max-lg:pr-support">
           {onEdit && <button type="button" onClick={onEdit} className={PRIMARY}>Dời hạt</button>}
           {onHome && <button type="button" onClick={onHome} className={PRIMARY}>Về vườn</button>}
           {onPractice && <button type="button" onClick={onPractice} className={GHOST}>Dạo vườn tập</button>}

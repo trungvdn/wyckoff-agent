@@ -22,7 +22,7 @@ const CATEGORY_TONE: Record<AdminFeedback["category"], string> = {
 
 type Filter = "open" | "all";
 
-/** Thẻ Góp ý (beta kín): xem góp ý từ nút Cáo Mầm, đổi trạng thái; góp ý chưa phản hồi quá hạn được đánh dấu. */
+/** Thẻ Góp ý (beta kín): xem góp ý từ nút Pip, đổi trạng thái; góp ý chưa phản hồi quá hạn được đánh dấu. */
 export function FeedbackCard({ data, onChanged }: { data: AdminFeedbackData; onChanged: () => void }) {
   const [filter, setFilter] = useState<Filter>("open");
   const [busy, setBusy] = useState<number | null>(null);
@@ -68,7 +68,7 @@ export function FeedbackCard({ data, onChanged }: { data: AdminFeedbackData; onC
       </div>
       {shown.length === 0 ? (
         <p className="m-0 py-2 text-muted">
-          {data.items.length === 0 ? "Chưa có góp ý nào. Người thử gửi từ nút Cáo Mầm ở góc dưới bên phải." : "Không còn góp ý nào chờ phản hồi."}
+          {data.items.length === 0 ? "Chưa có góp ý nào. Người thử gửi từ nút robot Pip ở góc dưới bên phải." : "Không còn góp ý nào chờ phản hồi."}
         </p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
