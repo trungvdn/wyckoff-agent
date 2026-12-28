@@ -177,13 +177,14 @@ Roadmap #50. Giao diện ở [handoff-dashboard.md](handoff-dashboard.md#trang-t
 
 Bộ đếm phiên đọc bảng `sessions` (cột `account_id`, có từ migration 3), không thêm cột hay bảng mới.
 
-Bố cục (10/12/2026): khung `max-w-5xl`, từ 768px là hai cột, menu dọc bên trái (Hồ sơ & Tổng quan `/tai-khoan`, Thông báo,
-Giao diện & Hiển thị `/tai-khoan/cai-dat`, Bảo mật & Phiên đăng nhập `/tai-khoan/bao-mat`, Kết nối DNSE, Gói dịch vụ),
-màn hẹp là hàng tab ngang. Xác thực hai lớp, mật khẩu, Google, phiên và điều khoản đã đồng ý nằm ở `/tai-khoan/bao-mat`;
-`/tai-khoan?hai-lop=1` và `/tai-khoan?google=...` (FastAPI chuyển về sau liên kết Google) tự chuyển sang trang đó. Công tắc
-ở Thông báo và Giao diện là nút gạt `web/components/ui/Toggle.tsx`. Thẻ Bố cục menu ở Giao diện & Hiển thị đã bỏ (menu luôn là hàng ngang trên cùng). Chống giật: mỗi mục con có
-khung chờ riêng (`loading.tsx`), nút gạt đổi ngay rồi lưu ở nền, đổi Tối / Sáng tắt transition trong một khung hình
-(`data-theme-switching`).
+Bố cục (28/12/2026): khung Cài đặt (`web/components/settings/SettingsShell.tsx`) dùng chung cho `/tai-khoan/*` và
+`/goi-dang-ky`, thay thanh menu và chân trang của ứng dụng (`isSettingsPage` ở `web/lib/market.ts`). Cột menu trái có Quay lại
+ứng dụng (về trang vừa xem, `web/lib/settingsReturn.ts`), nhóm Cài đặt (Tài khoản `/tai-khoan`, Bảo mật `/tai-khoan/bao-mat`,
+Thông báo, Giao diện `/tai-khoan/cai-dat`), nhóm Dịch vụ (Kết nối DNSE, Gói dịch vụ khi được mở), tên và ảnh ở cuối; nội dung
+rộng tối đa 754px. Từ 768px cả menu và nội dung nằm trong khung bo góc 1024px giữa trang; dưới 768px menu là ngăn kéo mở bằng nút ☰. Bộ màu xám trung tính riêng ở `[data-frame="settings"]` trong
+`web/app/globals.css`. Xác thực hai lớp, mật khẩu, Google, phiên và điều khoản đã đồng ý nằm ở `/tai-khoan/bao-mat`;
+`/tai-khoan?hai-lop=1` và `/tai-khoan?google=...` (FastAPI chuyển về sau liên kết Google) tự chuyển sang trang đó. Tên thiết bị
+ở Phiên đăng nhập đọc từ trình duyệt (`web/lib/device.ts`), không gửi đi.
 
 ### Hồ sơ hiển thị
 
@@ -194,7 +195,7 @@ qua `profile` của `/api/auth/session` và đổi ngay khi lưu (sự kiện `P
 |---|---|---|
 | Xem | `GET /api/account/profile` | `display_name`, `avatar` (`kind`: `initials`, `preset`, `image`; `preset`; `url`), `presets`, `name_max` |
 | Đổi tên | `PUT /api/account/profile` `{display_name}` | Gộp khoảng trắng, bỏ ký tự điều khiển, tối đa 40 ký tự; rỗng là về tên đăng nhập |
-| Đổi ảnh | `PUT /api/account/avatar` `{preset}` hoặc `{image}` | `preset`: một trong 8 ảnh có sẵn (`AVATAR_PRESETS`), `null` là chữ viết tắt. `image`: base64 của ảnh đã cắt vuông, thu nhỏ 160px ở trình duyệt; chỉ PNG, JPEG, WebP nhận theo chữ ký file, tối đa 96 KB; 30 lần mỗi giờ |
+| Đổi ảnh | `PUT /api/account/avatar` `{preset}` hoặc `{image}` | `preset`: một trong 8 huy hiệu khiên của giải nhóm (`AVATAR_PRESETS`, `web/lib/crests.ts`); bộ cũ (`AVATAR_PRESETS_OLD`) không chọn mới được, ai đang dùng vẫn giữ, `null` là chữ viết tắt. `image`: base64 của ảnh đã cắt vuông, thu nhỏ 160px ở trình duyệt; chỉ PNG, JPEG, WebP nhận theo chữ ký file, tối đa 96 KB; 30 lần mỗi giờ |
 | Ảnh tải lên | `GET /api/account/avatar?v=` | Chỉ ảnh của chính tài khoản; `v` đổi mỗi lần đổi ảnh nên lưu đệm lâu được |
 
 Hồ sơ là dữ liệu riêng như cài đặt khác: không gửi cho LLM, không hiện cho người khác (giải đấu dùng biệt danh riêng của #86).

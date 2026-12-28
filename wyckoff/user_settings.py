@@ -25,10 +25,12 @@ THEME_COOKIE = "wyckoff_theme"
 THEME_COOKIE_MAX_AGE = 400 * 24 * 3600   # trần của trình duyệt cho cookie lâu dài
 # Khóa đang biên soạn ở trang /khoa-hoc (cùng mã với web/components/course/UpcomingCourses.tsx)
 UPCOMING_COURSES = ("ky-thuat", "rui-ro", "dong-tien")
-# Hồ sơ hiển thị: tên tối đa 40 ký tự; bộ ảnh đại diện có sẵn (cùng mã với web/lib/profile.ts: AVATAR_PRESETS);
+# Hồ sơ hiển thị: tên tối đa 40 ký tự; ảnh đại diện có sẵn là tám huy hiệu khiên của giải nhóm
+# (cùng mã với web/lib/crests.ts); bộ cũ không còn cho chọn nhưng ai đang dùng vẫn giữ (OLD_PRESETS ở web/lib/profile.ts);
 # ảnh tải lên đã thu nhỏ còn 160px ở trình duyệt nên giới hạn 96 KB, chỉ PNG, JPEG, WebP nhận theo chữ ký file
 DISPLAY_NAME_MAX = 40
-AVATAR_PRESETS = ("hat-mam", "bieu-do", "ngoi-sao", "dong-xu", "ten-lua", "la-chan", "la-ban", "vuong-mien")
+AVATAR_PRESETS = ("chim-ung", "dai-bang", "soi", "bo-tot", "cao", "cu", "ca-heo", "cuu")
+AVATAR_PRESETS_OLD = ("hat-mam", "bieu-do", "ngoi-sao", "dong-xu", "ten-lua", "la-chan", "la-ban", "vuong-mien")
 AVATAR_MAX_BYTES = 96 * 1024
 
 MIGRATIONS = [
@@ -162,7 +164,7 @@ class SettingsStore:
         if not row:
             return Profile()
         avatar = row[1]
-        if avatar and avatar.startswith("preset:") and avatar[7:] not in AVATAR_PRESETS:
+        if avatar and avatar.startswith("preset:") and avatar[7:] not in AVATAR_PRESETS + AVATAR_PRESETS_OLD:
             avatar = None   # mã đã bỏ khỏi bộ ảnh: về chữ cái đầu
         return Profile(display_name=row[0], avatar=avatar, updated=row[2])
 

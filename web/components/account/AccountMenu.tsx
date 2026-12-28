@@ -113,7 +113,7 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, wa
             open || here ? "border-fg bg-nav-chip-hover" : "border-fg/60 bg-transparent hover:border-fg hover:bg-nav-chip-hover",
           )}
         >
-          {login ? <ProfileAvatar profile={profile} login={login} className="size-full [--color-avatar-fg:var(--color-fg)] [--color-avatar-bg:transparent]" /> : (
+          {login ? <ProfileAvatar profile={profile} login={login} className="size-full [&>.ct-crest]:size-[82%] [--color-avatar-fg:var(--color-fg)] [--color-avatar-bg:transparent]" /> : (
             <span aria-hidden="true">
               <svg {...ICON} width={14} height={14}><rect x="3" y="4" width="18" height="12" rx="2" /><line x1="8" y1="20" x2="16" y2="20" /><line x1="12" y1="16" x2="12" y2="20" /></svg>
             </span>

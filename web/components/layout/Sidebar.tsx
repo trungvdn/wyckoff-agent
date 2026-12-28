@@ -13,7 +13,7 @@ import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { HoverTip } from "@/components/ui/HoverTip";
 import { sharedSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
-import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isPortfolioPage, isReadingPage, normalizeSymbol, PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isPortfolioPage, isReadingPage, isSettingsPage, normalizeSymbol, PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
 import { PROFILE_CHANGED_EVENT } from "@/lib/profile";
 import type { SubscriptionWithAccess, UserProfile } from "@/lib/types";
 import { MarketTicker } from "./MarketTicker";
@@ -84,7 +84,7 @@ export function Sidebar() {
     pathname, trial, soonPages, stocksOpen, showGames, salesSoon: soon, trading, stockSymbol,
     locked: { portfolio: locked("portfolio"), screener: locked("screener") },
   });
-  if (bare) return null;
+  if (bare || isSettingsPage(pathname)) return null;   // khung Cài đặt có menu trái riêng
   const member = trial === false;
   const canSearch = member && !soonPages && !demoOnly;
   const askTarget = symbol && !isReadingPage(pathname);   // Hồ sơ Wyckoff không có ô hỏi agent

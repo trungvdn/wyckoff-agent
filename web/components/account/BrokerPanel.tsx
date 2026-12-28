@@ -5,9 +5,8 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { PLAN_REQUIRED, PlanRequired } from "@/components/billing/PlanRequired";
-import { SELL_FIELD } from "@/components/forward/ForwardTestView";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { SettingsSkeleton } from "@/components/settings/SettingsSkeleton";
+import { ConfirmDialog, PillButton, SettingRow, SETTINGS_INPUT, SettingsSection, StatusOk } from "@/components/settings/SettingsUi";
 import { ApiError, connectDnse, disconnectDnse, getBrokerStatus, getDnseAccounts, setDnseAccount } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { PORTFOLIO_HREF } from "@/lib/market";
@@ -21,16 +20,18 @@ export function BrokerPanel() {
   const [key, setKey] = useState("");
   const [secret, setSecret] = useState("");
   const [confirmOff, setConfirmOff] = useState(false);
+  const [attempt, setAttempt] = useState(0);   // tăng khi bấm Thử lại
 
   useEffect(() => {
     const ctl = new AbortController();
     getBrokerStatus(ctl.signal)
       .then(setStatus)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError({ message: err.message, code: err.code });
+        if (ctl.signal.aborted) return;
+        setError(err instanceof ApiError ? { message: err.message, code: err.code } : { message: "Mất kết nối tới máy chủ. Thử lại sau." });
       });
     return () => ctl.abort();
-  }, []);
+  }, [attempt]);
 
   async function run<T>(action: () => Promise<T>): Promise<T | null> {
     setBusy(true);
@@ -71,92 +72,105 @@ export function BrokerPanel() {
       await disconnectDnse();
       return true;
     });
-    if (ok) {
-      setStatus({ connected: false });
-      setAccounts(null);
-    }
+    if (!ok) return;
+    setStatus({ connected: false });
+    setAccounts(null);
     setConfirmOff(false);
   }
 
   if (error?.code === PLAN_REQUIRED && !status) return <PlanRequired message={error.message} />;
 
+  if (!status) {
+    if (!error) return <SettingsSkeleton rows={[4]} />;
+    return (
+      <SettingsSection title="Trạng thái">
+        <SettingRow
+          title="Không tải được trạng thái kết nối"
+          note={<span role="alert">{error.message}</span>}
+          actions={<PillButton onClick={() => { setError(null); setAttempt((n) => n + 1); }}>Thử lại</PillButton>}
+        />
+      </SettingsSection>
+    );
+  }
+  const intro = (
+    <>
+      Kết nối chỉ đọc: lấy mã đang giữ và số dư tiền để đồng bộ vào <Link href={PORTFOLIO_HREF} className="text-fg underline underline-offset-4">Danh mục</Link>,
+      không đặt, sửa hay hủy lệnh và không bao giờ xin mã OTP.
+    </>
+  );
+
   return (
-    <div className="flex max-w-[720px] flex-col gap-4 text-sm">
-      <p className="m-0 text-muted">
-        Lấy mã đang giữ và số dư tiền từ tài khoản DNSE để đồng bộ vào{" "}
-        <Link href={PORTFOLIO_HREF} className="text-pos underline">Danh mục</Link> thay cho nhập tay. Kết nối chỉ đọc:
-        hệ thống không đặt, sửa hay hủy lệnh và không bao giờ xin mã OTP.
-      </p>
-      {!status && !error && <p className="m-0 text-muted" role="status">Đang tải…</p>}
-      {status?.connected && (
-        <Card labelledBy="kn-dnse">
-          <h2 id="kn-dnse" className="m-0 text-base font-semibold">DNSE</h2>
-          <p className="m-0 text-muted">
-            Đã kết nối bằng API key kết thúc bằng <span className="font-mono text-fg">…{status.key_tail}</span>
-            {status.connected_at && ` từ ${fmtDate(status.connected_at.slice(0, 10))}`}.
-            {" "}Đồng bộ lần cuối: {status.synced_at ? fmtDate(status.synced_at.slice(0, 10)) : "chưa"}.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted">Tiểu khoản</span>
-            {accounts ? (
+    <>
+      {status.connected ? (
+        <SettingsSection title="DNSE" hint={intro}>
+          <SettingRow title="Trạng thái" value={<StatusOk>Đã kết nối</StatusOk>} />
+          <SettingRow
+            title="API key"
+            note={status.connected_at && `Kết nối từ ${fmtDate(status.connected_at.slice(0, 10))}`}
+            value={<span className="font-mono">…{status.key_tail}</span>}
+          />
+          <SettingRow title="Đồng bộ lần cuối" value={status.synced_at ? fmtDate(status.synced_at.slice(0, 10)) : "Chưa đồng bộ"} />
+          <SettingRow
+            title="Tiểu khoản"
+            note={accounts ? undefined : <span className="font-mono">{status.account_no}</span>}
+            actions={accounts ? (
               <select
                 aria-label="Tiểu khoản"
                 value={status.account_no}
                 disabled={busy}
                 onChange={(e) => void pick(e.target.value)}
-                className={SELL_FIELD}
+                className={`${SETTINGS_INPUT} font-mono`}
               >
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>{a.id}{a.deal ? " (theo deal)" : ""}</option>
                 ))}
               </select>
-            ) : (
-              <>
-                <span className="font-mono text-fg">{status.account_no}</span>
-                <Button variant="ghost" disabled={busy} onClick={() => void loadAccounts()}>Đổi tiểu khoản</Button>
-              </>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {confirmOff ? (
-              <>
-                <span className="text-muted">Xóa key, secret khỏi hệ thống? Mã trong Danh mục vẫn giữ nguyên.</span>
-                <Button variant="ghost" disabled={busy} onClick={() => void disconnect()}>Ngắt kết nối</Button>
-                <Button variant="ghost" disabled={busy} onClick={() => setConfirmOff(false)}>Giữ lại</Button>
-              </>
-            ) : (
-              <Button variant="ghost" disabled={busy} onClick={() => setConfirmOff(true)}>Ngắt kết nối</Button>
-            )}
-          </div>
-        </Card>
-      )}
-      {status && !status.connected && (
-        <Card labelledBy="kn-dnse">
-          <h2 id="kn-dnse" className="m-0 text-base font-semibold">Kết nối DNSE</h2>
-          <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-muted">
-            <li>Đăng ký Open API trên Entrade X, mục Thông tin cá nhân → Light Speed.</li>
-            <li>Tạo một API key riêng cho việc này. API secret chỉ hiện một lần, chép ngay.</li>
-            <li>Dán vào đây. Muốn thôi thì thu hồi key trên Entrade X hoặc bấm Ngắt kết nối.</li>
-          </ol>
-          <form onSubmit={connect} noValidate className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1.5 text-[13px] text-muted">
+            ) : <PillButton disabled={busy} onClick={() => void loadAccounts()}>Đổi tiểu khoản</PillButton>}
+          />
+          <SettingRow
+            title="Ngắt kết nối"
+            note="Xóa key, secret khỏi hệ thống. Mã trong Danh mục vẫn giữ nguyên."
+            actions={<PillButton disabled={busy} onClick={() => setConfirmOff(true)}>Ngắt kết nối</PillButton>}
+          />
+        </SettingsSection>
+      ) : (
+        <SettingsSection title="Tài khoản chứng khoán" hint={intro}>
+          <SettingRow title="Trạng thái" value="Chưa kết nối" />
+          <SettingRow title="Cách lấy khóa">
+            <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-[13px] text-muted">
+              <li>Đăng ký Open API trên Entrade X, mục Thông tin cá nhân → Light Speed.</li>
+              <li>Tạo một API key riêng cho việc này. API secret chỉ hiện một lần, chép ngay.</li>
+              <li>Dán vào ô bên dưới. Muốn thôi thì thu hồi key trên Entrade X hoặc bấm Ngắt kết nối.</li>
+            </ol>
+          </SettingRow>
+          <form onSubmit={connect} noValidate className="flex flex-col gap-4 py-4">
+            <label className="flex flex-col gap-1.5">
               API key
-              <input value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} className={SELL_FIELD} />
+              <input value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} className={`${SETTINGS_INPUT} font-mono`} />
             </label>
-            <label className="flex flex-col gap-1.5 text-[13px] text-muted">
+            <label className="flex flex-col gap-1.5">
               API secret
-              <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password" spellCheck={false} className={SELL_FIELD} />
+              <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password" spellCheck={false} className={`${SETTINGS_INPUT} font-mono`} />
             </label>
-            <p className="m-0 text-xs text-faint">
+            <p className="m-0 text-[13px] text-muted">
               Key và secret được mã hóa trước khi lưu, không hiện lại ở đâu và không gửi cho Agent hay vào tin cảnh báo.
             </p>
-            <div>
-              <Button type="submit" disabled={busy}>{busy ? "Đang kiểm tra với DNSE…" : "Kết nối"}</Button>
-            </div>
+            <PillButton type="submit" variant="primary" disabled={busy} className="self-start">{busy ? "Đang kiểm tra với DNSE…" : "Kết nối"}</PillButton>
           </form>
-        </Card>
+        </SettingsSection>
       )}
-      {error && error.code !== PLAN_REQUIRED && <p role="alert" className="m-0 text-neg">{error.message}</p>}
-    </div>
+      {error && error.code !== PLAN_REQUIRED && !confirmOff && <p role="alert" className="mx-0.5 mt-3 mb-0 text-neg">{error.message}</p>}
+      {confirmOff && (
+        <ConfirmDialog
+          title="Ngắt kết nối DNSE?"
+          body="Xóa key, secret khỏi hệ thống. Mã trong Danh mục vẫn giữ nguyên."
+          confirm="Ngắt kết nối"
+          busy={busy}
+          error={error?.message}
+          onConfirm={() => void disconnect()}
+          onClose={() => { setConfirmOff(false); setError(null); }}
+        />
+      )}
+    </>
   );
 }

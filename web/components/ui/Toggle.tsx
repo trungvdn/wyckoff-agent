@@ -1,7 +1,7 @@
 "use client";
 
 // Nút gạt bật/tắt (Toggle Switch) dùng chung cho các trang cài đặt: rãnh 44×24px, nút tròn trắng trượt 200ms
-// (tôn trọng giảm chuyển động), Bật màu `pos`, Tắt màu `toggle-off`. Là `button role="switch"` nên trình đọc màn hình
+// (tôn trọng giảm chuyển động), Bật màu `toggle-on` (mặc định là `pos`), Tắt màu `toggle-off`. Là `button role="switch"` nên trình đọc màn hình
 // đọc "đang bật/tắt"; tên lấy từ `label`, mô tả từ `note`. Cả dòng bấm được (vùng chạm tối thiểu 44px).
 import { useId, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
@@ -39,7 +39,7 @@ export function Toggle({ label, note, checked, disabled, onChange, className }: 
         className={cx(
           "relative inline-flex h-6 w-11 flex-none cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 motion-reduce:transition-none",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos disabled:cursor-default disabled:opacity-50",
-          checked ? "bg-pos" : "bg-toggle-off",
+          checked ? "bg-toggle-on" : "bg-toggle-off",
         )}
       >
         <span

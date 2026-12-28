@@ -126,10 +126,15 @@ def test_ho_so_ten_va_anh_dai_dien(db):
     s.set_theme("light")                                            # đổi giao diện không xóa hồ sơ
     assert s.profile().display_name == "Lan" and s.get().theme == "light"
 
-    p = s.set_avatar_preset("hat-mam")
-    assert p.avatar == "preset:hat-mam" and p.display_name == "Lan"
+    p = s.set_avatar_preset("dai-bang")
+    assert p.avatar == "preset:dai-bang" and p.display_name == "Lan"
     with pytest.raises(ValueError):
         s.set_avatar_preset("khong-co")
+    with pytest.raises(ValueError):
+        s.set_avatar_preset("ten-lua")                              # bộ cũ không còn cho chọn
+    with s._connect(write=True) as c:
+        s._upsert(c, {"avatar": "preset:ten-lua"})
+    assert s.profile().avatar == "preset:ten-lua"                   # ai đã chọn từ trước vẫn giữ
     assert s.avatar_image() is None
 
     p = s.set_avatar_image(JPEG)
@@ -147,7 +152,7 @@ def test_api_ho_so_va_phien(tmp_path, db_url):
     new_user(c, mailer, "lan@vidu.vn")
     body = c.get("/api/account/profile").json()
     assert body["display_name"] is None and body["avatar"] == {"kind": "initials", "preset": None, "url": None}
-    assert "hat-mam" in body["presets"] and body["name_max"] == 40
+    assert "dai-bang" in body["presets"] and "hat-mam" not in body["presets"] and body["name_max"] == 40
 
     assert c.put("/api/account/profile", json={"display_name": "x" * 41}).status_code == 422
     r = c.put("/api/account/profile", json={"display_name": " Lan  Anh "})
@@ -155,7 +160,7 @@ def test_api_ho_so_va_phien(tmp_path, db_url):
     assert c.get("/api/auth/session").json()["profile"]["display_name"] == "Lan Anh"
 
     assert c.put("/api/account/avatar", json={"preset": "khong-co"}).status_code == 422
-    assert c.put("/api/account/avatar", json={"preset": "la-ban"}).json()["avatar"]["preset"] == "la-ban"
+    assert c.put("/api/account/avatar", json={"preset": "cu"}).json()["avatar"]["preset"] == "cu"
     assert c.get("/api/account/avatar").status_code == 404
 
     assert c.put("/api/account/avatar", json={"image": "khong-phai-base64!"}).status_code == 422

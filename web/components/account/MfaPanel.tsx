@@ -1,17 +1,16 @@
 "use client";
 
-// Xác thực hai lớp ở thẻ Bảo mật của trang Tài khoản (#78, docs/accounts.md#xác-thực-hai-lớp): bật (QR hoặc khóa nhập
+// Xác thực hai lớp ở mục Bảo mật của khung Cài đặt (#78, docs/accounts.md#xác-thực-hai-lớp): bật (QR hoặc khóa nhập
 // tay, rồi nhập mã đầu tiên), xem mã khôi phục đúng một lần, tạo lại mã, tắt. Mọi kiểm tra do API làm; thao tác cần
 // xác nhận lại thì `lib/api.ts` tự mở hộp thoại `ReauthDialog`.
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ACTION_BUTTON, SettingRow } from "@/components/account/SettingRow";
-import { Button } from "@/components/ui/Button";
+import { PillButton as Button, SettingRow, SETTINGS_INPUT, StatusOk } from "@/components/settings/SettingsUi";
 import { ApiError, disableMfa, enableMfa, newRecoveryCodes, startMfaSetup } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
 import type { MfaSetup, MfaStatus } from "@/lib/types";
 
-const INPUT = "h-11 w-40 rounded-lg border border-line-strong bg-sunken px-3 font-mono text-sm tracking-widest text-fg outline-none focus:border-pos";
+const INPUT = `${SETTINGS_INPUT} max-w-40 font-mono tracking-widest`;
 
 function message(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
@@ -56,7 +55,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
         Tôi đã lưu các mã này ở nơi an toàn
       </label>
-      <Button disabled={!saved} onClick={onDone} className="self-start">Xong</Button>
+      <Button variant="primary" disabled={!saved} onClick={onDone} className="self-start">Xong</Button>
     </div>
   );
 }
@@ -119,7 +118,7 @@ function SetupStep({ setup, onCancel, onEnabled }: { setup: MfaSetup; onCancel: 
       </label>
       {error && <p role="alert" className="m-0 text-neg">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !code.trim()}>{busy ? "Đang kiểm tra…" : "Bật xác thực hai lớp"}</Button>
+        <Button type="submit" variant="primary" disabled={busy || !code.trim()}>{busy ? "Đang kiểm tra…" : "Bật xác thực hai lớp"}</Button>
         <Button variant="ghost" disabled={busy} onClick={onCancel}>Hủy</Button>
       </div>
     </form>
@@ -158,25 +157,25 @@ export function MfaPanel({ status, prompt }: { status: MfaStatus; prompt: boolea
   const needed = !status.enabled && (status.required || prompt);
   return (
     <SettingRow
-      divided={false}
       title="Xác thực hai lớp"
       note={status.enabled
-        ? <>Đã bật{status.enabled_at && <> từ <span className="font-mono tabular-nums">{fmtDate(status.enabled_at)}</span></>} · còn <span className="tabular-nums">{fmtInt(status.recovery_left)}</span> mã khôi phục</>
-        : "Chưa bật. Khi bật, đăng nhập cần thêm mã 6 số từ ứng dụng xác thực trên điện thoại."}
-      actions={!setup && !codes ? <>
-        {!status.enabled && <Button disabled={busy} onClick={() => void begin()} className={ACTION_BUTTON}>Bật xác thực hai lớp</Button>}
-        {status.enabled && <Button variant="ghost" disabled={busy} onClick={() => void regenerate()} className={ACTION_BUTTON}>Tạo mã khôi phục mới</Button>}
+        ? <>{status.enabled_at && <>Bật từ {fmtDate(status.enabled_at)} · </>}còn {fmtInt(status.recovery_left)} mã khôi phục</>
+        : "Khi bật, đăng nhập cần thêm mã 6 số từ ứng dụng xác thực trên điện thoại."}
+      value={status.enabled ? <StatusOk>Đã bật</StatusOk> : "Chưa bật"}
+    >
+      {!setup && !codes && <div className="flex flex-wrap items-center gap-2">
+        {!status.enabled && <Button variant="primary" disabled={busy} onClick={() => void begin()}>Bật xác thực hai lớp</Button>}
+        {status.enabled && <Button variant="ghost" disabled={busy} onClick={() => void regenerate()}>Tạo mã khôi phục mới</Button>}
         {status.enabled && !status.required && (confirmOff ? (
           <>
-            <span className="text-center text-xs text-muted">Tắt xác thực hai lớp?</span>
-            <Button variant="ghost" disabled={busy} onClick={() => void turnOff()} className={ACTION_BUTTON}>Tắt</Button>
-            <Button variant="ghost" disabled={busy} onClick={() => setConfirmOff(false)} className={ACTION_BUTTON}>Giữ lại</Button>
+            <span className="text-[13px] text-muted">Tắt xác thực hai lớp?</span>
+            <Button variant="ghost" disabled={busy} onClick={() => void turnOff()}>Tắt</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setConfirmOff(false)}>Giữ lại</Button>
           </>
         ) : (
-          <Button variant="ghost" disabled={busy} onClick={() => setConfirmOff(true)} className={ACTION_BUTTON}>Tắt xác thực hai lớp</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => setConfirmOff(true)}>Tắt xác thực hai lớp</Button>
         ))}
-      </> : undefined}
-    >
+      </div>}
       {needed && !codes && (
         <p role="note" className="m-0 rounded-lg border border-event bg-event-soft px-3 py-2 text-fg">
           {status.required

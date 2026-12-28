@@ -1,24 +1,32 @@
-// Ảnh đại diện tròn: ảnh tải lên, ảnh trong bộ có sẵn hoặc chữ viết tắt (lib/profile.ts). Dùng ở thanh trên cùng và trang Tài khoản.
+// Ảnh đại diện: ảnh tải lên (tròn), huy hiệu khiên trong bộ có sẵn (không cắt tròn) hoặc chữ viết tắt (lib/profile.ts). Dùng ở thanh trên cùng và trang Tài khoản.
+import { Crest } from "@/components/contests/month/Crest";
 import { cx } from "@/components/ui/Card";
-import { initialsOf, presetOf } from "@/lib/profile";
+import { crestPresetOf, initialsOf, oldPresetOf } from "@/lib/profile";
 import type { UserProfile } from "@/lib/types";
 
-export function ProfileAvatar({ profile, login, className, presetId }: {
+export function ProfileAvatar({ profile, login, className }: {
   profile: UserProfile | null | undefined;
   login: string | null;
   /** Kích thước, cỡ chữ, viền: `size-8 text-xs`... */
   className?: string;
-  /** Xem trước một ảnh trong bộ có sẵn thay cho ảnh đang lưu */
-  presetId?: string;
 }) {
   const avatar = profile?.avatar;
-  const preset = presetOf(presetId ?? (avatar?.kind === "preset" ? avatar.preset : null));
+  const id = avatar?.kind === "preset" ? avatar.preset : null;
+  const crest = crestPresetOf(id);
+  const preset = oldPresetOf(id);
   const base = "grid flex-none place-items-center overflow-hidden rounded-full font-bold";
-  if (!presetId && avatar?.kind === "image" && avatar.url) {
+  if (avatar?.kind === "image" && avatar.url) {
     return (
       // Ảnh của chính tài khoản qua /api (đã thu nhỏ 160px), không qua next/image
       // eslint-disable-next-line @next/next/no-img-element
       <img src={avatar.url} alt="" aria-hidden="true" className={cx(base, "object-cover", className)} />
+    );
+  }
+  if (crest) {
+    return (
+      <span aria-hidden="true" className={cx("grid flex-none place-items-center", className)}>
+        <Crest emblem={crest.emblem} tone={crest.tone} className="size-full" />
+      </span>
     );
   }
   if (preset) {
