@@ -21,13 +21,13 @@ def test_menu_an_muc_chua_hoan_thien(page: Page) -> None:
 
 
 def test_dau_tu_gia_lap_la_muc_rieng(page: Page) -> None:
-    """#85: menu riêng ngang hàng Danh mục; Sổ lệnh là tab con của Đặt lệnh nên không còn trong menu (05/12/2026)."""
+    """#85: menu riêng ngang hàng Danh mục; mục con có đủ sáu tab, Sổ lệnh trở lại menu từ 28/12/2026."""
     page.goto("/dau-tu-gia-lap/tai-san")
     nav = page.get_by_role("navigation", name="Trang")
     nav.get_by_role("link", name="Đầu tư giả lập").focus()                    # bàn phím: focus vào mục cũng mở menu con
     expect(nav.get_by_role("group", name=SUB_MENU)).to_have_count(0)
     group = nav.get_by_role("group", name="Mục con Đầu tư giả lập")
-    expect(group.get_by_role("link")).to_have_text(["Bảng giá", "Đặt lệnh", "Danh mục", "Tài sản", "Lịch sử"])
+    expect(group.get_by_role("link")).to_have_text(["Bảng giá", "Đặt lệnh", "Danh mục", "Sổ lệnh", "Tài sản", "Lịch sử"])
     expect(group.get_by_role("link", name="Tài sản")).to_have_attribute("aria-current", "page")
     page.keyboard.press("Escape")                                            # Esc đóng menu con
     expect(group).to_have_count(0)
