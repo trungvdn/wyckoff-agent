@@ -7,6 +7,8 @@ không cộng dồn với lệnh khác trên cùng mã.
 - LO chỉ xét nến **bắt đầu từ `not_before`** (phút sau lúc đặt lệnh, xem `calendar.session_for`): không khớp nhờ giá
   trước lúc đặt. Nến đầu tiên được xét mà giá mở đã tốt hơn giá đặt thì khớp ở giá mở (lệnh chủ động); sau đó lệnh
   chờ khớp ở giá đặt khi giá đi qua giá đặt, giá chỉ chạm đúng giá đặt thì chỉ khớp một phần (lệnh phải xếp hàng).
+  Nến mà mọi giá đều tốt hơn giá đặt thì khớp ở giá mở của nến đó: thị trường không có giá đặt trong phút ấy, nên
+  giá khớp luôn nằm trong khoảng thấp nhất – cao nhất của nến (từ 28/12/2026).
 - MTL (lệnh thị trường giới hạn): khớp ở giá mở của nến đầu tiên được xét; phần còn lại thành lệnh LO cách giá đó một
   bước giá (`rules.market_limit`) và chờ như LO. Giá LO sau khi chuyển trả ở `MatchResult.limit_k` để lưu vào lệnh.
 - Mỗi nến chỉ khớp tối đa `liquidity_pct`% khối lượng thật của nến đó, làm tròn xuống lô 100.
@@ -119,6 +121,8 @@ def match_order(order: OrderSpec, bars: Iterable[MinuteBar], *, floor_k: float, 
         o, h, l = to_vnd(bar.open), to_vnd(bar.high), to_vnd(bar.low)
         qty, price = 0, limit_k
         if first and (o <= limit if buy else o >= limit):
+            qty, price = _cap(bar, cfg), bar.open
+        elif (h < limit) if buy else (l > limit):      # cả phút tốt hơn giá đặt: không trả giá xấu hơn thị trường
             qty, price = _cap(bar, cfg), bar.open
         elif (l < limit) if buy else (h > limit):
             qty = _cap(bar, cfg)

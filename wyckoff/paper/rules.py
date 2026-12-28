@@ -168,9 +168,10 @@ def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchan
                               f"tiền khả dụng {_vnd(cash_available_vnd)}."))
     else:
         lock_shares = left
+        have = f"{shares_available:,}".replace(",", ".")      # chỉ đổi dấu trong con số, không đổi dấu phẩy của câu
         out.append(_check("power", "Cổ phiếu khả dụng", left <= shares_available,
-                          f"Khả dụng {shares_available:,} cổ phiếu".replace(",", "."),
-                          f"Chỉ có {shares_available:,} cổ phiếu khả dụng (đã qua T+2, chưa phong tỏa).".replace(",", ".")))
+                          f"Khả dụng {have} cổ phiếu",
+                          f"Chỉ có {have} cổ phiếu khả dụng (đã qua T+2, chưa phong tỏa)."))
     out.append(_check("open", "Số lệnh chờ", open_orders < cfg.max_open_orders,
                       f"{open_orders}/{cfg.max_open_orders} lệnh chờ",
                       f"Đã có {cfg.max_open_orders} lệnh chờ, hủy bớt trước khi đặt thêm."))

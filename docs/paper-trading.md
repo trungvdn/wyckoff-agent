@@ -177,8 +177,10 @@ Khác sàn thật (lệnh của người dùng khớp với nhau), lệnh giả 
 | ATC | Giá đóng cửa của phiên |
 | MTL | Giá mở của phút đầu tiên được xét; phần chưa khớp chờ như LO ở giá đó ± một bước giá ([chi tiết](#lệnh-thị-trường-mtl)) |
 | LO mua, giá đặt ≥ giá mở của phút đầu tiên được xét | Khớp ngay ở giá mở của phút đó (lệnh "chủ động", không trả cao hơn giá thị trường) |
-| LO mua, chờ | Phút nào có giá thấp nhất **nhỏ hơn** giá đặt thì khớp ở giá đặt. Giá thấp nhất **bằng** giá đặt thì chỉ khớp một phần (lệnh phải xếp hàng ở mức giá đó) |
-| LO bán | Đối xứng: giá đặt ≤ giá mở thì khớp ở giá mở; chờ thì khớp khi giá cao nhất lớn hơn giá đặt, bằng giá đặt thì một phần |
+| LO mua, chờ | Phút nào có giá thấp nhất **nhỏ hơn** giá đặt thì khớp ở giá đặt; cả phút đều thấp hơn giá đặt (giá cao nhất < giá đặt) thì khớp ở **giá mở** của phút đó, vì thị trường không có giá đặt trong phút ấy. Giá thấp nhất **bằng** giá đặt thì chỉ khớp một phần (lệnh phải xếp hàng ở mức giá đó) |
+| LO bán | Đối xứng: giá đặt ≤ giá mở thì khớp ở giá mở; chờ thì khớp khi giá cao nhất lớn hơn giá đặt (cả phút đều cao hơn giá đặt thì ở giá mở), bằng giá đặt thì một phần |
+
+**Giá khớp luôn có thật trong phút đó (đổi ngày 28/12/2026):** trước đây từ phút thứ hai phần còn lại luôn khớp ở giá đặt. Lệnh mua 2.500 SHB giá trần 11,00 ngày 22/12/2026 khớp 500 ở 10,25 rồi 2.000 ở 11,00, dù cả ngày cao nhất chỉ 10,35. Quy tắc mới áp dụng cho job sau phiên và phần bù bằng nến phút của [khớp trong phiên](#khớp-trong-phiên); lệnh, bảng xếp hạng đã ghi sổ không tính lại. Khớp theo từng lệnh khớp thật (tick) không đổi. `scripts/paper_verify.py` đối chiếu phiên trước `OPEN_RULE_FROM` (29/12/2026, `wyckoff/paper/reference.py`) theo quy tắc cũ: đưa bản này lên server sau khi job 16:40 ngày 28/12 chạy xong; lên muộn hơn thì dời ngày đó sang phiên đầu tiên chạy quy tắc mới.
 
 **Mô phỏng thanh khoản:** khối lượng khớp của một lệnh trong một phút không vượt quá 10% khối lượng khớp thật của phút đó (trong config); phần còn lại chuyển sang phút sau, hết phiên thì khớp một phần. Lệnh khớp ở mức giá đặt (giá chạm đúng mức) chỉ lấy tối đa một nửa giới hạn này. Lệnh của nhiều người dùng trên cùng mã không cộng dồn với nhau ở giai đoạn 1: mỗi lệnh xét riêng với khối lượng thật. Khối lượng khớp làm tròn xuống lô 100.
 
@@ -1058,7 +1060,7 @@ Thêm ngày 09/12/2026 cho beta kín ([launch-roadmap.md](launch-roadmap.md) m�
 
 | Lớp | Là gì | Chạy |
 |---|---|---|
-| Bộ mẫu tính tay | `tests/data/paper_golden.json`: 12 lệnh (ba lệnh MTL thêm ngày 25/12/2026; LO khớp giá đặt, khớp giá mở, chỉ chạm giá, trải nhiều nến vì thanh khoản 10%, ATO, ATC, khóa trần, T+2 qua cuối tuần), một vòng mua rồi bán đúng T+2, trần sàn 5 mức giá của 3 sàn, làm tròn phí thuế nửa đồng, T+2, phiên áp dụng của lệnh, tiền bù quyền. Mọi số `expect` do người soạn tính bằng tay theo tài liệu này, không lấy từ code | `pytest -q tests/test_paper_golden.py` |
+| Bộ mẫu tính tay | `tests/data/paper_golden.json`: 13 lệnh (ba lệnh MTL thêm ngày 25/12/2026, S13 mua giá trần thêm ngày 28/12/2026; LO khớp giá đặt, khớp giá mở, chỉ chạm giá, trải nhiều nến vì thanh khoản 10%, ATO, ATC, khóa trần, T+2 qua cuối tuần), một vòng mua rồi bán đúng T+2, trần sàn 5 mức giá của 3 sàn, làm tròn phí thuế nửa đồng, T+2, phiên áp dụng của lệnh, tiền bù quyền. Mọi số `expect` do người soạn tính bằng tay theo tài liệu này, không lấy từ code | `pytest -q tests/test_paper_golden.py` |
 | Bản tính độc lập | `wyckoff/paper/reference.py`: viết lại từ tài liệu bằng số nguyên đồng và `Fraction`, không gọi `matching.py`, `rules.py`, `calendar.py`. Test so ba bên: bộ mẫu, `PaperStore`, bản độc lập | cùng file test |
 | Lệnh khớp thật | `scripts/paper_verify.py`: lấy lệnh đã chốt từ Postgres. Lệnh khớp sau phiên: tải lại nến phút DNSE (lưu ở `output/paper_verify/bars/` để chạy lại ra cùng kết quả), khớp lại bằng bản độc lập. Lệnh có khớp trong phiên (`live_until`): khớp lại theo từng lệnh khớp thật đã lưu ở `realtime_ticks`, chỉ khi `realtime_tick_coverage` cho thấy nghe liên tục từ lúc đặt tới `live_until`, phần sau đó do job khớp thì so với nến phút. So từng lần khớp (phút hoặc giây, giá, khối lượng), giá trị, phí, thuế, mốc T+2. Chỉ đọc; báo cáo CSV ở `output/paper_verify/` chỉ có mã lệnh, mã cổ phiếu và độ lệch, không có người dùng hay số dư. Có lệch thì thoát mã 1 | `python scripts/paper_verify.py --days 10` |
 
@@ -1072,7 +1074,7 @@ python scripts/paper_verify.py --no-live                       # bỏ lệnh có
 
 Phạm vi và giới hạn:
 
-- Bỏ lệnh đã sửa, đã hủy, hết hạn vì thiếu dữ liệu; số lệnh bỏ và lý do in ở cuối. Lệnh khớp trong phiên còn bị bỏ khi luồng tick không nghe liên tục (`gap`) hoặc có lần khớp bù bằng nến phút lúc vào sổ trễ (`catch_up`): hai nhóm này không so được theo tick.
+- Bỏ lệnh đã sửa, đã hủy, hết hạn vì thiếu dữ liệu, hết hạn giữa chừng vì giải kết thúc hoặc rời giải; số lệnh bỏ và lý do in ở cuối. Lệnh khớp trong phiên còn bị bỏ khi luồng tick không nghe liên tục (`gap`) hoặc có lần khớp bù bằng nến phút lúc vào sổ trễ (`catch_up`): hai nhóm này không so được theo tick.
 - Khớp trong phiên: các lần khớp cùng giây, cùng giá được gộp rồi so tổng (nhiều lệnh khớp thật tới trong một giây, cách chia nhỏ không đổi tiền; phí và thuế vẫn kiểm theo từng lần khớp đã lưu). Lệnh được chấp nhận vào sổ trễ tới 10 giây sau lúc đặt (`ENTRY_GRACE`); trễ hơn bị báo lệch. Quy tắc trần, sàn dùng giá thấp nhất, cao nhất của các lệnh khớp đã lưu, nên nếu đã lưu thiếu đầu ngày thì ca đó có thể báo lệch giả.
 - Bản độc lập và `matching.py` cùng dựa vào một tài liệu: nếu tài liệu hiểu sai quy tắc sàn thật thì cả hai cùng sai. Bộ mẫu tính tay là chỗ để người đọc kiểm lại từng con số.
 - Điều chỉnh quyền chỉ đối chiếu công thức tiền bù và một ca cổ tức tiền qua `apply_rights`. Việc phát hiện quyền từ giá `cache/` cần đối chiếu tay trên mã thật có sự kiện.
@@ -1084,6 +1086,7 @@ Kết quả:
 | 09/12/2026 | `pytest -q tests/test_paper_golden.py` | 58 test đạt: bộ mẫu, `PaperStore` và bản độc lập cùng ra số của bộ mẫu, sai lệch 0 đồng |
 | 09/12/2026 | `pytest -q tests/test_paper_golden.py` (phần khớp trong phiên) | 6 ca tính tay (chủ động rồi nằm chờ, chạm giá lấy 50%, phần lẻ cộng dồn, message lặp, lệnh khớp trước lúc đặt, trần không đối ứng) và 500 ngày ngẫu nhiên: `LiveMatcher` và bản độc lập ra cùng từng lần khớp |
 | 09/12/2026 | `python scripts/paper_verify.py --offline --days 30` (database máy phát triển) | 18 lệnh khớp trong phiên đối chiếu được: **16 khớp tuyệt đối, 2 lệch**. Bỏ 33 lệnh `catch_up`, 5 `gap`, 56 không có lệnh khớp đã lưu, 15 không có nến phút. Hai lệch: (1) lệnh mua VCB 02/12/2026 khớp gấp ~2 lần lượng tính lại ở mọi lần khớp (1.500 so với 1.100 cổ phiếu): nghi hai tiến trình api cùng khớp một lệnh (mỗi tiến trình một sổ `LiveMatcher`); (2) lệnh bán MSN 27/11/2026 của một tài khoản có `available_at` là 27/11 13:00 thay vì 01/12 13:00, lệnh cùng giờ của tài khoản khác đúng. Chưa kết luận nguyên nhân, cần xem trên VM. Chưa đối chiếu lệnh thật với DNSE bằng nến phút: chạy không `--offline` trên VM rồi ghi vào bảng này |
+| 28/12/2026 | `pytest -q tests/test_paper_golden.py` (quy tắc giá mở khi cả phút tốt hơn giá đặt) | S13 tính tay và 500 phiên ngẫu nhiên khớp sau phiên: `match_order` và bản độc lập ra cùng từng lần khớp, mọi giá khớp nằm trong khoảng thấp nhất – cao nhất của phút |
 
 ## Lệnh thị trường MTL
 
@@ -1139,7 +1142,7 @@ Giai đoạn 2, thêm ngày 25/11/2026. Bật bằng `WYCKOFF_PAPER_LIVE=1`, c�
   đặt) tới lúc luồng bắt đầu nghe được bù bằng nến 1 phút như giai đoạn 1, chỉ nến trọn phút; rồi khớp tiếp theo tick.
   Phút đang dở lúc luồng bắt đầu nghe bị bỏ qua.
 - **Job sau phiên** vẫn chạy (lịch 15:10, 16:40): lệnh có `live_until` chỉ được khớp bằng nến phút từ phút sau mốc đó,
-  như lệnh đã nằm chờ (không khớp chủ động ở nến đầu); không khớp hai lần cùng một đoạn.
+  như lệnh đã nằm chờ (nến đầu có giá đi qua giá đặt thì khớp ở giá đặt, cả phút tốt hơn giá đặt thì ở giá mở); không khớp hai lần cùng một đoạn.
 - **Giao diện:** `/api/paper` có `live_matching`. Khi bật và còn lệnh chờ, trang Tổng quan hỏi lại mỗi 3 giây lúc tab đang
   hiện; lệnh khớp thêm thì hiện một dòng "Lệnh #… khớp thêm … cổ phiếu" và vẽ lại dấu khớp trên biểu đồ.
 - **Giá danh mục trực tiếp:** khi bật, `/api/paper` báo cho `PaperLive.watch` các mã đang giữ và mã có lệnh khớp hôm nay;

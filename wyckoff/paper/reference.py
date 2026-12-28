@@ -15,6 +15,10 @@ from fractions import Fraction
 from typing import Any, Iterable, Sequence
 
 LOT = 100
+# Phiên đầu tiên theo quy tắc "cả phút tốt hơn giá đặt thì khớp ở giá mở". Lệnh của phiên trước đó đã ghi sổ theo quy tắc
+# cũ (khớp ở giá đặt) nên đối chiếu theo quy tắc cũ. Lên server muộn hơn, hoặc trước khi
+# job sau phiên của ngày 28/12/2026 chạy xong, thì đổi ngày này theo phiên đầu tiên thực chạy quy tắc mới.
+OPEN_RULE_FROM = date(2026, 12, 29)
 
 
 def vnd(price_k: float) -> int:
@@ -129,9 +133,10 @@ class RefResult:
 
 def match(side: str, kind: str, price_k: float | None, quantity: int, bars: Sequence[Bar], *, not_before: datetime,
           floor_k: float, ceiling_k: float, liquidity_pct: float = 10.0, touch_fraction: float = 0.5,
-          cancel_at: datetime | None = None, resting: bool = False, exchange: str = "HOSE") -> RefResult:
+          cancel_at: datetime | None = None, resting: bool = False, exchange: str = "HOSE",
+          open_rule: bool = True) -> RefResult:
     """Khớp một lệnh theo bảng quy tắc của tài liệu. Đầu ra theo đồng. MTL: nến đầu tiên được xét khớp ở giá mở, phần còn
-    lại chờ như LO ở giá `after_market`."""
+    lại chờ như LO ở giá `after_market`. `open_rule=False`: quy tắc trước `OPEN_RULE_FROM`."""
     buy = side == "buy"
     remaining = quantity
     if not bars:
@@ -174,8 +179,9 @@ def match(side: str, kind: str, price_k: float | None, quantity: int, bars: Sequ
         better_open = b.open <= limit if buy else b.open >= limit
         crossed = b.low < limit if buy else b.high > limit
         touched = b.low == limit if buy else b.high == limit
-        if first and better_open:
-            q, price = room(b), b.open                      # lệnh chủ động: khớp ngay ở giá mở
+        whole_better = b.high < limit if buy else b.low > limit      # cả phút không có giá đặt, chỉ có giá tốt hơn
+        if (first and better_open) or (open_rule and whole_better):
+            q, price = room(b), b.open                      # khớp ở giá mở, không xấu hơn giá thị trường
         elif crossed:
             q = room(b)
         elif touched:
@@ -206,6 +212,10 @@ def rights_amount(quantity: int, mark_k: float, adjusted_k: float) -> int:
 
 # ------------------------------------------------------------------------------------------------- đối chiếu
 
+def _open_rule(order: dict[str, Any]) -> bool:
+    return date.fromisoformat(str(order["session_date"])[:10]) >= OPEN_RULE_FROM
+
+
 def compare_order(order: dict[str, Any], fills: list[dict[str, Any]], bars: Sequence[Any], *, fee_pct: float = 0.15,
                   tax_pct: float = 0.1, liquidity_pct: float = 10.0, touch_fraction: float = 0.5,
                   holidays: Iterable[date] = (), settle_days: int = 2) -> list[str]:
@@ -217,7 +227,8 @@ def compare_order(order: dict[str, Any], fills: list[dict[str, Any]], bars: Sequ
     """
     expected = match(order["side"], order["kind"], order.get("price"), order["quantity"], to_bars(bars),
                      not_before=order["not_before"], floor_k=order["floor_price"], ceiling_k=order["ceiling_price"],
-                     liquidity_pct=liquidity_pct, touch_fraction=touch_fraction, exchange=order.get("exchange") or "HOSE")
+                     liquidity_pct=liquidity_pct, touch_fraction=touch_fraction, exchange=order.get("exchange") or "HOSE",
+                     open_rule=_open_rule(order))
     return (compare_limit(order, expected.limit_vnd)
             + compare_fills(order, fills, expected.fills, fee_pct=fee_pct, tax_pct=tax_pct, holidays=holidays,
                             settle_days=settle_days))
@@ -399,7 +410,7 @@ def compare_live(order: dict[str, Any], fills: list[dict[str, Any]], ticks: Sequ
     limit_k = order["price"] if not market else None if result.limit_vnd is None else result.limit_vnd / 1000
     job = match(order["side"], "MTL" if limit_k is None else "LO", limit_k, left, to_bars(bars), not_before=start, resting=True,
                 liquidity_pct=liquidity_pct, touch_fraction=touch_fraction, floor_k=order["floor_price"],
-                ceiling_k=order["ceiling_price"], exchange=exchange)
+                ceiling_k=order["ceiling_price"], exchange=exchange, open_rule=_open_rule(order))
     diffs += compare_limit(order, result.limit_vnd if result.limit_vnd is not None else job.limit_vnd)
     diffs += [f"sau phiên: {d}" for d in compare_fills(order, stored_job, job.fills, fee_pct=fee_pct, tax_pct=tax_pct,
                                                         holidays=holidays, settle_days=settle_days)]

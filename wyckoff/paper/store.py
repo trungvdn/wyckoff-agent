@@ -912,6 +912,8 @@ class PaperStore:
             c.lock(f"paper:{acc.id}")
             if acc.closed_at is not None:
                 raise AccountClosed(CLOSED_MSG)
+            if self._ended_before(c, session.day):
+                raise AccountClosed("Lệnh thuộc phiên sau phiên cuối của giải.")
             margin = margin and side == "buy"
             check = self._check(c, acc, symbol, exchange, side, kind, price_k, quantity, ref_k, now, margin=margin)
             if not check.ok:
@@ -934,6 +936,14 @@ class PaperStore:
         if self.first_session is not None and day < self.first_session:
             return f"Giải bắt đầu từ phiên {self.first_session:%d/%m/%Y}, lệnh trước đó chưa nhận."
         return None
+
+    def _ended_before(self, c: Conn, day: date) -> bool:
+        """Phiên cuối đang ghi trong database đã trước `day`: chủ giải kết thúc sớm (`expire_contest_after`) sau lúc store
+        này được dựng. Gọi khi đã giữ khóa tài khoản nên lệnh mới không lọt qua lượt cho hết hạn."""
+        if self.contest_id is None or "end_day" not in c.columns("contests"):
+            return False
+        r = c.execute("SELECT end_day FROM contests WHERE id = ?", (self.contest_id,)).fetchone()
+        return r is not None and day.isoformat() > r[0]
 
     def _check(self, c: Conn, acc: Account, symbol: str, exchange: str, side: str, kind: str, price_k: float | None,
                quantity: int, ref_k: float, now: datetime, replacing: Order | None = None,
@@ -1644,28 +1654,30 @@ class PaperStore:
                 p.cost_vnd -= cost
         return {s: p for s, p in out.items() if p.quantity}
 
-    def closed_trades(self, account_id: int) -> tuple[list[tuple[int, str | None]], dict[int, ClosedLot]]:
+    def closed_trades(self, account_id: int, through: date) -> tuple[list[tuple[int, str | None]], dict[int, ClosedLot]]:
         """Lệnh mua đã khớp (id, lý do vào lệnh) và lô đã bán theo FIFO (`reasons.closed_lots`) của một tài khoản, cho
-        tổng kết giải nhóm. Lý do chỉ là nhãn chọn sẵn, không có chữ tự do."""
+        tổng kết giải nhóm; chỉ tính tới phiên `through` (phiên cuối của giải). Lý do chỉ là nhãn chọn sẵn, không có chữ tự do."""
         with self._connect() as c:
             fills = [_fill(r) for r in c.execute(
                 "SELECT id, order_id, symbol, side, quantity, price, value, fee, tax, filled_at, session_date, available_at "
-                "FROM paper_fills WHERE account_id = ? ORDER BY id", (account_id,)).fetchall()]
+                "FROM paper_fills WHERE account_id = ? AND session_date <= ? ORDER BY id",
+                (account_id, through.isoformat())).fetchall()]
             rights = [{"symbol": r[0], "ex_day": r[1], "amount": int(r[2])} for r in c.execute(
-                "SELECT symbol, ex_day, amount FROM paper_rights WHERE account_id = ? ORDER BY ex_day, symbol",
-                (account_id,)).fetchall()]
+                "SELECT symbol, ex_day, amount FROM paper_rights WHERE account_id = ? AND ex_day <= ? ORDER BY ex_day, symbol",
+                (account_id, through.isoformat())).fetchall()]
             tags = {int(r[0]): r[1] for r in c.execute("SELECT id, reason_tag FROM paper_orders WHERE account_id = ? "
                                                        "AND side = 'buy' AND filled > 0", (account_id,)).fetchall()}
         bought, closed = closed_lots(fills, rights)
         return [(oid, tags.get(oid)) for oid in sorted(bought)], closed
 
-    def max_cost_share(self, account_id: int, capital: int) -> float:
-        """Tỷ trọng lớn nhất (% vốn ban đầu) một mã từng đạt theo giá vốn, sau mỗi lần khớp: cho "bài học của nhóm" ở
+    def max_cost_share(self, account_id: int, capital: int, through: date) -> float:
+        """Tỷ trọng lớn nhất (% vốn ban đầu) một mã từng đạt theo giá vốn, sau mỗi lần khớp tới phiên `through`: cho "bài học của nhóm" ở
         tổng kết giải nhóm. Tính theo giá vốn nên không cần giá thị trường từng phiên."""
         with self._connect() as c:
             fills = [_fill(r) for r in c.execute(
                 "SELECT id, order_id, symbol, side, quantity, price, value, fee, tax, filled_at, session_date, available_at "
-                "FROM paper_fills WHERE account_id = ? ORDER BY id", (account_id,)).fetchall()]
+                "FROM paper_fills WHERE account_id = ? AND session_date <= ? ORDER BY id",
+                (account_id, through.isoformat())).fetchall()]
         held: dict[str, list[int]] = {}      # mã -> [KL, giá vốn đồng]
         top = 0
         for f in fills:
@@ -1715,6 +1727,16 @@ class PaperStore:
                                                 (contest_id,)).fetchall()]
             return sum(self._close_account(c, aid, now) for aid in ids)
 
+    def expire_contest_after(self, contest_id: int, day: date, now: datetime) -> int:
+        """Giải kết thúc sớm ở phiên `day`: dời phiên cuối (`contests.end_day`) và cho lệnh chờ thuộc phiên sau đó hết hạn
+        (`contest_end`) trong cùng một giao dịch, không khớp tiếp trong lúc chờ job đóng giải. Lệnh chờ tới phiên `day`
+        giữ nguyên cho job khớp sau phiên. Trả số lệnh hết hạn."""
+        with self._connect(write=True) as c:
+            c.execute("UPDATE contests SET end_day = ? WHERE id = ?", (day.isoformat(), contest_id))
+            ids = [int(r[0]) for r in c.execute("SELECT id FROM paper_accounts WHERE contest_id = ? AND closed_at IS NULL "
+                                                "ORDER BY id", (contest_id,)).fetchall()]
+            return sum(self._expire_orders(c, aid, now, "contest_end", after=day) for aid in ids)
+
     def leave_contest(self, contest_id: int, now: datetime) -> int:
         """Người dùng rời (hoặc bị mời ra khỏi) giải nhóm (#102): lệnh chờ của riêng tài khoản này hết hạn, tài khoản chỉ
         còn xem. Vào lại thì `rejoin_contest`. Trả số lệnh hết hạn."""
@@ -1731,16 +1753,23 @@ class PaperStore:
 
     @staticmethod
     def _close_account(c: Conn, aid: int, now: datetime, *, reason: str = "contest_end") -> int:
-        c.lock(f"paper:{aid}")
-        ids = [int(r[0]) for r in c.execute("SELECT id FROM paper_orders WHERE account_id = ? AND status = ?",
-                                            (aid, OPEN)).fetchall()]
-        n = c.execute("UPDATE paper_orders SET status = 'expired', reason = ?, closed_at = ? "
-                      "WHERE account_id = ? AND status = ?", (reason, _iso(now), aid, OPEN)).rowcount
-        for oid in ids:
-            row = c.execute(f"SELECT user_key, {ORDER_COLS} FROM paper_orders WHERE id = ?", (oid,)).fetchone()
-            pn.closed(c, _order(row[1:]), row[0], now)
+        n = PaperStore._expire_orders(c, aid, now, reason)
         c.execute("UPDATE paper_accounts SET closed_at = ? WHERE id = ?", (_iso(now), aid))
         return n
+
+    @staticmethod
+    def _expire_orders(c: Conn, aid: int, now: datetime, reason: str, *, after: date | None = None) -> int:
+        """Lệnh chờ của tài khoản `aid` hết hạn, kèm tin ở chuông; `after`: chỉ lệnh thuộc phiên sau ngày này."""
+        c.lock(f"paper:{aid}")
+        ids = [int(r[0]) for r in c.execute("SELECT id FROM paper_orders WHERE account_id = ? AND status = ? "
+                                            "AND session_date > ? ORDER BY id",
+                                            (aid, OPEN, after.isoformat() if after else "")).fetchall()]
+        for oid in ids:
+            c.execute("UPDATE paper_orders SET status = 'expired', reason = ?, closed_at = ? WHERE id = ?",
+                      (reason, _iso(now), oid))
+            row = c.execute(f"SELECT user_key, {ORDER_COLS} FROM paper_orders WHERE id = ?", (oid,)).fetchone()
+            pn.closed(c, _order(row[1:]), row[0], now)
+        return len(ids)
 
     # ------------------------------------------------------------------ job sau phiên (mọi người dùng)
 

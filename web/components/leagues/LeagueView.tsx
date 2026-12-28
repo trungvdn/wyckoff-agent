@@ -226,7 +226,7 @@ export function LeagueView({ data, race, feed, summary, options, nickname }: {
   ) : (
     <button type="button" className={quiet} onClick={() => setPending({
       title: "Kết thúc giải sớm?", action: "Kết thúc sớm", danger: true,
-      body: `Phiên cuối của giải thành phiên gần nhất đã đóng cửa; bảng phiên đó là kết quả chung cuộc cho cả ${fmtInt(lg.members)} thành viên. Không hoàn tác được.`,
+      body: `Phiên cuối của giải thành phiên gần nhất đã đóng cửa; bảng phiên đó là kết quả chung cuộc cho cả ${fmtInt(lg.members)} thành viên. Lệnh đang chờ của phiên sau đó hết hạn, lệnh đã khớp sau đó không tính vào kết quả. Không hoàn tác được.`,
       run: async () => { setLg(await endLeague(lg.code)); router.refresh(); },
     })}><Flag className="size-[17px]" strokeWidth={1.8} aria-hidden="true" />Kết thúc sớm</button>
   );

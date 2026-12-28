@@ -38,7 +38,8 @@ ORDER_COLS = ("id, symbol, exchange, side, kind, price, quantity, filled, status
 SKIP = {"modified": "đã sửa hoặc là lệnh sửa", "canceled": "người dùng hủy", "live": "có khớp trong phiên",
         "no_data": "hết hạn vì thiếu dữ liệu", "no_bars": "không có nến phút để đối chiếu",
         "no_ticks": "không có lệnh khớp đã lưu của mã đó", "catch_up": "có lần khớp bù bằng nến phút lúc vào sổ trễ (không so được theo tick)",
-        "gap": "luồng tick không nghe liên tục từ lúc đặt tới live_until"}
+        "gap": "luồng tick không nghe liên tục từ lúc đặt tới live_until",
+        "contest": "hết hạn giữa chừng vì giải kết thúc hoặc rời giải"}
 
 
 def bar_dict(b) -> dict:
@@ -67,6 +68,8 @@ def skip_reason(o: dict, *, live: bool = False) -> str | None:
         return "live"
     if o["reason"] == "no_data":
         return "no_data"
+    if o["reason"] in ("contest_end", "contest_left"):
+        return "contest"
     return None
 
 

@@ -78,6 +78,20 @@ def test_tong_ket_thuong_vu_bai_hoc_va_danh_muc(contests, leagues, ended):
     assert s.summary(ended.code, "lan")["portfolios"] == []
 
 
+def test_tong_ket_khong_tinh_lenh_khop_sau_phien_cuoi(contests, leagues):
+    """Minh bán lãi ở D3 rồi chủ giải kết thúc sớm ở D2: lệnh bán đó không vào thương vụ tốt nhất hay bài học."""
+    lg = _league(leagues)
+    leagues.join(lg.invite_code, "minh", NOW, rules_version=1)
+    _trade(contests, lg.code, "minh", 27.6)
+    assert leagues.end_early(lg.code, "lan", at(D3, 14)) == D2
+    for d in (D1, D2):
+        _rank(leagues, lg.code, d)
+    leagues.close(lg.code, at(D3, 17))
+    out = LeagueSummary(leagues, closes).summary(lg.code, "minh")
+    assert out["day"] == D2.isoformat() and out["best_trade"] is None
+    assert out["lessons"][0]["text"].startswith("Nhóm mới bán 0 lệnh")
+
+
 def out_total(leagues, lg, user):
     return next(r["total_vnd"] for r in leagues.standings(lg.code, D5) if r["user_key"] == user)
 

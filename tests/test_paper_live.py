@@ -117,11 +117,12 @@ def test_sua_khi_dang_khop_truc_tiep_lenh_moi_tru_phan_da_khop(store):
 def test_job_sau_phien_chi_khop_phan_sau_live_until(store):
     o = store.place("HPG", "HOSE", "buy", "LO", 27.0, 2_000, ref_k=27.10, now=at(DAY, 9, 14))
     store.apply_live(o.id, [Fill(at(DAY, 9, 16, 30), 26.9, 500)], at(DAY, 9, 16, 31))
-    day = bars(*[(26.8, 26.9, 26.7, 26.8, 10_000)] * 4)               # 9:15 tới 9:18, mỗi phút tối đa 1.000
+    # 9:15 tới 9:18, mỗi phút tối đa 1.000; 9:17 mở 26,9 rồi đi qua giá đặt 27,0; 9:18 cả phút dưới giá đặt
+    day = bars(*[(26.8, 26.9, 26.7, 26.8, 10_000)] * 2, (26.9, 27.1, 26.8, 26.9, 10_000), (26.8, 26.9, 26.7, 26.8, 10_000))
     done = {x.id: x for x in store.settle_session(DAY, "HPG", day, now=at(DAY, 15, 30))}
     assert (done[o.id].status, done[o.id].filled) == ("filled", 2_000)
     later = [f for f in store.fills() if f.filled_at >= "2026-11-23T09:17"]
-    assert [(f.quantity, f.price) for f in later] == [(1_000, 27.0), (500, 27.0)]   # nằm chờ: giá đặt, không giá mở
+    assert [(f.quantity, f.price) for f in later] == [(1_000, 27.0), (500, 26.8)]   # nằm chờ: giá đặt; phút không có giá đặt: giá mở
 
 
 # ------------------------------------------------------------------ vòng chạy
@@ -471,8 +472,8 @@ def test_mtl_bu_phan_ho_bang_nen_phut_cung_luu_gia_lo(store):
               minutes=lambda s, d: bars((26.8, 26.9, 26.7, 26.8, 90_000), (27.0, 27.2, 27.0, 27.1, 6_000),
                                         (27.3, 27.3, 27.2, 27.3, 6_000), (27.1, 27.1, 27.0, 27.0, 4_000)))
     mid = store.orders()[0]
-    # Nến 9:15, 9:16 trước lúc đặt bị bỏ; 9:17 đặt giá LO 27,3 + 0,05; 9:18 lệnh đã nằm chờ: khớp ở giá LO
-    assert mid.limit_price == 27.35 and [(f.price, f.quantity) for f in store.fills()] == [(27.3, 600), (27.35, 400)]
+    # Nến 9:15, 9:16 trước lúc đặt bị bỏ; 9:17 đặt giá LO 27,3 + 0,05; 9:18 cả phút dưới giá LO: khớp ở giá mở
+    assert mid.limit_price == 27.35 and [(f.price, f.quantity) for f in store.fills()] == [(27.3, 600), (27.1, 400)]
     assert mid.status == "pending" and mid.filled == 1_000
 
 
