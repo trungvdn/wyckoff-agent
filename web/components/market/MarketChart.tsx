@@ -1,16 +1,17 @@
 "use client";
 
-// Biểu đồ kỹ thuật VN-Index, vẽ bằng canvas (techChart.ts), rộng hết trang:
-// - Trên: khung thời gian, kiểu vẽ (nến hoặc đường), Đo, thang log, toàn màn hình; hàng lớp hiển thị; dòng số của nến đang trỏ.
+// Biểu đồ kỹ thuật VN-Index, vẽ bằng canvas (techChart.ts), phủ cả trang khi bấm Mở rộng biểu đồ ở phần Chỉ số (Esc để đóng):
+// - Trên: khung thời gian, kiểu vẽ (nến hoặc đường), Đo, thang log, đóng; hàng lớp hiển thị; dòng số của nến đang trỏ.
 // - Giữa: giá, rồi ô khối lượng, RSI, MACD dùng chung trục thời gian. Cột bên phải xếp mốc giá theo đúng độ cao trên trục (bấm
 //   EMA, SMA để bật tắt) và số của từng ô; màn hẹp thì mốc giá thành danh sách dưới biểu đồ.
 // - Đáy: dải toàn lịch sử, kéo hai đầu hoặc cả vùng để chọn khoảng đang xem.
 // Khung 1D là nến 5 phút của thẻ chỉ số (`/api/market/indices-intraday`), 5D là nến 15 phút (`/api/market/intraday-5d`), còn
 // lại là nến ngày của `/api/market` cộng nến tạm của phiên đang chạy. Khối lượng theo vùng điểm lấy theo khoảng đang xem
 // (`/api/market/profile`). Chỉ báo do API tính. Số mới về không đổi khoảng đang xem.
-import { Maximize2, Minimize2, Ruler } from "lucide-react";
+import { Minimize2, Ruler } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
+import { trapTab } from "@/lib/focusTrap";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getMarketIntraday5D, getMarketProfile } from "@/lib/api";
 import { fmtChange, fmtChangePct, fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPrice, fmtRatio, fmtVolume } from "@/lib/format";
@@ -65,7 +66,6 @@ function loadSaved(): Saved | null {
     return s && RANGES.some((r) => r.id === s.range) && Array.isArray(s.on) ? s : null;
   } catch { return null; }
 }
-export const hasSavedChart = () => loadSaved() !== null;
 
 function rangeView(id: RangeId, d: MarketOverview, n: number): View {
   const r = RANGES.find((x) => x.id === id);
@@ -114,19 +114,20 @@ function LevelRow({ l, now, change, shown, onToggle, top }: { l: Level; now: num
   ) : <div style={style} className={cls}>{body}</div>;
 }
 
-export function MarketChart({ data: d, intraday, live, loading, onRetry, range, onRange, title, tag, aside }: {
+export function MarketChart({ data: d, intraday, live, loading, onRetry, initialRange, initialLine, onClose }: {
   data: MarketOverview; intraday: MarketIndexCard | null; live: LiveBar | null;
   /** Số trong phiên đang tải lần đầu; `onRetry` tải lại khi lỗi */
   loading: boolean; onRetry: () => void;
-  range: RangeId; onRange: (r: RangeId) => void; title: ReactNode; tag: ReactNode; aside: ReactNode;
+  /** Khung, kiểu vẽ đang xem ở biểu đồ nhỏ */
+  initialRange: RangeId; initialLine: boolean; onClose: () => void;
 }) {
   const theme = useTheme();
   const { ref: boxRef, w: W, h: boxH } = useSize<HTMLDivElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [on, setOn] = useState<ReadonlySet<LayerId>>(() => new Set(DEFAULT_ON));
-  const [line, setLine] = useState(false);
+  const [range, onRange] = useState<RangeId>(initialRange);
+  const [line, setLine] = useState(initialLine);
   const [log, setLog] = useState(false);
-  const [full, setFull] = useState(false);
   const [custom, setCustom] = useState<View | null>(null);      // khoảng người dùng tự kéo, hoặc khung đang trượt tới
   const [picked, setPicked] = useState(true);                   // khoảng đang xem đúng bằng một nút khung
   const [hover, setHover] = useState<{ i: number; y: number | null } | null>(null);
@@ -140,13 +141,9 @@ export function MarketChart({ data: d, intraday, live, loading, onRetry, range, 
     const s = loadSaved();
     if (s) {
       setOn(new Set(s.on)); // eslint-disable-line react-hooks/set-state-in-effect -- đọc cấu hình đã lưu một lần sau khi gắn
-      setLine(!!s.line);
       setLog(!!s.log);
-      if (s.range !== range) onRange(s.range);
     }
     void document.fonts?.ready.then(() => setFontReady(true));
-    // chỉ chạy lúc gắn
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (!ready.current) return;
@@ -194,8 +191,8 @@ export function MarketChart({ data: d, intraday, live, loading, onRetry, range, 
   const day = kind === "1D" ? intraday?.day_ohlc ?? null : null;
 
   const narrow = W > 0 && W < 760;
-  const minH = narrow ? 670 : full ? 700 : 760;
-  const H = full ? Math.max(minH, boxH) : minH;
+  const minH = narrow ? 670 : 700;
+  const H = Math.max(minH, boxH);
   const g = useMemo(() => layout({ W: Math.max(W, 320), H, kind, view, candles, d, on, log, now, refIndex, dayHigh: day?.high ?? null, dayLow: day?.low ?? null }),
     [W, H, kind, view, candles, d, on, log, now, refIndex, day]);
 
@@ -337,12 +334,12 @@ export function MarketChart({ data: d, intraday, live, loading, onRetry, range, 
     setHover((h) => ({ i: Math.max(first, Math.min(end, (h?.i ?? end + 1) + s)), y: null }));
   };
 
-  // Phóng: Ctrl và con lăn (toàn màn hình thì chỉ cần con lăn); cuộn trang bình thường không đổi khung
+  // Phóng bằng con lăn
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
-      if (!daily || !(e.ctrlKey || full)) return;
+      if (!daily) return;
       e.preventDefault();
       const at = g.XI(e.clientX - el.getBoundingClientRect().left);
       const k = e.deltaY > 0 ? 1.12 : 0.89;
@@ -351,21 +348,23 @@ export function MarketChart({ data: d, intraday, live, loading, onRetry, range, 
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
-  }, [daily, full, g, view, move]);
+  }, [daily, g, view, move]);
 
-  // Toàn màn hình: lớp phủ cả trang, Esc để thoát
+  // Lớp phủ cả trang: khóa cuộn trang bên dưới, Esc để đóng, đưa con trỏ bàn phím vào nút đóng
+  const closer = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") { setFull(false); setMeasure(null); } };
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") onClose(); else trapTab(e, dialog.current); };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
-  }, []);
+  }, [onClose]);
   useEffect(() => {
-    if (!full) return;
+    closer.current?.focus();
     const root = document.documentElement;
     const old = root.style.overflow;
     root.style.overflow = "hidden";
     return () => { root.style.overflow = old; };
-  }, [full]);
+  }, []);
 
   const levels = useMemo<Level[]>(() => {
     const out: Level[] = [{ id: "now", label: "Hiện tại", value: now, dot: "" }];
@@ -407,16 +406,8 @@ export function MarketChart({ data: d, intraday, live, loading, onRetry, range, 
     active ? "border-fg bg-fg text-bg" : "border-line-strong text-fg-2 hover:border-muted hover:text-fg");
   const label = k ? `Biểu đồ kỹ thuật VN-Index khung ${range}. Nến đang xem ${k.time ? `${k.time} ` : ""}${fmtDate(k.day)}: đóng cửa ${fmtPrice(k.c)}. Dùng phím mũi tên để xem từng nến.` : "Biểu đồ kỹ thuật VN-Index";
   return (
-    <div className={cx("flex min-w-0 flex-col", full && "fixed inset-0 z-[60] h-dvh [&>*]:shrink-0 overflow-y-auto bg-bg px-4 py-3 sm:px-6")}>
-      <div className={cx("flex flex-wrap items-end justify-between gap-x-8 gap-y-4", full && "sr-only")}>
-        <div className="flex min-w-0 flex-1 basis-[420px] flex-col items-start gap-2 max-sm:basis-full">
-          <h2 className={cx("m-0 max-w-[24em] leading-tight font-semibold tracking-[-0.028em] text-balance text-fg tabular-nums", "text-[24px] sm:text-[32px]")}>{title}</h2>
-          {tag}
-        </div>
-        {!full && aside}
-      </div>
-
-      <div className={cx("flex flex-wrap items-center justify-between gap-x-4 gap-y-2", !full && "mt-5")}>
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label="Biểu đồ kỹ thuật VN-Index" className="fixed inset-0 z-[60] flex h-dvh min-w-0 flex-col overflow-y-auto bg-bg px-4 py-3 sm:px-6 [&>*]:shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div role="group" aria-label="Khung thời gian" className="-ml-1 flex max-w-full gap-0.5 overflow-x-auto p-1 [scrollbar-width:none]">
           {RANGES.map((r) => (
             <button key={r.id} type="button" title={r.title} aria-pressed={picked && range === r.id} onClick={() => goRange(r.id)}
@@ -432,8 +423,8 @@ export function MarketChart({ data: d, intraday, live, loading, onRetry, range, 
             <Ruler aria-hidden="true" className="size-4" />Đo
           </button>
           <button type="button" aria-pressed={log} disabled={!daily} onClick={() => { ready.current = true; setLog(!log); }} title="Thang log: khoảng cao bằng nhau là cùng một mức %" className={btn(log && daily)}>Log</button>
-          <button type="button" aria-pressed={full} onClick={() => setFull(!full)} aria-label={full ? "Thoát toàn màn hình" : "Xem toàn màn hình"} title={full ? "Thoát toàn màn hình (Esc)" : "Toàn màn hình"} className={cx(btn(false), "max-sm:min-w-11 max-sm:justify-center")}>
-            {full ? <Minimize2 aria-hidden="true" className="size-4" /> : <Maximize2 aria-hidden="true" className="size-4" />}
+          <button ref={closer} type="button" onClick={onClose} aria-label="Đóng biểu đồ kỹ thuật" title="Thu nhỏ (Esc)" className={cx(btn(false), "max-sm:min-w-11 max-sm:justify-center")}>
+            <Minimize2 aria-hidden="true" className="size-4" />
           </button>
         </div>
       </div>
@@ -464,7 +455,7 @@ export function MarketChart({ data: d, intraday, live, loading, onRetry, range, 
         )}
       </div>
 
-      <div ref={boxRef} className={cx("relative min-w-0", full && "grow")} style={full ? { minHeight: minH } : { height: H }}>
+      <div ref={boxRef} className="relative min-w-0 grow" style={{ minHeight: minH }}>
         <canvas ref={canvas} role="img" aria-label={label} tabIndex={0} style={{ position: "absolute", inset: 0, width: "100%", height: H, touchAction: measuring ? "none" : "pan-y" }}
           onPointerDown={down} onPointerMove={moved} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { if (!drag.current && e.pointerType === "mouse") setHover(null); }}
           onKeyDown={key} onBlur={() => setHover(null)}
@@ -497,8 +488,7 @@ export function MarketChart({ data: d, intraday, live, loading, onRetry, range, 
         </div>
       )}
 
-      <div className={cx("mt-3 flex min-h-5 flex-wrap gap-x-5 gap-y-1 text-[13px] text-pretty text-muted tabular-nums", full && !narrow && "hidden")}>
-        <span className="max-wide:hidden">Kéo để xem khoảng khác, Ctrl và con lăn để phóng, kéo dải dưới cùng để chọn khoảng.</span>
+      <div className={cx("mt-3 flex min-h-5 flex-wrap gap-x-5 gap-y-1 text-[13px] text-pretty text-muted tabular-nums", !narrow && "hidden")}>
         {wantProfile && profile && <span>Vùng khớp nhiều nhất từ {fmtDate(profile.from)} đến {fmtDate(profile.to)}: {fmtInt(profile.top.low)} đến {fmtInt(profile.top.high)} điểm, ước tính từ nến ngày.</span>}
         {wantProfile && profileError && <span className="text-notice-warn">Chưa tải được khối lượng theo vùng điểm, đổi khung để thử lại.</span>}
         {daily && live && <span>Nến viền là phiên đang giao dịch; chỉ báo tính đến phiên {fmtDateShort(d.as_of)}.</span>}

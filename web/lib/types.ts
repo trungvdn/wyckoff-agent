@@ -1039,6 +1039,9 @@ export interface MarketForeign extends ForeignFlowBase {
   missing: number;
 }
 
+/** Mã tác động lên VN-Index trong một mốc: điểm ước tính, % thay đổi, `path` % từ phiên gốc (tối đa 60 điểm, đường giá nhỏ). */
+export interface MarketImpact { s: string; points: number; pct: number; path?: number[] }
+
 /** Một mốc so sánh của `/api/market/structure`: các mảng cùng độ dài với `t`, đơn vị % so với phiên gốc `from`. */
 export interface MarketWindow {
   id: "ytd" | "peak" | "trough" | "year";
@@ -1053,8 +1056,8 @@ export interface MarketWindow {
   without_largest: number[] | null;
   down_pct: number;
   below_index: number;
-  up: { s: string; points: number; pct: number }[];
-  down: { s: string; points: number; pct: number }[];
+  up: MarketImpact[];
+  down: MarketImpact[];
   /** tổng đóng góp ước tính và thay đổi thật của chỉ số, điểm */
   estimated: number;
   actual: number;

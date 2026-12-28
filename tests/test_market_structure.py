@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from wyckoff.market_breadth import Sector
-from wyckoff.market_structure import LOOKBACK, TRAIL, drawdowns, structure_view
+from wyckoff.market_structure import LOOKBACK, PATH_POINTS, TRAIL, drawdowns, structure_view
 
 SHARES = {"BIG": 10_000_000, "AAA": 1_000_000, "BBB": 2_000_000, "CCC": 500_000, "HNX1": 1_000_000}
 EX = {"BIG": "HOSE", "AAA": "HOSE", "BBB": "HOSE", "CCC": "HOSE", "HNX1": "HNX"}
@@ -46,6 +46,9 @@ def test_trung_vi_va_bo_ma_lon_nhat_khop_tinh_tay():
         assert w["estimated"] == pytest.approx(w["actual"], abs=0.2)
         assert w["down_pct"] == pytest.approx((hose < 0).mean() * 100, abs=0.1)
         assert all(x["points"] > 0 for x in w["up"]) and all(x["points"] < 0 for x in w["down"])
+        for x in w["up"] + w["down"]:                         # đường giá nhỏ: từ phiên gốc tới phiên cuối
+            assert x["path"][0] == 0 and x["path"][-1] == x["pct"]
+            assert len(x["path"]) == min(len(w["t"]), PATH_POINTS)
     ytd = v["windows"][0]
     assert ytd["from"] == "2025-12-31"
 

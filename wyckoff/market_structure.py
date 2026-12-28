@@ -28,6 +28,7 @@ from wyckoff.market_breadth import OTHER_SECTOR, PERF_WINDOWS, Sector, _r, _weig
 LOOKBACK = 250              # đỉnh, đáy đóng cửa gần nhất và mốc "250 phiên"
 MIN_WINDOW = 5              # mốc ngắn hơn chừng này phiên thì bỏ (đường quá ngắn, chưa nói được gì)
 TOP_IMPACT = 4
+PATH_POINTS = 60            # số điểm tối đa của đường giá nhỏ mỗi mã tác động (chỉ để nhìn hình dạng)
 ROTATION = (60, 20)         # trục ngang, trục dọc của bản đồ ngành, phiên
 TRAIL = (15, 10, 5, 0)      # các điểm của đường đi, số phiên trước phiên cuối
 DRAWDOWN_MIN_PCT = 10.0
@@ -72,7 +73,9 @@ def _window(key: str, label: str, start: pd.Timestamp, prices: pd.DataFrame, ic:
     order = points.sort_values()
 
     def row(s: str) -> dict[str, Any]:
-        return {"s": s, "points": _r(points[s], 1), "pct": _r(last[s])}
+        path = chg[s].dropna()
+        at = np.unique(np.linspace(0, len(path) - 1, min(len(path), PATH_POINTS)).round().astype(int))
+        return {"s": s, "points": _r(points[s], 1), "pct": _r(last[s]), "path": [_r(x) for x in path.iloc[at]]}
 
     up = [row(s) for s in order.index[::-1] if points[s] > 0][:TOP_IMPACT]
     down = [row(s) for s in order.index if points[s] < 0][:TOP_IMPACT]
