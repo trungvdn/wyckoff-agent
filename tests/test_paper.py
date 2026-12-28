@@ -158,6 +158,10 @@ def test_lenh_ban_can_co_phieu_kha_dung():
     r = check_order("sell", "LO", 27.0, 500, exchange="HOSE", ref_k=27.10, cash_available_vnd=0,
                     shares_available=300, open_orders=0, cfg=CFG)
     assert [c["name"] for c in r.checks if c["status"] == "fail"] == ["power"]
+    big = check_order("sell", "LO", 27.0, 5_000, exchange="HOSE", ref_k=27.10, cash_available_vnd=0,
+                      shares_available=1_300, open_orders=0, cfg=CFG)
+    assert [c["detail"] for c in big.checks if c["name"] == "power"] == [
+        "Chỉ có 1.300 cổ phiếu khả dụng (đã qua T+2, chưa phong tỏa)."]
     assert sell_proceeds_vnd(27.0, 300, CFG) == (8_100_000, 12_150, 8_100)
 
 
@@ -212,6 +216,16 @@ def test_ban_doi_xung_voi_mua():
     day = bars((27.0, 27.0, 26.9, 27.0, 50_000), (27.0, 27.3, 27.0, 27.2, 50_000))
     r = match_order(lo("sell", 27.2, 1_000, at("2026-11-23", 9, 15)), day, cfg=CFG, **BAND)
     assert [(f.price_k, f.at.minute) for f in r.fills] == [(27.2, 16)]
+
+
+@pytest.mark.parametrize("resting", [False, True])
+def test_phan_con_lai_khong_khop_o_gia_xau_hon_thi_truong(resting):
+    """Đặt mua giá trần, bán giá sàn khi thị trường ở quanh 27,0: phần chờ khớp ở giá mở từng phút, không ở trần, sàn."""
+    day = bars((27.0, 27.1, 26.9, 27.0, 5_000), (27.05, 27.1, 26.95, 27.0, 5_000))
+    buy = match_order(lo("buy", 28.95, 1_000, at("2026-11-23", 9, 15), resting=resting), day, cfg=CFG, **BAND)
+    sell = match_order(lo("sell", 25.25, 1_000, at("2026-11-23", 9, 15), resting=resting), day, cfg=CFG, **BAND)
+    assert [(f.price_k, f.quantity) for f in buy.fills] == [(27.0, 500), (27.05, 500)]
+    assert [(f.price_k, f.quantity) for f in sell.fills] == [(27.0, 500), (27.05, 500)]
 
 
 def test_tran_khong_con_nguoi_ban_thi_lenh_mua_khong_khop():

@@ -179,6 +179,46 @@ def test_compare_order_khong_lech_tren_so_cai_that(store, case):
     assert ref.compare_order(row, fills, bars, holidays=HOLIDAYS) == []
 
 
+def test_khop_sau_phien_hai_ban_tinh_khop_nhau_va_gia_nam_trong_nen():
+    """500 phiên ngẫu nhiên có hạt giống: `match_order` và bản độc lập ra cùng từng lần khớp; giá khớp luôn là giá có thật
+    trong phút đó (giữa thấp nhất và cao nhất của nến)."""
+    import random
+    from wyckoff.paper.matching import OrderSpec, match_order
+    t0, seen = stamp("2026-12-29", "09:30"), 0
+    for seed in range(500):
+        rng = random.Random(seed)
+        side, kind, resting = rng.choice(["buy", "sell"]), rng.choice(["LO", "LO", "MTL"]), rng.random() < 0.5
+        price = None if kind == "MTL" else rng.choice([25.25, 26.8, 26.9, 27.0, 27.1, 27.2, 28.95])
+        rows = []
+        for _ in range(rng.randint(1, 12)):
+            o, h, l, c = (rng.randrange(2670, 2735, 5) / 100 for _ in range(4))
+            rows.append([o, max(o, h, l, c), min(o, h, l, c), c, rng.choice([900, 3000, 8000, 20000])])
+        bars = minute_bars("2026-12-29", "09:30", rows)
+        qty = rng.choice([500, 1000, 3000])
+        got = match_order(OrderSpec(side, kind, price, qty, t0, resting=resting, exchange="HOSE"), bars, floor_k=25.25,
+                          ceiling_k=28.95, cfg=CFG)
+        want = ref.match(side, kind, price, qty, ref.to_bars(bars), not_before=t0, floor_k=25.25, ceiling_k=28.95,
+                         resting=resting)
+        assert [(f.at, ref.vnd(f.price_k), f.quantity) for f in got.fills] == \
+               [(f.at, f.price_vnd, f.quantity) for f in want.fills], f"seed {seed}"
+        by_minute = {b.at: b for b in bars}
+        assert all(by_minute[f.at].low <= f.price_k <= by_minute[f.at].high for f in got.fills), f"seed {seed}"
+        seen += len(got.fills)
+    assert seen > 500
+
+
+def test_lenh_da_ghi_so_truoc_ngay_doi_quy_tac_doi_chieu_theo_quy_tac_cu(store):
+    """S13 với phiên trước `OPEN_RULE_FROM`: sổ ghi theo quy tắc mới thì lệch, ghi phần chờ ở giá đặt 11,0 thì khớp."""
+    case = next(c for c in GOLD["orders"] if c["id"] == "S13")
+    row, fills, bars = _stored(store, case)
+    old = {**row, "session_date": "2026-12-28"}
+    assert ref.compare_order(old, fills, bars, holidays=HOLIDAYS)[0].startswith("lần khớp:")
+    price = [(ref.vnd(f.price_vnd / 1000), f.quantity) for f in ref.match(
+        "buy", "LO", 11.0, 2500, ref.to_bars(bars), not_before=row["not_before"], floor_k=9.58, ceiling_k=11.0,
+        open_rule=False).fills]
+    assert price == [(10250, 500), (11000, 1000), (11000, 800), (11000, 200)]
+
+
 def test_compare_order_bat_duoc_gia_lo_cua_lenh_mtl_sai(store):
     case = next(c for c in GOLD["orders"] if c["id"] == "S10")
     row, fills, bars = _stored(store, case)
@@ -213,6 +253,7 @@ def test_script_bo_qua_lenh_khong_doi_chieu_duoc():
     assert mod.skip_reason({**base, "canceled_at": "x"}) == "canceled"
     assert mod.skip_reason({**base, "live_until": "x"}) == "live"
     assert mod.skip_reason({**base, "reason": "no_data"}) == "no_data"
+    assert mod.skip_reason({**base, "reason": "contest_end"}) == mod.skip_reason({**base, "reason": "contest_left"}) == "contest"
 
 
 # Khớp trong phiên theo tick (WYCKOFF_PAPER_LIVE=1): bộ mẫu tính tay, LiveMatcher và bản độc lập ------------------------

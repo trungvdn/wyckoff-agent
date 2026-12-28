@@ -681,17 +681,16 @@ class LeagueStore:
 
     def end_early(self, code: str, owner: str, now: datetime) -> date:
         """Kết thúc sớm giải đang diễn ra (route cần `{confirm: true}`): phiên cuối thành phiên gần nhất đã đóng cửa;
-        job xếp hạng và đóng giải (bước 2) chốt kết quả. Trả phiên cuối mới. Không sửa được kết quả đã xếp."""
+        job xếp hạng và đóng giải (bước 2) chốt kết quả. Lệnh chờ thuộc phiên sau phiên cuối mới hết hạn ngay, không khớp
+        thêm. Trả phiên cuối mới. Không sửa được kết quả đã xếp."""
         lg = self._owned(code, owner)
         if self.status(lg, now) != "running":
             raise ContestError("Chỉ kết thúc sớm được giải đang diễn ra.")
         last = max(lg.start_day, last_done_session(now, self.holidays))
         if last >= lg.end_day:
             return lg.end_day
-        with self.contests._connect(write=True) as c:
-            c.execute("UPDATE contests SET end_day = ? WHERE id = ?", (last.isoformat(), lg.id))
+        self.contests.papers.expire_contest_after(lg.id, last, now)
         return last
-
 
     # ------------------------------------------------------------------ xếp hạng (bước 2)
 

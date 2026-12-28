@@ -195,6 +195,44 @@ def test_huy_va_ket_thuc_som(contests, leagues):
     assert leagues.end_early(lg2.code, "lan", at(date(2026, 11, 30), 16)) == date(2026, 11, 30)
 
 
+def test_ket_thuc_som_thi_lenh_cho_cua_phien_sau_het_han(contests, leagues):
+    """Kết thúc giữa phiên 01/12: lệnh chờ hôm đó hết hạn ngay, không khớp thêm, tiền mở phong tỏa. Lệnh của phiên cuối
+    và lệnh ở tài khoản tập luyện, giải khác giữ nguyên."""
+    lg, other = _league(leagues, duration="month"), _league(leagues, name="Nhóm khác", duration="month")
+    last, today = date(2026, 11, 30), date(2026, 12, 1)
+    st = contests.account_store(lg.code, "lan")
+    keep = st.place("FPT", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=at(last, 10))
+    drop = st.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.0, now=at(today, 9, 30))
+    contests.papers.apply_live(drop.id, [Fill(at(today, 9, 31), 27.0, 200)], at(today, 9, 31))
+    o2 = contests.account_store(other.code, "lan").place("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=at(today, 9, 30))
+    solo = contests.papers.for_user("lan").place("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=at(today, 9, 30))
+
+    assert leagues.end_early(lg.code, "lan", at(today, 10)) == last
+    after = {o.id: o for o in st.orders()}
+    assert (after[drop.id].status, after[drop.id].reason, after[drop.id].filled) == ("expired", "contest_end", 200)
+    assert after[keep.id].status == "pending" and contests.papers.contest_pending(lg.id, last) == 1
+    assert contests.papers.apply_live(drop.id, [Fill(at(today, 10, 1), 27.0, 800)], at(today, 10, 1)) is None
+    assert {o.id for o in contests.papers.live_orders(today)} == {o2.id, solo.id}
+    assert st.balance(at(today, 10, 2)).locked == 2_704_050             # chỉ còn lệnh FPT của phiên cuối
+    # `st` dựng trước lúc kết thúc nên còn giữ phiên cuối cũ: vẫn không nhận lệnh mới của phiên sau
+    with pytest.raises(AccountClosed, match="sau phiên cuối"):
+        st.place("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=at(today, 10, 3))
+
+
+def test_ket_thuc_som_loi_giua_chung_thi_giu_nguyen_phien_cuoi(contests, leagues, monkeypatch):
+    """Hết hạn lệnh lỗi thì phiên cuối cũng không đổi, chủ giải bấm lại được."""
+    lg, today = _league(leagues, duration="month"), date(2026, 12, 1)
+    st = contests.account_store(lg.code, "lan")
+    o = st.place("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=at(today, 9, 30))
+    with monkeypatch.context() as m:
+        m.setattr("wyckoff.paper.store.pn.closed", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("lỗi ghi tin")))
+        with pytest.raises(RuntimeError):
+            leagues.end_early(lg.code, "lan", at(today, 10))
+    assert leagues.get(lg.code, "lan").end_day == lg.end_day and st.orders()[0].status == "pending"
+    assert leagues.end_early(lg.code, "lan", at(today, 10, 1)) == date(2026, 11, 30)
+    assert {x.id: x.status for x in st.orders()} == {o.id: "expired"}
+
+
 # ---------------------------------------------------------------------- tỷ trọng một mã
 
 def test_gioi_han_ty_trong_mot_ma(contests, leagues):

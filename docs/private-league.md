@@ -56,6 +56,7 @@ Dùng lại nguyên: tài khoản giải (`paper_accounts.contest_id`, `PaperSto
 - Luật khóa lại lúc phiên đầu bắt đầu; trước đó chủ giải sửa được, thành viên đã vào nhận thông báo và phải bấm đồng ý lại.
 - Giải 1 tuần: cổ phiếu mua phiên 1 về 13:00 phiên 3 (T+2). Hộp tạo giải ghi rõ để người chơi không bất ngờ.
 - Chủ giải mời ra được (người bị mời ra giữ tài khoản ở chế độ chỉ xem), hủy giải trước phiên đầu, kết thúc sớm (cần `{confirm: true}`). Không sửa được kết quả.
+- Kết thúc sớm giữa phiên: phiên cuối là phiên gần nhất đã đóng cửa (giải đang ở phiên đầu thì là phiên đầu). Lệnh chờ thuộc phiên sau phiên cuối hết hạn ngay (`PaperStore.expire_contest_after`, lý do `contest_end`, cùng giao dịch với việc dời phiên cuối), không chờ job đóng giải; lệnh đang gửi đúng lúc đó cũng bị từ chối. Lệnh đã khớp sau phiên cuối vẫn nằm trong tài khoản nhưng không tính vào bảng chung cuộc và tổng kết; hộp xác nhận nói rõ điều này.
 
 ### Giới hạn
 

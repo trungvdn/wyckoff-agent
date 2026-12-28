@@ -87,13 +87,13 @@ class LeagueSummary:
         board = [{"rank": x["rank"], "nickname": nick[x["user_key"]], "you": x["user_key"] == user,
                   "roi_pct": x["roi_pct"], "max_drawdown_pct": x["max_drawdown_pct"],
                   "active_sessions": x["active_sessions"], "score": x["score"], "badges": x["badges"]} for x in rows]
-        trades = {u: self.papers.closed_trades(e["account_id"]) for u, e in entries.items()}
+        trades = {u: self.papers.closed_trades(e["account_id"], day) for u, e in entries.items()}
         return {"code": lg.code, "name": lg.name, "format": lg.format, "day": day.isoformat(),
                 "start_day": lg.start_day.isoformat(), "end_day": lg.end_day.isoformat(),
                 "sessions": sessions_between(lg.start_day, day, self.leagues.holidays),
                 "index_roi_pct": rows[0]["index_roi_pct"] if rows else None, "rows": board,
                 "best_trade": self._best(trades, entries, nick, user),
-                "lessons": self._lessons(lg, rows, trades, entries),
+                "lessons": self._lessons(lg, rows, trades, entries, day),
                 "portfolios": self._portfolios(rows, entries, nick, user, day),
                 "show_portfolio": entries[user]["show"]}
 
@@ -117,7 +117,7 @@ class LeagueSummary:
                 "symbol": lot.symbol if entries[u]["show"] or u == user else None}
 
     def _lessons(self, lg: Any, rows: list[dict[str, Any]], trades: dict[str, Any],
-                 entries: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+                 entries: dict[str, dict[str, Any]], day: date) -> list[dict[str, Any]]:
         out = []
         tagged, untagged = [0, 0], [0, 0]           # [đã bán, có lãi]
         for bought, closed in trades.values():
@@ -148,7 +148,8 @@ class LeagueSummary:
         else:
             text = "Chưa có bảng xếp hạng để so sánh."
         out.append({"key": "drawdown", "enough": bool(calm and rough), "text": text})
-        heavy = sum(self.papers.max_cost_share(e["account_id"], lg.capital) > CONCENTRATED_PCT for e in entries.values())
+        heavy = sum(self.papers.max_cost_share(e["account_id"], lg.capital, day) > CONCENTRATED_PCT
+                    for e in entries.values())
         out.append({"key": "concentration", "enough": True,
                     "text": f"{heavy}/{len(entries)} người từng có một mã chiếm hơn {vn_num(CONCENTRATED_PCT, 0)}% vốn "
                             "ban đầu (tính theo giá vốn)."})
