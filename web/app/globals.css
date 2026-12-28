@@ -79,6 +79,26 @@
   --color-notice-warn: #FBBF24;     /* cảnh báo: quy tắc Chốt lỗ đạt, thiếu phiên, gói sắp hết hạn */
   --color-notice-journey: #A78BFA;  /* Hành trình */
   --color-notice-account: #22D3EE;  /* Tài khoản */
+  /* Popup thông báo của chuông (NotificationPopup), chép từ mockup 28/12/2026 */
+  --color-notif: #191C22;           /* nền popup */
+  --color-notif-line: #363B45;      /* viền popup, vạch dưới hàng tab, trên chân */
+  --color-notif-divider: #2A2F38;   /* vạch giữa hai tin */
+  --color-notif-fg: #F1F4F7;
+  --color-notif-fg-2: #B6BFCB;      /* nội dung tin chưa đọc, nút icon */
+  --color-notif-muted: #9CA9B9;     /* giờ, tab không chọn, nội dung tin đã đọc */
+  --color-notif-read: #C3CCD8;      /* tiêu đề tin đã đọc */
+  --color-notif-accent: #5DE5CF;    /* tab đang chọn, số chưa đọc, link chân, chấm chưa đọc */
+  --color-notif-accent-soft: #173B38;
+  --color-notif-hover: rgb(255 255 255 / 0.05);
+  --color-notif-pop: #242830;       /* bảng Bộ lọc nổi trên popup */
+  --color-notif-pop-line: #3C424C;
+  --color-notif-undo: #263137;      /* dải Hoàn tác */
+  --color-notif-trade: #49DFC6;     /* biểu tượng 5 nhóm, nền cùng màu 11% */
+  --color-notif-risk: #FFC466;
+  --color-notif-contest: #C6A4FF;
+  --color-notif-journey: #85B7FF;
+  --color-notif-account: #97ACC4;
+  --shadow-notif: 0 18px 58px rgb(0 0 0 / 0.6), 0 3px 10px rgb(0 0 0 / 0.27);
   /* Trang Thông báo (/thong-bao, chuông): chàm trung tính cho chưa đọc, đang chọn, để xanh pos chỉ còn nghĩa lãi, khớp */
   --color-attn: #8AB4FF;            /* chấm, vạch, số chưa đọc; viền dòng đang chọn */
   --color-attn-soft: #182131;       /* nền dòng tin chưa đọc */
@@ -1014,6 +1034,25 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-journey-part: #3B9488;
     --color-notice-journey: #7C3AED;
     --color-notice-account: #0E7490;
+    --color-notif: #FFFFFF;
+    --color-notif-line: #D9E0E6;
+    --color-notif-divider: #E6EBEF;
+    --color-notif-fg: #0F1A22;
+    --color-notif-fg-2: #3A4854;
+    --color-notif-muted: #566470;
+    --color-notif-read: #45535F;
+    --color-notif-accent: #0B7067;
+    --color-notif-accent-soft: #DDF2EF;
+    --color-notif-hover: rgb(15 26 34 / 0.035);
+    --color-notif-pop: #FFFFFF;
+    --color-notif-pop-line: #D0D8DF;
+    --color-notif-undo: #E9F4F2;
+    --color-notif-trade: #0E7F74;
+    --color-notif-risk: #B45309;
+    --color-notif-contest: #7C3AED;
+    --color-notif-journey: #2563EB;
+    --color-notif-account: #4F6478;
+    --shadow-notif: 0 14px 44px rgb(15 26 34 / 0.18), 0 2px 8px rgb(15 26 34 / 0.08);
     --color-attn: #1D4ED8;
     --color-attn-soft: #EAF0FD;
     --color-attn-row: #F4F7FE;

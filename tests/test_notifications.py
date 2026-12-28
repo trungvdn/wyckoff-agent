@@ -89,6 +89,19 @@ def test_tom_tat_theo_nhom_trang_va_doc_het(notes):
     assert notes.mark_all_read() == 1 and notes.summary()["unread"] == 0
 
 
+def test_hoan_tac_doc_het_chi_tra_lai_tin_vua_doc(notes):
+    for i in range(3):
+        notes.add("trade", "placed", f"Lệnh {i}", "b", key=f"t{i}", data={"symbol": "HPG"})
+    first = notes.list(oldest=True)["items"][0]
+    assert first["symbol"] == "HPG"
+    notes.mark_read(first["id"])
+    ids = notes.read_all()
+    assert len(ids) == 2 and first["id"] not in ids
+    assert notes.for_user("minh").mark_unread(ids) == 0 and notes.summary()["unread"] == 0
+    assert notes.mark_unread(ids) == 2
+    assert {x["id"] for x in notes.list(read=False)["items"]} == set(ids)
+
+
 def test_moi_nguoi_chi_doc_va_danh_dau_tin_cua_minh(notes):
     notes.add("trade", "placed", "Của Lan", "b", key="k")
     nid = notes.list()["items"][0]["id"]
@@ -314,7 +327,7 @@ def test_api_chuong_thong_bao(tmp_path, db_url):
     # Đăng ký và nhập mã mời xong: tin nhóm Tài khoản
     [acc] = c.get("/api/notifications?nhom=account").json()["items"]
     assert (acc["kind"], acc["title"]) == ("activated", "Tài khoản đã kích hoạt")
-    assert c.post("/api/notifications/read-all", json={"nhom": "account"}).json() == {"updated": 1}
+    assert c.post("/api/notifications/read-all", json={"nhom": "account"}).json() == {"updated": 1, "ids": [acc["id"]]}
     assert c.get("/api/notifications/summary").json()["unread"] == 0
     ref = demo_ref(c)
     assert c.post("/api/paper/orders", json={"symbol": "DEMO", "side": "buy", "kind": "LO", "price": ref,
@@ -327,7 +340,12 @@ def test_api_chuong_thong_bao(tmp_path, db_url):
     assert detail["data"]["symbol"] == "DEMO" and detail["read"] is False
     assert c.post(f"/api/notifications/{nid}/read").json()["read"] is True
     assert c.get("/api/notifications/summary").json()["unread"] == 0
-    assert c.post("/api/notifications/read-all", json={}).json() == {"updated": 0}
+    assert c.post("/api/notifications/read-all", json={}).json() == {"updated": 0, "ids": []}
+    assert c.post("/api/notifications/unread", json={"ids": [nid]}).json() == {"updated": 1}
+    assert c.get("/api/notifications/summary").json()["unread"] == 1
+    for bad in ({}, {"ids": []}, {"ids": ["1"]}, {"ids": [True]}, {"ids": [2**63]}):
+        assert c.post("/api/notifications/unread", json=bad).status_code == 422
+    c.post(f"/api/notifications/{nid}/read")
     assert c.get("/api/notifications?nhom=khac").status_code == 422
     page = c.get("/api/notifications?q=DEMO&trang-thai=da-doc&sap-xep=cu").json()
     assert page["total"] == 1 and page["items"][0]["id"] == nid

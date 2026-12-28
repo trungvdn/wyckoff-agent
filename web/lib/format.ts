@@ -285,6 +285,12 @@ export function fmtClockOrDate(iso: string | null | undefined, now: Date = new D
   return iso.slice(0, 10) === VN_DAY.format(now) ? iso.slice(11, 16) : fmtDate(iso);
 }
 
+/** Giờ của tin trong popup chuông: hôm nay "14:45", ngày khác "27/12" (tin chỉ giữ 90 ngày nên không cần năm). */
+export function fmtClockOrDayMonth(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "—";
+  return iso.slice(0, 10) === VN_DAY.format(now) ? iso.slice(11, 16) : `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+}
+
 /** Nhóm ngày của danh sách thông báo: "Hôm nay", "Hôm qua", ngày khác "Thứ Năm, 03/12/2026" (ngày theo giờ Việt
  *  Nam trong chuỗi ISO của API). */
 export function fmtDayLabel(iso: string | null | undefined, now: Date = new Date()): string {

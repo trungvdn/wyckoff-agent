@@ -364,7 +364,7 @@ function partsOf(item: Detail): Parts {
   }
 }
 
-function linkLabel(item: Pick<Detail, "category" | "kind">): string {
+export function linkLabel(item: Pick<Detail, "category" | "kind">): string {
   if (item.kind.startsWith("wyplan_")) return "Mở Hồ sơ Wyckoff";
   if (item.kind.startsWith("thesis_")) return "Mở luận điểm";
   if (item.kind === "screener_match") return "Mở bộ lọc";

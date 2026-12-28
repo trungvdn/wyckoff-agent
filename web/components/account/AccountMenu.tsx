@@ -171,7 +171,7 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, wa
         data-set-scope=""
         onBeforeToggle={(e) => { if (e.newState === "open") { place(); setOpen(true); } }}
         onToggle={(e) => setOpen(e.newState === "open")}
-        className="fixed inset-auto m-0 overflow-y-auto overscroll-contain rounded-[18px] border border-menu-line bg-menu p-1.5 text-sm font-normal text-fg shadow-menu"
+        className="fixed inset-auto m-0 overflow-y-auto overscroll-contain rounded-[18px] border border-menu-line bg-menu p-1.5 text-sm font-normal text-fg [box-shadow:var(--shadow-menu)]"
       >
         {open && (
           <>

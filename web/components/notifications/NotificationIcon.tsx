@@ -4,7 +4,7 @@
 // Trạng thái chưa đọc, đang chọn dùng màu chàm `attn`, không dùng xanh pos (pos chỉ mang nghĩa lãi, khớp).
 import {
   Activity, ArrowLeftRight, Award, CalendarClock, CircleCheck, CircleX, Clock, CreditCard, Flag, Gift, Inbox, OctagonAlert,
-  ListFilterPlus, PencilLine, Send, ShieldAlert, ShieldCheck, Sprout, Swords, TriangleAlert, Trophy, User, UserCheck, UserMinus, UserPlus,
+  ListFilterPlus, PencilLine, Send, ShieldAlert, ShieldCheck, Sprout, Swords, TriangleAlert, Trophy, User, UserCheck, UserRound, UserMinus, UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import { cx } from "@/components/ui/Card";
@@ -104,16 +104,19 @@ export function NotificationIcon({ kind, size = "md" }: { kind: string; size?: "
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   trade: ArrowLeftRight, risk: ShieldAlert, contest: Trophy, journey: Flag, account: User,
 };
-const CATEGORY_TONES: Record<string, Tone> = {
-  trade: "pos", risk: "warn", contest: "gold", journey: "journey", account: "account",
+/** Popup chuông: biểu tượng nét mảnh và màu của nhóm theo mockup 28/12/2026. */
+export const POPUP_ICONS: Record<string, LucideIcon> = { ...CATEGORY_ICONS, account: UserRound };
+const POPUP_TONES: Record<string, string> = {
+  trade: "text-notif-trade", risk: "text-notif-risk", contest: "text-notif-contest", journey: "text-notif-journey",
+  account: "text-notif-account",
 };
 
-/** Biểu tượng nhóm (hộp thả xuống của chuông): ô vuông bo góc có nền như biểu tượng loại tin. */
+/** Biểu tượng nhóm trong popup chuông: hình tròn, nền cùng màu rất nhạt. */
 export function CategoryIcon({ category }: { category: string }) {
-  const Icon = CATEGORY_ICONS[category] ?? Inbox;
+  const Icon = POPUP_ICONS[category] ?? Inbox;
   return (
-    <span aria-hidden="true" className={cx("grid size-9 flex-none place-items-center rounded-lg", TONES[CATEGORY_TONES[category] ?? "neutral"])}>
-      <Icon className="size-[18px]" strokeWidth={2} />
+    <span aria-hidden="true" className={cx("grid size-[38px] flex-none place-items-center rounded-full bg-current/11 max-sm:size-8", POPUP_TONES[category] ?? "text-notif-account")}>
+      <Icon className="size-5 max-sm:size-[17px]" strokeWidth={1.7} />
     </span>
   );
 }

@@ -4389,6 +4389,8 @@ export interface NotificationItem {
   read: boolean;
   /** Mức độ theo loại tin (`SEVERITY` ở wyckoff/notifications.py): `high` khẩn, `warn` cần chú ý, null tin thường */
   severity: "high" | "warn" | null;
+  /** Mã cổ phiếu của tin (lệnh, quy tắc bán...), null khi tin không gắn mã */
+  symbol: string | null;
 }
 
 /** Chi tiết: thêm `data` theo loại tin (lệnh: mã, chiều, KL, giá TB, phí, thuế, lãi lỗ đã chốt; giải: ROI, hạng...). */
