@@ -38,6 +38,10 @@ export function refreshNotifications(): Promise<void> {
   return inflight;
 }
 
+/** Như `refreshNotifications` nhưng chờ lượt đang hỏi dở xong rồi hỏi lại: dùng ngay sau khi đọc, đọc hết, hoàn tác để số
+ *  chưa đọc không lấy từ lượt hỏi bắt đầu trước thay đổi. */
+export const syncNotifications = () => (inflight ?? Promise.resolve()).then(refreshNotifications);
+
 const onVisible = () => {
   if (document.visibilityState === "visible") void refreshNotifications();
 };

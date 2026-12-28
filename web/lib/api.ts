@@ -1777,5 +1777,10 @@ export function readNotification(id: number) {
 }
 
 export function readAllNotifications(category: string | null = null) {
-  return postJson<{ updated: number }>("/api/notifications/read-all", category ? { nhom: category } : {});
+  return postJson<{ updated: number; ids: number[] }>("/api/notifications/read-all", category ? { nhom: category } : {});
+}
+
+/** Hoàn tác đọc hết: đưa các tin (`ids` của `readAllNotifications`) về chưa đọc. */
+export function unreadNotifications(ids: number[]) {
+  return postJson<{ updated: number }>("/api/notifications/unread", { ids });
 }

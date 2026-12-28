@@ -168,6 +168,14 @@ def test_popup_ho_so_nguoi_dung_thuong_khong_co_quan_tri(page: Page) -> None:
     expect(popup.get_by_role("link", name="Quản trị")).to_have_count(0)
 
 
+@pytest.mark.parametrize(("theme", "shadow"), [("dark", "0px 8px 30px"), ("light", "0px 6px 24px")])
+def test_popup_ho_so_bong_theo_bo_mau(page: Page, web_url: str, theme: str, shadow: str) -> None:
+    page.context.add_cookies([{"name": "wyckoff_theme", "value": theme, "url": web_url}])
+    page.goto("/tai-khoan")
+    _nut_ho_so(page).click()
+    expect(page.get_by_role("dialog", name="Tài khoản", exact=True)).to_have_css("box-shadow", re.compile(shadow))
+
+
 @pytest.mark.parametrize("width", [320, 390, 768, 1024, 1440])
 def test_popup_ho_so_nam_gon_trong_man_hinh(page: Page, width: int) -> None:
     page.set_viewport_size({"width": width, "height": 640})

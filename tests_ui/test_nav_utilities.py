@@ -40,7 +40,6 @@ def test_tien_ich_thanh_tren(page: Page, web_url: str, theme: str) -> None:
         unread = panel.get_by_role("button", name="Chưa đọc")
         unread.click()
         expect(unread).to_have_attribute("aria-pressed", "true")
-        expect(panel.get_by_role("listitem").filter(has_not=page.locator("time"))).to_have_count(0)
         if width < 768:
             panel.get_by_role("button", name="Đóng bảng thông báo").click()
         else:

@@ -12,6 +12,8 @@ from fastapi import APIRouter, Body, HTTPException, Query
 
 from wyckoff.notifications import NotificationNotFound, NotificationStore
 
+UNREAD_MAX_IDS = 10_000
+
 
 def notification_router(*, store: NotificationStore, current_user: Callable[[], str],
                         on_summary: Callable[[str], None] | None = None) -> APIRouter:
@@ -58,8 +60,18 @@ def notification_router(*, store: NotificationStore, current_user: Callable[[], 
     def read_all(body: dict[str, Any] | None = Body(None)) -> dict[str, Any]:
         nhom = (body or {}).get("nhom") or None
         try:
-            return {"updated": mine().mark_all_read(nhom)}
+            ids = mine().read_all(nhom)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
+        return {"updated": len(ids), "ids": ids}
+
+    @r.post("/api/notifications/unread")
+    def unread(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """Hoàn tác đọc hết: `ids` do `read-all` vừa trả."""
+        ids = body.get("ids")
+        if (not isinstance(ids, list) or not 0 < len(ids) <= UNREAD_MAX_IDS
+                or any(type(x) is not int or not 0 < x < 2**63 for x in ids)):
+            raise HTTPException(422, "Danh sách thông báo không hợp lệ.")
+        return {"updated": mine().mark_unread(ids)}
 
     return r

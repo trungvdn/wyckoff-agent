@@ -20,7 +20,7 @@ import json
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Iterator
+from typing import Any, Iterator, Sequence
 from zoneinfo import ZoneInfo
 
 from wyckoff.db import Conn, Database, sql_step
@@ -128,7 +128,7 @@ class Notification:
     def view(self, *, detail: bool = False) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.id, "category": self.category, "kind": self.kind, "title": self.title,
                                "body": self.body, "link": self.link, "created": self.created, "read": self.read,
-                               "severity": SEVERITY.get(self.kind)}
+                               "severity": SEVERITY.get(self.kind), "symbol": self.data.get("symbol")}
         if detail:
             out["data"] = self.data
         return out
@@ -240,6 +240,10 @@ class NotificationStore:
         return self.get(nid)
 
     def mark_all_read(self, category: str | None = None) -> int:
+        return len(self.read_all(category))
+
+    def read_all(self, category: str | None = None) -> list[int]:
+        """Đọc hết một nhóm hoặc tất cả; trả id các tin vừa đổi để hoàn tác bằng `mark_unread`."""
         if category is not None and category not in CATEGORIES:
             raise ValueError(f"Nhóm thông báo không hỗ trợ: {category}")
         sql = "UPDATE user_notifications SET read_at = ? WHERE user_key = ? AND read_at IS NULL"
@@ -248,7 +252,13 @@ class NotificationStore:
             sql += " AND category = ?"
             args.append(category)
         with self._connect(write=True) as c:
-            return int(c.execute(sql, tuple(args)).rowcount)
+            return [int(r[0]) for r in c.execute(sql + " RETURNING id", tuple(args)).fetchall()]
+
+    def mark_unread(self, ids: Sequence[int]) -> int:
+        """Đưa các tin về chưa đọc (hoàn tác đọc hết); tin của người khác thì bỏ qua."""
+        with self._connect(write=True) as c:
+            return int(c.execute("UPDATE user_notifications SET read_at = NULL WHERE user_key = ? AND id = ANY(?) "
+                                 "AND read_at IS NOT NULL", (self.user, list(ids))).rowcount)
 
     # ------------------------------------------------------------------ dọn dẹp (mọi người dùng)
 
