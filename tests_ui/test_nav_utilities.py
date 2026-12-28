@@ -49,11 +49,9 @@ def test_tien_ich_thanh_tren(page: Page, web_url: str, theme: str) -> None:
         account = header.get_by_role("dialog", name="Tài khoản", exact=True)
         expect(account).to_be_visible()
         expect(account.get_by_role("link", name="Hạt Mầm")).to_be_visible()   # ví nằm trong bảng tài khoản
-        if width < 768:
-            account.get_by_role("button", name="Đóng bảng tài khoản").click()
-        else:
-            page.keyboard.press("Escape")
+        page.keyboard.press("Escape")
         expect(account).to_be_hidden()
+        expect(header.get_by_role("button", name="Tài khoản:")).to_be_focused()
 
 
 def test_bang_tai_khoan_gia_lap(page: Page) -> None:

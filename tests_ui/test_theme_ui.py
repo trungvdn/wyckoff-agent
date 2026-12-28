@@ -5,8 +5,8 @@ import re
 
 from playwright.sync_api import Page, expect
 
-LIGHT_BG = "rgb(244, 246, 248)"   # --color-bg của bộ Sáng
-DARK_BG = "rgb(14, 15, 18)"       # --color-bg của bộ Tối (#0E0F12, menu ngang kiểu IBKR)
+LIGHT_BG = "rgb(255, 255, 255)"   # --color-set-page của bộ Sáng (khung Cài đặt có bộ xám riêng)
+DARK_BG = "rgb(32, 32, 32)"       # --color-set-page của bộ Tối
 
 
 def _choose(page: Page, label: str) -> None:

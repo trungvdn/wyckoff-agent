@@ -12,7 +12,13 @@ export async function SettingsFrame({ children }: { children: React.ReactNode })
     <SettingsShell
       broker={sub ? sub.access.features.broker : true}
       billing={sub?.sales_open === true}
-      login={account?.enabled ? account.email ?? account.login : null}
+      // null: không đọc được tài khoản thì không vẽ dòng tên, tránh báo nhầm "Chưa bật đăng nhập"
+      account={account && {
+        login: account.enabled ? account.email ?? account.login : null,
+        isAdmin: !account.enabled || account.role === "admin",
+        canLogout: account.enabled,
+      }}
+      sub={sub}
       profile={account?.enabled ? profile : null}
     >
       {children}

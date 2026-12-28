@@ -142,6 +142,10 @@
   --color-toggle-on: var(--color-pos);  /* nút gạt khi Bật; khung Cài đặt dùng màu chữ */
   --color-set-btn: #373737;       /* khung Cài đặt: nền nút viên thuốc (Chỉnh sửa, Quản lý) */
   --color-set-btn-hover: #474747;
+  --color-set-page: #202020;      /* nền cả trang ở khung Cài đặt, gồm dải thanh cuộn; bằng --color-bg của khung */
+  --color-menu: #292929;          /* popup hồ sơ (AccountMenu): nền nổi trên khung Cài đặt */
+  --color-menu-line: #424242;     /* viền popup hồ sơ */
+  --shadow-menu: 0 8px 30px rgb(0 0 0 / 0.33), 0 2px 6px rgb(0 0 0 / 0.2);   /* bóng popup hồ sơ */
   --color-toggle-off: #334155;    /* nút gạt (Toggle) khi Tắt: rãnh xám; khi Bật dùng --color-pos */
   --color-toggle-thumb: #FFFFFF;  /* nút tròn của nút gạt, trắng ở mọi bộ màu */
   /* Màu nhận diện nhóm ở cột Danh mục của tab Đặt lệnh (PaperWatchPanel): nút nhóm đang chọn, vạch đầu danh sách */
@@ -1054,6 +1058,10 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-avatar-fg: #065F46;
     --color-set-btn: #EFEFEF;
     --color-set-btn-hover: #E2E2E2;
+    --color-set-page: #FFFFFF;
+    --color-menu: #FFFFFF;
+    --color-menu-line: #E4E4E4;
+    --shadow-menu: 0 6px 24px rgb(0 0 0 / 0.13);
     --color-toggle-off: #CBD5E1;
     --color-toggle-thumb: #FFFFFF;
     --color-list-vn30: #0F766E;
@@ -1246,9 +1254,9 @@ body:has([data-support-docked]) .support-fab { display: none; }
   max-width: none;
 }
 
-/* Khung Cài đặt (/tai-khoan/*, /goi-dang-ky; components/settings/SettingsShell.tsx): khung 1024px giữa trang (màn hẹp thì tràn), không chân trang, bộ xám
-   trung tính theo mockup 28/12/2026. Chỉ đổi nền, viền, chữ, màu xác nhận và nút gạt; đỏ, vàng cảnh báo giữ token chung. */
-[data-frame="settings"] {
+/* Khung Cài đặt (/tai-khoan/*, /goi-dang-ky; components/settings/SettingsShell.tsx): tràn màn hình, không chân trang, bộ xám trung tính
+   theo mockup 28/12/2026. Popup hồ sơ (AccountMenu) dùng cùng bộ màu ở mọi trang qua `data-set-scope`. Chỉ đổi nền, viền, chữ, màu xác nhận và nút gạt; đỏ, vàng cảnh báo giữ token chung. */
+[data-frame="settings"], [data-set-scope] {
   --color-bg: #FFFFFF;
   --color-surface: #FFFFFF;      /* khung nhóm cài đặt */
   --color-sunken: #F7F7F7;       /* cột menu trái, ô lồng */
@@ -1272,7 +1280,7 @@ body:has([data-support-docked]) .support-fab { display: none; }
   color: var(--color-fg);
 }
 @media screen {
-  :root:not([data-theme="light"]) [data-frame="settings"] {
+  :root:not([data-theme="light"]) :is([data-frame="settings"], [data-set-scope]) {
     --color-bg: #202020;
     --color-surface: #242424;
     --color-sunken: #181818;
@@ -1294,8 +1302,11 @@ body:has([data-support-docked]) .support-fab { display: none; }
   }
 }
 /* Huy hiệu khiên giữ xanh ngọc như ở giải nhóm, không theo xanh xác nhận của khung */
-[data-frame="settings"] .ct-crest {
+:is([data-frame="settings"], [data-set-scope]) .ct-crest {
   --color-pos: #2DD4BF;
+}
+body:has([data-frame="settings"]) {
+  background: var(--color-set-page);
 }
 [data-frame="settings"] #content {
   max-width: none;
