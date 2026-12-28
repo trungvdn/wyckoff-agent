@@ -4,12 +4,12 @@ import type { ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 
 /** Một phần của trang: tiêu đề nói thẳng kết luận từ số liệu, một câu cách đọc, bộ điều khiển bên phải. Neo cuộn chừa chỗ
- *  cho menu (104px) và thanh chỉ số ghim ở đỉnh. */
+ *  cho menu ghim ở đỉnh (104px). */
 export function Band({ id, title, lead, tag, aside, children, className }: {
   id: string; title: ReactNode; lead?: ReactNode; tag?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-h`} className={cx("flex min-w-0 scroll-mt-20 flex-col gap-5 pt-10 sm:pt-14 xl:scroll-mt-36", className)}>
+    <section id={id} aria-labelledby={`${id}-h`} className={cx("flex min-w-0 scroll-mt-20 flex-col gap-5 pt-10 sm:pt-14 xl:scroll-mt-26", className)}>
       <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
         <div className="flex min-w-0 flex-1 basis-[420px] flex-col gap-2 max-sm:basis-full">
           <h2 id={`${id}-h`} className="m-0 text-[22px] leading-tight font-semibold tracking-tight text-balance text-fg tabular-nums sm:text-[27px]">{title}</h2>

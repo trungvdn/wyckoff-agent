@@ -150,7 +150,7 @@ export function StockSwarm({ breadth, structure, tag, onRetry, view, viewSwitch,
   const tip = hover ? lay?.dots.find((d) => d.x.s === hover) ?? null : null;
   const markers = dist && lay ? [
     ...(dist.index != null ? [{ id: "index", v: dist.index, label: `VN-Index ${fmtChangePct(dist.index)}`, line: "stroke-fg", text: "fill-fg", right: dist.index >= dist.median }] : []),
-    { id: "median", v: dist.median, label: `Trung vị ${fmtChangePct(dist.median)}`, line: "stroke-market-median", text: "fill-market-median-fg", right: dist.index != null && dist.index < dist.median },
+    { id: "median", v: dist.median, label: `Trung vị ${fmtChangePct(dist.median)}`, line: "stroke-index-median", text: "fill-index-median-fg", right: dist.index != null && dist.index < dist.median },
   ] : [];
 
   const glide = live ? "duration-[1600ms] ease-in-out" : "duration-700 ease-out";

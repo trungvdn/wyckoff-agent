@@ -35,6 +35,14 @@
   --color-market-median: #D28E05;    /* trang VN-Index: đường, mốc cổ phiếu trung vị (VN-Index vẽ bằng --color-fg) */
   --color-market-median-fg: #F5B841; /* chữ nhãn cổ phiếu trung vị */
   --color-market-rest: #338CED;      /* đường rổ HOSE bỏ mã lớn nhất; chấm ngành trên bản đồ sức mạnh ngành; đường của mã ở Thử nắm giữ */
+  --color-index: #6396FF;            /* phần Chỉ số của trang VN-Index: đường VN-Index, nút và tab đang chọn */
+  --color-index-soft: #1E3054;       /* nền nút đang chọn ở phần Chỉ số */
+  --color-index-ex: #FFBF47;         /* So sánh HOSE: VN-Index bỏ mã lớn nhất */
+  --color-index-ex-fg: #FFBF47;      /* chữ nhãn VN-Index bỏ mã lớn nhất */
+  --color-index-median: #A270EE;     /* So sánh HOSE, bản đồ cổ phiếu: cổ phiếu trung vị */
+  --color-index-median-fg: #B48BF5;  /* chữ nhãn cổ phiếu trung vị */
+  --color-index-flag: #E72635;       /* nền cờ Việt Nam cạnh tên VN-Index */
+  --color-index-flag-star: #FFE341;  /* sao vàng của cờ */
   --color-market-osc: #A78BFA;       /* đường RSI trên biểu đồ VN-Index */
   /* Cổ tức hay gửi tiết kiệm (#110): màu nhận diện hai bên, không mang nghĩa lãi lỗ; dùng cho đường, thanh và số lớn */
   --color-dividend-stock: #2DD4BF;   /* cổ phiếu và cổ tức */
@@ -994,6 +1002,12 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-market-median: #9A6208;
     --color-market-median-fg: #8A5606;
     --color-market-rest: #1D74B8;
+    --color-index: #245FFF;
+    --color-index-soft: #EDF3FF;
+    --color-index-ex: #C38700;
+    --color-index-ex-fg: #8A5E00;
+    --color-index-median: #7C4DD6;
+    --color-index-median-fg: #6D3FC6;
     --color-market-osc: #6D4BD1;
     --color-dividend-stock: #00766A;
     --color-dividend-bank: #9A5A08;
@@ -1354,6 +1368,11 @@ body:has([data-frame="settings"]) {
 [data-frame="settings"] > footer {
   display: none;
 }
+
+/* Trang VN-Index đang mở (tab còn lại của /thi-truong vẫn nằm trong trang nhưng cha có `hidden`): nền cả trang theo mockup
+   phần Chỉ số 28/12/2026, trắng ở bộ Sáng, xanh than ở bộ Tối. */
+:root:has(:not(.hidden) > .market-v3) { --color-bg: #10131C; }
+:root[data-theme="light"]:has(:not(.hidden) > .market-v3) { --color-bg: #FFFFFF; }
 
 /* Trang VN-Index V3 (components/market/MarketView.tsx, lớp `market-v3` ở lib/marketFont.ts): bộ Tối riêng của trang, nền
    xanh than và chữ phụ sáng hơn để số nhỏ dễ đọc. Chỉ đổi nền, viền, chữ; màu tín hiệu (tăng, giảm, tham chiếu, trần,
