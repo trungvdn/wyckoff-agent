@@ -1,10 +1,11 @@
 # Hỗ trợ và góp ý
 
-Roadmap #99. Nút tròn có hình Cáo Mầm ở góc dưới bên phải mọi trang có menu (ẩn ở đăng nhập, đồng ý điều khoản, văn bản pháp lý, Bắt đầu, thẻ chia sẻ: `isBarePage`). Bấm mở hộp **Mamola Lắng Nghe** để gửi câu hỏi, đề xuất tính năng hoặc báo lỗi. Trong hộp có nút **Ẩn nút này**; bật lại ở Cài đặt, mục Hỗ trợ (lưu ở `localStorage` khóa `wyckoff_support_hidden`, `web/lib/support.ts`, `<html data-support="hidden">`).
+Roadmap #99. Nút robot Pip mang logo Paper2Pro ở góc dưới bên phải mọi trang có menu (ẩn ở đăng nhập, đồng ý điều khoản, văn bản pháp lý, Bắt đầu, thẻ chia sẻ: `isBarePage`). Bấm mở hộp **Mamola Lắng Nghe** để gửi câu hỏi, đề xuất tính năng hoặc báo lỗi. Trong hộp có nút **Ẩn nút này**; bật lại ở Cài đặt, mục Hỗ trợ (lưu ở `localStorage` khóa `wyckoff_support_hidden`, `web/lib/support.ts`, `<html data-support="hidden">`).
 
 ## Giao diện
 
 - Component `web/components/common/SupportWidget.tsx`, gắn một lần trong `web/app/layout.tsx`. Loại góp ý, gợi ý nhập, thang cảm xúc ở `web/lib/feedback.ts`.
+- Linh vật Pip: `web/components/common/PipMascot.tsx`, SVG inline chép nguyên từ mockup đã duyệt 28/12/2026, nền trong suốt, không khung tròn. Màu nét vẽ và chuyển động (lơ lửng, chớp mắt, nghiêng đầu, vẫy tay, cười khi rê chuột) ở `.pip` trong `globals.css`; tắt khi máy chọn giảm chuyển động. Pip rộng 96px, từ 760px trở xuống 72px (token `--spacing-support`). Trang có thanh dính đáy chừa bên phải bằng `pr-support`. Hộp đang mở thì Pip cười và vẫy tay (`happy`). Cáo Mầm (`MamMascot.tsx`) vẫn dùng ở các tính năng khác.
 - Nút `fixed` `z-40`: hộp thoại và bottom sheet (`z-50`) che lên nút. Khi có thông báo nổi cùng góc (phần tử có `data-floating-bottom`: `Toast`, lỗi của `PaperRuleDialog`) thì nút và hộp dịch lên trên bằng CSS `body:has(...)`. Phần tử nổi mới ở góc dưới bên phải cũng gắn thuộc tính này.
 - Trang phân tích mật độ cao gắn điểm mở `web/components/common/SupportEntry.tsx` vào hàng tiện ích của trang thay cho nút
   nổi (hiện chỉ Vĩ mô Thế giới, cạnh chip trạng thái dữ liệu): phần tử có `data-support-docked` thì nút nổi ẩn bằng CSS
@@ -14,7 +15,7 @@ Roadmap #99. Nút tròn có hình Cáo Mầm ở góc dưới bên phải mọi 
 - Ba loại (chọn một): Hỏi đáp kiến thức / Sử dụng, Đề xuất tính năng mới, Báo lỗi giao diện / Dữ liệu. Gợi ý trong ô nội dung đổi theo loại.
 - Nội dung bắt buộc, 5–2.000 ký tự. Điểm trải nghiệm 1–5 (tùy chọn, bấm lại để bỏ). Email nhận phản hồi tùy chọn, điền sẵn email của tài khoản khi mở hộp lần đầu (`/api/auth/session`); chơi thử và admin trong `.env` không có email nên để trống.
 - Gửi kèm trang đang mở (chỉ đường dẫn, không tham số), cỡ cửa sổ và giao diện; máy chủ tự lấy User-Agent. Hộp ghi rõ điều này cho người dùng.
-- Gửi xong hiện Cáo Mầm và lời cảm ơn, tự đóng sau 3 giây, xóa nội dung và điểm. Esc hoặc nút X đóng hộp, con trỏ về lại nút.
+- Gửi xong hiện Pip và lời cảm ơn, tự đóng sau 3 giây, xóa nội dung và điểm. Esc hoặc nút X đóng hộp, con trỏ về lại nút.
 - Không cộng XP cho góp ý: XP của Hành trình chỉ tính từ nhiệm vụ học và thực hành (`docs/journey.md`), cộng theo số lần gửi sẽ khuyến khích gửi cho có.
 
 ## API
@@ -50,7 +51,7 @@ SELECT id, created_at, category, rating, page, left(message, 80) FROM feedback O
   1. Tạo bot với `@BotFather` (`/newbot`), lấy token. Tạo nhóm riêng của đội (không phải nhóm người thử), thêm bot vào nhóm và gửi một tin bất kỳ.
   2. Lấy `chat_id`: mở `https://api.telegram.org/bot<token>/getUpdates`, tìm `"chat":{"id":...}` (nhóm có số âm, ví dụ `-100...`).
   3. Ghép thành URL ở trên, ghi vào `WYCKOFF_FEEDBACK_WEBHOOK_URL` trong `.env` (máy này) hoặc Key Vault (VM, `wyckoff-feedback-webhook-url` nếu theo cách đặt tên của các khóa khác), rồi khởi động lại container `api`.
-  4. Thử: gửi một góp ý từ nút Cáo Mầm, nhóm nhận tin `[Paper2Pro] Góp ý #id ...`. Hoặc `python scripts/feedback_overdue.py --dry-run` chỉ in, không gửi.
+  4. Thử: gửi một góp ý từ nút Pip, nhóm nhận tin `[Paper2Pro] Góp ý #id ...`. Hoặc `python scripts/feedback_overdue.py --dry-run` chỉ in, không gửi.
   - URL chứa token: không dán vào chat, log hay commit. Nên dùng bot khác với bot cảnh báo cho người dùng (`TELEGRAM_BOT_TOKEN`) để đổi, thu hồi riêng.
 - Discord, Slack hay dịch vụ khác nhận webhook: gửi `{"content": ..., "text": ...}`.
 

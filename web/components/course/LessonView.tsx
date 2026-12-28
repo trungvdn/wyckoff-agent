@@ -39,7 +39,7 @@ function NavButton({ onClick, disabled, children, name }: { onClick: () => void;
 function BottomBar({ courseId, prev, next }: { courseId: string; prev: LessonRef | null; next: LessonRef | null }) {
   return (
     // Chừa cột bên phải cho nút Hỗ trợ nổi (SupportWidget): thanh dính đáy hay nằm cao hơn đều không bị đè
-    <nav aria-label="Chuyển bài" className="sticky bottom-0 z-20 -mx-4 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2 border-t border-line bg-bg/95 py-2.5 pr-[72px] pl-4 backdrop-blur sm:-mx-6 sm:grid-cols-2 sm:gap-4 sm:pr-24 sm:pl-6">
+    <nav aria-label="Chuyển bài" className="sticky bottom-0 z-20 -mx-4 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2 border-t border-line bg-bg/95 py-2.5 pr-[calc(var(--spacing-support)+1rem)] pl-4 backdrop-blur sm:-mx-6 sm:grid-cols-2 sm:gap-4 sm:pr-[calc(var(--spacing-support)+1.5rem)] sm:pl-6">
       {prev ? (
         <Link href={lessonHref(courseId, prev.id)} className="flex min-h-12 min-w-0 items-center gap-2 justify-self-start rounded-lg px-2 text-sm text-fg-2 transition-colors hover:bg-raised hover:text-fg">
           <ArrowLeft size={16} aria-hidden="true" className="flex-none" />

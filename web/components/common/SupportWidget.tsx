@@ -14,18 +14,9 @@ import {
 import { fmtInt } from "@/lib/format";
 import { isBarePage } from "@/lib/market";
 import { SUPPORT_OPEN_EVENT, setSupportHidden } from "@/lib/support";
-import { MamMascot } from "./MamMascot";
+import { PipMascot } from "./PipMascot";
 
 const CLOSE_AFTER_MS = 3000;
-
-/** Ảnh đại diện tròn của Cáo Mầm (viền xanh ngọc, nền tối). */
-function MascotAvatar({ className }: { className?: string }) {
-  return (
-    <span aria-hidden="true" className={cx("grid flex-none place-items-end justify-center overflow-hidden rounded-full border border-brand/40 bg-brand-bg", className)}>
-      <MamMascot size="xs" />
-    </span>
-  );
-}
 
 /** Đóng hộp: con trỏ về nút đã mở (điểm mở trên trang còn hiện), không thì về nút nổi. */
 function refocusAfterClose(opener: { current: HTMLElement | null }, fab: { current: HTMLButtonElement | null }) {
@@ -127,19 +118,21 @@ export function SupportWidget() {
     <>
       {open && (
         <div ref={panel} role="dialog" aria-labelledby={`${ids}-h`} aria-describedby={`${ids}-d`}
-          className={cx("fixed right-6 bottom-[5.5rem] z-40 flex max-h-[calc(100dvh-7.5rem)] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto",
+          className={cx("fixed right-6 bottom-(--sb) z-40 flex max-h-[calc(100dvh-var(--sb)-1rem)] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto",
             "rounded-2xl border border-brand/30 bg-brand-bg/95 text-white shadow-2xl shadow-black/50 backdrop-blur-xl max-sm:right-4",
-            "[body:has([data-floating-bottom])_&]:bottom-36 [body:has([data-support-docked])_&]:bottom-6 max-sm:[body:has([data-support-docked])_&]:bottom-4")}>
+            // --sb: mép dưới của hộp, vừa trên đầu Pip (cỡ `support` ở globals.css)
+            "[--sb:8rem] max-[760px]:[--sb:6.5rem] [body:has([data-floating-bottom])_&]:[--sb:11.5rem]",
+            "[body:has([data-support-docked])_&]:[--sb:1.5rem] max-sm:[body:has([data-support-docked])_&]:[--sb:1rem]")}>
           {sent ? (
             <div role="status" className="flex flex-col items-center gap-3 px-6 py-8 text-center">
-              <MamMascot size="lg" animate />
+              <PipMascot happy className="size-36" />
               <p className="m-0 text-base font-bold">Cảm ơn bạn!</p>
               <p className="m-0 text-sm leading-relaxed text-white/75">Paper2Pro đã ghi nhận và sẽ phản hồi sớm nhất nhé.</p>
             </div>
           ) : (
             <form onSubmit={submit} className="flex flex-col gap-4 p-4">
               <div className="flex items-start gap-3">
-                <MascotAvatar className="size-11" />
+                <PipMascot className="size-11 flex-none" />
                 <div className="min-w-0 flex-1">
                   <h2 id={`${ids}-h`} className="m-0 text-base font-bold">Paper2Pro Lắng Nghe</h2>
                   <p id={`${ids}-d`} className="m-0 text-xs leading-snug text-white/65">Gửi câu hỏi hoặc góp ý để tụi mình cải thiện mỗi ngày</p>
@@ -208,10 +201,9 @@ export function SupportWidget() {
       <div className="support-fab group/fab fixed right-6 bottom-6 z-40 transition-[bottom] max-sm:right-4 max-sm:bottom-4 [body:has([data-floating-bottom])_&]:bottom-20">
         <button ref={fab} type="button" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}
           aria-label="Góp ý & Hỏi đáp"
-          className="group relative grid size-14 cursor-pointer place-items-center rounded-full border border-brand/40 bg-brand-bg/90 shadow-lg shadow-black/40 backdrop-blur-md transition-colors hover:bg-brand-bg max-sm:size-12">
-          {open ? <X aria-hidden="true" className="size-6 text-brand-light" /> : (
-            <span aria-hidden="true" className="grid size-full place-items-end justify-center overflow-hidden rounded-full"><MamMascot size="xs" className="scale-[1.35] origin-bottom" /></span>
-          )}
+          className="group relative flex size-support cursor-pointer items-center rounded-[14px]">
+          {/* Hộp đang mở: Pip giữ nét cười và vẫy tay; bấm lại Pip hoặc nút X trong hộp để đóng */}
+          <PipMascot happy={open} className="size-full" />
           <span aria-hidden="true"
             className="pointer-events-none absolute right-full mr-3 rounded-lg border border-brand/30 bg-brand-bg px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-brand-light opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 max-sm:hidden">
             Góp ý &amp; Hỏi đáp

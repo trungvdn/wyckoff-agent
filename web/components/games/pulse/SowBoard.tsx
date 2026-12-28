@@ -31,7 +31,7 @@ export function SowBoard({ beds, yields, strip, initial, submit, busy, error, on
             onAdd={(z) => change(i, z, 1)} onTake={(z) => change(i, z, -1)} />
         ))}
       </div>
-      <section aria-label="Bàn điều khiển" className="game-card z-10 flex items-center gap-3 rounded-2xl py-2 pr-[4.5rem] pl-3 max-lg:sticky max-lg:bottom-3 lg:min-h-32 lg:gap-5 lg:px-5 lg:py-3">
+      <section aria-label="Bàn điều khiển" className="game-card z-10 flex items-center gap-3 rounded-2xl py-2 pr-support pl-3 max-lg:sticky max-lg:bottom-3 lg:min-h-32 lg:gap-5 lg:px-5 lg:py-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm leading-snug text-fg-2 lg:text-base">
           <p className="m-0"><b className="text-fg">Bấm vào ô để gieo.</b><span className="max-sm:hidden"> Trúng ô nào, hoa nở ô đó.</span></p>
           <p className="m-0 max-lg:hidden">Trồng dày thì chen nhau: hạt đầu được {yields[1]}, càng về sau càng ít. Số trên ô là phần hái được nếu trúng.</p>

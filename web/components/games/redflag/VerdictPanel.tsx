@@ -29,7 +29,7 @@ export function VerdictPanel({ ready, paused, lensUsed, lensStock, onChoose, onL
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-2 pr-14 lg:pr-0">
+      <div className="flex flex-wrap items-center gap-2 pr-support lg:pr-0">
         <button type="button" disabled={lensUsed || paused} onClick={onLens} aria-keyshortcuts="K" className={GHOST}>
           <Search className="size-4" aria-hidden />{lensStock > 0 ? `Kính lúp, còn ${fmtInt(lensStock)}` : `Kính lúp, trừ ${LENS_COST}`}
         </button>

@@ -153,7 +153,7 @@ export function CompassGame() {
           <div aria-live="polite" className={done ? "@max-[859px]:order-3" : "@max-[859px]:order-1"}>
             {done && last ? <RoundResult r={last} /> : news && <NewsCards news={news} before={run.history[round - 1] ?? null} />}
           </div>
-          <div ref={actions} className="sticky bottom-0 z-10 -mx-4 bg-bg/95 pt-1 pr-[76px] pb-3 pl-4 backdrop-blur-sm @min-[860px]:static @min-[860px]:mx-0 @min-[860px]:bg-transparent @min-[860px]:p-0 @min-[860px]:backdrop-blur-none @min-[860px]:max-[1399px]:pr-[68px] @max-[859px]:order-4">
+          <div ref={actions} className="sticky bottom-0 z-10 -mx-4 bg-bg/95 pt-1 pr-[calc(var(--spacing-support)+1rem)] pb-3 pl-4 backdrop-blur-sm @min-[860px]:static @min-[860px]:mx-0 @min-[860px]:bg-transparent @min-[860px]:p-0 @min-[860px]:backdrop-blur-none @min-[860px]:max-[1399px]:pr-support @max-[859px]:order-4">
             {error && <p role="alert" className="m-0 pb-1 text-[15px] text-neg">{error}</p>}
             {done ? (
               <button ref={nextButton} type="button" onClick={go} className={`${PRIMARY} w-full`}>{run.finished ? "Xem tổng kết" : `Sang ${PHASES[run.round]}`}</button>
@@ -171,7 +171,7 @@ export function CompassGame() {
           </div>
         </div>
       </div>
-      <Disclaimer className="m-0 mt-3 text-[13px] text-muted @max-[859px]:pr-16" />
+      <Disclaimer className="m-0 mt-3 text-[13px] text-muted @max-[859px]:pr-support" />
     </div>
   );
 }

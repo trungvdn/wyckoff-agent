@@ -13,7 +13,7 @@ Roadmap #42. Trang `/quan-tri` cho admin: xem người dùng, gói, hạn dùng,
 |---|---|
 | Tổng quan | Bốn ô: số tài khoản (đang dùng, chưa xác minh, bị khóa); số người có gói còn hạn (sắp hết hạn trong 3 ngày); doanh thu tháng này so với tháng trước, kèm tiền thử của cổng giả lập; chi phí Agent tháng này và hôm nay (USD) |
 | Yêu cầu mã mời | Yêu cầu chờ duyệt (xin sớm nhất trước) và 10 yêu cầu đã xử lý gần nhất: email, thời điểm xin, trạng thái, ai xử lý. Nút Duyệt, Từ chối (#59, [accounts.md](accounts.md#mã-mời-qua-email)) |
-| Góp ý | Góp ý từ nút Cáo Mầm (#99): chưa phản hồi lên đầu, mỗi góp ý có mã `#id`, loại, điểm, trang, nguồn (tài khoản hay chơi thử), email liên hệ, trạng thái. Lọc Chưa phản hồi hoặc Tất cả gần đây (40 góp ý). Nút Đã nhận, Đã sửa, Không sửa, Mở lại; góp ý `new` quá 24 giờ viền đỏ, nhãn Quá hạn ([feedback.md](feedback.md#trạng-thái-và-hạn-phản-hồi)) |
+| Góp ý | Góp ý từ nút Pip (#99): chưa phản hồi lên đầu, mỗi góp ý có mã `#id`, loại, điểm, trang, nguồn (tài khoản hay chơi thử), email liên hệ, trạng thái. Lọc Chưa phản hồi hoặc Tất cả gần đây (40 góp ý). Nút Đã nhận, Đã sửa, Không sửa, Mở lại; góp ý `new` quá 24 giờ viền đỏ, nhãn Quá hạn ([feedback.md](feedback.md#trạng-thái-và-hạn-phản-hồi)) |
 | Người dùng | Bảng: tài khoản, trạng thái, ngày đăng ký, lần đăng nhập gần nhất, gói, hạn dùng, đã trả, lượt hỏi Agent hôm nay và tháng này, chi phí LLM 30 ngày. Tìm theo email, lọc theo trạng thái tài khoản hoặc gói. Nút Chi tiết mở hộp chi tiết |
 | Chi tiết người dùng | Gói hiện tại, hạn mức hỏi Agent còn lại, chi phí 30 ngày; bảng kỳ hạn (nguồn Thanh toán hay Cộng tay) và bảng đơn; các thao tác bên dưới |
 | Doanh thu | Theo tháng (12 tháng gần nhất) và theo gói: doanh thu, số đơn, cột "Thử" cho đơn qua cổng giả lập |

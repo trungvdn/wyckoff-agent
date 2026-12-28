@@ -211,8 +211,8 @@ export function ValuationGame() {
             <BalanceScale key={index} c={c} {...table} knocking={knocking} onKnock={knock} className="relative mx-auto max-w-[380px] lg:max-w-[640px]" />
             <p aria-live="polite" className="relative m-0 min-h-[21px] text-center text-sm text-muted">{hint}</p>
           </div>
-          {/* pr-16 khi dính đáy trên điện thoại: chừa chỗ cho nút Hỗ trợ nổi (SupportWidget) */}
-          <div className="order-last max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:pr-16 lg:order-none">
+          {/* pr-support khi dính đáy trên điện thoại: chừa chỗ cho nút Hỗ trợ nổi (SupportWidget) */}
+          <div className="order-last max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:pr-support lg:order-none">
             {last ? (
               <Button autoFocus onClick={next} className="h-[58px] w-full rounded-xl text-[17px] font-bold shadow-[0_8px_20px_-8px_var(--color-game-shadow)]">
                 {index + 1 < ROUNDS ? "Khách tiếp theo" : "Xem tổng kết"}
