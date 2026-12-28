@@ -120,6 +120,53 @@ def test_lenh_da_sua_hien_phan_khop_o_lenh_truoc(page: Page, server_env: dict[st
     expect(less).to_be_disabled()                                                       # lô nhỏ nhất còn sửa được
 
 
+def test_so_lenh_loc_va_xem_tren_dien_thoai(page: Page, server_env: dict[str, str]) -> None:
+    """Kiểm tra bộ lọc kết hợp và thao tác trên cùng bảng khi thu hẹp màn hình."""
+    from scripts.seed_demo import PAID_EMAIL
+    from wyckoff.db import open_database
+    from wyckoff.paper.calendar import load_holidays
+    from wyckoff.paper.matching import Fill
+    from wyckoff.paper.settings import load_paper_config
+    from wyckoff.paper.store import PaperStore
+
+    paper = PaperStore(open_database(server_env["WYCKOFF_DATABASE_URL"]), "admin", load_paper_config(),
+                       load_holidays()).for_user(PAID_EMAIL)
+    now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+    first = paper.place("DEMO", "HOSE", "buy", "LO", 25.0, 100, ref_k=25.2, now=now)
+    paper.apply_live(first.id, [Fill(now, 25.0, 100)], now)
+    paper.place("FPT", "HOSE", "buy", "LO", 25.0, 100, ref_k=25.2, now=now)
+    page.goto(f"{PATH}/so-lenh")
+    rows = page.get_by_role("row", name=re.compile(r"^Lệnh #"))
+    expect(rows.first).to_contain_text("FPT")
+    page.get_by_role("button", name="Thời gian đặt").click()
+    expect(rows.first).to_contain_text("DEMO")
+    page.set_viewport_size({"width": 320, "height": 740})
+    table = page.get_by_role("table", name="Lệnh giả lập", exact=False)
+    expect(table).to_be_visible()
+    assert table.evaluate("t => t.scrollWidth <= t.parentElement.clientWidth")
+    states = page.get_by_role("group", name="Lọc theo trạng thái")
+    states.get_by_role("button", name="Đã khớp").click()
+    expect(rows).to_have_count(1)
+    page.get_by_role("searchbox", name="Lọc theo mã").fill("fpt")
+    expect(page.get_by_text("Không có lệnh khớp bộ lọc")).to_be_visible()
+    states.get_by_role("button", name="Chờ khớp").click()
+    expect(rows.first).to_contain_text("FPT")
+    page.get_by_label("Từ phiên").fill("2099-01-01")
+    expect(rows).to_have_count(0)
+    page.get_by_role("button", name="Bỏ lọc").first.click()
+    expect(rows).to_have_count(2)
+    rows.first.press("Enter")
+    expect(page.get_by_role("dialog", name=re.compile(rf"^Lệnh #{first.id} "))).to_be_visible()
+
+    # Đổi tài khoản tại chỗ như bộ chọn trên thanh tiêu đề, không giữ ngăn chi tiết của tài khoản cũ.
+    page.route("**/api/paper/orders?status=all&account=TEST", lambda route: route.fulfill(json={"orders": []}))
+    page.evaluate("history.pushState(null, '', '?tai-khoan=TEST')")
+    expect(page.get_by_text("Chưa có lệnh giả lập nào")).to_be_visible()
+    expect(page.get_by_role("dialog", name=re.compile(r"^Lệnh #"))).to_have_count(0)
+    page.evaluate("history.back()")
+    expect(rows).to_have_count(2)
+
+
 def test_lenh_mtl_khoa_o_gia_va_bao_gio_nhan_lenh_khong_xo_nut(page: Page, web_url: str, api_url: str) -> None:
     """Lệnh thị trường MTL: ô Giá khóa, tiền tính theo giá trần; ngoài giờ nhận lệnh thì báo ở chân phiếu, nút Đặt lệnh
     không dịch chỗ. `kind_issue` của báo giá được đặt cố định nên test không phụ thuộc giờ chạy."""

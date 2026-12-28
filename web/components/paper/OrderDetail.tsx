@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { fmtBoardPrice, fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import type { PaperOrder } from "@/lib/types";
 import { isConverted, orderPriceText, SIDE } from "./labels";
-import { PriorNote } from "./Matched";
+import { MatchedBar, PriorNote } from "./Matched";
 import { FillDetail } from "./OrderRows";
 import { SideBadge, StatusBadge } from "./ui/Badges";
 import { DetailList, Drawer } from "./ui/Drawer";
@@ -24,7 +24,7 @@ export function OrderDetailDrawer({ order: o, onClose, onCancel, onModify, busy 
   return (
     <Drawer open onClose={onClose}
       title={`Lệnh #${o.id} · ${SIDE[o.side]} ${o.symbol}`}
-      subtitle={<span className="inline-flex items-center gap-2"><SideBadge side={o.side} /><StatusBadge o={o} withNote /></span>}
+      subtitle={<span className="inline-flex items-center gap-2"><SideBadge side={o.side} />{o.kind} · {o.exchange}<StatusBadge o={o} withNote /></span>}
       footer={pending ? (
         <>
           {o.kind === "LO" && (
@@ -33,13 +33,25 @@ export function OrderDetailDrawer({ order: o, onClose, onCancel, onModify, busy 
           <Button variant="ghost" className="h-9 px-4 text-neg" disabled={busy} onClick={() => onCancel(o)}>Hủy lệnh</Button>
         </>
       ) : undefined}>
+      <section aria-label="Tiến độ khớp" className="rounded-xl border border-line bg-sunken p-4">
+        <dl className="m-0 flex flex-wrap justify-between gap-3 text-xs text-muted">
+          <div>
+            <dt>Khối lượng đặt</dt>
+            <dd className="m-0 mt-1 font-mono text-lg font-semibold text-fg">{fmtInt(o.quantity)}</dd>
+          </div>
+          <div className="text-right">
+            <dt>Đã khớp</dt>
+            <dd className="m-0 mt-1 font-mono text-lg font-semibold text-pos">{fmtInt(o.done)}<PriorNote o={o} /></dd>
+          </div>
+          <div className="text-right">
+            <dt>Còn lại</dt>
+            <dd className="m-0 mt-1 font-mono text-lg font-semibold text-fg">{fmtInt(o.remaining)}</dd>
+          </div>
+        </dl>
+        <MatchedBar o={o} className="mt-3 w-full bg-line-strong" />
+      </section>
       <DetailList title="Thông tin lệnh" rows={[
-        { label: "Mã · sàn", value: `${o.symbol} · ${o.exchange}` },
-        { label: "Loại lệnh", value: o.kind },
         { label: isConverted(o) ? "Phần chưa khớp chờ như LO" : "Giá đặt", value: orderPriceText(o) },
-        { label: "Khối lượng đặt", value: fmtInt(o.quantity) },
-        { label: "Đã khớp", value: <>{fmtInt(o.done)}<PriorNote o={o} /></>, tone: o.done > 0 ? "text-pos" : "text-fg" },
-        { label: "Còn lại", value: fmtInt(o.remaining) },
         { label: "Tham chiếu · Trần · Sàn", value: (
           <span><span className="text-ref">{fmtBoardPrice(o.ref_price)}</span> · <span className="text-ceiling">{fmtBoardPrice(o.ceiling_price)}</span> · <span className="text-floor">{fmtBoardPrice(o.floor_price)}</span></span>
         ) },

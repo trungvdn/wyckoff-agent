@@ -1,0 +1,63 @@
+/* Một bảng duy nhất để giữ thứ tự bàn phím và dữ liệu khi đổi chiều màn hình. */
+.list .table :is(th, td):first-child { padding-left: 0.75rem; }
+.list .table :is(th, td):last-child { padding-right: 0.75rem; }
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-sunken);
+}
+.list { max-height: 65dvh; }
+.table .status { max-width: 12rem; }
+.table .symbol { max-width: 10rem; }
+
+@container (width < 980px) {
+  .list { max-height: none; }
+  .table, .table tbody { display: block; }
+  .table thead { display: none; }
+  .table tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "symbol side status status"
+      "kind time time time"
+      "price qty done avg"
+      "actions actions actions actions";
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.875rem 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .list .table tr td { padding: 0; }
+  .symbol { grid-area: symbol; overflow-wrap: anywhere; }
+  .side { grid-area: side; }
+  .kind { grid-area: kind; font-size: 0.8125rem; }
+  .time { grid-area: time; text-align: right; }
+  .price { grid-area: price; }
+  .qty { grid-area: qty; }
+  .done { grid-area: done; }
+  .avg { grid-area: avg; }
+  .status { grid-area: status; justify-self: end; }
+  .actions { grid-area: actions; }
+  .actions:not(:has(button)) { display: none; }
+  .table td[data-label] { align-self: start; font-size: 0.8125rem; white-space: normal; overflow-wrap: anywhere; }
+  .table td[data-label] span { white-space: normal; }
+  .table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    color: var(--color-muted);
+    font: 0.75rem/1rem var(--font-sans);
+  }
+}
+@container (width < 540px) {
+  .table tr {
+    grid-template-areas:
+      "symbol side status status"
+      "kind time time time"
+      "price price qty qty"
+      "avg avg done done"
+      "actions actions actions actions";
+  }
+  .table td:is(.price, .avg) { text-align: left; }
+}
