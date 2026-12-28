@@ -29,9 +29,18 @@ def _turn_off(page: Page, recovery: str) -> None:
     expect(page.get_by_role("button", name="Bật xác thực hai lớp")).to_be_visible()
 
 
+def _reauth(page: Page, password: str) -> None:
+    """Xác nhận lại phiên đang dùng. `free_state` đăng nhập một lần ở đầu lượt chạy, tới test này có thể đã quá 10 phút
+    (`REAUTH_SECONDS`) và bấm Bật sẽ hiện hộp Xác nhận lại. Không đăng nhập phiên mới: bật hai lớp sẽ đăng xuất phiên chung."""
+    status = page.evaluate("""password => fetch('/api/auth/reauth', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({password})}).then(r => r.status)""", password)
+    assert status == 200
+
+
 def test_bat_dang_nhap_hai_buoc_roi_tat(free_page: Page, anon_page: Page, accounts) -> None:
     page = free_page
     page.goto("/tai-khoan/bao-mat")
+    _reauth(page, accounts["free"]["password"])
     page.get_by_role("button", name="Bật xác thực hai lớp").click()
     secret = page.locator("code[aria-labelledby=mfa-secret-label]").inner_text().replace(" ", "")
     assert len(secret) >= 16
