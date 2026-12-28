@@ -128,3 +128,81 @@ def test_dien_thoai_hop_quyen_loi_mo_tu_dau(page: Page) -> None:
     hop = page.get_by_role("dialog", name="Quyền lợi từng gói")
     expect(hop).to_be_visible()
     assert hop.evaluate("d => [d.scrollHeight > d.clientHeight, d.scrollTop]") == [True, 0]
+
+
+def _nut_ho_so(page: Page):
+    return page.get_by_role("button", name=re.compile("^Tài khoản: "))
+
+
+def test_popup_ho_so_o_menu_cai_dat(admin_page: Page) -> None:
+    """Dòng tên ở cuối menu mở popup: vai trò, ví, đủ mục; Esc và bấm ra ngoài thì đóng; chọn mục thì sang trang."""
+    page = admin_page
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto("/tai-khoan")
+    popup = page.get_by_role("dialog", name="Tài khoản", exact=True)
+    expect(popup).to_have_count(0)
+    _nut_ho_so(page).click()
+    expect(popup).to_contain_text("Quản trị viên")
+    expect(popup.get_by_role("link", name=re.compile("^Hạt Mầm: "))).to_have_attribute("href", "/tro-choi")
+    expect(popup.get_by_role("link", name=re.compile("^Giọt Sương: "))).to_be_visible()
+    assert popup.get_by_role("link").all_inner_texts()[2:] == ["Tài khoản", "Gói dịch vụ và hóa đơn", "Thông báo", "Cài đặt", "Quản trị"]
+    expect(popup.get_by_role("button", name="Đăng xuất")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(popup).to_have_count(0)
+    expect(_nut_ho_so(page)).to_be_focused()
+    _nut_ho_so(page).click()
+    page.get_by_role("heading", level=1).click()
+    expect(popup).to_have_count(0)
+    _nut_ho_so(page).click()
+    popup.get_by_role("link", name="Cài đặt").click()
+    page.wait_for_url("**/tai-khoan/cai-dat")
+    expect(popup).to_have_count(0)
+
+
+def test_popup_ho_so_nguoi_dung_thuong_khong_co_quan_tri(page: Page) -> None:
+    page.goto("/tai-khoan")
+    _nut_ho_so(page).click()
+    popup = page.get_by_role("dialog", name="Tài khoản", exact=True)
+    expect(popup).to_contain_text("demo@example.test")
+    expect(popup).to_contain_text("Thành viên")
+    expect(popup.get_by_role("link", name="Quản trị")).to_have_count(0)
+
+
+@pytest.mark.parametrize("width", [320, 390, 768, 1024, 1440])
+def test_popup_ho_so_nam_gon_trong_man_hinh(page: Page, width: int) -> None:
+    page.set_viewport_size({"width": width, "height": 640})
+    for path in ["/tai-khoan", "/thi-truong"]:
+        page.goto(path)
+        _nut_ho_so(page).click()
+        popup = page.get_by_role("dialog", name="Tài khoản", exact=True)
+        expect(popup.get_by_role("button", name="Đăng xuất")).to_be_visible()
+        box = popup.bounding_box()
+        assert box and box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= 640, (path, box)
+
+
+def test_dien_thoai_popup_ho_so_mo_trong_ngan_keo(page: Page) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto("/tai-khoan")
+    page.get_by_role("button", name="Mở menu cài đặt").click()
+    drawer = page.get_by_role("dialog", name="Menu cài đặt")
+    drawer.get_by_role("button", name=re.compile("^Tài khoản: ")).click()
+    popup = page.get_by_role("dialog", name="Tài khoản", exact=True)
+    expect(popup).to_be_visible()
+    page.keyboard.press("Escape")   # đóng popup trước, ngăn kéo còn mở
+    expect(popup).to_have_count(0)
+    expect(drawer).to_be_visible()
+    drawer.get_by_role("button", name=re.compile("^Tài khoản: ")).click()
+    popup.get_by_role("link", name="Thông báo").click()
+    page.wait_for_url("**/tai-khoan/thong-bao")
+    expect(drawer).to_have_count(0)
+
+
+def test_menu_cai_dat_co_dinh_noi_dung_can_giua(page: Page) -> None:
+    page.set_viewport_size({"width": 1440, "height": 700})
+    page.goto("/tai-khoan")
+    aside = page.get_by_role("complementary")
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    box = aside.bounding_box()
+    assert box == {"x": 0, "y": 0, "width": 252, "height": 700}
+    column = page.get_by_role("heading", level=1).bounding_box()
+    assert column and column["width"] == 754 and abs((column["x"] + 377) - (252 + (page.evaluate("document.body.clientWidth") - 252) / 2)) <= 1

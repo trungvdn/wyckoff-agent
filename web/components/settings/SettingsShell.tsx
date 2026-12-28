@@ -1,18 +1,21 @@
 "use client";
 
-// Khung Cài đặt theo mockup 28/12/2026: thay thanh menu chính bằng cột menu trái (Quay lại ứng dụng, nhóm Cài đặt, nhóm
-// Dịch vụ, tên người dùng ở cuối), nội dung rộng tối đa 754px. Từ 768px cả menu và nội dung nằm trong khung 1024px giữa trang. Dưới 768px menu là ngăn kéo mở bằng nút ☰.
+// Khung Cài đặt theo mockup 28/12/2026: thay thanh menu chính bằng cột menu cố định ở mép trái (Quay lại ứng dụng, nhóm Cài
+// đặt, nhóm Dịch vụ, dòng tên ở cuối mở popup hồ sơ), nội dung một cột rộng tối đa 754px căn giữa phần còn lại. Dưới 768px menu
+// là ngăn kéo mở bằng nút ☰, popup hồ sơ mở từ ảnh tròn ở góc phải.
 // Thanh menu, chân trang của ứng dụng ẩn ở các trang này (isSettingsPage, `data-frame="settings"`).
 import { ArrowLeft, Bell, Cable, CreditCard, Menu, Monitor, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ProfileAvatar } from "@/components/account/ProfileAvatar";
+import { AccountMenu, type AccountMenuProps } from "@/components/account/AccountMenu";
+import { SeedWalletRow } from "@/components/games/arcade/SeedWalletRow";
 import { cx } from "@/components/ui/Card";
-import { ACCOUNT_BROKER_HREF, ACCOUNT_HREF, ACCOUNT_NOTIFY_HREF, ACCOUNT_SECURITY_HREF, ACCOUNT_SETTINGS_HREF, BILLING_HREF, TODAY_HREF } from "@/lib/market";
-import { profileName, PROFILE_CHANGED_EVENT } from "@/lib/profile";
+import { getSubscription } from "@/lib/api";
+import { ACCOUNT_BROKER_HREF, ACCOUNT_HREF, ACCOUNT_NOTIFY_HREF, ACCOUNT_SECURITY_HREF, ACCOUNT_SETTINGS_HREF, BILLING_CHANGED_EVENT, BILLING_HREF, TODAY_HREF } from "@/lib/market";
+import { PROFILE_CHANGED_EVENT } from "@/lib/profile";
 import { appReturnHref } from "@/lib/settingsReturn";
-import type { UserProfile } from "@/lib/types";
+import type { Subscription, UserProfile } from "@/lib/types";
 
 type Item = { href: string; label: string; icon: LucideIcon };
 
@@ -28,11 +31,11 @@ const BILLING: Item = { href: BILLING_HREF, label: "Gói dịch vụ", icon: Cre
 const ROW = "flex min-h-[41px] items-center gap-3 rounded-[9px] px-[13px] py-2 text-sm no-underline transition-colors hover:bg-raised max-md:min-h-11";
 const noSubscribe = () => () => {};
 
-function MenuBody({ groups, pathname, login, profile, onNavigate }: {
+function MenuBody({ groups, pathname, account, onNavigate }: {
   groups: { title: string; items: Item[] }[];
   pathname: string;
-  login: string | null;
-  profile: UserProfile | null;
+  /** Popup hồ sơ ở dòng tên; null khi không đọc được tài khoản */
+  account: AccountMenuProps | null;
   onNavigate?: () => void;
 }) {
   const back = useSyncExternalStore(noSubscribe, appReturnHref, () => TODAY_HREF);
@@ -67,25 +70,26 @@ function MenuBody({ groups, pathname, login, profile, onNavigate }: {
           </div>
         ))}
       </nav>
-      <div className="mt-auto flex items-center gap-2.5 px-[11px] pt-[22px]">
-        <ProfileAvatar profile={profile} login={login} className="size-8 text-xs font-semibold" />
-        <div className="min-w-0">
-          <p className="m-0 truncate text-sm font-medium">{profileName(profile, login)}</p>
-          <p className="m-0 text-[13px] text-muted">Paper2Pro</p>
+      {account && (
+        // Chọn một mục trong popup mở từ ngăn kéo thì đóng luôn ngăn kéo
+        <div className="mt-auto flex-none pt-[22px]" onClick={(e) => { if ((e.target as Element).closest("a")) onNavigate?.(); }}>
+          <AccountMenu {...account} variant="row" />
         </div>
-      </div>
+      )}
     </div>
   );
 }
 
-export function SettingsShell({ broker, billing, login, profile: initial, children }: {
+export function SettingsShell({ broker, billing, account, sub: initialSub, profile: initial, children }: {
   broker: boolean;
   billing: boolean;
-  login: string | null;
+  account: Pick<AccountMenuProps, "login" | "isAdmin" | "canLogout"> | null;
+  sub: Subscription | null;
   profile: UserProfile | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const [newSub, setNewSub] = useState<Subscription | null>(null);
   const [changed, setChanged] = useState<UserProfile | null>(null);
   const profile = changed ?? initial;
   const drawer = useRef<HTMLDialogElement>(null);
@@ -93,6 +97,13 @@ export function SettingsShell({ broker, billing, login, profile: initial, childr
     const onProfile = (e: Event) => setChanged((e as CustomEvent<UserProfile>).detail);
     window.addEventListener(PROFILE_CHANGED_EVENT, onProfile);
     return () => window.removeEventListener(PROFILE_CHANGED_EVENT, onProfile);
+  }, []);
+  // Trang Gói dịch vụ báo vừa thanh toán xong: đọc lại gói cho popup hồ sơ, như thanh menu chính (Sidebar)
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const load = () => { getSubscription(ctrl.signal).then(setNewSub).catch(() => {}); };
+    window.addEventListener(BILLING_CHANGED_EVENT, load);
+    return () => { ctrl.abort(); window.removeEventListener(BILLING_CHANGED_EVENT, load); };
   }, []);
   // Kéo rộng cửa sổ khi ngăn kéo đang mở: đóng lại, vì cột menu cố định đã hiện
   useEffect(() => {
@@ -106,13 +117,14 @@ export function SettingsShell({ broker, billing, login, profile: initial, childr
   const groups = [{ title: "Cài đặt", items: SETTINGS }, ...(service.length ? [{ title: "Dịch vụ", items: service }] : [])];
   // Mở thẳng bằng đường dẫn mục đang ẩn (Kết nối DNSE với người dùng thường) thì tiêu đề vẫn đúng tên mục
   const title = [...SETTINGS, BROKER, BILLING].find((i) => pathname === i.href || (i.href !== ACCOUNT_HREF && pathname.startsWith(`${i.href}/`)))?.label ?? "Tài khoản";
-  const menu = { groups, pathname, login, profile };
+  const accountMenu = account && { ...account, profile, sub: newSub ?? initialSub, wallet: <SeedWalletRow /> };
+  const menu = { groups, pathname, account: accountMenu };
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-5xl items-stretch overflow-clip bg-bg tabular-nums md:my-8 md:min-h-[calc(100dvh-4rem)] md:w-[calc(100%-2rem)] md:rounded-2xl md:border md:border-line">
+    <div className="min-h-dvh bg-bg tabular-nums md:pl-[210px] min-[56.3125rem]:pl-[252px]">
       <a href="#settings-main" className="absolute top-2 -left-[9999px] z-50 rounded-lg bg-fg px-3 py-2 text-bg focus:left-2">Bỏ qua tới nội dung</a>
-      <aside className="w-[210px] flex-none border-r border-line bg-sunken max-md:hidden">
-        <div className="sticky top-8 h-[calc(100dvh-4rem)]"><MenuBody {...menu} /></div>
+      <aside className="fixed inset-y-0 left-0 z-10 w-[210px] border-r border-line bg-sunken max-md:hidden min-[56.3125rem]:w-[252px]">
+        <MenuBody {...menu} />
       </aside>
       <dialog
         ref={drawer}
@@ -122,7 +134,7 @@ export function SettingsShell({ broker, billing, login, profile: initial, childr
       >
         <MenuBody {...menu} onNavigate={() => drawer.current?.close()} />
       </dialog>
-      <main id="settings-main" className="min-w-0 flex-1 px-4 pb-24 md:px-7 md:pt-8">
+      <main id="settings-main" className="px-4 pb-24 md:px-7 md:pt-8 min-[56.3125rem]:px-12 min-[56.3125rem]:pt-[53px]">
         <div className="mx-auto w-full max-w-[754px]">
           <div className="mb-2 flex items-center gap-2 py-2.5 text-sm text-muted md:hidden">
             <button
@@ -134,6 +146,7 @@ export function SettingsShell({ broker, billing, login, profile: initial, childr
               <Menu aria-hidden="true" className="size-[18px]" strokeWidth={1.7} />
             </button>
             Cài đặt
+            {accountMenu && <div className="ml-auto"><AccountMenu {...accountMenu} variant="avatar" /></div>}
           </div>
           <h1 className="m-0 text-[23px] leading-normal font-semibold tracking-[-0.7px] md:text-[26px]">{title}</h1>
           {children}

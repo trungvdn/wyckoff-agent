@@ -108,7 +108,7 @@ export function Sidebar() {
         // Số dư tài khoản giả lập, đổi tài khoản và mở tài khoản thật. Suspense: đọc `?tai-khoan=` (useSearchParams)
         paper={trial !== null && <Suspense fallback={null}><PaperAccountChip member={member} /></Suspense>}
         notifications={trial !== null && <NotificationBell variant="top" tip={(label) => <HoverTip>{label}</HoverTip>} />}
-        account={trial ? <TrialAuthLinks className="max-md:hidden" /> : <AccountMenu compact wallet={showGames && <SeedWalletRow />} login={login} profile={profile} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
+        account={trial ? <TrialAuthLinks className="max-md:hidden" /> : <AccountMenu wallet={showGames && <SeedWalletRow />} login={login} profile={profile} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
         // Nút chính như nút Trade của IBKR: mở khung Đặt lệnh của Đầu tư giả lập (mọi tài khoản, kể cả chơi thử); chỉ
         // hiện ở Bảng giá (05/12/2026), trang khác đã có mục Đặt lệnh trong menu
         cta={trial !== null && pathname === PAPER_BOARD_HREF && (

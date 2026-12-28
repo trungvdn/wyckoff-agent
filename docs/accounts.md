@@ -180,9 +180,17 @@ Bộ đếm phiên đọc bảng `sessions` (cột `account_id`, có từ migrat
 Bố cục (28/12/2026): khung Cài đặt (`web/components/settings/SettingsShell.tsx`) dùng chung cho `/tai-khoan/*` và
 `/goi-dang-ky`, thay thanh menu và chân trang của ứng dụng (`isSettingsPage` ở `web/lib/market.ts`). Cột menu trái có Quay lại
 ứng dụng (về trang vừa xem, `web/lib/settingsReturn.ts`), nhóm Cài đặt (Tài khoản `/tai-khoan`, Bảo mật `/tai-khoan/bao-mat`,
-Thông báo, Giao diện `/tai-khoan/cai-dat`), nhóm Dịch vụ (Kết nối DNSE, Gói dịch vụ khi được mở), tên và ảnh ở cuối; nội dung
-rộng tối đa 754px. Từ 768px cả menu và nội dung nằm trong khung bo góc 1024px giữa trang; dưới 768px menu là ngăn kéo mở bằng nút ☰. Bộ màu xám trung tính riêng ở `[data-frame="settings"]` trong
-`web/app/globals.css`. Xác thực hai lớp, mật khẩu, Google, phiên và điều khoản đã đồng ý nằm ở `/tai-khoan/bao-mat`;
+Thông báo, Giao diện `/tai-khoan/cai-dat`), nhóm Dịch vụ (Kết nối DNSE, Gói dịch vụ khi được mở), dòng tên và gói ở cuối mở
+popup hồ sơ. Cột menu cố định ở mép trái, rộng 252px (210px khi màn dưới 901px); nội dung một cột tối đa 754px căn giữa phần còn
+lại. Dưới 768px menu là ngăn kéo mở bằng nút ☰, popup hồ sơ mở từ ảnh tròn ở góc phải. Bộ màu xám trung tính riêng ở
+`[data-frame="settings"]` trong `web/app/globals.css`.
+
+Popup hồ sơ (`web/components/account/AccountMenu.tsx`) dùng chung cho thanh trên cùng của ứng dụng và khung Cài đặt: email, vai
+trò, gói và ngày hết hạn (khi đã mở bán hoặc là admin), ví Hạt Mầm và Giọt Sương, Tài khoản, Gói dịch vụ và hóa đơn, Thông báo,
+Cài đặt, Quản trị (chỉ admin), Đăng xuất. Là popover của trình duyệt nên Esc hoặc bấm ra ngoài thì đóng; màu theo bộ xám của khung
+Cài đặt qua `data-set-scope`.
+
+Xác thực hai lớp, mật khẩu, Google, phiên và điều khoản đã đồng ý nằm ở `/tai-khoan/bao-mat`;
 `/tai-khoan?hai-lop=1` và `/tai-khoan?google=...` (FastAPI chuyển về sau liên kết Google) tự chuyển sang trang đó. Tên thiết bị
 ở Phiên đăng nhập đọc từ trình duyệt (`web/lib/device.ts`), không gửi đi.
 
