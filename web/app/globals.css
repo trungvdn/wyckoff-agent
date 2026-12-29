@@ -49,6 +49,25 @@
   --color-dividend-bank: #F0A94B;    /* sổ tiết kiệm và tiền lãi */
   --color-dividend-soft: #142625;    /* nền ô kết luận và nhãn số năm, trung tính với lãi lỗ */
   --color-market-rest-fg: #5AB4F0;   /* chữ nhãn rổ bỏ mã lớn nhất, đường đi của ngành */
+  /* Trang Phương pháp Wyckoff (mockup Wyckoff Pro V4, 29/12/2026): vàng nhấn, xanh dương trung tính, năm pha */
+  --color-pro: #ECCC88;             /* chữ, biểu tượng vàng: mục đang chọn, liên kết, phân tích AI */
+  --color-pro-fill: #E7C382;        /* nút chính nền vàng */
+  --color-pro-fill-hover: #FFE0A7;
+  --color-on-pro: #241B0D;          /* chữ trên nút vàng */
+  --color-pro-soft: #30291F;        /* nền mã đang chọn, nhãn PRO, nút lọc đang bật */
+  --color-pro-card: #211F1C;        /* nền thẻ phân tích AI, ghi chú đã lưu */
+  --color-pro-line: #5E4E34;        /* viền thẻ, nút viền vàng */
+  --color-pro-blue: #83B9FF;        /* sự kiện trung tính (AR, ST, Test), biên trên của vùng giao dịch */
+  --color-pro-blue-soft: #192F4C;
+  --color-pro-support: #EDBC68;     /* biên dưới của vùng giao dịch, đường khối lượng trung bình */
+  --color-pro-chip: #2D3341;        /* nền nhãn sự kiện trên biểu đồ */
+  --color-pro-ruler: #C7A3FF;       /* thước đo biến động người dùng vẽ trên biểu đồ */
+  --color-pro-scrim: rgb(4 6 10 / 0.8);  /* lớp tối sau hộp thoại, dùng cho cả giao diện sáng */
+  --color-pro-phase-a: #87B0E6;
+  --color-pro-phase-b: #A0ABBD;
+  --color-pro-phase-c: #E7BD70;
+  --color-pro-phase-d: #B6A1EF;
+  --color-pro-phase-e: #FF7984;
   --color-ema-fast: #5AB4F0;     /* EMA ngắn */
   --color-ema-slow: #C792EA;     /* EMA dài */
   --color-evt-climax: #FB923C;   /* sự kiện cao trào, dừng xu hướng (PS, SC, PSY, BC) ở danh sách Sự kiện đã nhận diện */
@@ -912,6 +931,23 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-faint: #63717D;
     --color-pos: #0E7F74;
     --color-pos-hover: #0A5F57;
+    --color-pro: #7A5200;
+    --color-pro-fill: #E7C382;
+    --color-pro-fill-hover: #DDB467;
+    --color-on-pro: #241B0D;
+    --color-pro-soft: #FBF1DC;
+    --color-pro-card: #FDF8EC;
+    --color-pro-line: #DDC592;
+    --color-pro-blue: #1D5FBF;
+    --color-pro-blue-soft: #E3EEFC;
+    --color-pro-support: #8F5E00;
+    --color-pro-chip: #FFFFFF;
+    --color-pro-ruler: #6A3FC0;
+    --color-pro-phase-a: #1D5FBF;
+    --color-pro-phase-b: #566274;
+    --color-pro-phase-c: #8A5A00;
+    --color-pro-phase-d: #6A4FC2;
+    --color-pro-phase-e: #C22F3B;
     --color-verdict-cheap: #047857;
     --color-verdict-fair: #0369A1;
     --color-verdict-rich: #B91C1C;
