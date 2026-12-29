@@ -1,6 +1,7 @@
 // Phân tích nhanh trên biểu đồ Đặt lệnh (docs/paper-trading.md#phân-tích-nhanh). Câu chữ và mọi con số do
 // wyckoff/web/quick.py tính; giao diện chỉ hiển thị.
-import type { Lean } from "./reading";
+/** -1 nghiêng về cung, 0 chưa rõ, 1 nghiêng về cầu */
+export type Lean = -1 | 0 | 1;
 
 export type QuickKind = "fundamental" | "wyckoff";
 /** Popup mở được trên biểu đồ Đặt lệnh: hai bản phân tích nhanh và Thông tin mã (không gọi API phân tích) */

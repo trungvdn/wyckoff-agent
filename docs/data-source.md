@@ -55,7 +55,7 @@ python scripts/check_dnse_data.py --all --since 2025-01-01
 
 Từ 26/12/2026 (#11). Giá trị nhà đầu tư nước ngoài mua, bán theo phiên, lấy từ `GET /price/{mã}/foreign-trading` của DNSE Open API
 bằng khóa market data `WYCKOFF_DNSE_MD_*` (`wyckoff/data/dnse_foreign.py`), lưu Postgres (`wyckoff/foreign_flow.py`), hiện ở
-phần Khối ngoại của trang Thị trường và thẻ Khối ngoại ở tab Tổng quan trang cổ phiếu. Chỉ mô tả: không vào pha, sự kiện,
+phần Khối ngoại của trang Thị trường (thẻ của từng mã bỏ cùng bố cục cũ của trang Phương pháp Wyckoff ngày 29/12/2026, API giữ). Chỉ mô tả: không vào pha, sự kiện,
 độ tin cậy, backtest hay payload LLM.
 
 **Số đo ngày 26/12/2026** (khóa production):

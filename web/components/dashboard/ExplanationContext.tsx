@@ -10,12 +10,14 @@ export type ExplanationState = { status: "loading" } | { status: "ok"; data: Exp
 
 const Ctx = createContext<{ state: ExplanationState; reload: () => void }>({ state: { status: "loading" }, reload: () => {} });
 
-export function ExplanationProvider({ symbol, tf, children }: { symbol: string; tf: Timeframe; children: ReactNode }) {
+/** `enabled`: chỉ gọi khi có chỗ cần diễn giải (hộp Wyckoff AI đã mở), vì mỗi lần gọi có thể tốn một lượt LLM. */
+export function ExplanationProvider({ symbol, tf, enabled = true, children }: { symbol: string; tf: Timeframe; enabled?: boolean; children: ReactNode }) {
   const [nonce, setNonce] = useState(0);
   const [result, setResult] = useState<{ key: string; value: ExplanationState }>({ key: "", value: { status: "loading" } });
   const key = `${symbol}|${tf}|${nonce}`;
 
   useEffect(() => {
+    if (!enabled) return;
     const ctrl = new AbortController();
     getExplanation(symbol, tf, ctrl.signal)
       .then((data) => setResult({ key, value: { status: "ok", data } }))
@@ -23,7 +25,7 @@ export function ExplanationProvider({ symbol, tf, children }: { symbol: string; 
         if (err.name !== "AbortError") setResult({ key, value: { status: "error", message: err.message } });
       });
     return () => ctrl.abort();
-  }, [symbol, tf, key]);
+  }, [symbol, tf, key, enabled]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   // Kết quả của khóa cũ (trước khi đổi mã hoặc phân tích lại) coi như đang tải

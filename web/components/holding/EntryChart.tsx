@@ -3,7 +3,7 @@
 // Biểu đồ "Kết quả theo ngày mua" của Thử nắm giữ (mockup 29/12/2026): mỗi vị trí ngang là một ngày mua. Trên là kết quả cuối kỳ, dưới là
 // lỗ sâu nhất trong kỳ, đỏ đậm là phần quá ngưỡng. Rê chuột để xem số, bấm hoặc phím mũi tên để chọn ngày mua. Màu chỉ từ token.
 import { memo, useId, useMemo, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { useWidth } from "@/components/reading/ReadingChart";
+import { useWidth } from "@/lib/useWidth";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtDate, fmtPct2, fmtPctInt, fmtRate } from "@/lib/format";
 import { ticks, type HoldingData } from "@/lib/holding";

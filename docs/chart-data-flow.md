@@ -29,7 +29,7 @@ flowchart LR
 
     subgraph WEB["4. Next.js"]
         PAGE["page.tsx (server)<br/>getAnalysis"]
-        CHART["PriceChart<br/>lightweight-charts"]
+        CHART["ProChart<br/>lightweight-charts"]
     end
 
     DNSE --> GET
@@ -164,7 +164,7 @@ sequenceDiagram
     N->>F: getAnalysis("HPG", "1D")<br/>GET /api/analysis/HPG?tf=1D
     F-->>N: view model JSON (hoặc 404 / 422 / 502)
     N-->>B: HTML + dữ liệu cho Dashboard
-    B->>B: PriceChart dựng lightweight-charts
+    B->>B: ProChart dựng lightweight-charts
     Note over B: setData(bars), EMA, khối lượng,<br/>dải pha, hộp range, nhãn sự kiện
     U->>B: zoom, kéo, rê chuột
     B->>B: Readout đọc bars[i], không gọi API
@@ -174,10 +174,10 @@ sequenceDiagram
   được chuyển tiếp. Lỗi API thì hiện `ErrorPanel` với thông báo của server.
 - **Trình duyệt gọi `/api/*`** (ví dụ diễn giải, hỏi Agent, realtime): `next.config.ts` rewrite sang FastAPI, không
   gọi thẳng cổng 8000.
-- **`PriceChart`** (`web/components/dashboard/PriceChart.tsx`):
-  - Dựng hai pane: giá và khối lượng.
-  - Lớp vẽ riêng nằm trong `chartPrimitives`: `PhaseBands`, `RangeBoxes`, `EventLabels`, `StageStrip`, `PaneLabel`.
-  - Màu đọc từ token CSS lúc dựng, nên đổi giao diện Sáng/Tối thì dựng lại (`useTheme`).
+- **`ProChart`** (`web/components/wyckoff-pro/ProChart.tsx`):
+  - Dựng một lần hai pane giá và khối lượng (`chartEngine.ts`), đổi mã hay giao diện Sáng/Tối chỉ cập nhật.
+  - Lớp vẽ riêng nằm trong `chartLayers.ts`: dải pha, vùng giá, nhãn sự kiện, vùng xác nhận và bác bỏ, nét vẽ
+    của người dùng (chỉ ở `localStorage`), vạch tô sáng, vùng dự đoán minh họa.
   - Mọi số hiển thị đi qua `lib/format.ts`.
 
 ## 6. Nhánh nến realtime (#70)
@@ -187,7 +187,7 @@ Nến hôm nay đang hình thành chỉ dành cho admin, chỉ để xem: không
 ```mermaid
 sequenceDiagram
     autonumber
-    participant B as PriceChart<br/>lib/useRealtime.ts
+    participant B as ProChart<br/>lib/useRealtime.ts
     participant F as FastAPI<br/>/api/realtime/HPG
     participant H as RealtimeHub (RAM)
     participant D as DNSE

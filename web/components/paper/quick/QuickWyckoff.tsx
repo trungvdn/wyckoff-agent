@@ -3,9 +3,8 @@ import { Clock3 } from "lucide-react";
 import { UpgradeLink } from "@/components/billing/UpgradeLink";
 import { cx } from "@/components/ui/Card";
 import { fmtBoardPrice, fmtDate } from "@/lib/format";
-import { readingHref } from "@/lib/market";
-import type { WyckoffQuick } from "@/lib/quick";
-import type { Lean } from "@/lib/reading";
+import { symbolHref } from "@/lib/market";
+import type { Lean, WyckoffQuick } from "@/lib/quick";
 import { Footer, Headline, Note, Row } from "./bits";
 
 function LeanTag({ lean }: { lean: Lean }) {
@@ -126,7 +125,7 @@ export function QuickWyckoff({ d }: { d: WyckoffQuick }) {
           </div>
         ) : d.next && <Note note={d.next} icon={<Clock3 />} />}
       </div>
-      <Footer href={readingHref(d.symbol)} label="Xem phân tích Wyckoff chi tiết" source={`Phiên ${fmtDate(d.as_of)}`} />
+      <Footer href={symbolHref(d.symbol)} label="Xem phân tích Wyckoff chi tiết" source={`Phiên ${fmtDate(d.as_of)}`} />
     </>
   );
 }

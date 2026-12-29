@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ACCOUNT_SECURITY_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import { nextPaperSeq, publishPaper } from "./paperSummary";
 import { shareInflight } from "./shareInflight";
-import type { MyReadingPlan, PositionSize, WyckoffReading } from "./reading";
+import type { MyReadingPlan, PlanView, PositionSize } from "./readingPlan";
 import type { FundamentalQuick, WyckoffQuick } from "./quick";
 import type { WyckoffOverview } from "./overview";
 import type { WyckoffBreadth } from "./stageBreadth";
@@ -24,7 +24,7 @@ import type { AgendaData, HeatMapData, ImpactData, LabSeries } from "./macroLab"
 import type { TodayData } from "./today";
 import type { FeedbackStatus } from "./types";
 import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, FacebookPending, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
-import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MarketBreadth, MarketForeign, StockForeign, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanCandles, ScanData, ScanHistoryData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperPortfolio, PaperRebalance, PaperScenario, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, ImpliedGrowth, Thesis, ThesisView, FinancialMode, SymbolItem, PaperAccountOption, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueRace, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRace, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo, MarketProfile, MarketLiveStocks, MarketStructure } from "./types";
+import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MarketBreadth, MarketForeign, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, ListGroup, SymbolList, Watchlist, SavedFilter, ScanCandles, ScanData, ScanHistoryData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperPortfolio, PaperRebalance, PaperScenario, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, ImpliedGrowth, Thesis, ThesisView, FinancialMode, SymbolItem, PaperAccountOption, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueRace, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRace, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo, MarketProfile, MarketLiveStocks, MarketStructure, ProFrames, AfterEvents } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -90,7 +90,9 @@ async function request<T>(url: string, init?: RequestInit, { retried = false, mf
     res = await fetch(url, { ...init, headers: { Accept: "application/json", ...cookie, ...init?.headers } });
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") throw err;
-    throw new ApiError("Không kết nối được máy chủ phân tích. Kiểm tra `python serve.py` đã chạy chưa.", 503);
+    throw new ApiError(process.env.NODE_ENV === "production"
+      ? "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại."
+      : "Không kết nối được máy chủ phân tích. Kiểm tra `python serve.py` đã chạy chưa.", 503);
   }
   const body = await res.json().catch(() => null);
   // Người chơi thử (#88) gọi route ngoài phạm vi: báo lỗi tại chỗ, không đẩy về trang đăng nhập
@@ -229,12 +231,22 @@ export function getAnalysis(symbol: string, tf: Timeframe, opts: { refresh?: boo
   return request<Analysis>(`${base()}/api/analysis/${enc(symbol)}?${q}`, { cache: "no-store", signal: opts.signal });
 }
 
-/** Hồ sơ Wyckoff sáu bước (docs/wyckoff-reading.md) */
-export function getReading(symbol: string, tf: Timeframe) {
-  return request<WyckoffReading>(`${base()}/api/analysis/${enc(symbol)}/reading?tf=${tf}`, { cache: "no-store" });
+/** Đa khung: 30 nến ngày, tuần, tháng gộp từ nến ngày. */
+export function getProFrames(symbol: string, signal?: AbortSignal) {
+  return request<ProFrames>(`${base()}/api/analysis/${enc(symbol)}/frames`, { cache: "no-store", signal });
 }
 
-/** Popup Phân tích Wyckoff ở biểu đồ Đặt lệnh; tính lượt xem như `getReading` */
+/** Kiểm chứng lịch sử: giá sau mỗi sự kiện; bỏ `kind` thì server chọn loại có nhiều mẫu nhất. */
+export function getAfterEvents(symbol: string, q: { kind: string | null; sessions: number; scope: AfterEvents["scope"] }, signal?: AbortSignal) {
+  return request<AfterEvents>(`${base()}/api/analysis/${enc(symbol)}/after-events?sessions=${q.sessions}&scope=${q.scope}${q.kind ? `&kind=${enc(q.kind)}` : ""}`, { cache: "no-store", signal });
+}
+
+/** Hộp Kế hoạch của bạn: kế hoạch đã lưu, giá đóng cửa để điền sẵn, mốc xác nhận (docs/wyckoff-reading.md) */
+export function getReadingPlan(symbol: string, signal?: AbortSignal) {
+  return request<PlanView>(`${base()}/api/analysis/${enc(symbol)}/plan`, { cache: "no-store", signal });
+}
+
+/** Popup Phân tích Wyckoff ở biểu đồ Đặt lệnh; tính lượt xem như `getAnalysis` */
 export function getWyckoffQuick(symbol: string, signal?: AbortSignal) {
   return request<WyckoffQuick>(`${base()}/api/analysis/${enc(symbol)}/quick`, { cache: "no-store", signal });
 }
@@ -322,11 +334,6 @@ export function getMarketBreadth(signal?: AbortSignal) {
 /** Khối ngoại toàn HOSE theo phiên và các mã mua ròng, bán ròng nhiều nhất (wyckoff/foreign_flow.py). */
 export function getMarketForeign(signal?: AbortSignal) {
   return request<MarketForeign>(`${base()}/api/market/foreign`, { cache: "no-store", signal });
-}
-
-/** Khối ngoại của một mã; chỉ số và mã ngoài dữ liệu trả 404. */
-export function getStockForeign(symbol: string, signal?: AbortSignal) {
-  return request<StockForeign>(`${base()}/api/stocks/${enc(symbol)}/foreign`, { cache: "no-store", signal });
 }
 
 export function getMacro(region: MacroRegion) {
@@ -458,9 +465,13 @@ export function getWatchlist({ signal, priority }: ListFetch = {}) {
   return request<Watchlist>(`${base()}/api/watchlist`, { cache: "no-store", signal, priority });
 }
 
-/** 30 mã VN30 theo lượt quét mới nhất (cột trái Wyckoff Workspace). */
-export function getVn30({ signal, priority }: ListFetch = {}) {
-  return request<Vn30>(`${base()}/api/watchlist/vn30`, { cache: "no-store", signal, priority });
+/** Một danh sách mã theo lượt quét mới nhất (cột trái trang Phương pháp Wyckoff): VN30, Nắm giữ, danh mục tự tạo, ngành. */
+export function getSymbolList(id: string, { signal, priority }: ListFetch = {}) {
+  return request<SymbolList>(`${base()}/api/watchlist/lists/${encodeURIComponent(id)}`, { cache: "no-store", signal, priority });
+}
+
+export function getListGroups() {
+  return request<{ groups: ListGroup[] }>(`${base()}/api/watchlist/lists`, { cache: "no-store" });
 }
 
 /** Báo khi danh sách theo dõi hoặc Nắm giữ (cờ `held`) vừa đổi, để bỏ bản cache (lib/watchlistCache.ts). Đăng ký

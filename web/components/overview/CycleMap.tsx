@@ -3,7 +3,7 @@
 // Bản đồ chu kỳ của Toàn cảnh Wyckoff: đường cong là sơ đồ minh họa, không phải giá của mã nào. Mỗi vùng là một nút chọn;
 // tên mã (hoặc chấm khi xem tất cả) chỉ để nhìn, danh sách bên dưới có đủ và mở được bằng bàn phím. Dưới 1024px
 // chuyển thành danh sách vùng. Hạng có giới hạn (`locked`) chỉ thấy chấm đếm số mã, không có tên. Độ rộng đo bằng ResizeObserver, trước khi đo hiện khung giữ chỗ.
-import { useWidth } from "@/components/reading/ReadingChart";
+import { useWidth } from "@/lib/useWidth";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtInt } from "@/lib/format";

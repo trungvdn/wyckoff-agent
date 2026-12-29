@@ -84,7 +84,7 @@ class Sections:
     changes: list[str]
     forward: list[str] = field(default_factory=list)   # #64: vị thế giả định đạt quy tắc lần đầu
     paper: list[str] = field(default_factory=list)     # #85: vị thế Đầu tư giả lập đạt quy tắc lần đầu
-    plans: list[str] = field(default_factory=list)     # #106: kế hoạch ở Hồ sơ Wyckoff vừa đổi trạng thái
+    plans: list[str] = field(default_factory=list)     # #106: Kế hoạch của bạn vừa đổi trạng thái
 
     def any(self) -> bool:
         return bool(self.ready_loss or self.ready_profit or self.near or self.changes or self.forward or self.paper or self.plans)
@@ -240,7 +240,7 @@ def run_alerts(view: dict[str, Any], store: PortfolioStore, send: Callable[[str]
     một kênh gửi được. Gửi lỗi thì không lưu, để lần chạy sau báo lại. Không có phiên mới (ngày nghỉ, chạy lại trong ngày) thì
     không xét thay đổi, chỉ báo lỗi dữ liệu nếu có. `forward` (#64): dòng vị thế giả định đạt quy tắc, luôn gửi khi có (nơi gọi
     tự đánh dấu đã báo sau khi gửi được); `forward_as_of` là phiên dùng cho tiêu đề khi không có mã nào ở Nắm giữ.
-    `paper` (#85): dòng vị thế Đầu tư giả lập đạt quy tắc, `plans` (#106): dòng kế hoạch ở Hồ sơ Wyckoff, cùng cách như
+    `paper` (#85): dòng vị thế Đầu tư giả lập đạt quy tắc, `plans` (#106): dòng Kế hoạch của bạn, cùng cách như
     `forward`.
     """
     forward = forward or []

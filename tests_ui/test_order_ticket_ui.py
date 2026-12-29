@@ -104,13 +104,19 @@ def test_ban_tu_trang_co_phieu_qua_otp(page: Page, as_admin) -> None:
 
 
 def test_doi_ma_khong_nhan_doi_nut(page: Page, as_admin) -> None:
-    """Nhập mã mới ở ô mã (chuyển trang trong transition): vẫn chỉ một cặp Mua, Bán, theo mã mới."""
+    """Đổi mã ở ô tìm của cột Watchlist (chuyển trang trong transition): vẫn chỉ một cặp Mua, Bán, theo mã mới."""
     as_admin(page)
     page.route("**/api/broker/dnse/trading", lambda r: _json(r, STATUS))
     page.goto("/co-phieu/DEMO")
     expect(page.get_by_role("button", name="Mua DEMO")).to_be_visible()
     for code in ("ABC", "XYZ"):
-        # Theo role (bỏ phần tử ẩn): trang Wyckoff ẩn hàng tiêu đề cũ bằng CSS, ô mã của hàng đó vẫn nằm trong DOM
+        # Mã không có dữ liệu nên trang hiện bảng lỗi, hàng tiêu đề có ô mã hiện lại; lần đầu còn ở trang DEMO thì đi bằng link
+        if code == "ABC":
+            page.evaluate("(c) => window.next.router.push(`/co-phieu/${c}`)", code)
+            page.wait_for_url(f"**/co-phieu/{code}")
+            expect(page.get_by_role("button", name=f"Mua {code}")).to_be_visible()
+            expect(page.get_by_role("button", name=re.compile("^Mua "))).to_have_count(1)
+            continue
         ticker = page.get_by_role("textbox", name="Mã", exact=True)
         ticker.fill(code)
         ticker.press("Enter")

@@ -373,14 +373,14 @@ tính. Ngày giờ trả theo ISO, giao diện định dạng bằng `lib/format
   "Giá hôm nay đã điều chỉnh, chờ đồng bộ". Chưa có giá tham chiếu thì dùng biên độ của sàn (HOSE 7%, HNX 10%, UPCOM
   15%): giá mở cửa realtime vượt biên so với giá đóng cửa trong `cache/` thì cũng `held`.
 
-**Giao diện** (`PriceChart` ở `/co-phieu/[symbol]`):
+**Giao diện** (`ProChart` ở `/co-phieu/[symbol]`):
 
 - Chỉ hiện khi `/api/realtime` trả `enabled`. Nút bật tắt **Trực tiếp** trên thanh của biểu đồ, mặc định bật, nhớ lựa
   chọn bằng `localStorage`; tắt thì ngừng gọi API và hub tự đóng sau 30 giây.
 - Nến hôm nay vẽ khác nến đã đóng (thân rỗng, màu token mới `--color-live` có comment công dụng), cột volume cùng kiểu.
   Không có nhãn sự kiện, pha hay giai đoạn trên nến này.
-- Nhãn cạnh tiêu đề biểu đồ: "Trực tiếp · cập nhật 11:01:36", "Chờ lệnh khớp đầu tiên", "Giá hôm nay đã điều chỉnh,
-  chờ đồng bộ" hoặc ẩn khi `closed`. Chú giải khi rê chuột: "Nến đang hình thành, chưa dùng cho phân tích".
+- Trạng thái ở hàng menu của trang (từ 29/12/2026): "Trực tiếp", "Chờ lệnh khớp đầu tiên", "Giá hôm nay đã điều chỉnh,
+  chờ đồng bộ", hoặc "Dữ liệu cuối phiên" khi `closed`. Chú giải khi rê chuột: "Nến đang hình thành, chưa dùng cho phân tích".
 - Không thêm chữ gợi ý mua bán; nhãn chỉ mô tả trạng thái dữ liệu.
 - Chỉ hỏi khi tab đang hiện (`document.visibilityState`); tab ẩn thì ngừng và hub tự bỏ mã sau 30 giây. Mã DEMO không
   hỏi. Đặc tả trạng thái ở [handoff-dashboard.md](handoff-dashboard.md#components).

@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { shortName } from "@/components/paper/board/boardModel";
-import { SECONDARY_BTN } from "@/components/reading/bits";
+import { SECONDARY_BTN } from "@/components/ui/Seg";
 import { SymbolSearch } from "@/components/search/SymbolSearch";
 import { cx } from "@/components/ui/Card";
 import { ApiError, getHolding } from "@/lib/api";

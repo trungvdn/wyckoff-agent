@@ -1,14 +1,12 @@
-"""Hồ sơ Wyckoff: đọc một mã theo sáu bước (docs/wyckoff-reading.md, mockup duyệt ngày 22/12/2026).
+"""Đọc một mã theo sáu bước Wyckoff (docs/wyckoff-reading.md) cho popup Phân tích nhanh ở Đặt lệnh (wyckoff/web/quick.py) và mốc xác
+nhận của Kế hoạch của bạn (wyckoff/reading_plans.py). Trang sáu bước riêng đã bỏ ngày 29/12/2026.
 
 Sáu bước theo trình tự của tài liệu khóa học: Bối cảnh -> Cấu trúc -> Cung cầu -> Nỗ lực và kết quả -> Composite Man
 -> Quyết định. Mỗi bước có `lean` (-1 nghiêng về cung, 0 chưa rõ, 1 nghiêng về cầu) tính bằng quy tắc ở dưới.
 
 Lớp chỉ ghi nhận: dựng từ view model (`build_view`) và bối cảnh thị trường trong payload, không đổi pha, tin cậy hay
-backtest, không gọi LLM. Mọi số chỉ dùng nến tới phiên cuối của view. Riêng `sessions[].after` là phản ứng của các phiên
-sau phiên đang xem (nhìn lại), giao diện ghi rõ điều đó.
-
-Vùng mua, cắt lỗ của hệ thống (`plans`) tính bằng quy tắc cố định từ cấu trúc nền, giống nhau cho mọi người dùng, không
-biết vốn hay vị thế của ai. Các ngưỡng ở đây là đề xuất, chưa qua kiểm định placebo.
+backtest, không gọi LLM. Mọi số chỉ dùng nến tới phiên cuối của view. Không đưa vùng mua hay mức cắt lỗ. Các ngưỡng ở đây là
+đề xuất, chưa qua kiểm định placebo.
 """
 from __future__ import annotations
 
@@ -16,8 +14,7 @@ import re
 from typing import Any
 
 from wyckoff.fmt import vn_num
-from wyckoff.indicators.ticks import round_to_tick
-from wyckoff.web.diagnosis import composite_man, phase_of, side_of
+from wyckoff.web.diagnosis import side_of
 
 EFFORT_HIGH, EFFORT_LOW = 1.5, 0.7      # khối lượng so với trung bình 20 phiên
 RESULT_HIGH, RESULT_LOW = 1.0, 0.5      # quãng đường đóng cửa so với biên độ (True Range) trung bình 20 phiên trước
@@ -29,11 +26,9 @@ WAVE_ATR = 3.0                          # sóng đảo chiều khi giá đóng c
 VISIT_GAP = 3                           # hai lần thủng hỗ trợ cách nhau quá số phiên này là hai đợt
 EFFICIENCY = 1.5                        # sóng lên đi xa hơn sóng xuống (trên cùng khối lượng) từ mức này: cầu thắng
 VSA_WINDOW = 10                         # số phiên gần nhất để kết luận bước Nỗ lực và kết quả
-NOTABLE_WINDOW, NOTABLE_MAX = 60, 14
 LEAD_BARS, MIN_VIEW_BARS = 45, 120      # số phiên vẽ trước nền, số phiên tối thiểu
 RS_STRONG = 3.0                         # % so với chỉ số trong 60 phiên
 LOW_TOLERANCE_ATR = 0.25
-INDEX_SMA = (50, 200)
 HISTORY_BASES, HISTORY_MAX = 4, 7       # Chu kỳ trước đó: ít nhất bốn nền gần nhất, hoặc cả đợt xu hướng tới bảy nền
 LONG_TREND_BARS = {"1D": 60, "1W": 12}  # xu hướng qua các nền dài từ chừng này nến
 LONG_TREND_PCT = 20.0                   # và có nền nghỉ giữa đường, hoặc đi được chừng này %, thì gọi là kéo dài
@@ -72,45 +67,9 @@ PENDING_ANSWERS = {
     "LPS": "Chưa có. LPS chỉ xét sau khi có SOS.",
 }
 
-SESSION_TITLES = {
-    "effort": "Nỗ lực lớn, kết quả nhỏ", "recover": "Thủng hỗ trợ rồi được kéo lại",
-    "wide_up": "Nỗ lực lớn, kết quả lớn, phía tăng", "wide_down": "Nỗ lực lớn, kết quả lớn, phía giảm",
-    "thin_up": "Nỗ lực nhỏ, giá tăng nhiều", "thin_down": "Nỗ lực nhỏ, giá giảm nhiều",
-    "dry": "Nỗ lực nhỏ, kết quả nhỏ", "normal": "Phiên bình thường",
-}
-# Mã phiên -> (nếu cầu đang thắng, nếu cung đang thắng, cách phân biệt)
-SESSION_READS = {
-    "effort": ("Có người mua hấp thụ hết lượng bán mà chưa vội đẩy giá.",
-               "Cầu mua nhiều nhưng cung phía trên còn dày nên giá không đi được.",
-               "Phiên tới giá đi lên mà không cần khối lượng lớn thì cách hiểu đầu đúng hơn."),
-    "recover": ("Cung dưới hỗ trợ đã bị hấp thụ, người muốn bán ở giá thấp không còn nhiều.",
-                "Chỉ là nhịp hồi kỹ thuật. Bên bán còn hàng và sẽ thử lại vùng này.",
-                "Các phiên sau có rời được hỗ trợ với khối lượng giảm dần không."),
-    "wide_up": ("Cầu áp đảo, giá đi xa tương xứng với khối lượng.", "Cao trào mua: người mua cuối cùng vừa vào xong.",
-                "Giá có đi tiếp, hoặc giữ được phần lớn biên độ của phiên này không."),
-    "wide_down": ("Bán tháo cao trào, cung lớn được xả hết một lần.", "Cung áp đảo và đà giảm còn tiếp.",
-                  "Lần quay lại đáy phiên này, khối lượng có nhỏ hơn hẳn không."),
-    "thin_up": ("Cung đã cạn, chỉ cần ít lực mua là giá đi.", "Tăng vì vắng người bán trong phiên, chưa có cầu thật.",
-                "Khối lượng có tăng khi giá đi tiếp không."),
-    "thin_down": ("Bên mua tạm đứng ngoài, chưa phải cung mạnh.", "Không còn ai đỡ giá.",
-                  "Khối lượng có tăng khi giá đi tiếp không."),
-    "dry": ("Cung cạn dần, bên bán không còn vội.", "Cả hai bên mất quan tâm, chưa có cầu.",
-            "Phiên khối lượng lớn kế tiếp nghiêng về phía nào."),
-}
-
 LEVELS = ("thấp", "trung bình", "cao")
 FREE_STEPS = ("context", "structure")
-LOCKED_KEYS = ("supply", "sessions", "notable", "composite", "decision", "plans", "confidence", "note")
 LOCKED_LESSONS = {"supply": "3-6", "effort": "3-16", "composite": "5-14", "decision": "5-39"}
-
-# Kết quả kiểm chứng, hiện kèm từng kiểu mua. Spring: kiểm định H10 của đúng quy tắc đang dùng (docs/h10-preregistration.md);
-# cú thoát nền: docs/h8-investigation.md, docs/exit-backtest.md
-SPRING_PROOF = ("Kiểm chứng chưa ủng hộ kiểu mua này. Trên 311 mã từ năm 2018, mua sau khi Spring được xác nhận chỉ hơn mua ở "
-                "một phiên khác cùng vị trí trong nền 0,21 điểm % sau 20 phiên, và kém 0,52 điểm % sau 60 phiên. Dữ liệu đã "
-                "xáo trộn ngẫu nhiên cũng cho mức chênh tương tự.")
-LPS_PROOF = ("Cú thoát nền rất nhiễu. 55,4% vùng đi ngang quay lại biên cũ trong 30 phiên sau khi thoát; dữ liệu ngẫu nhiên "
-             "cho 58,9%. Vì vậy vùng này chờ nhịp lùi giữ được, không mua ngay phiên bứt phá.")
-
 
 def _dm(t: str) -> str:
     return f"{t[8:10]}/{t[5:7]}"
@@ -122,11 +81,6 @@ def _pct(x: float, d: int = 1) -> str:
 
 def _sign(x: float) -> int:
     return (x > 0) - (x < 0)
-
-
-def _unique(changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Bỏ dòng giống hệt: hai sự kiện cùng loại, cùng ngày ở hai nền chồng nhau cho ra cùng một câu."""
-    return list({(c["date"], c["subject"], c["status"], c["reason"]): c for c in changes}.values())
 
 
 def _plain(text: str) -> str:
@@ -538,17 +492,12 @@ def _supply(view: dict[str, Any], rng: dict[str, Any] | None, off: int, atr: flo
                   {1: "3-6", 0: "3-6", -1: "3-7"}[lean]))
 
 
-def _effort(view: dict[str, Any], rng: dict[str, Any] | None, off: int) -> tuple[list[dict[str, Any]], list[int], dict[str, Any]]:
+def _effort(view: dict[str, Any], rng: dict[str, Any] | None, off: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     bars = view["bars"]
     rows = [session(bars, i, rng) for i in range(off, len(bars))]
     window = rows[-VSA_WINDOW:]
     big = [s for s in window if s["effort"] >= EFFORT_HIGH]
     lean = _sign(sum({"wide_up": 1, "recover": 1, "wide_down": -1}.get(s["code"], 0) for s in big))
-    event_i = {e["i"] - off for e in view["chart_events"] if e["status"] == "confirmed" and e["kind"] in QUESTIONS}
-    lo = max(1, len(rows) - NOTABLE_WINDOW)
-    notable = [i for i in range(lo, len(rows)) if rows[i]["effort"] >= EFFORT_HIGH or i in event_i][-NOTABLE_MAX:]
-    if len(rows) - 1 not in notable:
-        notable.append(len(rows) - 1)
     k = next((i for i in range(len(rows) - 1, len(rows) - 1 - len(window), -1) if rows[i]["effort"] >= EFFORT_HIGH), None)
     if k is None:
         answer, note = "Chưa có nỗ lực lớn", f"{len(window)} phiên gần nhất khối lượng bình thường"
@@ -562,21 +511,17 @@ def _effort(view: dict[str, Any], rng: dict[str, Any] | None, off: int) -> tuple
                  -1: f"Trong {len(window)} phiên gần nhất, các phiên khối lượng lớn nghiêng về phía bán.",
                  0: (f"{n} trong {len(window)} phiên gần nhất có khối lượng lớn mà giá gần như đứng yên. Chưa biết là hấp thụ hay bị chặn."
                      if n else "Các phiên khối lượng lớn gần đây chưa nghiêng hẳn về bên nào.")}[lean]
-    return rows, notable, _step("effort", "Nỗ lực và kết quả", lean, answer, note, concl, "3-16")
+    return rows, _step("effort", "Nỗ lực và kết quả", lean, answer, note, concl, "3-16")
 
 
 def _composite(view: dict[str, Any], rng: dict[str, Any] | None, off: int, supply: dict[str, Any], rows: list[dict[str, Any]],
-               side: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
-    bars, stage = view["bars"], view["stage"]
-    acc, dist = stage.get("accumulation"), stage.get("distribution")
-    phase = phase_of(view, side)
+               side: str | None) -> dict[str, Any]:
+    bars, acc = view["bars"], view["stage"].get("accumulation")
     waves = supply["waves"]
     ups, downs = [w for w in waves if w["pct"] > 0], [w for w in waves if w["pct"] < 0]
     if rng is None:
-        text = composite_man(view, side, phase)
-        return ({"text": text, "phase": phase, "buying": [], "selling": []},
-                _step("composite", "Composite Man", 0, "Chưa có nền để đọc", "Cần một vùng đi ngang",
-                      "Không có nền thì chưa có dấu vết gom hay xả để đối chiếu.", "2-1"))
+        return _step("composite", "Composite Man", 0, "Chưa có nền để đọc", "Cần một vùng đi ngang",
+                     "Không có nền thì chưa có dấu vết gom hay xả để đối chiếu.", "2-1")
     trace = lambda met, label, detail: {"met": bool(met), "label": label, "detail": detail}   # noqa: E731
     visits = supply["visits"]
     absorb = _cond(acc, "absorption")
@@ -605,75 +550,16 @@ def _composite(view: dict[str, Any], rng: dict[str, Any] | None, off: int, suppl
     ]
     nb, ns = sum(t["met"] for t in buying), sum(t["met"] for t in selling)
     lean = 1 if nb - ns >= 2 else -1 if ns - nb >= 2 else 0
-    marks = [i for i in (capped, next((i for i, b in enumerate(bars[off:]) if failed and _dm(b["t"]) in failed["subject"] and b["t"][:4] in failed["subject"]), None)) if i is not None]
     levels = key_levels(view)
     where = " và ở ".join(vn_num(levels[t]["price"]) for t in ("confirm", "invalidate") if t in levels)
     tail = f" Bằng chứng phân định là phản ứng của giá ở {where}." if where else ""
-    return ({"text": composite_man(view, side, phase), "phase": phase, "buying": buying, "selling": selling, "sell_marks": sorted(set(marks))},
-            _step("composite", "Composite Man", lean, {1: "Giống đang gom hơn", 0: "Hai vai đều hợp lý", -1: "Giống đang xả hơn"}[lean],
+    return _step("composite", "Composite Man", lean, {1: "Giống đang gom hơn", 0: "Hai vai đều hợp lý", -1: "Giống đang xả hơn"}[lean],
                   f"Dấu vết gom {nb} trên {len(buying)}, xả {ns} trên {len(selling)}",
                   {1: "Dấu vết khớp với bên gom nhiều hơn.", 0: "Dấu vết chưa phân định được hai vai.", -1: "Dấu vết khớp với bên xả nhiều hơn."}[lean] + tail,
-                  "6-14" if side == "distribution" else "5-14"))
+                  "6-14" if side == "distribution" else "5-14")
 
 
-def build_plans(view: dict[str, Any], rng: dict[str, Any] | None, atr: float, trend: str | None, exchange: str,
-                *, index: bool = False) -> dict[str, Any]:
-    """Vùng mua, cắt lỗ của hệ thống theo hai kiểu vào lệnh trong nền. Không có nền, khung tuần, hay bằng chứng nghiêng về
-    phía cung thì không đưa mức nào, kèm lý do."""
-    none = lambda why: {"items": [], "reason": why}   # noqa: E731
-    if index:
-        return none("Đây là chỉ số, không phải cổ phiếu mua được. Hệ thống chỉ tính vùng mua cho cổ phiếu.")
-    if view["timeframe"] != "1D":
-        return none("Quy tắc vùng mua chỉ viết cho khung ngày.")
-    if rng is None or atr <= 0:
-        return none("Mã chưa có nền đi ngang hiện tại. Quy tắc của hệ thống chỉ tính vùng mua từ hỗ trợ, kháng cự của nền.")
-    if (view["stage"].get("accumulation") or {}).get("level") == "rejected":
-        why = view["stage"]["accumulation"].get("reason")
-        return none("Giả thuyết tích lũy ở nền này đã bị bác bỏ" + (f" ({_plain(why)})" if why else "") + ". Hệ thống không đưa vùng mua, kể cả khi nhiều điều kiện từng đạt.")
-    acc, dist = _met(view["stage"].get("accumulation")), _met(view["stage"].get("distribution"))
-    if not acc[1]:
-        return none("Hệ thống chưa đủ bằng chứng để xét giả thuyết tích lũy ở nền này nên không đưa vùng mua.") if not dist[1] else \
-            none(f"Nền này đang được đọc theo phía cung ({dist[0]} trên {dist[1]} điều kiện). Hệ thống không đưa vùng mua.")
-    if dist[0] > acc[0]:
-        return none(f"Phía cung đạt {dist[0]} trên {dist[1]} điều kiện, phía cầu {acc[0]} trên {acc[1]}. Hệ thống không đưa vùng mua khi bằng chứng nghiêng về phía cung.")
-    bars, close = view["bars"], view["bars"][-1]["c"]
-    s, r = rng["support"], rng["resistance"]
-    up, down = (lambda x: round_to_tick(x, exchange, "up")), (lambda x: round_to_tick(x, exchange, "down"))
-    evs = [e for e in sorted(view["chart_events"], key=lambda x: x["i"]) if e["i"] >= rng["i0"] and e["status"] != "rejected"]
-    last = lambda *k: next((e for e in reversed(evs) if e["kind"] in k), None)   # noqa: E731
-    market = {"met": trend not in (None, "downtrend"), "text": "Chỉ số chung không trong xu hướng giảm"}
-    spring, test, sos, lps = last("Spring"), last("Test"), last("SOS"), last("LPS")
-    test = test if spring and test and test["i"] > spring["i"] else None        # Test phải sau Spring, LPS phải sau SOS
-    lps = lps if sos and lps and lps["i"] > sos["i"] else None
-    items = []
-    if spring:
-        low = bars[spring["i"]]["l"]
-        cut = low - 0.5 * atr
-        a, b, stop = up(s), down(s + atr), down(cut)
-        ok_test = test is not None and _vr(bars[test["i"]]) < 1
-        conds = [{"met": spring["status"] == "confirmed", "text": f"Spring {_dm(spring['t'])} được xác nhận"},
-                 {"met": close >= s, "text": f"Giá đóng cửa từ hỗ trợ {vn_num(s)} trở lên. Phiên cuối là {vn_num(close)}"},
-                 {"met": ok_test, "text": "Test có khối lượng dưới trung bình. " + (f"Test {_dm(test['t'])} là {vn_num(_vr(bars[test['i']]))} lần" if test else f"Chưa có Test sau Spring {_dm(spring['t'])}")}, market]
-        status = "in" if a <= close <= b else "above" if close > b else "below"
-        items.append({"id": "spring", "name": "Mua ở Spring", "when": "sớm, pha C", "from": a, "to": b, "stop": stop, "status": status,
-                      "zone_text": f"Bắt đầu từ hỗ trợ {vn_num(s)} và rộng một ATR ({vn_num(atr)}), tức biên độ dao động thường ngày. Giá thủng hỗ trợ rồi được kéo lại nghĩa là lực bán ở đáy đã bị hấp thụ. Trên {vn_num(b)} thì điểm cắt lỗ xa dần.",
-                      "stop_text": f"Đáy Spring là {vn_num(low)}. Lùi thêm nửa ATR để tránh nhiễu ra mốc {vn_num(cut)}, bước giá ngay dưới là {vn_num(stop)}. Đóng cửa dưới mốc đó thì cú rũ bỏ đã thất bại và lý do mua không còn.",
-                      "conditions": conds, "proof": SPRING_PROOF})
-    a, b, stop = up(r - 0.5 * atr), down(r + 0.5 * atr), down(r - atr)
-    confirm = key_levels(view).get("confirm", {}).get("price")
-    ok_lps = lps is not None and sos is not None and _vr(bars[lps["i"]]) < _vr(bars[sos["i"]])
-    status = "wait" if sos is None else "in" if a <= close <= b else "above" if close > b else "below"
-    items.append({"id": "lps", "name": "Mua ở LPS", "when": "muộn hơn, pha D", "from": a, "to": b, "stop": stop, "status": status,
-                  "zone_text": f"Quanh kháng cự {vn_num(r)}, mỗi phía nửa ATR. Sau phiên bứt phá SOS, giá lùi về kiểm tra trần cũ với khối lượng cạn thì trần đã thành sàn. Vào muộn và giá cao hơn, đổi lại có thêm bằng chứng.",
-                  "stop_text": f"Một ATR dưới kháng cự là {vn_num(r - atr)}, bước giá ngay dưới là {vn_num(stop)}. Đóng cửa dưới mức này nghĩa là giá đã rơi lại vào nền và cú bứt phá thất bại.",
-                  "conditions": [{"met": sos is not None and sos["status"] == "confirmed", "text": f"SOS {_dm(sos['t'])} được xác nhận" if sos else "Phiên SOS" + (f": đóng cửa trên {vn_num(confirm)} với khối lượng lớn" if confirm else "")},
-                                 {"met": ok_lps, "text": "Nhịp lùi về vùng có khối lượng thấp hơn phiên SOS"}, market], "proof": LPS_PROOF})
-    out = [{**i, "stop_pct": round((i["stop"] / i["to"] - 1) * 100, 1)} for i in items if 0 < i["stop"] < i["from"] <= i["to"]]
-    return {"items": out, "reason": None} if out else none("Biên độ dao động quá nhỏ so với bước giá nên không tính được vùng mua hợp lệ.")
-
-
-def build_reading(view: dict[str, Any], payload: dict[str, Any] | None = None, exchange: str = "HOSE",
-                  *, index: bool = False) -> dict[str, Any]:
+def build_reading(view: dict[str, Any], payload: dict[str, Any] | None = None) -> dict[str, Any]:
     """`view`: kết quả `build_view`; `payload`: payload của cùng lượt phân tích, lấy khối `market`."""
     bars = view["bars"]
     n = len(bars)
@@ -689,8 +575,8 @@ def build_reading(view: dict[str, Any], payload: dict[str, Any] | None = None, e
     context, s1 = _context(view, market, rng, off)
     structure, s2 = _structure(view, rng, off, side)
     supply, s3 = _supply(view, rng, off, atr)
-    rows, notable, s4 = _effort(view, rng, off)
-    composite, s5 = _composite(view, rng, off, supply, rows, side)
+    rows, s4 = _effort(view, rng, off)
+    s5 = _composite(view, rng, off, supply, rows, side)
     acc, dist = view["stage"].get("accumulation"), view["stage"].get("distribution")
     (am, at), (dm, dt) = _met(acc), _met(dist)
     rejected = {k: (h or {}).get("level") == "rejected" for k, h in (("demand", acc), ("supply", dist))}
@@ -698,59 +584,19 @@ def build_reading(view: dict[str, Any], payload: dict[str, Any] | None = None, e
     levels = key_levels(view) if rng else {}
     s6 = _step("decision", "Quyết định", 0, f"Tin cậy {level}" if level in LEVELS else "Chưa chấm tin cậy", f"Cầu {am} trên {at}, cung {dm} trên {dt} điều kiện" if at and dt and not any(rejected.values()) else title,
                "Giả thuyết có thể sai. Kế hoạch ghi sẵn mức để thừa nhận điều đó.", "5-39")
-    closes = [b["c"] / b["rs"] if b.get("rs") else None for b in bars]   # chỉ số suy từ đường RS, chỉ để vẽ
-
-    def sma(i: int, k: int) -> float | None:
-        w = closes[max(0, i - k + 1):i + 1]
-        return round(sum(w) / k, 2) if len(w) == k and None not in w else None   # type: ignore[arg-type]
-
-    index_line = None if closes[-1] is None else [[None if closes[i] is None else round(closes[i], 2), sma(i, INDEX_SMA[0]), sma(i, INDEX_SMA[1])]
-                                             for i in range(off, n)]
-    if rng and rejected["demand"] and not dt:
-        headline = f"{view['symbol']} đi ngang {rng['i1'] - rng['i0'] + 1} phiên, giả thuyết tích lũy đã bị bác bỏ."
-    elif rng and at and dt and not any(rejected.values()):
-        verdict = ("Bằng chứng hai phía đang ngang nhau." if am == dm else f"Bằng chứng nghiêng về phía {'cầu' if am > dm else 'cung'}.")
-        headline = f"{view['symbol']} ở {view['phase']['title'][0].lower()}{view['phase']['title'][1:]} của một nền {rng['i1'] - rng['i0'] + 1} {'tuần' if view['timeframe'] == '1W' else 'phiên'}. {verdict}"
-    else:
-        headline = (f"{view['symbol']} đang ở {title.replace('Nền ', 'nền ')}" + (", chưa có nền để đọc." if rng is None else "."))
-    out = {
-        "symbol": view["symbol"], "timeframe": view["timeframe"], "as_of": view["as_of"], "locked": False,
-        "headline": headline, "change_pct": round((bars[-1]["c"] / bars[-2]["c"] - 1) * 100, 2) if n > 1 else 0.0, "confidence": level, "notices": view["notices"],
-        "bars": [{k: b.get(k) for k in ("t", "o", "h", "l", "c", "v", "vma", "rs", "rs_sma")} for b in bars[off:]],
-        "index": index_line,
+    return {
+        "symbol": view["symbol"], "as_of": view["as_of"], "locked": False, "offset": off,
         "range": None if rng is None else {"support": rng["support"], "resistance": rng["resistance"], "i0": rng["i0"] - off, "i1": rng["i1"] - off},
-        "phases": [{"phase": g["phase"], "i0": max(0, g["i0"] - off), "i1": g["i1"] - off} for g in view["phase_segments"] if g["i1"] >= off and g["phase"] in "ABCDE"],
-        "steps": [s1, s2, s3, s4, s5, s6],
-        "context": context, "structure": structure, "supply": supply, "sessions": rows,
-        "session_reads": {k: {"title": v, "reads": SESSION_READS.get(k)} for k, v in SESSION_TITLES.items()}, "notable": notable, "composite": composite,
-        "decision": {"confirm": levels["confirm"]["price"] if "confirm" in levels else None,
-                     "invalidate": levels["invalidate"]["price"] if "invalidate" in levels else None,
-                     **{f"{k}_pct": round((levels[k]["price"] / bars[-1]["c"] - 1) * 100, 1) if k in levels else None for k in ("confirm", "invalidate")},
-                     "confirm_label": levels["confirm"]["text"] if "confirm" in levels else None,
-                     "invalidate_label": levels["invalidate"]["text"] if "invalidate" in levels else None},
-        "hypotheses": [{"side": k, "label": _plain(h["label"] or "") or ("Accumulation" if k == "demand" else "Distribution"), "met": m, "rejected": rejected[k], "reason": _plain(h.get("reason") or "") or None,
+        "steps": [s1, s2, s3, s4, s5, s6], "context": context, "structure": structure,
+        "decision": {k: levels[k]["price"] if k in levels else None for k in ("confirm", "invalidate")},
+        "hypotheses": [{"side": k, "label": _plain(h["label"] or "") or ("Accumulation" if k == "demand" else "Distribution"), "met": m, "rejected": rejected[k],
                         "conditions": [{**c, "label": _plain(c["label"]), "detail": _plain(c["detail"])} for c in h["conditions"]]}
                        for k, h, m in (("demand", acc, am), ("supply", dist, dm)) if h],
-        "note": _plain(view["stage"].get("note") or "") or None,
-        "log": [{**c, "subject": _plain(re.sub(r"^TR#\d+ là", "Giả thuyết", c["subject"])), "reason": _plain(c["reason"])} for c in _unique(view["revision_changes"])[:8]],
-        "plans": build_plans(view, rng, atr, (market or {}).get("trend"), exchange, index=index),
     }
-    return out if view["timeframe"] == "1D" else _weekly(out)
-
-
-def _weekly(x: Any) -> Any:
-    """Khung tuần: mỗi nến là một tuần, đổi chữ "phiên" của câu mô tả thành "tuần"."""
-    if isinstance(x, dict):
-        return {k: v if k == "notices" else _weekly(v) for k, v in x.items()}
-    if isinstance(x, list):
-        return [_weekly(v) for v in x]
-    return x.replace("phiên", "tuần").replace("Phiên", "Tuần") if isinstance(x, str) else x
 
 
 def lock_reading(reading: dict[str, Any]) -> dict[str, Any]:
-    """Bản cho hạng không có tính năng `wyckoff_reading`: chỉ hai bước đầu, phần còn lại không gửi về trình duyệt."""
+    """Bản cho hạng không có tính năng `wyckoff_reading`: chỉ hai bước đầu."""
     steps = [s if s["id"] in FREE_STEPS else {**s, "lean": 0, "answer": None, "note": None, "conclusion": None, "lesson": LOCKED_LESSONS[s["id"]]}
              for s in reading["steps"]]
-    structure = next(s for s in steps if s["id"] == "structure")
-    return {**reading, "locked": True, "steps": steps, "headline": f"{reading['symbol']}: {structure['answer']}. {structure['note']}.",
-            "hypotheses": [], "log": [], **{k: None for k in LOCKED_KEYS}}
+    return {**reading, "locked": True, "steps": steps, "hypotheses": [], "decision": None}

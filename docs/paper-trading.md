@@ -351,13 +351,13 @@ Tab Tổng quan có biểu đồ của mã đang chọn trong form lệnh (bấm
   tiêu đề là dòng giá trực tiếp bản gọn (`LiveQuote`). Nến này chỉ để xem: lệnh giả lập vẫn khớp sau phiên theo nến 1
   phút. Người dùng thường chỉ có nến đã đóng, chờ giai đoạn 2 (cùng điều kiện bản quyền dữ liệu).
 
-Thư viện: TradingView Lightweight Charts (`lightweight-charts` 5, giấy phép Apache 2.0), web đã dùng cho `PriceChart`, `MacroChart`. Ghi nguồn "Biểu đồ: TradingView Lightweight Charts" dưới biểu đồ như các trang khác. Dùng lại `chartPrimitives.ts`, `chartTime.ts`.
+Thư viện: TradingView Lightweight Charts (`lightweight-charts` 5, giấy phép Apache 2.0), web đã dùng cho `ProChart` (trang Phương pháp Wyckoff), `MacroChart`. Ghi nguồn "Biểu đồ: TradingView Lightweight Charts" dưới biểu đồ như các trang khác. Dùng lại `chartPrimitives.ts`, `chartTime.ts`.
 
 Về sau chuyển sang thư viện đầy đủ của TradingView (Advanced Charts) khi được TradingView cấp phép: thư viện này không có trên npm, phải đăng ký và được duyệt cho từng dự án, tự host file và viết datafeed. Để đổi gọn, biểu đồ của trang này nằm sau một component bọc (`PaperChart`) nhận dữ liệu nến, dấu khớp, đường giá; phần còn lại của trang không gọi thẳng thư viện.
 
 ### Phân tích nhanh
 
-Mockup duyệt ngày 22/12/2026. Thanh công cụ biểu đồ có ba nút ghim bên phải: `Thông tin` (27/12/2026, chuyển từ khay dưới lên, xem [Tab Thông tin](#tab-thông-tin)), `Cơ bản` và `Wyckoff`; khung biểu đồ hẹp hơn 680px thì nút bỏ biểu tượng. Bấm `Cơ bản` hoặc `Wyckoff` thì mở popup đọc nhanh mã đang xem, cuối popup là nút sang trang [Phân tích cơ bản](financials.md) hoặc [Hồ sơ Wyckoff](wyckoff-reading.md).
+Mockup duyệt ngày 22/12/2026. Thanh công cụ biểu đồ có ba nút ghim bên phải: `Thông tin` (27/12/2026, chuyển từ khay dưới lên, xem [Tab Thông tin](#tab-thông-tin)), `Cơ bản` và `Wyckoff`; khung biểu đồ hẹp hơn 680px thì nút bỏ biểu tượng. Bấm `Cơ bản` hoặc `Wyckoff` thì mở popup đọc nhanh mã đang xem, cuối popup là nút sang trang [Phân tích cơ bản](financials.md) hoặc [Phương pháp Wyckoff](handoff-dashboard.md#trang-phương-pháp-wyckoff). Cách tính của popup Wyckoff ở [wyckoff-reading.md](wyckoff-reading.md).
 
 - **Bố cục chung:** một câu kết luận, một hình, vài dòng bằng chứng (nhãn, câu trả lời, số hoặc phía nghiêng), một điều cần để ý, nút xem chi tiết, dòng kỳ dữ liệu kèm "Không phải khuyến nghị mua bán".
 - **Cơ bản:** doanh thu và lãi sau thuế quý gần nhất so với cùng kỳ, cột 8 quý, ROE, nợ trên vốn chủ, tiền kinh doanh trên lợi nhuận, P/E, các dấu hiệu cần đọc kỹ. Đổi dưới 2% so với cùng kỳ thì câu kết luận coi là đi ngang (`FLAT_PCT`). Mã chưa có báo cáo hoặc dùng mẫu ngân hàng, chứng khoán, bảo hiểm thì báo rõ và mời xem Wyckoff.

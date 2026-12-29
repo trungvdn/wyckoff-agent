@@ -1,22 +1,21 @@
 "use client";
 
-import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { TradeButtons } from "@/components/portfolio/TradeButtons";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
-import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, GEM_SHOP_HREF, isFundamentalPage, isReadingPage, readingHref, JOURNEY_HREF, MARKET_HREF, NOTIFICATIONS_HREF, OVERVIEW_HREF, HOLDING_HREF, DIVIDEND_HREF, isBarePage, isGamePage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
+import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, GEM_SHOP_HREF, isFundamentalPage, JOURNEY_HREF, MARKET_HREF, NOTIFICATIONS_HREF, OVERVIEW_HREF, HOLDING_HREF, DIVIDEND_HREF, isBarePage, isGamePage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TODAY_HREF, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
 import { beginWorkspaceNav } from "@/lib/workspaceNav";
 import { useStatus } from "./StatusContext";
 
 /** `fundamental`: đang ở mục con Phân tích cơ bản, đổi mã thì ở lại mục con này.
  *  `compact`: ô gọn (cao 36px) để nằm cùng hàng với tiêu đề trang, không chiếm một hàng riêng.
- *  `terminal`: ô hẹp trong thanh mã của Phương pháp Wyckoff (StockHeader), cao 32px ở màn rộng; `inputId` riêng để không
+ *  `terminal`: ô hẹp trong thanh mã của trang cổ phiếu, cao 32px ở màn rộng; `inputId` riêng để không
  *  trùng id với ô ở hàng tiêu đề trang (hàng đó ẩn bằng CSS trên trang này). */
-export function TickerForm({ current, tf, fundamental = false, reading = false, compact = false, terminal = false, inputId = "ticker" }: {
-  current: string; tf: Timeframe; fundamental?: boolean; reading?: boolean; compact?: boolean; terminal?: boolean; inputId?: string;
+export function TickerForm({ current, tf, fundamental = false, compact = false, terminal = false, inputId = "ticker" }: {
+  current: string; tf: Timeframe; fundamental?: boolean; compact?: boolean; terminal?: boolean; inputId?: string;
 }) {
   const router = useRouter();
   const { setStatus } = useStatus();
@@ -38,7 +37,7 @@ export function TickerForm({ current, tf, fundamental = false, reading = false, 
       return;
     }
     if (s === current) return;
-    const href = fundamental ? fundamentalHref(s) : reading ? readingHref(s, tf) : symbolHref(s, tf);
+    const href = fundamental ? fundamentalHref(s) : symbolHref(s, tf);
     beginWorkspaceNav(href); // trang Wyckoff: tô mã mới ở Watchlist, làm mờ dữ liệu cũ trong lúc chờ
     startTransition(() => router.push(href));
   }
@@ -77,43 +76,8 @@ export function TickerForm({ current, tf, fundamental = false, reading = false, 
   );
 }
 
-/** Nhãn ngắn trên thanh tiêu đề; tên đầy đủ ở `title` và cho trình đọc màn hình. */
-const TF_SHORT: Record<string, string> = { "15m": "15p", "1H": "1H", "1D": "1D", "1W": "1W" };
-
-/** Chọn khung thời gian dạng segmented control: một khối viền, mục đang chọn nổi lên. Nằm giữa thanh mã của trang
- *  Phương pháp Wyckoff (StockHeader). */
-/** `terminal`: bản gọn trong thanh mã (nút 36px ở màn chạm, 28px ở màn rộng). */
-export function TimeframeNav({ symbol, tf, terminal = false }: { symbol: string; tf: Timeframe; terminal?: boolean }) {
-  const seg = terminal
-    ? "flex h-9 min-w-9 items-center justify-center rounded-md px-2 font-mono text-xs font-semibold transition-colors wide:h-7 wide:min-w-9"
-    : "flex h-10 min-w-0 items-center justify-center rounded-md px-3 font-mono text-[13px] font-semibold transition-colors sm:h-8 sm:min-w-11";
-  return (
-    <nav aria-label="Khung thời gian" className={cx("gap-0.5 rounded-lg border border-line-strong bg-sunken p-0.5", terminal ? "inline-flex flex-none" : "inline-grid grid-cols-4 sm:inline-flex")}>
-      {TIMEFRAMES.map((t) =>
-        t.supported ? (
-          <Link
-            key={t.id}
-            href={symbolHref(symbol, t.id as Timeframe)}
-            aria-current={t.id === tf ? "page" : undefined}
-            aria-label={`Khung ${t.label.toLowerCase()}`}
-            title={`Khung ${t.label.toLowerCase()}`}
-            className={cx(seg, t.id === tf ? "bg-pos text-on-pos shadow-sm" : "text-fg-2 hover:bg-raised hover:text-fg")}
-          >
-            {TF_SHORT[t.id] ?? t.label}
-          </Link>
-        ) : (
-          // Thanh mã màn dưới 400px (terminal): bỏ khung chưa hỗ trợ (chỉ là nút mờ) để ô nhập mã còn đủ rộng
-          <button key={t.id} type="button" disabled aria-label={`Khung ${t.label.toLowerCase()}: ${UNSUPPORTED_TF_HINT}`} title={UNSUPPORTED_TF_HINT} className={cx(seg, "cursor-not-allowed text-faint/70", terminal && "max-[400px]:hidden")}>
-            {TF_SHORT[t.id] ?? t.label}
-          </button>
-        ),
-      )}
-    </nav>
-  );
-}
-
 /** `inline`: nằm trong nhóm bên phải của thanh tiêu đề trang cổ phiếu, không tự đẩy sang phải.
- *  `quietOk`: ẩn khi trạng thái là ok (trang Phương pháp Wyckoff đã ghi thời điểm dữ liệu ở StockHeader), chỉ hiện lúc
+ *  `quietOk`: ẩn khi trạng thái là ok (trang Phương pháp Wyckoff đã ghi thời điểm dữ liệu ở thanh mã), chỉ hiện lúc
  *  đang tải hoặc có lỗi. */
 export function StatusPill({ inline = false, quietOk = false }: { inline?: boolean; quietOk?: boolean }) {
   const { status } = useStatus();
@@ -129,7 +93,7 @@ export function StatusPill({ inline = false, quietOk = false }: { inline?: boole
 
 /** Hai mục con của trang cổ phiếu (Phân tích cơ bản, Phương pháp Wyckoff): ô mã gọn, Mua / Bán, Theo dõi xếp thành
  *  một nhóm bên phải hàng tiêu đề trang (PageTitle), thay cho hàng Header riêng. Khung thời gian của Phương pháp Wyckoff
- *  nằm trong thanh mã của trang (StockHeader). Đọc mã từ URL. */
+ *  nằm trên biểu đồ của trang. Đọc mã từ URL. */
 export function StockBar() {
   const params = useParams<{ symbol?: string }>();
   const search = useSearchParams();
@@ -140,7 +104,7 @@ export function StockBar() {
   return (
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
       {!fundamental && <StatusPill inline quietOk />}
-      <TickerForm current={symbol} tf={parseTimeframe(search.get("tf") ?? undefined)} fundamental={fundamental} reading={isReadingPage(pathname)} compact />
+      <TickerForm current={symbol} tf={parseTimeframe(search.get("tf") ?? undefined)} fundamental={fundamental} compact />
       {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh. Không gắn key={symbol}: như ô mã, bản production giữ lại
           nút cũ khi đổi mã trong transition nên header hiện hai cặp Mua, Bán */}
       <TradeButtons symbol={symbol} />
@@ -159,7 +123,7 @@ export function Header() {
   // Trang Thị trường: pill trạng thái trang Vĩ mô tự vẽ ở đầu trang (macro/story/MacroHeader)
   if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || pathname === OVERVIEW_HREF || pathname === HOLDING_HREF || pathname === DIVIDEND_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isGamePage(pathname) || pathname.startsWith(JOURNEY_HREF) || pathname === GEM_SHOP_HREF || pathname === NOTIFICATIONS_HREF) return null;
   // Trang cổ phiếu có mã (cả Phân tích cơ bản, Phương pháp Wyckoff và trang lỗi của chúng): ô mã nằm trên hàng tiêu đề
-  // trang (StockBar trong PageTitle), khung thời gian trong StockHeader; không có hàng Header
+  // trang (StockBar trong PageTitle), khung thời gian nằm trên biểu đồ; không có hàng Header
   if (params.symbol !== undefined) return null;
   return (
     <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">

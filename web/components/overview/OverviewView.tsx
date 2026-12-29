@@ -8,11 +8,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { UpgradeLink } from "@/components/billing/UpgradeLink";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { shortName } from "@/components/paper/board/boardModel";
-import { Seg, SECONDARY_BTN } from "@/components/reading/bits";
+import { Seg, SECONDARY_BTN } from "@/components/ui/Seg";
 import { cx } from "@/components/ui/Card";
 import { getWyckoffBreadth } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct, fmtPct2, fmtPrice, fmtRate } from "@/lib/format";
-import { readingHref } from "@/lib/market";
+import { DEMO_SYMBOL, planHref, symbolHref } from "@/lib/market";
 import type { CycleZone, OverviewRow, Scope, WyckoffOverview } from "@/lib/overview";
 import type { WyckoffBreadth } from "@/lib/stageBreadth";
 import { WORKSPACE_FONT_CLASS } from "@/lib/workspaceFont";
@@ -41,7 +41,7 @@ export function OverviewView({ data, breadth }: { data: WyckoffOverview; breadth
         <SetStatus kind="ok" text="Chưa có lượt quét" />
         <h1 className="m-0 text-[22px] leading-snug font-semibold tracking-tight">Chưa có lượt quét nào để vẽ bản đồ.</h1>
         <p className="m-0 max-w-[68ch] text-fg-2">Bản đồ đọc kết quả quét toàn thị trường, chạy tự động sau mỗi phiên. Quay lại sau 16:30 ngày giao dịch, hoặc đọc một mã ngay bây giờ.</p>
-        <Link href="/co-phieu/DEMO/ho-so" className={cx(SECONDARY_BTN, "self-start")}>Đọc thử mã DEMO</Link>
+        <Link href={symbolHref(DEMO_SYMBOL)} className={cx(SECONDARY_BTN, "self-start")}>Đọc thử mã DEMO</Link>
         <div className="max-w-[68ch]"><MyPlans plans={data.plans} /></div>
       </Frame>
     );
@@ -145,7 +145,7 @@ function ZoneList({ zone, scope, rows, locked }: { zone: CycleZone; scope: Scope
               <tr key={r.symbol} className="relative transition-colors hover:bg-sunken">
                 <td className={cx(tdBase, "max-w-0 text-left sm:w-[36%]")}>
                   <span className="flex items-baseline gap-2.5">
-                    <Link href={readingHref(r.symbol)} className="font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-attn">{r.symbol}</Link>
+                    <Link href={symbolHref(r.symbol)} className="font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-attn">{r.symbol}</Link>
                     <span className="truncate text-xs text-muted max-sm:hidden">{r.stale ? `Phiên cuối ${fmtDate(r.as_of)}` : shortName(r.name)}</span>
                   </span>
                 </td>
@@ -159,7 +159,7 @@ function ZoneList({ zone, scope, rows, locked }: { zone: CycleZone; scope: Scope
           </tbody>
         </table>
       ) : (!locked || zone.count[scope] === 0) && <p className="m-0 border-t border-line pt-3 text-sm text-fg-2">Chưa có mã nào ở vùng này trong phạm vi đang xem.{scope === "liquid" && " Chọn Tất cả để mở rộng."}</p>}
-      {rows.length > 0 && <p className="mt-2 mb-0 text-xs text-muted">Mốc xác nhận là mức giá phía trên mà cấu trúc đang chờ để sang bước kế tiếp; mốc vô hiệu là mức làm cấu trúc không còn đúng. Dấu — là chưa có mốc. Bấm một mã để mở Hồ sơ Wyckoff.</p>}
+      {rows.length > 0 && <p className="mt-2 mb-0 text-xs text-muted">Mốc xác nhận là mức giá phía trên mà cấu trúc đang chờ để sang bước kế tiếp; mốc vô hiệu là mức làm cấu trúc không còn đúng. Dấu — là chưa có mốc. Bấm một mã để mở trang Phương pháp Wyckoff.</p>}
       {rows.length > shown && <button type="button" onClick={() => setShown(rows.length)} className={cx(SECONDARY_BTN, "mt-3")}>Xem thêm {fmtInt(rows.length - shown)} mã</button>}
     </section>
   );
@@ -167,7 +167,7 @@ function ZoneList({ zone, scope, rows, locked }: { zone: CycleZone; scope: Scope
 
 const PLAN_TONE = { open: "text-fg-2", confirm: "text-pos", stop: "text-neg" } as const;
 
-/** Kế hoạch đã lưu ở Hồ sơ Wyckoff và kết quả lần kiểm sau phiên gần nhất */
+/** Kế hoạch đã lưu ở trang Phương pháp Wyckoff và kết quả lần kiểm sau phiên gần nhất */
 function MyPlans({ plans }: { plans: WyckoffOverview["plans"] }) {
   const [open, setOpen] = useState(false);
   const list = open ? plans.rows : plans.rows.slice(0, 5);
@@ -180,7 +180,7 @@ function MyPlans({ plans }: { plans: WyckoffOverview["plans"] }) {
           <UpgradeLink variant="link">Xem các gói</UpgradeLink>
         </p>
       ) : !plans.rows.length ? (
-        <p className="mt-2 mb-0 text-[13.5px] text-fg-2">Chưa có kế hoạch nào. Mở hồ sơ một mã, tới khung Kế hoạch của bạn rồi bấm Lưu kế hoạch.</p>
+        <p className="mt-2 mb-0 text-[13.5px] text-fg-2">Chưa có kế hoạch nào. Mở một mã, bấm Kế hoạch của bạn rồi Lưu kế hoạch.</p>
       ) : (
         <>
           <p className="mt-1 mb-0 text-[13px] text-muted">Kiểm lại sau mỗi phiên theo mức và trạng thái lúc bạn lập.</p>
@@ -188,7 +188,7 @@ function MyPlans({ plans }: { plans: WyckoffOverview["plans"] }) {
             {list.map((p) => (
               <li key={p.symbol} className="relative border-b border-grid py-2.5 text-[13px] tabular-nums transition-colors hover:bg-sunken">
                 <span className="flex flex-wrap items-baseline gap-x-2.5">
-                  <Link href={`${readingHref(p.symbol)}#ke-hoach`} className="text-sm font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-attn">{p.symbol}</Link>
+                  <Link href={planHref(p.symbol)} className="text-sm font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-attn">{p.symbol}</Link>
                   <span>vào {fmtPrice(p.entry)}, cắt lỗ {fmtPrice(p.stop)}</span>
                 </span>
                 <span className={cx("mt-0.5 block", PLAN_TONE[p.status])}>{p.note}</span>
@@ -222,7 +222,7 @@ function Changes({ data, scope }: { data: WyckoffOverview; scope: Scope }) {
             <ul className="mt-1.5 mb-0 list-none border-t border-line p-0">
               {list.map((r) => (
                 <li key={r.symbol} className="relative grid grid-cols-[52px_minmax(0,1fr)_auto] gap-x-2.5 border-b border-grid py-2 text-[13px] transition-colors hover:bg-sunken">
-                  <Link href={readingHref(r.symbol)} className="text-sm font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-attn">{r.symbol}</Link>
+                  <Link href={symbolHref(r.symbol)} className="text-sm font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-attn">{r.symbol}</Link>
                   <span className="min-w-0"><span className="block text-muted"><span className="sr-only">Trước là </span><s>{keepPhase(r.from)}</s></span><span className="block"><span className="sr-only">nay là </span>{keepPhase(r.to)}</span></span>
                   <span className={cx("tabular-nums", tone(r.day_pct))}>{fmtPct2(r.day_pct)}</span>
                 </li>

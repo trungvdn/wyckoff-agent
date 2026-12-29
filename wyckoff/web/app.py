@@ -83,13 +83,14 @@ from wyckoff import facebook_oauth, google_oauth
 from wyckoff import mfa as mfa_lib
 from wyckoff.web.quick import fundamental_quick, wyckoff_quick
 from wyckoff.web.reading import build_reading, lock_reading
+from wyckoff.web.wyckoff_pro import DEFAULT_HORIZON, EVENT_HORIZONS, after_events, build_frames, build_pro
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
 from wyckoff.paper.lists import ListStore
 from wyckoff.feedback import FeedbackStore, make_notifier as make_feedback_notifier
 from wyckoff.journey import JourneyStore
 from wyckoff.notifications import NotificationStore
-from wyckoff.vn30 import vn30_view
+from wyckoff.watch_lists import ListItems, list_groups, list_view
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore, locked_watch_row
 from wyckoff.user_settings import (AVATAR_MAX_BYTES, AVATAR_PRESETS, DISPLAY_NAME_MAX, THEME_COOKIE, THEME_COOKIE_MAX_AGE,
                                    THEMES, Profile, SettingsStore)
@@ -113,7 +114,7 @@ from wyckoff.paper.minutes import MinuteSource, dnse_minutes
 from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
 from wyckoff.position_size import position_size
-from wyckoff.paper.settings import VN30, load_paper_config
+from wyckoff.paper.settings import load_paper_config
 from wyckoff.paper.store import PaperStore
 from wyckoff.partners import BANNER_MIN_FILLED_ORDERS, PartnerCatalog, Placement, ReferralStore
 from wyckoff.contest_awards import ContestAwards
@@ -272,7 +273,7 @@ Finite = Annotated[float, BeforeValidator(_finite)]
 
 
 class PositionSizeBody(BaseModel):
-    """Kế hoạch của bạn ở Hồ sơ Wyckoff: giá nghìn đồng, vốn đồng. Gửi bằng thân JSON để vốn không nằm trong URL."""
+    """Kế hoạch của bạn ở trang Phương pháp Wyckoff: giá nghìn đồng, vốn đồng. Gửi bằng thân JSON để vốn không nằm trong URL."""
     entry: Finite = Field(ge=0.01, le=100_000)
     stop: Finite = Field(ge=0.01, le=100_000)
     capital_vnd: Annotated[int, BeforeValidator(_finite)] = Field(gt=0, le=10**13)
@@ -798,7 +799,7 @@ def create_app(settings: Settings | None = None,
     def my_portfolio() -> PortfolioStore:
         return portfolios.for_user(current_user())
 
-    reading_plans = ReadingPlanStore(db, owner)   # kế hoạch ở Hồ sơ Wyckoff (#106, docs/wyckoff-reading.md)
+    reading_plans = ReadingPlanStore(db, owner)   # Kế hoạch của bạn (#106, docs/wyckoff-reading.md)
     theses = ThesisStore(db, owner)          # luận điểm ở trang Phân tích cơ bản (#100, docs/financials.md)
     watchlists = WatchlistStore(db, owner)   # danh sách theo dõi (#43, docs/watchlist.md)
     paper_lists = ListStore(db, owner)       # danh mục tự tạo ở Bảng giá (#85)
@@ -887,6 +888,14 @@ def create_app(settings: Settings | None = None,
     def demo_only(user: str | None = None) -> bool:
         """Phân tích cổ phiếu chỉ cho mã DEMO với tài khoản này (`WYCKOFF_ANALYSIS_DEMO_ONLY`, admin được miễn)."""
         return bool(auth.enabled and settings.analysis_demo_only and not is_admin(user or current_user()))
+
+    def shown_symbols(user: str, symbols: list[str] | tuple[str, ...]) -> set[str] | None:
+        """Mã trong `symbols` được hiện giai đoạn, pha ở các danh sách theo dõi; None khi không giới hạn. DEMO luôn hiện; chỉ số và
+        mã đã xem hôm nay chỉ hiện khi tài khoản không bị giới hạn ở mã DEMO."""
+        if demo_only(user):
+            return {DEMO_SYMBOL}
+        viewed = analysis_today(user)
+        return None if viewed is None else {DEMO_SYMBOL, *viewed, *(s for s in symbols if is_index(s, store.cfg))}
 
     def require_demo(symbols: list[str]) -> None:
         """Mã khác DEMO (kể cả chỉ số) trả 403 `demo_only` khi chỉ mở mã DEMO; gọi trước khi phân tích, không tốn công."""
@@ -2681,21 +2690,39 @@ def create_app(settings: Settings | None = None,
         held_symbols = {h.symbol for h in portfolios.for_user(user).list()}
         notices = ["Dữ liệu đồng bộ theo lần gần nhất; máy chủ không tự cập nhật giá."] if cfg.data.offline else []
         rows = [{**store.watch_row(w), "held": w.symbol in held_symbols} for w in my_watchlist().list()]
-        viewed = analysis_today(user)
-        if viewed is not None:   # hạng có `analysis_max`: chỉ mã đã xem hôm nay (và DEMO, chỉ số) mới có giai đoạn, pha
-            open_ = set(viewed)
-            rows = [r if r.get("error") or r["symbol"] in open_ or r["symbol"] == DEMO_SYMBOL or is_index(r["symbol"], store.cfg)
-                    else locked_watch_row(r) for r in rows]
+        open_ = shown_symbols(user, [r["symbol"] for r in rows])
+        if open_ is not None:
+            rows = [r if r.get("error") or r["symbol"] in open_ else locked_watch_row(r) for r in rows]
         rows.sort(key=lambda r: not r["changes"])   # mã có thay đổi trong phiên lên trước, còn lại mới thêm trước
         return {"rows": rows, "count": len(rows), "limit": access.tier(user).watchlist_max,
                 "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None), "notices": notices}
 
-    @app.get("/api/watchlist/vn30")
-    def watchlist_vn30() -> dict[str, Any]:
-        """30 mã VN30 từ lượt quét mới nhất (wyckoff/vn30.py), cùng khóa `analysis_max` như danh sách theo dõi."""
+    def symbol_lists() -> ListItems:
+        """Mã của từng danh sách ở cột trái trang Phương pháp Wyckoff; chỉ đọc dữ liệu của người đang đăng nhập. Nắm giữ cần tính
+        năng `portfolio` như `/api/portfolio`."""
         user = current_user()
-        viewed = analysis_today(user)
-        return vn30_view(scans.scan(symbols=VN30), None if viewed is None else set(viewed))
+        return ListItems(watch=[w.symbol for w in my_watchlist().list()],
+                         held=[h.symbol for h in my_portfolio().list()] if access.allows(user, "portfolio") else None,
+                         paper=papers.for_user(user).held(paper_clock(), create=False), mine=paper_lists.for_user(user).all(),
+                         sectors=stock_sectors())
+
+    def stock_sectors() -> tuple[Any, ...]:
+        from wyckoff.market_breadth import load_sectors
+        return load_sectors()
+
+    @app.get("/api/watchlist/lists")
+    def watchlist_lists() -> dict[str, Any]:
+        """Các danh sách chọn được ở cột trái trang Phương pháp Wyckoff (wyckoff/watch_lists.py)."""
+        user = current_user()
+        return {"groups": list_groups(paper_lists.for_user(user).all(), stock_sectors(), held=access.allows(user, "portfolio"))}
+
+    @app.get("/api/watchlist/lists/{list_id}")
+    def watchlist_list(list_id: str) -> dict[str, Any]:
+        """Mã của một danh sách theo lượt quét mới nhất, khóa giai đoạn và pha như danh sách theo dõi (`shown_symbols`)."""
+        symbols = symbol_lists().symbols(list_id)
+        if symbols is None:
+            raise HTTPException(404, "Danh sách không còn tồn tại.")
+        return list_view(scans.scan(symbols=symbols), shown_symbols(current_user(), symbols), symbols)
 
     @app.get("/api/watchlist/symbols")
     def watchlist_symbols() -> dict[str, Any]:
@@ -4784,49 +4811,88 @@ def create_app(settings: Settings | None = None,
         require_demo([s])
         view = store.get(s, t, refresh=refresh).view   # mã không có dữ liệu: báo lỗi trước, không tính lượt xem
         claim_analysis([s])
-        return view
+        return {**view, "pro": build_pro(view)}
 
-    @app.get("/api/analysis/{symbol}/reading")
-    def analysis_reading(symbol: str, tf: str = Query("1D")) -> dict[str, Any]:
-        """Hồ sơ Wyckoff sáu bước (docs/wyckoff-reading.md). Tính lượt xem như `/api/analysis`; hạng không có
-        `wyckoff_reading` chỉ nhận hai bước đầu, trừ mã DEMO. Vùng mua của hệ thống chỉ trả khi `WYCKOFF_SYSTEM_PLANS=1` hoặc admin."""
-        user = current_user()
-        s, t = _symbol(symbol), _tf(tf)
+    @app.get("/api/analysis/{symbol}/frames")
+    def analysis_frames(symbol: str) -> dict[str, Any]:
+        """Đa khung của trang Phương pháp Wyckoff: 30 nến ngày, tuần, tháng gộp từ nến ngày (wyckoff/web/wyckoff_pro.py)."""
+        s = _symbol(symbol)
         require_demo([s])
-        entry = store.get(s, t)
+        view = store.get(s, "1D").view
         claim_analysis([s])
-        info = symbol_names.get(s)
-        reading = {**build_reading(entry.view, entry.payload, (info.exchange if info else "") or cfg.data.exchange, index=is_index(s, store.cfg)),
-                   "plans_open": settings.system_plans or is_admin(user), "can_plan": not is_index(s, store.cfg), "name": info.name if info else None, "exchange": info.exchange if info else None}
-        if not reading["plans_open"]:
-            reading["plans"] = None
-        if s != DEMO_SYMBOL and not access.allows(user, "wyckoff_reading"):
-            return {**lock_reading(reading), "my_plan": None}
-        mine = my_reading_plans().get(s)
-        view = None if mine is None else entry.view if t == "1D" else store.get(s, "1D").view
-        return {**reading, "my_plan": mine.view(plan_state(mine, view, engine_id(cfg))) if mine and view else None}
+        return build_frames(view, paper_holidays)
+
+    @app.get("/api/analysis/{symbol}/after-events")
+    def analysis_after_events(symbol: str, kind: str | None = Query(None, max_length=12), sessions: int = Query(DEFAULT_HORIZON),
+                              scope: Literal["symbol", "watchlist"] = "symbol") -> dict[str, Any]:
+        """Kiểm chứng lịch sử: giá sau mỗi sự kiện trong nhật ký của engine, khung ngày. `scope=watchlist` tính trên các mã
+        đang theo dõi, chỉ hạng không giới hạn số mã xem phân tích mỗi ngày."""
+        if sessions not in EVENT_HORIZONS:
+            raise HTTPException(422, f"Số phiên phải là một trong {', '.join(map(str, EVENT_HORIZONS))}.")
+        user, s = current_user(), _symbol(symbol)
+        limited = access.tier(user).analysis_max is not None or demo_only(user)
+        if scope == "watchlist":
+            if demo_only(user):
+                raise CodedError(403, DEMO_ONLY_MESSAGE, "demo_only")
+            if limited:
+                raise CodedError(403, "Thống kê trên cả Watchlist cần gói xem phân tích không giới hạn số mã. Bạn vẫn xem được cho từng mã.", "plan_required")
+            throttle(f"after-events:{user}", 30, 60, "Thống kê trên cả Watchlist cần nhiều thời gian tính.")
+            symbols = [w.symbol for w in my_watchlist().list()]
+        else:
+            symbols = [s]
+        require_demo(symbols)
+        sources, failed = [], []
+        for sym in symbols:
+            try:
+                entry = store.get(sym, "1D")
+            except DataUnavailable:
+                if scope == "symbol":
+                    raise
+                failed.append(sym)
+                continue
+            sources.append((sym, entry.view["bars"], entry.log))
+        if scope == "symbol":
+            claim_analysis([s])
+        return {**after_events(sources, kind=kind, sessions=sessions), "scope": scope, "can_watchlist": not limited, "failed": failed}
 
     @app.get("/api/analysis/{symbol}/quick")
     def analysis_quick(symbol: str) -> dict[str, Any]:
-        """Popup Phân tích Wyckoff trên biểu đồ Đặt lệnh, khung ngày. Lượt xem và phần khóa theo gói như Hồ sơ Wyckoff."""
+        """Popup Phân tích Wyckoff trên biểu đồ Đặt lệnh, khung ngày. Tính lượt xem như `/api/analysis`; hạng không có
+        `wyckoff_reading` chỉ nhận hai bước đầu, trừ mã DEMO."""
         user, s = current_user(), _symbol(symbol)
         require_demo([s])
         entry = store.get(s, "1D")
         claim_analysis([s])
-        info = symbol_names.get(s)
-        reading = build_reading(entry.view, entry.payload, (info.exchange if info else "") or cfg.data.exchange, index=is_index(s, store.cfg))
+        reading = build_reading(entry.view, entry.payload)
         if s != DEMO_SYMBOL and not access.allows(user, "wyckoff_reading"):
             reading = lock_reading(reading)
         # `metered`: hạng giới hạn số mã mỗi ngày, giao diện không tự tải mã khác khi người dùng chỉ đổi mã
         return {**wyckoff_quick(entry.view, reading), "metered": access.tier(user).analysis_max is not None}
 
     def _plan_symbol(symbol: str) -> str:
-        """Mã được lập kế hoạch: cùng điều kiện với bước 3 tới 6 của Hồ sơ Wyckoff."""
+        """Mã được lập Kế hoạch của bạn: cần tính năng `wyckoff_reading`, trừ mã DEMO."""
         s = _symbol(symbol)
         require_demo([s])
         if s != DEMO_SYMBOL and not access.allows(current_user(), "wyckoff_reading"):
             raise CodedError(403, access.message("wyckoff_reading", None, plans), "plan_required")
         return s
+
+    @app.get("/api/analysis/{symbol}/plan")
+    def read_plan(symbol: str) -> dict[str, Any]:
+        """Hộp Kế hoạch của bạn ở trang Phương pháp Wyckoff, khung ngày (docs/wyckoff-reading.md#kế-hoạch-của-bạn): kế hoạch đã lưu của
+        người đang đăng nhập, giá đóng cửa để điền sẵn và mốc xác nhận của cấu trúc. Hạng chưa mở chỉ nhận `locked`."""
+        s, user = _symbol(symbol), current_user()
+        require_demo([s])
+        if is_index(s, store.cfg):
+            return {"symbol": s, "status": "index"}
+        if s != DEMO_SYMBOL and not access.allows(user, "wyckoff_reading"):
+            return {"symbol": s, "status": "locked"}
+        entry = store.get(s, "1D")
+        claim_analysis([s])
+        mine = my_reading_plans().get(s)
+        return {"symbol": s, "status": "open", "as_of": entry.view["as_of"], "close": entry.view["bars"][-1]["c"],
+                "confirm": build_reading(entry.view, entry.payload)["decision"]["confirm"],
+                "my_plan": mine.view(plan_state(mine, entry.view, engine_id(cfg))) if mine else None}
 
     @app.put("/api/analysis/{symbol}/plan")
     def save_reading_plan(symbol: str, body: ReadingPlanBody) -> dict[str, Any]:
@@ -4838,8 +4904,7 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, "Mức cắt lỗ phải thấp hơn giá vào.")
         entry = store.get(s, "1D")
         claim_analysis([s])
-        info = symbol_names.get(s)
-        decision = build_reading(entry.view, entry.payload, (info.exchange if info else "") or cfg.data.exchange)["decision"]
+        decision = build_reading(entry.view, entry.payload)["decision"]
         try:
             saved = my_reading_plans().save(s, entry=body.entry, stop=body.stop, risk_pct=body.risk_pct, confirm=decision["confirm"],
                                             notify={"confirm": body.notify_confirm, "stop": body.notify_stop, "change": body.notify_change},

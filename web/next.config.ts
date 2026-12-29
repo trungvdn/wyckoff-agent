@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_URL}/api/:path*` }];
   },
+  // Hồ sơ Wyckoff sáu bước đã bỏ ngày 29/12/2026: link cũ (trong tin đã gửi, dấu trang) về trang Phương pháp Wyckoff
+  async redirects() {
+    return [{ source: "/co-phieu/:symbol/ho-so", destination: "/co-phieu/:symbol", permanent: false }];
+  },
   async headers() {
     return [
       {

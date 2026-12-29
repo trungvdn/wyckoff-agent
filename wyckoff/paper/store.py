@@ -723,11 +723,13 @@ class PaperStore:
             bal, fills = self._balance_fills(c, acc, now)
             return State(acc, bal, fills)
 
-    def held(self, now: datetime) -> list[str]:
-        """Mã tài khoản đang giữ (số lượng khác 0), xếp theo mã. Chỉ cần danh sách mã thì dùng hàm này, không tính cả số dư."""
-        with self._connect(write=True) as c:
-            acc = self._account(c, now, create=True)
-            assert acc is not None
+    def held(self, now: datetime, *, create: bool = True) -> list[str]:
+        """Mã tài khoản đang giữ (số lượng khác 0), xếp theo mã. Chỉ cần danh sách mã thì dùng hàm này, không tính cả số dư.
+        `create=False`: người chưa có tài khoản nhận danh sách rỗng, không mở tài khoản."""
+        with self._connect(write=create) as c:
+            acc = self._account(c, now, create=create)
+            if acc is None:
+                return []
             rows = c.execute("SELECT symbol FROM paper_fills WHERE account_id = ? GROUP BY symbol "
                              "HAVING SUM(CASE WHEN side = 'buy' THEN quantity ELSE -quantity END) <> 0 ORDER BY symbol",
                              (acc.id,)).fetchall()

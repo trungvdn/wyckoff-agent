@@ -1,4 +1,4 @@
-"""Hồ sơ Wyckoff sáu bước (wyckoff/web/reading.py, docs/wyckoff-reading.md)."""
+"""Đọc một mã theo sáu bước Wyckoff (wyckoff/web/reading.py, docs/wyckoff-reading.md)."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from tests.test_accounts import give_plan, new_user
+from tests.test_accounts import new_user
 from tests.test_symbol_views import site  # noqa: F401 - fixture
 from wyckoff.agent.payload import build_payload
 from wyckoff.config import load_config
@@ -80,57 +80,15 @@ def test_moi_thoi_diem_deu_dung_duoc(frames):
         json.dumps(r, allow_nan=False)
         assert [s["id"] for s in r["steps"]] == ["context", "structure", "supply", "effort", "composite", "decision"]
         assert all(s["lean"] in (-1, 0, 1) and s["answer"] and s["conclusion"] for s in r["steps"])
-        assert len(r["sessions"]) == len(r["bars"]) and all(0 <= i < len(r["bars"]) for i in r["notable"])
-        assert r["plans"]["items"] or r["plans"]["reason"]
-        for p in r["plans"]["items"]:
-            assert 0 < p["stop"] < p["from"] <= p["to"] and p["conditions"] and p["proof"]
+        assert set(r["decision"]) == {"confirm", "invalidate"} and "plans" not in r        # không có vùng mua hay mức cắt lỗ
         in_range += r["range"] is not None
     assert in_range > 0
-
-
-def plan_view(met_acc: int, met_dist: int, **kw: Any) -> dict[str, Any]:
-    cond = lambda n: {"conditions": [{"key": str(i), "met": i < n, "label": "", "detail": ""} for i in range(8)]}   # noqa: E731
-    bars = [*flat(40), bar(40, 13.8, 13.9, 13.7, 13.8)]
-    bars[30] = bar(30, 13.6, 13.65, 13.45, 13.65, vr=1.18)
-    view = {"timeframe": "1D", "bars": bars, "levels": [], "stage": {"accumulation": cond(met_acc), "distribution": cond(met_dist)},
-            "chart_events": [{"kind": "Spring", "i": 30, "t": "2026-12-18", "status": "confirmed", "above": False}]}
-    return {**view, **kw}
-
-
-HAG = {"i0": 0, "i1": 40, "support": 13.7, "resistance": 14.85, "current": True, "context": None}
-
-
-def test_vung_mua_cat_lo_theo_buoc_gia():
-    p = rd.build_plans(plan_view(4, 4), HAG, 0.23, "downtrend", "HOSE")
-    spring, lps = p["items"]
-    assert (spring["from"], spring["to"], spring["stop"], spring["status"]) == (13.7, 13.9, 13.3, "in")
-    assert [c["met"] for c in spring["conditions"]] == [True, True, False, False]
-    assert (lps["from"], lps["to"], lps["stop"], lps["status"]) == (14.75, 14.95, 14.6, "wait")
-
-
-def test_khong_dua_vung_mua_khi_nghieng_ve_cung_hoac_khong_co_nen():
-    assert rd.build_plans(plan_view(3, 5), HAG, 0.23, None, "HOSE")["items"] == []
-    assert rd.build_plans(plan_view(5, 3), None, 0.23, None, "HOSE")["items"] == []
-    assert rd.build_plans(plan_view(5, 3, timeframe="1W"), HAG, 0.23, None, "HOSE")["items"] == []
-
-
-def test_khong_dua_vung_mua_khi_gia_thuyet_bi_bac_bo():
-    v = plan_view(8, 0)
-    v["stage"]["accumulation"] |= {"level": "rejected", "reason": "SOS bị bác bỏ"}
-    p = rd.build_plans(v, HAG, 0.23, None, "HOSE")
-    assert p["items"] == [] and "bác bỏ" in p["reason"]
 
 
 def test_muc_doi_nhan_dinh_chi_la_muc_dong_cua():
     v = {"levels": [{"type": "confirm", "label": "Spring -> pha C", "price": 29.89}, {"type": "confirm", "label": "SOS -> pha D", "price": 35.51},
                     {"type": "invalidate", "label": "Range thoát xuống", "price": 29.46}]}
     assert {k: x["price"] for k, x in rd.key_levels(v).items()} == {"confirm": 35.51, "invalidate": 29.46}
-
-
-def test_test_truoc_spring_va_chi_so_khong_tinh():
-    v = plan_view(4, 2)
-    p = rd.build_plans(v, HAG, 0.23, None, "HOSE", index=True)
-    assert p["items"] == [] and "chỉ số" in p["reason"]
 
 
 def test_chu_engine_thanh_chu_de_hieu():
@@ -140,29 +98,20 @@ def test_chu_engine_thanh_chu_de_hieu():
     assert rd._plain("đóng cửa 31,80 < đáy Spring 32,15 - 0,5 ATR") == "đóng cửa 31,80 dưới đáy Spring 32,15 trừ nửa biên độ thường ngày"
 
 
-def test_api_mien_phi_chi_nhan_hai_buoc_dau(site):  # noqa: F811
-    c, mailer = site
-    new_user(c, mailer, "lan@vidu.vn")
-    r = c.get("/api/analysis/AAA/reading").json()
-    assert r["locked"] is True and r["structure"]["events"] is not None
-    assert all(r[k] is None for k in rd.LOCKED_KEYS)
+def test_ban_khoa_chi_con_hai_buoc_dau(frames):
+    cfg, df = frames
+    full = reading_at(cfg, df)
+    r = rd.lock_reading(full)
+    assert r["locked"] is True and full["locked"] is False
     assert [s["answer"] is None for s in r["steps"]] == [False, False, True, True, True, True]
-    assert r["hypotheses"] == [] and r["log"] == [] and "chứng" not in r["headline"] and r["plans_open"] is False
+    assert r["hypotheses"] == [] and r["decision"] is None
     assert {s["id"]: s["lesson"] for s in r["steps"] if s["answer"] is None} == rd.LOCKED_LESSONS and all(s["lean"] == 0 for s in r["steps"][2:])
-    demo = c.get("/api/analysis/DEMO/reading").json()
-    assert demo["locked"] is False and demo["sessions"] and demo["plans"] is None      # vùng mua chờ rà soát pháp lý
-    give_plan(c, "lan@vidu.vn")
-    paid = c.get("/api/analysis/AAA/reading").json()
-    assert paid["locked"] is False and paid["supply"] and paid["plans"] is None
 
 
-def test_api_tinh_luot_xem_nhu_phan_tich(site):  # noqa: F811
+def test_trang_sau_buoc_da_bo(site):  # noqa: F811
     c, mailer = site
     new_user(c, mailer, "lan@vidu.vn")
-    for sym in ("AAA", "BBB", "CCC", "DDD", "EEE"):
-        assert c.get(f"/api/analysis/{sym}/reading").status_code == 200
-    r = c.get("/api/analysis/FFF/reading")
-    assert r.status_code == 403 and r.json()["code"] == "view_limit"
+    assert c.get("/api/analysis/DEMO/reading").status_code == 404
 
 
 def test_khoi_luong_theo_muc_lo():
@@ -252,9 +201,3 @@ def test_dem_ca_nen_mo_dau_dung_phien_dinh():
     v["bars"].append(bar(90, 11, 11.2, 10.8, 11))
     h = rd._history(v, None)
     assert h["trend"]["i"] == 0 and "3 nền đi ngang, cả 3 đều thoát xuống" in h["trend"]["text"]
-
-
-def test_nhat_ky_khong_lap_dong_giong_het():
-    from wyckoff.web.reading import _unique
-    a = {"date": "2026-10-05", "subject": "Test 29/07/2026", "status": "rejected", "reason": "x"}
-    assert _unique([a, dict(a), {**a, "reason": "y"}]) == [a, {**a, "reason": "y"}]

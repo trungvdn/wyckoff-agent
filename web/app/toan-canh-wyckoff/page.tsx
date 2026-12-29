@@ -3,7 +3,7 @@ import { DEMO_ONLY, DemoOnlyPanel } from "@/components/dashboard/DemoOnlyPanel";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { OverviewView } from "@/components/overview/OverviewView";
 import { ApiError, getWyckoffBreadth, getWyckoffOverview } from "@/lib/api";
-import { DEMO_SYMBOL, readingHref } from "@/lib/market";
+import { DEMO_SYMBOL, symbolHref } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Toàn cảnh Wyckoff" };
 
@@ -17,7 +17,7 @@ export default async function OverviewPage() {
     getWyckoffBreadth().catch(() => null), // lỗi riêng hai phần cuối trang: báo tại chỗ kèm nút thử lại, bản đồ vẫn hiện
   ]);
   if (result instanceof ApiError) {
-    if (result.code === DEMO_ONLY) return <DemoOnlyPanel symbol="Toàn cảnh Wyckoff" demoHref={readingHref(DEMO_SYMBOL)} />;
+    if (result.code === DEMO_ONLY) return <DemoOnlyPanel symbol="Toàn cảnh Wyckoff" demoHref={symbolHref(DEMO_SYMBOL)} />;
     return <ErrorPanel title={result.status === 503 ? "Máy chủ phân tích chưa sẵn sàng" : "Không tải được Toàn cảnh Wyckoff"} message={result.message} />;
   }
   return <OverviewView data={result} breadth={breadth} />;

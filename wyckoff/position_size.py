@@ -1,4 +1,4 @@
-"""Tính khối lượng theo mức lỗ chịu được cho Kế hoạch của bạn ở Hồ sơ Wyckoff (docs/wyckoff-reading.md#kế-hoạch-của-bạn).
+"""Tính khối lượng theo mức lỗ chịu được cho Kế hoạch của bạn ở trang Phương pháp Wyckoff (docs/wyckoff-reading.md#kế-hoạch-của-bạn).
 
 Tiền là số nguyên đồng, khối lượng làm tròn xuống lô 100 (.claude/rules/money.md). Chỉ tính rồi trả về, không lưu, không
 ghi log: vốn của người dùng là dữ liệu riêng.

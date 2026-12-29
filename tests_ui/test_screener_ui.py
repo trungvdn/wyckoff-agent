@@ -379,8 +379,8 @@ def test_xem_nhanh_chuot_va_phim(page: Page) -> None:
     page.keyboard.press("Escape")
     expect(table.get_by_role("link", name=re.compile("^M37"))).to_be_focused()
     table.get_by_role("link", name=re.compile("^M37")).click()
-    quick.get_by_role("link", name="Hồ sơ Wyckoff").click()
-    page.wait_for_url(re.compile("/co-phieu/M37/ho-so"))
+    quick.get_by_role("link", name="Phương pháp Wyckoff").click()
+    page.wait_for_url(re.compile("/co-phieu/M37$"))
 
 
 def test_ban_do_khoanh_vung_va_luoi(page: Page) -> None:

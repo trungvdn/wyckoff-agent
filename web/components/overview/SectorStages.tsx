@@ -4,7 +4,7 @@
 // ghi % vì có ngành chỉ 5, 6 mã. Người dùng chọn cách sắp; đây không phải xếp hạng (docs/wyckoff-overview.md#tỷ-lệ-giai-đoạn).
 import { useMemo, useState } from "react";
 import { UpgradeLink } from "@/components/billing/UpgradeLink";
-import { Seg } from "@/components/reading/bits";
+import { Seg } from "@/components/ui/Seg";
 import { cx } from "@/components/ui/Card";
 import { fmtChange, fmtInt } from "@/lib/format";
 import type { Scope } from "@/lib/overview";

@@ -171,7 +171,7 @@ def composite_man(view: dict[str, Any], side: str | None, phase: str | None) -> 
         text += f" Trading range {vn_num(rng['support'])}–{vn_num(rng['resistance'])}, {rng['i1'] - rng['i0'] + 1} {unit}."
     last = next((e for e in reversed(view["events"]) if e["status"] != "rejected"), None)
     if last is not None:
-        text += f" Sự kiện gần nhất: {last['kind']} ngày {_day(last['date'])} ({last['text'].lower()})."
+        text += f" Sự kiện gần nhất: {last['kind']} ngày {_day(last['date'])} ({last['text'][:1].lower()}{last['text'][1:]})."
     return text
 
 

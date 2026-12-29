@@ -91,6 +91,7 @@ Mục tiêu: chiếm ngách sinh viên, nhân viên văn phòng mới học đ�
 | [event-definitions.md](event-definitions.md), [stage-definitions.md](stage-definitions.md), [revision-rules.md](revision-rules.md) | Định nghĩa sự kiện, giai đoạn, đánh giá lại nhãn |
 | [h4](h4-preregistration.md), [h5](h5-preregistration.md), [h6](h6-preregistration.md), [h7](h7-preregistration.md), [h8](h8-preregistration.md), [h9](h9-preregistration.md), [h10](h10-preregistration.md) `-preregistration.md`, [h8-investigation.md](h8-investigation.md) | Giả thuyết đăng ký trước và kết quả kiểm định (không đổi sau khi chốt) |
 | [exit-backtest.md](exit-backtest.md) | Kiểm thử quy tắc bán |
+| [score-evaluation.md](score-evaluation.md) | Đo điểm hỗ trợ của trang Phương pháp Wyckoff so với mức nền và placebo |
 | [data-source.md](data-source.md), [chart-data-flow.md](chart-data-flow.md) | Nguồn giá DNSE, cache, luồng dữ liệu biểu đồ |
 | [macro.md](macro.md), [financials.md](financials.md), [screener.md](screener.md) | Vĩ mô, báo cáo tài chính, lọc cổ phiếu |
 

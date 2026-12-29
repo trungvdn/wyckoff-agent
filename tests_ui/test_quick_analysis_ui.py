@@ -34,7 +34,7 @@ def test_hai_popup_mo_doi_va_dong(page: Page) -> None:
     expect(box).to_contain_text("Bối cảnh")
     expect(page.get_by_role("dialog")).to_have_count(1)
     expect(_button(page, WYCK)).to_have_attribute("aria-expanded", "true")
-    expect(box.get_by_role("link", name="Xem phân tích Wyckoff chi tiết")).to_have_attribute("href", "/co-phieu/DEMO/ho-so")
+    expect(box.get_by_role("link", name="Xem phân tích Wyckoff chi tiết")).to_have_attribute("href", "/co-phieu/DEMO")
     # Popup không chặn phiếu lệnh
     page.get_by_label("Khối lượng (cổ phiếu)").fill("300")
     expect(box).to_be_visible()

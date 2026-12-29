@@ -28,6 +28,7 @@ def test_nguoi_dung_chi_xem_duoc_ma_demo(tmp_path, db_url):
     assert blocked(r) and r.json()["detail"] == MESSAGE == DEMO_ONLY_MESSAGE
     assert blocked(c.get("/api/analysis/VNINDEX?tf=1W"))         # chỉ số cũng chặn
     assert blocked(c.get("/api/explanation/FPT"))
+    assert blocked(c.get("/api/analysis/DEMO/after-events?scope=watchlist"))   # đúng lý do, không mời mua gói
     assert blocked(c.get("/api/stocks/HPG/financials"))
     assert blocked(c.post("/api/ask", json={"symbol": "HPG", "timeframe": "1D", "question": "Pha hiện tại?"}))
     # DEMO xem đủ: phân tích khung ngày (dữ liệu tổng hợp chưa đủ nến cho khung tuần), Agent, báo cáo tài chính tổng hợp

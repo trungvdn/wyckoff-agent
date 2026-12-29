@@ -1,14 +1,19 @@
-# Hồ sơ Wyckoff
+# Đọc nhanh Wyckoff và Kế hoạch của bạn
 
-Roadmap #106, mockup duyệt ngày 22/12/2026. Trang `/co-phieu/<mã>/ho-so`, mở từ menu Công cụ, mục Phương pháp Wyckoff. Trang dạy cách đọc một mã theo trình tự của khóa Wyckoff, rồi đặt hai kế hoạch cạnh nhau: của hệ thống và của người dùng. Trang biểu đồ cũ `/co-phieu/<mã>` giữ nguyên, mở bằng nút "Biểu đồ đầy đủ".
+Roadmap #106. Tài liệu này mô tả hai phần:
 
-Mã nguồn: `wyckoff/web/reading.py` (nội dung), `wyckoff/position_size.py` (khối lượng), `web/components/reading/` (giao diện), `web/lib/reading.ts` (kiểu dữ liệu), `tests/test_reading.py`.
+- **Đọc nhanh theo sáu bước:** nội dung của popup Wyckoff ở biểu đồ Đặt lệnh ([Phân tích nhanh](paper-trading.md#phân-tích-nhanh)).
+- **Kế hoạch của bạn:** hộp thoại ở trang [Phương pháp Wyckoff](handoff-dashboard.md#trang-phương-pháp-wyckoff) `/co-phieu/<mã>`, mở bằng nút Kế hoạch cuối cột phân tích hoặc link `?ke-hoach=1`.
+
+Trang riêng sáu bước `/co-phieu/<mã>/ho-so` (Hồ sơ Wyckoff) và khung Kế hoạch của hệ thống (vùng mua, mức cắt lỗ) đã bỏ ngày 29/12/2026. Link cũ chuyển sang `/co-phieu/<mã>` (`redirects` trong `web/next.config.ts`).
+
+Mã nguồn: `wyckoff/web/reading.py` (sáu bước), `wyckoff/web/quick.py` (popup), `wyckoff/position_size.py` (khối lượng), `wyckoff/reading_plans.py` (lưu, kiểm sau phiên), `web/components/wyckoff-pro/PlanDialog.tsx`, `web/lib/readingPlan.ts`. Test: `tests/test_reading.py`, `tests/test_reading_plans.py`, `tests_ui/test_wyckoff_pro_ui.py`.
 
 ## Nguyên tắc
 
 - **Lớp chỉ ghi nhận:** dựng từ view model của `/api/analysis`, không đổi pha, điểm tin cậy hay backtest, không gọi LLM. Mọi con số do code tính.
-- **Không look-ahead:** kết luận chỉ dùng nến tới phiên cuối. Phần "các phiên sau đó" của một nến là nhìn lại, giao diện ghi rõ.
-- **Hai cách hiểu:** bước nào chưa rõ thì ghi cả cách hiểu theo cầu, theo cung và bằng chứng nào phân định.
+- **Không look-ahead:** kết luận chỉ dùng nến tới phiên cuối.
+- **Không đưa vùng mua, mức cắt lỗ:** giá vào và cắt lỗ trong kế hoạch là số người dùng tự nhập.
 - **Các ngưỡng dưới đây là đề xuất, chưa qua kiểm định placebo.** Không dùng chúng làm tín hiệu ở nơi khác.
 
 ## Sáu bước
@@ -26,7 +31,7 @@ Mỗi bước có `lean`: -1 nghiêng về cung, 0 chưa rõ, 1 nghiêng về c�
 
 ### Chu kỳ trước đó (bước Bối cảnh)
 
-Bước 1 mở ở biểu đồ VN-Index. Nút Chu kỳ trước chuyển sang các nền đã qua và nhịp giá giữa chúng, để biết nền hiện tại xuất hiện sau điều gì. Biểu đồ vẽ đường giá đóng cửa với khung từng nền; danh sách bên cạnh có cùng số thứ tự, bấm để làm nổi. Tính ở `_history` trong `wyckoff/web/reading.py`, kết cục từng nền lấy từ `range_outcome` trong `wyckoff/web/viewmodel.py`.
+Câu trả lời của bước 1 dựa vào các nền đã qua và nhịp giá giữa chúng, để biết nền hiện tại xuất hiện sau điều gì. Tính ở `_history` trong `wyckoff/web/reading.py`, kết cục từng nền lấy từ `range_outcome` trong `wyckoff/web/viewmodel.py`.
 
 | Tên | Quy tắc |
 |---|---|
@@ -37,31 +42,7 @@ Bước 1 mở ở biểu đồ VN-Index. Nút Chu kỳ trước chuyển sang c
 | Markdown, Markup kéo dài | Các nền nối nhau thấp dần (cao dần) từ 3% mỗi bậc; dài từ 60 phiên (12 tuần) và có nền đi ngang giữa đường hoặc đi được 20%. Giá trả lại quá nửa đợt thì tính lại từ cực trị ngược chiều |
 | Nhịp giảm, Nhịp tăng | Đợt ngắn hoặc nhỏ hơn mức trên |
 
-Nhịp giữa hai nền dưới 10 phiên và dưới 8% thì bỏ qua; đi rồi về mỗi chiều từ 10% thì tách đôi; thay đổi dưới 3% ghi là giằng co. Hiện ít nhất bốn nền gần nhất, hoặc cả đợt xu hướng, tối đa bảy nền. Tên nền là nhãn hồi cứu, không dùng cho backtest. Nền hiện tại không ghi tên vì thuộc bước Cấu trúc. Các ngưỡng là đề xuất, chưa kiểm định.
-
-Chế độ **Tự đọc trước**: người dùng chọn cầu, cung hay chưa rõ ở từng bước rồi mới thấy đáp án; hai kế hoạch hiện khi xong năm bước đầu.
-
-Khung tuần: đủ sáu bước, chữ "phiên" đổi thành "tuần", không có vùng mua của hệ thống và chưa có dữ liệu chỉ số ở bước 1.
-
-## Kế hoạch của hệ thống
-
-Các mức giá tính bằng quy tắc cố định từ hỗ trợ, kháng cự của nền, giống nhau cho mọi người dùng, không biết vốn hay vị thế của ai. Mức giá làm tròn theo bước giá của sàn.
-
-| Kiểu | Vùng mua | Cắt lỗ | Điều kiện |
-|---|---|---|---|
-| Mua ở Spring (pha C) | Từ hỗ trợ tới hỗ trợ + 1 ATR | Dưới đáy Spring 0,5 ATR | Spring được xác nhận; giá đóng cửa từ hỗ trợ trở lên; Test có khối lượng dưới trung bình; chỉ số chung không giảm |
-| Mua ở LPS (pha D) | Kháng cự ± 0,5 ATR | Dưới kháng cự 1 ATR | SOS được xác nhận; nhịp lùi có khối lượng thấp hơn phiên SOS; chỉ số chung không giảm |
-
-Hệ thống **không đưa vùng mua**, kèm lý do, khi: khung tuần; chưa có nền hiện tại; giả thuyết tích lũy đã bị bác bỏ hoặc chưa đủ bằng chứng; phía cung đạt nhiều điều kiện hơn phía cầu; mã là chỉ số. Test chỉ tính khi sau Spring, LPS chỉ tính khi sau SOS.
-
-Mỗi kiểu mua hiện kèm kết quả kiểm chứng, kể cả khi bất lợi: mua sau Spring chỉ hơn một phiên khác cùng vị trí trong nền 0,21 điểm % sau 20 phiên, không khác dữ liệu xáo trộn ([kiểm định H10](h10-preregistration.md), từ 25/12/2026 đo đúng quy tắc Spring đang dùng), cú thoát nền quay lại biên cũ gần như dữ liệu ngẫu nhiên. Đổi quy tắc hoặc có số đo mới thì sửa `SPRING_PROOF`, `LPS_PROOF`.
-
-### Bật cho người dùng
-
-Mặc định **chỉ admin** thấy kế hoạch của hệ thống. `WYCKOFF_SYSTEM_PLANS=1` mở cho mọi người dùng có tính năng `wyckoff_reading`. Trước khi bật cần:
-
-1. Rà soát pháp lý. Vùng mua và mức cắt lỗ có thể bị coi là tư vấn đầu tư chứng khoán.
-2. Sửa [mien-tru.md](../config/legal/mien-tru.md) và [dieu-khoan.md](../config/legal/dieu-khoan.md). Bản hiện tại ghi dịch vụ không khuyến nghị mua, bán và không đưa ra mục tiêu giá để giao dịch.
+Nhịp giữa hai nền dưới 10 phiên và dưới 8% thì bỏ qua; đi rồi về mỗi chiều từ 10% thì tách đôi; thay đổi dưới 3% ghi là giằng co. Xét ít nhất bốn nền gần nhất, hoặc cả đợt xu hướng, tối đa bảy nền. Tên nền là nhãn hồi cứu, không dùng cho backtest. Nền hiện tại không ghi tên vì thuộc bước Cấu trúc. Các ngưỡng là đề xuất, chưa kiểm định.
 
 ## Kế hoạch của bạn
 
@@ -69,13 +50,15 @@ Người dùng nhập giá vào, cắt lỗ (nghìn đồng), vốn (đồng) v�
 
 - Vốn là dữ liệu riêng: gửi trong thân JSON, server chỉ tính rồi trả về, không lưu, không ghi log.
 - "Lưu kế hoạch" lưu giá vào, cắt lỗ, % lỗ và ba công tắc báo tin theo tài khoản, **không lưu vốn** ([dưới đây](#lưu-và-báo-tin)). Bản nhớ ở `localStorage` của bản trước chỉ dùng để điền sẵn ô nhập khi tài khoản chưa có kế hoạch, lưu xong thì xóa.
-- "Thử bằng vốn ảo" mở phiếu lệnh Đầu tư giả lập với mã và giá đã điền.
+- "Thử bằng vốn ảo ở Đầu tư giả lập" mở phiếu lệnh với mã và giá đã điền.
+- Giá vào điền sẵn bằng giá đóng cửa phiên cuối, vốn điền sẵn 100.000.000 đồng; cắt lỗ để trống. Số tính lại sau khi ngừng gõ, phần kết quả giữ nguyên chiều cao. Xóa kế hoạch phải bấm xác nhận.
+- Chưa tải được kế hoạch thì hộp báo lỗi kèm nút Thử lại, không mở ô nhập trống để tránh ghi đè kế hoạch đang có.
 
 ### Lưu và báo tin
 
 `wyckoff/reading_plans.py`: bảng `user_wyckoff_plans` (mỗi tài khoản, mỗi mã một dòng, tối đa `PLAN_MAX` = 50 mã) và `user_wyckoff_plan_events` (tin chờ gửi ra Telegram, email). Chỉ số không lập được kế hoạch.
 
-Lúc lưu, server ghi mốc xác nhận của cấu trúc (bước Quyết định, khung ngày), giai đoạn, pha và bộ quy tắc đọc biểu đồ (`engine_id`). `scripts/send_alerts.py` (16:25) kiểm lại từng kế hoạch ở phiên mới nhất và chỉ báo khi **chuyển** trạng thái so với lần kiểm trước:
+Lúc lưu, server ghi mốc xác nhận của cấu trúc (`decision.confirm`, khung ngày), giai đoạn, pha và bộ quy tắc đọc biểu đồ (`engine_id`). `scripts/send_alerts.py` (16:25) kiểm lại từng kế hoạch ở phiên mới nhất và chỉ báo khi **chuyển** trạng thái so với lần kiểm trước:
 
 | Công tắc | Báo khi |
 |---|---|
@@ -88,24 +71,23 @@ Lúc lưu, server ghi mốc xác nhận của cấu trúc (bước Quyết đị
 - Bộ quy tắc vừa đổi thì không báo đổi pha, chỉ lấy trạng thái mới làm mốc.
 - Giá cũ bị điều chỉnh (cổ tức, chia tách; đóng cửa của ngày lưu lệch từ 0,5%) thì các mức nhân cùng tỷ lệ.
 - Tin ghi vào chuông cho mọi tài khoản có kế hoạch, và vào mục "📐 KẾ HOẠCH CỦA BẠN" của tin Telegram, email nếu có kênh nhận. Gửi lỗi thì lần chạy sau gửi lại, quá 3 ngày thì thôi.
-- Tin chỉ có mã, giá đóng cửa và mức cần đối chiếu; không có giá vào, % lỗ hay vốn. Vùng mua của hệ thống không vào tin.
+- Tin chỉ có mã, giá đóng cửa và mức cần đối chiếu; không có giá vào, % lỗ hay vốn. Link trong chuông mở thẳng kế hoạch: `/co-phieu/<mã>?ke-hoach=1`.
 - Hết hạn gói: kế hoạch được giữ nhưng không kiểm, không báo; có gói lại thì kiểm tiếp so với lần kiểm cuối. Mã `DEMO` lưu được ở mọi hạng, còn báo tin cần `wyckoff_reading`.
 
 ## API và phân quyền
 
 | Route | Nội dung |
 |---|---|
-| `GET /api/analysis/{mã}/reading?tf=1D\|1W` | Sáu bước, biểu đồ, giả thuyết, nhật ký, kế hoạch của hệ thống. Tính lượt xem mã như `/api/analysis` |
+| `GET /api/analysis/{mã}/plan` | `{symbol, status}`. `status` là `open` thì kèm `as_of`, `close`, `confirm` (mốc xác nhận, có thể `null`), `my_plan` (kế hoạch đã lưu hoặc `null`); `locked` khi hạng không có `wyckoff_reading`; `index` khi mã là chỉ số. Tính lượt xem mã như `/api/analysis`, riêng hạng bị khóa thì không tính |
 | `POST /api/analysis/{mã}/position-size` | Thân `{entry, stop, capital_vnd, risk_pct}`; cắt lỗ không thấp hơn giá vào thì trả 422 |
 | `PUT /api/analysis/{mã}/plan` | Lưu kế hoạch của mình, thân `{entry, stop, risk_pct, notify_confirm, notify_stop, notify_change}`; gửi thừa trường (ví dụ vốn) trả 422, quá 50 mã trả 409 |
 | `DELETE /api/analysis/{mã}/plan` | Xóa kế hoạch của mình, kể cả khi hết hạn gói; chưa có thì 404 |
 
-Kế hoạch đã lưu nằm ở `my_plan` của route đọc hồ sơ và `plans` của `/api/wyckoff/overview`.
+Danh sách kế hoạch đã lưu nằm ở `plans` của `/api/wyckoff/overview` ([Toàn cảnh Wyckoff](wyckoff-overview.md)).
 
-Bước 1 và 2 mở cho mọi hạng. Bước 3 tới 6 và hai kế hoạch cần tính năng `wyckoff_reading` (`config/plans.yaml`); bản miễn phí nhận `locked: true` và server không gửi phần bị khóa, gồm cả hai giả thuyết, nhật ký, độ tin cậy và câu kết luận ở tiêu đề. `plans_open` cho biết vùng mua của hệ thống đã mở chưa. Mã `DEMO` mở đủ cho mọi hạng.
+Ở popup Phân tích nhanh, bước Bối cảnh và Cấu trúc mở cho mọi hạng; bước 3 tới 6 cần tính năng `wyckoff_reading` (`config/plans.yaml`), server không gửi phần bị khóa (`lock_reading`), gồm cả hai giả thuyết. Kế hoạch của bạn cũng cần tính năng này. Mã `DEMO` mở đủ cho mọi hạng.
 
 ## Chưa làm
 
 - Nêu kế hoạch đã lưu trong Chính sách quyền riêng tư (`config/legal/quyen-rieng-tu.md`), làm cùng lần rà soát pháp lý; câu "tin Telegram chỉ gồm mã và trạng thái quy tắc" ở đó cũng cần thêm giá đóng cửa và mức cắt lỗ người dùng tự lưu.
-- Chốt khi rà soát pháp lý: ô cắt lỗ được điền sẵn mức của hệ thống (khi `plans_open`), người dùng lưu nguyên thì mức đó thành mức của họ và có thể xuất hiện trong tin gửi cho họ.
 - Kiểm định placebo cho các ngưỡng của sáu bước.
