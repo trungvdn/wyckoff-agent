@@ -1,16 +1,13 @@
 // Phần tính ở trình duyệt của Thử nắm giữ (docs/holding-test.md).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { amountOf, crossAt, parseMoney, pathOf, roundMoney, sessionsToSell, ticks } from "./holding.ts";
+import { amountOf, crossAt, parseMoney, pathOf, sessionsToSell, ticks } from "./holding.ts";
 
-test("số tiền nhập, quy đổi và làm tròn", () => {
+test("số tiền nhập và quy đổi", () => {
   assert.equal(parseMoney("50.000.000"), 50_000_000);
   assert.equal(parseMoney(""), null);
   assert.equal(parseMoney("999.999"), null);
   assert.equal(amountOf(50_000_000, -19.36), -9_680_000);
-  assert.equal(roundMoney(5_490_000), 5_500_000);
-  assert.equal(roundMoney(54_900), 55_000);
-  assert.equal(roundMoney(0), 0);
 });
 
 test("đường đi trừ phí, thuế như máy chủ (giá đứng yên lỗ 0,4%)", () => {
