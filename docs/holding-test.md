@@ -1,8 +1,22 @@
 # Thử nắm giữ
 
-Trang `/thu-nam-giu` (#108, menu Công cụ) trả lời một câu: nếu bỏ một số tiền vào một mã rồi giữ một thời gian, thì trong quá khứ phải chịu lỗ tới đâu. Kế hoạch và mockup duyệt ngày 24/12/2026.
+Trang `/thu-nam-giu` (#108, menu Công cụ) trả lời một câu: nếu bỏ một số tiền vào một mã rồi giữ một thời gian, thì trong quá khứ phải chịu lỗ tới đâu. Kế hoạch duyệt ngày 24/12/2026, giao diện dựng lại theo mockup `thu-nam-giu-pro` ngày 29/12/2026.
 
 Trang chỉ kể lại chuyện đã xảy ra. Không có dự báo, không xếp hạng mã, không khuyến nghị mua bán.
+
+## Bố cục
+
+| Phần | Nội dung |
+|---|---|
+| Hàng nhập | Mã cổ phiếu (ô tìm chung), Vốn giả định, Thời gian giữ |
+| Khung đầu | Lỗ sâu nhất (trung vị) bằng tiền và %, ba số: tỷ lệ có lãi, lợi nhuận trung vị, tỷ lệ vượt VN-Index |
+| Kết quả theo ngày mua | Kết quả cuối kỳ và lỗ sâu nhất của từng ngày mua. Rê chuột chỉ hiện số; bấm, phím mũi tên hoặc nút Tệ nhất, Ở giữa, Tốt nhất, Gần nhất mới chọn ngày |
+| Ngưỡng lỗ chịu được | Thanh trượt 5% tới 50%, tỷ lệ đã chạm ngưỡng và kết quả cuối kỳ của các lần đó |
+| Diễn biến lần mua đã chọn | Đường của mã, VN-Index, vùng giữa 80% số lần mua, đường ngưỡng lỗ, danh sách số |
+| So sánh thời gian giữ | Bấm một hàng để xem cả trang theo kỳ hạn đó. Trên điện thoại bảng kéo ngang, cột đầu đứng yên |
+| Khả năng bán ra, Cách đọc kết quả | Mục Lúc muốn bán và Đọc số cho đúng bên dưới |
+
+Nền dãy núi ở `web/public/images/holding-hero.svg`, đổi màu theo giao diện Tối, Sáng.
 
 ## Cách tính
 
@@ -36,6 +50,6 @@ Mục menu hiện với tài khoản thấy Toàn cảnh Wyckoff (ẩn khi bật
 | Phần | File |
 |---|---|
 | Phần tính | `wyckoff/holding_test.py`, route trong `wyckoff/web/app.py` |
-| Giao diện | `web/app/thu-nam-giu/`, `web/components/holding/` (`HoldingView`, `EntryChart`, `PathChart`) |
+| Giao diện | `web/app/thu-nam-giu/`, `web/components/holding/` (`HoldingView`, `EntryChart`, `PathChart`, `HeroArt`, `Holding.module.css`) |
 | Quy đổi ra tiền, đường đi của một lần mua | `web/lib/holding.ts` |
 | Test | `tests/test_holding_test.py`, `web/lib/holding.test.mjs`, `tests_ui/test_holding_ui.py` |

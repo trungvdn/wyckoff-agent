@@ -39,13 +39,6 @@ export function parseMoney(text: string): number | null {
 /** % của số tiền, tròn đồng: (50000000, -19.36) -> -9680000 */
 export const amountOf = (money: number, pct: number) => Math.round((money * pct) / 100);
 
-/** Số tiền trong câu kết luận, giữ hai chữ số có nghĩa: 5490000 -> 5500000 */
-export function roundMoney(vnd: number): number {
-  if (!vnd) return 0;
-  const step = 10 ** Math.max(0, Math.floor(Math.log10(Math.abs(vnd))) - 1);
-  return Math.round(vnd / step) * step;
-}
-
 /** Lãi lỗ % sau phí và thuế nếu bán ở từng phiên, từ ngày mua `at` tới `at + n`; cùng công thức `_net` của máy chủ (chỉ để vẽ đường) */
 export function pathOf(prices: number[], at: number, n: number, cost: HoldingCost): number[] {
   const k = (100 - cost.fee_pct - cost.sell_tax_pct) / (100 + cost.fee_pct);

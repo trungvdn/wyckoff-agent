@@ -10,7 +10,7 @@ from typing import Iterator
 import numpy as np
 import pandas as pd
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 PATH = "/thu-nam-giu"
 
@@ -35,7 +35,12 @@ def prices(server_env: dict[str, str]) -> Iterator[None]:
 
 def _open(page: Page, symbol: str = "AAA") -> None:
     page.goto(f"{PATH}?ma={symbol}")
-    expect(page.get_by_role("heading", level=1)).to_contain_text(symbol)
+    expect(_kicker(page)).to_contain_text(symbol)
+
+
+def _kicker(page: Page) -> Locator:
+    """Dòng đầu khung kết quả: mã / thời gian giữ"""
+    return page.get_by_role("region", name="Kết quả chính").get_by_text(re.compile("Lỗ sâu nhất"))
 
 
 def _facts(page: Page) -> str:
@@ -44,83 +49,87 @@ def _facts(page: Page) -> str:
 
 def test_doi_tien_muc_lo_va_ngay_mua(page: Page) -> None:
     _open(page)
-    h1, days = page.get_by_role("heading", level=1), page.get_by_role("slider", name="Ngày mua")
-    expect(h1).to_contain_text("giữ 6 tháng")
-    before = h1.inner_text()
-    money = page.get_by_label("Số tiền, đồng")
+    cover, days = page.get_by_role("region", name="Kết quả chính"), page.get_by_role("slider", name="Ngày mua")
+    expect(_kicker(page)).to_contain_text("Giữ 6 tháng")
+    before = cover.inner_text()
+    money = page.get_by_label("Vốn giả định, đồng")
     money.fill("100000000")
     expect(money).to_have_value("100.000.000")
-    expect(h1).not_to_have_text(before)
+    expect(cover).not_to_have_text(before)
     money.fill("5")                                                        # chưa đủ mức tối thiểu: báo, rời ô thì về số cũ
     expect(page.get_by_text("Từ 1.000.000")).to_be_visible()
     money.blur()
     expect(money).to_have_value("100.000.000")
 
-    loss = page.get_by_label("Mức lỗ tôi chịu được")
-    loss.fill("30")
-    expect(page.get_by_text(re.compile(r"30% = 30\.000\.000"))).to_be_visible()
-    expect(page.locator("dl")).to_contain_text("Mức chịu được 30%")
+    risk = page.get_by_role("region", name="Ngưỡng lỗ chịu được")
+    risk.get_by_role("slider", name="Ngưỡng lỗ").fill("30")
+    expect(risk).to_contain_text(re.compile(r"30%30\.000\.000"))
+    expect(page.locator("dl")).to_contain_text("Chạm ngưỡng 30%")
 
-    facts = _facts(page)
-    page.get_by_role("button", name="Lần tệ nhất").click()
+    facts, quick = _facts(page), page.get_by_role("group", name="Chọn nhanh lần mua")
+    expect(quick.get_by_role("button", name="Gần nhất")).to_have_attribute("aria-pressed", "true")
+    quick.get_by_role("button", name="Tệ nhất").click()
     expect(page.locator("dl")).not_to_have_text(facts)
     at = int(days.get_attribute("aria-valuenow"))
     days.focus()
     page.keyboard.press("ArrowRight")
     expect(days).to_have_attribute("aria-valuenow", str(at + 1))
+    # Rê chuột chỉ hiện số, bấm mới chọn ngày mua
+    days.scroll_into_view_if_needed()
     box = days.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 80)
+    expect(days.get_by_text("Cuối kỳ")).to_be_visible()
+    expect(days).to_have_attribute("aria-valuenow", str(at + 1))
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + 80)
     expect(days).not_to_have_attribute("aria-valuenow", str(at + 1))
     # Con số ở danh sách khớp với ngày đang chọn trên biểu đồ
     pct = re.search(r"kết quả ([+-]?[\d,]+)%", days.get_attribute("aria-valuetext")).group(1)
-    shown = float(re.search(r"\(([+-]?[\d,]+)%\)", _facts(page)).group(1).replace(",", "."))
-    assert abs(shown - float(pct.replace(",", "."))) < 0.06
+    assert f"{pct}%" in _facts(page)
 
 
 def test_doi_ma_va_thoi_gian_giu(page: Page) -> None:
     _open(page)
     page.get_by_role("group", name="Thời gian giữ").get_by_role("button", name="1 năm").click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("AAA rồi giữ 1 năm")
+    expect(_kicker(page)).to_contain_text(re.compile("AAA.*Giữ 1 năm"))
     expect(page).to_have_url(re.compile(r"ma=AAA&phien=250"))
     page.get_by_role("table").get_by_role("button", name="1 tháng").click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("giữ 1 tháng")
+    expect(_kicker(page)).to_contain_text("Giữ 1 tháng")
     page.get_by_role("combobox").fill("BBB")
     page.get_by_role("option", name=re.compile("BBB")).click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("Mua BBB rồi giữ 1 tháng")
-    expect(page.get_by_role("link", name="Thử mua BBB bằng vốn ảo")).to_have_attribute("href", "/dau-tu-gia-lap?ma=BBB")
+    expect(_kicker(page)).to_contain_text(re.compile("BBB.*Giữ 1 tháng"))
     page.reload()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("Mua BBB rồi giữ 1 tháng")
+    expect(_kicker(page)).to_contain_text(re.compile("BBB.*Giữ 1 tháng"))
 
 
 def test_bam_muc_menu_ve_ma_cua_dia_chi(page: Page) -> None:
     """Đổi mã trong trang rồi bấm mục menu (mang mã HPG): trang phải theo địa chỉ, số tiền đang nhập vẫn còn."""
     _open(page, "HPG")
-    page.get_by_label("Số tiền, đồng").fill("70000000")
+    page.get_by_label("Vốn giả định, đồng").fill("70000000")
     page.get_by_role("combobox").fill("BBB")
     page.get_by_role("option", name=re.compile("BBB")).click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("Mua BBB")
+    expect(_kicker(page)).to_contain_text("BBB")
     nav = page.get_by_role("navigation", name="Trang")
     nav.get_by_role("link", name="Công cụ", exact=True).hover()
     nav.get_by_role("link", name="Thử nắm giữ").click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("Mua HPG")
-    expect(page.get_by_label("Số tiền, đồng")).to_have_value("70.000.000")
+    expect(_kicker(page)).to_contain_text("HPG")
+    expect(page.get_by_label("Vốn giả định, đồng")).to_have_value("70.000.000")
 
 
 def test_quay_lai_dung_ma_vua_xem(page: Page) -> None:
     _open(page, "HPG")
     page.get_by_role("combobox").fill("BBB")
     page.get_by_role("option", name=re.compile("BBB")).click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("Mua BBB")
-    page.get_by_role("link", name="Thử mua BBB bằng vốn ảo").click()
-    page.wait_for_url(re.compile("/dau-tu-gia-lap"))
+    expect(_kicker(page)).to_contain_text("BBB")
+    page.get_by_role("navigation", name="Trang").get_by_role("link", name="Kiến thức", exact=True).click()
+    page.wait_for_url(lambda url: PATH not in url)
     page.go_back()
     expect(page).to_have_url(re.compile("ma=BBB"))
-    expect(page.get_by_role("heading", level=1)).to_contain_text("Mua BBB")
+    expect(_kicker(page)).to_contain_text("BBB")
 
 
 def test_sua_chu_so_o_giua_giu_con_tro(page: Page) -> None:
     _open(page)
-    money = page.get_by_label("Số tiền, đồng")
+    money = page.get_by_label("Vốn giả định, đồng")
     money.focus()
     money.evaluate("e => e.setSelectionRange(1, 1)")                       # 5|0.000.000
     page.keyboard.type("12")
@@ -131,24 +140,24 @@ def test_sua_chu_so_o_giua_giu_con_tro(page: Page) -> None:
 def test_gia_khong_xuong_duoi_gia_mua(page: Page) -> None:
     _open(page)
     page.get_by_role("group", name="Thời gian giữ").get_by_role("button", name="1 tháng").click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("giữ 1 tháng")
-    page.get_by_role("button", name="Lần tốt nhất").click()
-    expect(page.locator("dl")).not_to_contain_text("phiên thứ 0")
+    expect(_kicker(page)).to_contain_text("Giữ 1 tháng")
+    page.get_by_role("button", name="Tốt nhất").click()
+    expect(page.locator("dl")).not_to_contain_text("phiên 0")
 
 
 def test_so_tien_khong_gui_len_may_chu(page: Page) -> None:
     urls: list[str] = []
     page.on("request", lambda r: urls.append(r.url + (r.post_data or "")))
     _open(page)
-    page.get_by_label("Số tiền, đồng").fill("123456789")
+    page.get_by_label("Vốn giả định, đồng").fill("123456789")
     page.get_by_role("group", name="Thời gian giữ").get_by_role("button", name="3 tháng").click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("giữ 3 tháng")
+    expect(_kicker(page)).to_contain_text("Giữ 3 tháng")
     assert any("/holding?sessions=60" in u for u in urls) and not any("123456789" in u for u in urls)
 
 
 def test_ma_moi_len_san_va_ma_khong_co(page: Page) -> None:
     page.goto(f"{PATH}?ma=MOI")
-    expect(page.get_by_role("heading", level=1)).to_contain_text("MOI chưa đủ dữ liệu để thử giữ 6 tháng")
+    expect(page.get_by_role("heading", level=2)).to_contain_text("MOI chưa đủ dữ liệu để thử giữ 6 tháng")
     expect(page.get_by_text("mới có 100 phiên giá, cần thêm ít nhất 270 phiên")).to_be_visible()
     expect(page.get_by_text("Chọn một mã khác.")).to_be_visible()
     expect(page.get_by_text("thời gian giữ ngắn hơn")).to_have_count(0)
@@ -170,7 +179,7 @@ def test_loi_mang_giu_so_cu_va_noi_ro(page: Page) -> None:
     expect(alert).to_have_count(1)
     page.unroute("**/holding?sessions=250")
     alert.get_by_role("button", name="Thử lại").click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("giữ 1 năm")
+    expect(_kicker(page)).to_contain_text("Giữ 1 năm")
     expect(alert).to_have_count(0)
 
 
@@ -182,6 +191,8 @@ def test_menu_va_dien_thoai(page: Page) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
     page.reload()
     expect(page.get_by_role("slider", name="Ngày mua")).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for width in (390, 320):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=3000)      # biểu đồ vẽ lại theo khung mới
     six = page.get_by_role("group", name="Thời gian giữ").get_by_role("button", name="6 tháng")
     assert six.evaluate("e => e.getClientRects().length === 1 && e.scrollHeight <= 44")          # nhãn không gãy dòng

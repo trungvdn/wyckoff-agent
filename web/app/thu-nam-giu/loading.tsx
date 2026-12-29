@@ -1,16 +1,21 @@
+import css from "@/components/holding/Holding.module.css";
 import { SetStatus } from "@/components/layout/StatusContext";
+import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 
-// Cùng bố cục, cùng chiều cao với HoldingView: hàng nhập, câu kết luận, biểu đồ 400px, đường đi 290px
+// Cùng khung, cùng chiều cao với HoldingView: tiêu đề, hàng nhập, khung kết quả, biểu đồ và ngưỡng lỗ, diễn biến
 export default function Loading() {
   return (
-    <div aria-busy="true" className="wy-terminal mx-auto flex w-full max-w-[1240px] flex-col gap-6 pb-16">
+    <div aria-busy="true" className={css.page}>
       <SetStatus kind="loading" text="Đang tải Thử nắm giữ…" />
-      <Skeleton className="h-[46px] w-[960px] max-w-full max-md:h-[180px]" />
-      <div><Skeleton className="h-[74px] w-[700px] max-w-full max-sm:h-[84px]" /><Skeleton className="mt-1.5 h-10 w-[640px] max-w-full max-sm:h-[60px]" /></div>
-      <div className="border-t border-line pt-5"><Skeleton className="mb-4 h-[62px] w-full max-md:h-[158px]" /><Skeleton className="mb-2.5 h-[45px] w-full max-md:h-[161px]" /><Skeleton className="h-[400px] w-full rounded-lg" /></div>
-      <div className="grid gap-x-9 gap-y-4 border-t border-line pt-5 md:grid-cols-[minmax(0,1fr)_330px]"><Skeleton className="h-[347px] w-full rounded-lg max-md:h-[390px]" /><Skeleton className="h-[262px] w-full" /></div>
-      <div className="border-t border-line pt-5"><Skeleton className="h-[348px] w-full" /></div>
+      <div className={css.title}><h1>Thử nắm giữ</h1><Skeleton className="mt-[5px] h-[19px] w-[490px] max-w-full" /></div>
+      <div className={css.controls}>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-11 w-full rounded-lg max-[1160px]:h-[69px]" />)}</div>
+      <Skeleton className="mb-[18px] h-[267px] w-full rounded-2xl max-[700px]:mb-3.5 max-[700px]:h-[328px]" />
+      <div className={css.grid}>
+        <section className={css.panel}><Skeleton className="h-[34px] w-full" /><Skeleton className="mt-10 h-[320px] w-full" /><Skeleton className="mt-3.5 h-5 w-full" /></section>
+        <section className={cx(css.panel, css.risk)}><Skeleton className="h-[410px] w-full" /></section>
+      </div>
+      <section className={css.panel}><Skeleton className="h-[280px] w-full" /></section>
     </div>
   );
 }
