@@ -53,8 +53,9 @@ HIGHER_LOW, LOWER_LOW = "HIGHER_LOW", "MARGINAL_LOWER_LOW"
 # Trạng thái xác nhận
 UNCONFIRMED, EARLY, CONFIRMED_REVERSAL, WITH_RETEST, V_REVERSAL = "NONE", "EARLY_REVERSAL", "CONFIRMED_REVERSAL", "CONFIRMED_WITH_RETEST", "V_REVERSAL"
 # Nguyên nhân thất bại
-BREAKDOWN, NO_DEMAND, FAILED_RECLAIM, SUPPLY_RETURNED, FAILED_RETEST, TIMEOUT = (
-    "CONTINUATION_BREAKDOWN", "NO_DEMAND", "FAILED_RECLAIM", "SUPPLY_RETURNED", "FAILED_RETEST", "TIMEOUT")
+BREAKDOWN, NO_DEMAND, FAILED_RECLAIM, SUPPLY_RETURNED, FAILED_RETEST, TIMEOUT, RALLIED = (
+    "CONTINUATION_BREAKDOWN", "NO_DEMAND", "FAILED_RECLAIM", "SUPPLY_RETURNED", "FAILED_RETEST", "TIMEOUT", "RALLIED_FIRST")
+EXPIRES = (TIMEOUT, RALLIED)            # hết hiệu lực khi chưa thành hình, không phải thất bại
 
 
 @dataclass(frozen=True)
@@ -363,6 +364,17 @@ class Engine:
                 "vol_t0": float(vol_t0), "spread_t0": float(spread_t0), "vol_ratio": ratio, "spread_atr": float(spread / b.atr[i]),
                 "close_pos": float(b.cp[i]), "atr": float(b.atr[i]), "below_t0": below_t0, "checks": core + extra}
 
+    def strong_rally(self, p: Pattern, i: int) -> dict[str, float] | None:
+        """Phiên tăng mạnh sau phiên Test, đối xứng với bốn điều kiện cốt lõi của `sell_off` và đóng cửa gần đỉnh. Cầu đã vào trước nên
+        phiên giảm về sau là nhịp chốt lời của phiên tăng đó, không phải cú rũ bỏ sau kiểm tra cung."""
+        b, cfg, t0 = self.b, self.cfg, p.t0
+        assert t0 is not None
+        spread = max(b.spread[i], b.h[i] - b.c[i - 1]) if (b.o[i] - b.c[i - 1]) / b.atr[i] >= cfg.gap_atr else b.spread[i]      # gap tăng
+        vol_t0, spread_t0 = float(b.v[i] / b.v[t0]), float(spread / b.spread[t0])
+        if b.c[i] > b.o[i] and b.c[i] > b.c[i - 1] and vol_t0 >= cfg.t1_vol_t0 and spread_t0 >= cfg.t1_spread_t0 and b.cp[i] >= cfg.demand_close_pos:
+            return {"vol_t0": vol_t0, "spread_t0": spread_t0}
+        return None
+
     # ------------------------------------------------------------------ E–H. sau phiên bán mạnh
 
     def metrics(self, p: Pattern, i: int) -> dict[str, Any]:
@@ -521,7 +533,7 @@ class Engine:
 
     def _fail(self, p: Pattern, i: int, cause: str, reason: str) -> None:
         p.cause = cause
-        self._move(p, State.EXPIRED if cause == TIMEOUT else State.FAILED, i, i, reason, ())
+        self._move(p, State.EXPIRED if cause in EXPIRES else State.FAILED, i, i, reason, ())
 
     def _close(self) -> None:
         """Rời mẫu hình đang theo dõi. Đoạn thu hẹp chưa có phiên Test thì chưa phải mẫu hình nên không vào lịch sử."""
@@ -600,8 +612,7 @@ class Engine:
         if not again:
             p.pid = f"LTSR-{self.b.index[i]:%Y%m%d}"
             self.patterns.append(p)
-        self._move(p, State.LOW_VOLUME_TEST, i, i, "Phiên kiểm tra cung mới, khối lượng không cao hơn phiên trước đó." if again else
-                   f"Khối lượng {_x(info['vol_ratio'])} TB20, biên độ {vn_num(info['spread_atr'])} ATR gần vùng hỗ trợ.", info["checks"])
+        self._move(p, State.LOW_VOLUME_TEST, i, i, f"Khối lượng {_x(info['vol_ratio'])} TB20, biên độ {vn_num(info['spread_atr'])} ATR gần vùng hỗ trợ.", info["checks"])
         return True
 
     def _after_test(self, p: Pattern, i: int) -> None:
@@ -611,6 +622,12 @@ class Engine:
         if info is not None:
             p.t1, p.t1_info = i, info
             self._move(p, State.SELL_OFF, i, i, f"Phiên giảm có khối lượng {_x(info['vol_t0'])} và biên độ {_x(info['spread_t0'])} phiên Test.", info["checks"])
+            return
+        rally = self.strong_rally(p, i)
+        if rally is not None:
+            self._fail(p, i, RALLIED, f"Phiên tăng mạnh có khối lượng {_x(rally['vol_t0'])} và biên độ {_x(rally['spread_t0'])} phiên Test, trước khi có phiên bán mạnh.")
+            self._last_contraction = None
+            self._close()
             return
         if b.v[i] <= b.v[p.t0] and self.context(i)[0] is not None and self._try_test(p, i):
             return

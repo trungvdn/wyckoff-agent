@@ -12,7 +12,7 @@ from typing import Any
 import yaml
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "config" / "ltsr.yaml"
-RULES = 1                               # tăng khi đổi logic trong gói này mà không đổi ngưỡng
+RULES = 2                               # tăng khi đổi logic trong gói này mà không đổi ngưỡng
 
 
 @dataclass(frozen=True)

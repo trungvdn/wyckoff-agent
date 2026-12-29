@@ -31,7 +31,11 @@ Gói đặt ngoài pipeline và ngoài các file tính `engine_id`, ngưỡng đ
 | ST, kiểm tra lại | Phiên thứ 2 tới 15 sau SO, sau một nhịp hồi: về gần đáy với khối lượng và biên độ tối đa 0,70 lần SO; xuyên nhẹ thì lấy lại trong 2 phiên. Không bắt buộc |
 | C, xác nhận | Nến tăng đóng cửa ở 70% trên của biên độ, khối lượng và biên độ hơn TB5, vượt đỉnh SO hoặc đỉnh cấu trúc nhỏ và ở trên hỗ trợ. Dạng chữ V: vượt đỉnh SO trong 5 phiên với khối lượng từ TB20 |
 | F, thất bại | Đóng cửa dưới đáy SO quá 1 ATR; hai phiên giảm rộng hoặc ba phiên liên tiếp đóng cửa dưới đáy SO; không lấy lại hỗ trợ trong 10 phiên; cung lớn quay lại; kiểm tra lại thất bại |
-| Hết hạn | 20 phiên từ SO chưa xác nhận |
+| Hết hạn | Hết 5 phiên sau T không có SO; có phiên tăng mạnh giữa T và SO (xem dưới); 20 phiên từ SO chưa xác nhận |
+
+**Phiên T dùng để so là phiên cuối:** gặp phiên đủ điều kiện có khối lượng không cao hơn thì phiên đó thay phiên T trước. Biểu đồ và tab chỉ hiện phiên cuối.
+
+**Phiên tăng mạnh trước SO làm mẫu hình hết hiệu lực** (từ 29/12/2026): nến tăng, đóng cửa trên phiên trước và ở 70% trên của biên độ, khối lượng từ 1,30 lần và biên độ từ 1,50 lần phiên T. Phiên giảm sau đó là nhịp chốt lời, không phải rũ bỏ. Ví dụ CTD: T 23/12, tăng mạnh 25/12, nên 28/12/2026 không phải SO.
 
 Sau xác nhận, mức vô hiệu còn được theo dõi 20 phiên. Toàn bộ ngưỡng ở `LtsrConfig`; đổi một ngưỡng là đổi mã phiên bản và phải kiểm thử lại từ một bản đăng ký mới.
 
@@ -47,7 +51,7 @@ Bảng nỗ lực (KL / TB20) và kết quả (mức giảm giữ được, tín
 |---|---|---|---|---|---|---|---|
 | 10 | 10 | 10 | 10 | 25 | 10 | 10 | 15 |
 
-Dạng chữ V không có kiểm tra lại: 10 điểm đó chia cho Không tiếp diễn (30) và Cầu xác nhận (20). Mỗi phần có lý do cộng, trừ. Trọng số đặt tay; trong kiểm thử, nhóm điểm từ 75 không tốt hơn nhóm 60–74.
+Dạng chữ V không có kiểm tra lại: 10 điểm đó chia cho Không tiếp diễn (30) và Cầu xác nhận (20). Mỗi phần có lý do cộng, trừ. Trọng số đặt tay; trong cả hai lần kiểm thử, nhóm điểm từ 75 không tốt hơn nhóm 60–74.
 
 Năm thứ tách riêng trong API: tiến trình (`progress`), điểm (`score`), xác nhận (`confirmation`), chất lượng dữ liệu (`data`), số liệu lịch sử (`history`, chỉ có khi `config/ltsr_history.json` cùng mã phiên bản).
 
@@ -82,7 +86,7 @@ Dòng quét có thêm `ltsr_state`, `ltsr_score`, `ltsr_ago` và `ltsr` (ngày T
 python scripts/ltsr_eval.py --workers 11      # -> output/ltsr/report.md, summary.json
 ```
 
-Cách đo, tiêu chí, kết quả ở [ltsr-preregistration.md](ltsr-preregistration.md). Tóm tắt: 3.352 lần xác nhận từ 2018, 45,2% có giá cao hơn sau 20 phiên, lợi suất thấp hơn 0,33 điểm % so với phiên cùng vị trí giá. Danh sách mã là mã còn niêm yết nên có thiên lệch sống sót.
+Cách đo, tiêu chí, kết quả ở [ltsr-preregistration.md](ltsr-preregistration.md). Tóm tắt lần 2 (có quy tắc phiên tăng mạnh): 2.704 lần xác nhận từ 2018, 44,3% có giá cao hơn sau 20 phiên, lợi suất thấp hơn 0,42 điểm % so với phiên cùng vị trí giá. Danh sách mã là mã còn niêm yết nên có thiên lệch sống sót.
 
 ## Test
 

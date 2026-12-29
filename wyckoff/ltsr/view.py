@@ -36,6 +36,7 @@ T0_KINDS = {"no_supply": "Có khả năng cung đang cạn", "lack_of_demand": "
 CAUSES = {
     en.BREAKDOWN: "Giá tiếp tục giảm", en.NO_DEMAND: "Không có lực cầu", en.FAILED_RECLAIM: "Không lấy lại được hỗ trợ",
     en.SUPPLY_RETURNED: "Nguồn cung quay lại", en.FAILED_RETEST: "Kiểm tra lại thất bại", en.TIMEOUT: "Hết thời hạn theo dõi",
+    en.RALLIED: "Có phiên tăng mạnh trước phiên bán mạnh",
 }
 SUPPORTS = {"range": "hỗ trợ vùng giao dịch", "swing": "đáy trước", "low20": "đáy 20 phiên", "new_low": "đáy mới"}
 MARKS = {State.LOW_VOLUME_TEST: "T", State.SELL_OFF: "SO", State.REJECTION: "R", State.RETEST: "ST", State.CONFIRMED: "C", State.FAILED: "F"}
@@ -187,6 +188,13 @@ def _event(e: Engine, p: Pattern, t: Transition, k: int) -> dict[str, Any]:
             "invalid_level": _r(t.invalid_level), "from_state": t.prev.value, "checks": _checks(t.checks)}
 
 
+def _events(e: Engine, p: Pattern) -> list[dict[str, Any]]:
+    """Diễn biến để hiển thị. Phiên Test được thay bằng phiên khối lượng thấp hơn thì chỉ giữ phiên cuối, là phiên dùng để so với phiên bán
+    mạnh; `p.history` vẫn còn đủ."""
+    tests = [n for n, t in enumerate(p.history) if t.state == State.LOW_VOLUME_TEST]
+    return [_event(e, p, t, n) for n, t in enumerate(p.history) if n not in tests[:-1]]
+
+
 def checklist(p: Pattern) -> list[dict[str, Any]]:
     """Năm mốc của mẫu hình: met, pending, skipped (chữ V không cần kiểm tra lại) hoặc failed."""
     ended = p.state in en.TERMINAL
@@ -205,6 +213,8 @@ def _comment(e: Engine, p: Pattern, i: int) -> str:
     if p.t0 is None:
         return f"Khối lượng trung bình 5 phiên bằng {vn_num(p.contraction['ratio'])} lần trung bình 20 phiên. Chưa có phiên kiểm tra cung đủ điều kiện."
     first = f"Phiên {en._day(e.b, p.t0)} có khối lượng {vn_num(p.t0_info['vol_ratio'])} lần TB20 và biên độ {vn_num(p.t0_info['spread_atr'])} ATR gần {SUPPORTS[p.support_kind]} {vn_num(p.support)}."
+    if p.t1 is None and p.state == State.EXPIRED:
+        return f"{first} {p.last.reason} Mẫu hình không còn hiệu lực."
     if p.t1 is None:
         return f"{first} {T0_KINDS[p.t0_info['kind']]}, cần phiên sau kiểm chứng."
     second = f"Phiên {en._day(e.b, p.t1)} giảm mạnh với khối lượng gấp {vn_num(p.t1_info['vol_t0'])} lần phiên đó."
@@ -222,7 +232,7 @@ def _next(e: Engine, p: Pattern) -> str | None:
         return f"Một phiên có khối lượng tối đa {vn_g(cfg.t0_vol_ma)} lần TB20 và biên độ tối đa {vn_g(cfg.t0_spread_atr)} ATR gần hỗ trợ."
     if p.state == State.LOW_VOLUME_TEST:
         return (f"Trong {cfg.t1_window} phiên sau phiên Test: một phiên giảm có khối lượng từ {vn_g(cfg.t1_vol_t0)} lần và biên độ từ {vn_g(cfg.t1_spread_t0)} lần phiên Test. "
-                "Không có thì mẫu hình hết hạn.")
+                "Không có, hoặc có phiên tăng mạnh trước, thì mẫu hình hết hiệu lực.")
     if p.state == State.SELL_OFF:
         return f"Trong {cfg.rejection_window} phiên: giá hồi từ {vn_num(cfg.recovery_min * 100, 0)}% biên độ phiên bán mạnh hoặc khối lượng, biên độ thu lại mà không giảm thêm quá {vn_g(cfg.max_extension_atr)} ATR."
     if p.state in (State.REJECTION, State.RETEST):
@@ -284,7 +294,7 @@ def pattern_view(e: Engine, p: Pattern, i: int | None = None) -> dict[str, Any]:
         "context_label": CONTEXTS[p.context], "score": q["total"], "score_profile": q["profile"], "score_parts": q["parts"],
         "sell_off_label": T1_KINDS.get(p.t1_info.get("kind", "")), "checklist": checklist(p), "comment": _comment(e, p, k), "positives": pos, "risks": risk,
         "next": _next(e, p), "invalidation": _invalidation(e, p), "metrics": metric_rows(e, p, k, q), "effort": effort_vs_result(e, p, k),
-        "absorption": _checks(tuple(absorption(e, p, k))), "events": [_event(e, p, t, n) for n, t in enumerate(p.history)], "levels": levels(e, p),
+        "absorption": _checks(tuple(absorption(e, p, k))), "events": _events(e, p), "levels": levels(e, p),
     }
 
 
@@ -292,7 +302,7 @@ def past_view(e: Engine, p: Pattern) -> dict[str, Any]:
     """Mẫu hình đã qua, chỉ phần vẽ lên biểu đồ. Điểm lấy ở lần chuyển trạng thái cuối, không tính lại bằng giá về sau."""
     return {"id": p.pid, "state": p.state.value, "state_label": STATES[p.state], "confirmation_label": CONFIRMATIONS[p.confirmation], "cause_label": CAUSES.get(p.cause or ""),
             "ended": _iso(e, p.end_idx) if p.end_idx is not None else None, "score": int(p.last.score),
-            "events": [{**_event(e, p, t, n), "checks": []} for n, t in enumerate(p.history) if t.state != State.CONTRACTION], "levels": levels(e, p)}
+            "events": [{**x, "checks": []} for x in _events(e, p) if x["state"] != State.CONTRACTION.value], "levels": levels(e, p)}
 
 
 def data_notes(e: Engine) -> list[str]:

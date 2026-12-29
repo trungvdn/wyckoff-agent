@@ -76,8 +76,8 @@ def flat(n: int, c: float, v: float = 700_000) -> list[Bar]:
 
 QUICK = bar(P0 + 0.5, o=L1 + 0.2, h=P0 + 0.6, lo=L1 + 0.1, v=1_600_000)            # một phiên vượt đỉnh phiên bán mạnh
 BOUNCE = bar(L1 + 0.95, o=L1 + 0.2, h=L1 + 1.0, lo=L1 + 0.1, v=1_250_000)           # hồi hơn nửa biên độ, đóng cửa gần đỉnh
-# Hồi lên rồi bán mạnh, đáy vẫn trên mọi hỗ trợ đã biết
-INSIDE = [bar(P0 + 0.8, o=P0, v=600_000), (P0 + 0.8, P0 + 0.85, P0 - 0.1, P0, 1_300_000)]
+# Hồi lên với khối lượng chưa đủ là phiên tăng mạnh (dưới 1,3 lần phiên Test) rồi bán mạnh, đáy vẫn trên mọi hỗ trợ đã biết
+INSIDE = [bar(P0 + 0.8, o=P0, v=560_000), (P0 + 0.8, P0 + 0.85, P0 - 0.1, P0, 1_300_000)]
 RANGE = TradingRange(1, 20, pd.Timestamp("2024-02-01"), 90, pd.Timestamp("2024-05-01"), 60, pd.Timestamp("2024-04-01"), support=P0 - 0.6, resistance=P0 + 6, atr_at_confirm=1.0)
 
 
@@ -94,6 +94,33 @@ def test_1_test_roi_tang_ngay_thi_het_han_khong_co_sell_off():
     e = run(*(bar(P0 + 0.4 * k, o=P0 + 0.4 * (k - 1), v=900_000) for k in range(1, 7)))
     p = e.patterns[0]
     assert p.state == State.EXPIRED and p.cause == en.TIMEOUT and p.t1 is None
+
+
+RALLY = bar(P0 + 0.7, o=P0 - 0.05, h=P0 + 0.75, lo=P0 - 0.1, v=900_000)          # khối lượng 2 lần, biên độ gần 1,9 lần phiên Test
+
+
+def test_phien_tang_manh_sau_test_lam_mau_hinh_het_hieu_luc():
+    """Ca CTD 23–28/12/2026: phiên giảm đứng sau phiên tăng mạnh không phải phiên bán mạnh."""
+    drop = bar(P0 - 0.6, o=P0 + 0.6, v=1_300_000)
+    p = run(RALLY, drop, *flat(3, P0)).patterns[0]
+    assert path(p) == ["CONTRACTION", "LOW_VOLUME_TEST", "EXPIRED"] and p.cause == en.RALLIED and p.t1 is None and p.end_idx == p.t0 + 1
+    # Phiên tăng nhẹ (khối lượng hoặc biên độ chưa đủ) thì phiên bán mạnh sau đó vẫn được nhận
+    for mild in (bar(P0 + 0.2, o=P0 - 0.05, v=900_000), (*RALLY[:4], 500_000.0)):
+        assert run(mild, drop).patterns[0].t1 is not None
+    # Phiên tăng mạnh sau phiên bán mạnh là lực cầu quay lại, không hủy mẫu hình
+    assert run(t1(), QUICK).patterns[0].state == State.CONFIRMED
+
+
+def test_chi_hien_phien_test_cuoi():
+    from wyckoff.ltsr.view import build_ltsr
+
+    lower = (P0 - 0.05, P0 + 0.1, P0 - 0.25, P0 - 0.1, 400_000)
+    e = run(lower, t1())
+    p = e.patterns[0]
+    assert path(p).count("LOW_VOLUME_TEST") == 2 and p.t0 == len(PREFIX) + 1
+    view = build_ltsr(e)["current"]
+    tests = [x for x in view["events"] if x["mark"] == "T"]
+    assert [x["date"] for x in tests] == [f"{e.b.index[p.t0]:%Y-%m-%d}"] and tests[0]["reason"].startswith("Khối lượng")
 
 
 def test_2_va_11_v_reversal_khong_can_retest():
