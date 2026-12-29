@@ -7,9 +7,9 @@ import {
 } from "lightweight-charts";
 import { timeToIso } from "@/components/dashboard/chartTime";
 import { fmtDate, fmtPrice, fmtVolume } from "@/lib/format";
-import type { Analysis, ProScenario } from "@/lib/types";
-import { barIndexOf, isPhase, phaseColor, toneOf, type Drawing, type DrawKind, type DrawPoint, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
-import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LevelBands, PaneLabels, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeTitle } from "./chartLayers";
+import type { Analysis, LtsrLevel, LtsrPattern, ProScenario } from "@/lib/types";
+import { barIndexOf, isPhase, PATTERN_COLOR, patternMarks, phaseColor, toneOf, type Drawing, type DrawKind, type DrawPoint, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
+import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LevelBands, type EventMark, type LabelsSpec, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeTitle } from "./chartLayers";
 
 export const RIGHT_GAP = 3;          // số ô trống bên phải nến cuối khi không vẽ kịch bản
 const FORECAST_SHARE = 0.255;        // vùng Dự đoán chiếm 25,5% bề ngang như mockup
@@ -44,6 +44,10 @@ export interface ProChartHandle {
   labels: PaneLabels;
   focus: FocusBand;
   bands: LevelBands;
+  pattern: PatternLines;
+  /** Nhãn và mức giá của hai nguồn (Wyckoff, mẫu hình LTSR), ghép lại ở `syncLabels` để cùng xếp chỗ */
+  marks: { wyckoff: EventMark[]; pattern: EventMark[] };
+  levels: { bands: LabelsSpec["levels"]; pattern: LabelsSpec["levels"] };
   drawings: DrawingLayer;
   forecast: ForecastZone;
   forecastVolume: ForecastZone | null;
@@ -86,11 +90,12 @@ export function createProChart(box: HTMLElement): ProChartHandle {
   candles.priceScale().applyOptions({ textColor: "transparent" });       // chữ trên trục giá do AxisLayer vẽ; trục vẫn tự tính bề rộng
   const c: ProChartHandle = {
     box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
-    layers: { range: true, events: true, volume: true, phase: true },
+    layers: { range: true, events: true, volume: true, phase: true, pattern: false },
+    pattern: new PatternLines(), marks: { wyckoff: [], pattern: [] }, levels: { bands: [], pattern: [] },
     axis: new AxisLayer(), ribbon: new PhaseRibbon(), zone: new PriceZone(), focus: new FocusBand(), bands: new LevelBands(), forecast: new ForecastZone("price"), labels: new PaneLabels(), drawings: new DrawingLayer(),
     forecastVolume: null,
   };
-  for (const p of [c.axis, c.zone, c.focus, c.bands, c.ribbon, c.forecast, c.labels, c.drawings]) candles.attachPrimitive(p);
+  for (const p of [c.axis, c.zone, c.focus, c.bands, c.pattern, c.ribbon, c.forecast, c.labels, c.drawings]) candles.attachPrimitive(p);
   return c;
 }
 
@@ -192,18 +197,47 @@ export function applyLayers(c: ProChartHandle, d: Analysis, layers: ProLayers, s
   const tones = { climax: color("pro"), neutral: color("pro-blue"), demand: color("pos"), supply: color("neg") };
   // Sự kiện đang liệt kê ở Bản đồ sự kiện hiện rõ và xếp chỗ trước, các lần trước đó mờ hơn
   const listed = new Set(d.pro.events.map((e) => `${e.kind}|${e.date}`));
-  c.labels.patch({
-    top: layers.phase ? RIBBON_BOTTOM : 4,
-    events: !layers.events ? [] : d.chart_events.map((e, id) => ({ e, id })).filter(({ e }) => e.status !== "rejected" && d.bars[e.i]).map(({ e, id }) => ({
+  c.labels.patch({ top: layers.phase ? RIBBON_BOTTOM : 4 });
+  c.marks.wyckoff = !layers.events ? [] : d.chart_events.map((e, id) => ({ e, id })).filter(({ e }) => e.status !== "rejected" && d.bars[e.i]).map(({ e, id }) => ({
       id, i: e.i, label: `${e.kind.replace(" nội bộ", "")}${e.status === "confirmed" ? "" : "?"}`,
       above: e.above, current: e.current || listed.has(`${e.kind}|${d.bars[e.i].t}`), color: tones[toneOf(e.kind)],
-    })),
-  });
+    }));
+  syncLabels(c);
   layoutPanes(c);
 }
 
 export function setFocus(c: ProChartHandle, i: number | null): void {
   c.focus.set(i === null ? null : { i, color: paletteOf(c).color("fg"), top: c.layers.phase ? RIBBON_BOTTOM : 0 });
+}
+
+function syncLabels(c: ProChartHandle): void {
+  const levels = [...c.levels.bands, ...c.levels.pattern];
+  c.labels.patch({ events: [...c.marks.pattern, ...c.marks.wyckoff], levels });
+  c.axis.patch({ levels: levels.filter((x) => x.tag !== false).map((x) => ({ price: x.price, color: x.color, rank: 1 })) });
+}
+
+const PATTERN_LEVELS: Record<LtsrLevel["key"], { color: string; dash: number[]; name: string; tag: boolean }> = {
+  confirm: { color: "ltsr-confirm", dash: [7, 4], name: "LTSR xác nhận", tag: true },
+  invalid: { color: "ltsr-fail", dash: [7, 4], name: "LTSR vô hiệu", tag: true },
+  support: { color: "ltsr-test", dash: [2, 4], name: "Hỗ trợ lúc Test", tag: false },
+  midpoint: { color: "ltsr-sell", dash: [2, 4], name: "Giữa phiên bán mạnh", tag: false },
+  low_zone: { color: "ltsr-sell", dash: [], name: "Vùng đáy bán mạnh", tag: false },
+};
+
+/** Mẫu hình LTSR: mốc trên nến, các mức giá kèm tên; null là không vẽ. */
+export function setPattern(c: ProChartHandle, d: Analysis, p: LtsrPattern | null): void {
+  const { color } = paletteOf(c);
+  c.marks.pattern = patternMarks(d, p).map((m) => {
+    const last = m.event.mark ?? m.mark;
+    return { id: m.id, i: m.i, label: m.mark, above: last === "C" || last === "F", current: true, color: color(PATTERN_COLOR[last]) };
+  });
+  const rows = (Object.keys(PATTERN_LEVELS) as LtsrLevel["key"][]).flatMap((key) => {
+    const l = p?.levels.find((x) => x.key === key);
+    return l ? [{ l, look: PATTERN_LEVELS[key] }] : [];
+  });
+  c.pattern.set(!rows.length ? null : { lines: rows.map(({ l, look }) => ({ i: Math.max(barIndexOf(d.bars, l.from), 0), price: l.price, price2: l.price2 ?? null, color: color(look.color), dash: look.dash })) });
+  c.levels.pattern = rows.map(({ l, look }) => ({ price: l.price, color: color(look.color), tag: look.tag, texts: [`${look.name} ${fmtPrice(l.price)}`, look.name] }));
+  syncLabels(c);
 }
 
 /** Vùng xác nhận, vùng bác bỏ theo kịch bản `main` (mốc của kịch bản kia là mốc bác bỏ); null là không vẽ. Nhãn ghi rõ hướng để không
@@ -216,8 +250,8 @@ export function setBands(c: ProChartHandle, main: ProScenario | null, other: Pro
   });
   const levels = !main || !other ? [] : [band(main, "Xác nhận"), band(other, "Bác bỏ")];
   c.bands.set(levels.length ? { bands: levels } : null);
-  c.labels.patch({ levels });
-  c.axis.patch({ levels: levels.map((x) => ({ price: x.price, color: x.color, rank: 1 })) });
+  c.levels.bands = levels;
+  syncLabels(c);
 }
 
 /** Nét vẽ đã lưu và điểm đầu của nét đang vẽ. Nét có ngày trước dữ liệu đang hiện thì bỏ qua. */
@@ -283,8 +317,8 @@ function layoutPanes(c: ProChartHandle): void {
     vol.setStretchFactor(v);
   }
   if (priceH <= 0) return;
-  const top = (c.layers.phase ? RIBBON_BOTTOM : 8) + (c.layers.events ? 34 : 6);
-  const bottom = c.layers.events ? 36 : 10;
+  const top = (c.layers.phase ? RIBBON_BOTTOM : 8) + (c.layers.events || c.layers.pattern ? 34 : 6);
+  const bottom = c.layers.events || c.layers.pattern ? 36 : 10;
   c.candles.priceScale().applyOptions({ scaleMargins: { top: Math.min(0.32, top / priceH), bottom: Math.min(0.25, bottom / priceH) } });
 }
 

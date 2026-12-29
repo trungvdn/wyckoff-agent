@@ -9,7 +9,7 @@ const { ctx, fields, rows, cases } = JSON.parse(readFileSync(new URL("./fixtures
 
 test("danh sách điều kiện và giá trị chọn được khớp file dữ liệu chung", () => {
   const now = Object.entries(FIELDS).map(([id, f]) => ({
-    id, type: f.type, rules: f.group === "wyckoff" || f.group === "event",
+    id, type: f.type, rules: ["wyckoff", "event", "pattern"].includes(f.group),
     options: f.type === "set" ? f.options.map((o) => o.id) : f.type === "event" ? f.sides.flatMap((s) => s.options.map((o) => o.id)) : [],
   }));
   assert.deepEqual(now, fields);

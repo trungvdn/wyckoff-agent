@@ -68,6 +68,13 @@
   --color-pro-phase-c: #E7BD70;
   --color-pro-phase-d: #B6A1EF;
   --color-pro-phase-e: #FF7984;
+  /* Sáu mốc của mẫu hình LTSR trên biểu đồ (docs/ltsr.md) */
+  --color-ltsr-test: #56D4E8;       /* T: phiên kiểm tra cung */
+  --color-ltsr-sell: #FF9F5A;       /* SO: phiên bán mạnh */
+  --color-ltsr-reject: #7FB0FF;     /* R: lực bán không tiếp diễn */
+  --color-ltsr-retest: #C39BFF;     /* ST: kiểm tra lại */
+  --color-ltsr-confirm: #3FD69B;    /* C: đủ điều kiện xác nhận */
+  --color-ltsr-fail: #FF7B7B;       /* F: thất bại */
   --color-ema-fast: #5AB4F0;     /* EMA ngắn */
   --color-ema-slow: #C792EA;     /* EMA dài */
   --color-evt-climax: #FB923C;   /* sự kiện cao trào, dừng xu hướng (PS, SC, PSY, BC) ở danh sách Sự kiện đã nhận diện */
@@ -948,6 +955,12 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-pro-phase-c: #8A5A00;
     --color-pro-phase-d: #6A4FC2;
     --color-pro-phase-e: #C22F3B;
+    --color-ltsr-test: #0B7285;
+    --color-ltsr-sell: #A84A00;
+    --color-ltsr-reject: #1F5FC4;
+    --color-ltsr-retest: #7040C8;
+    --color-ltsr-confirm: #087A50;
+    --color-ltsr-fail: #C0303A;
     --color-verdict-cheap: #047857;
     --color-verdict-fair: #0369A1;
     --color-verdict-rich: #B91C1C;

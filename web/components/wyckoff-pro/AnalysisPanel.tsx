@@ -1,28 +1,35 @@
 "use client";
 
-// Cột phải: bốn tab Tổng quan, 3 quy luật, Mức giá, Sự kiện (mockup Wyckoff Pro V4). Số, điểm hỗ trợ và câu theo quy tắc lấy từ `pro`,
+// Cột phải: bốn tab Tổng quan, 3 quy luật, Mức giá, Sự kiện (mockup Wyckoff Pro V4) và tab Mẫu hình (LTSR, docs/ltsr.md). Số, điểm hỗ trợ và câu theo quy tắc lấy từ `pro`,
 // `diagnosis.laws` do server tính; phần AI chỉ ở hộp Hỏi Wyckoff AI.
-import { useId, useState, type CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtDateShort, fmtInt, fmtPct2, fmtPctInt, fmtPrice } from "@/lib/format";
-import type { Analysis, LawTone, ProEvent, ProScenario } from "@/lib/types";
+import type { Analysis, LawTone, LtsrPattern, ProEvent, ProScenario } from "@/lib/types";
 import { PHASES, phaseColor, signTone } from "@/lib/wyckoffPro";
 import { CheckList } from "./CheckList";
+import { PatternPanel } from "./PatternPanel";
 import { ProIcon } from "./ProIcon";
 import css from "./Pro.module.css";
 
-const TABS = ["Tổng quan", "3 quy luật", "Mức giá", "Sự kiện"];
+const TABS = ["Tổng quan", "3 quy luật", "Mức giá", "Sự kiện", "Mẫu hình"];
 const EVENTS_TAB = 3;
+export const PATTERN_TAB = 4;
 const OVERVIEW_EVENTS = 2;
 const LAW_NAMES = { supply_demand: "Cung và cầu", cause_effect: "Nguyên nhân và kết quả", effort_result: "Nỗ lực và kết quả" };
 const LAW_TONE: Record<LawTone, string> = { ok: "text-pos", warn: "text-pro", bad: "text-neg" };
 const EVENT_TEXT = { climax: "text-pro", neutral: "text-pro-blue", demand: "text-pos", supply: "text-neg" };
 
-export function AnalysisPanel({ data: d, price, note, onAsk, onPlan, onGlossary, onEvent, onBasis }: {
+export function AnalysisPanel({ data: d, price, note, tab, onTab: setTab, pattern, onPattern, onAsk, onPlan, onGlossary, onEvent, onBasis }: {
   data: Analysis;
   price: number;
   /** Ghi chú đã lưu của phiên này */
   note: string | null;
+  tab: number;
+  onTab: (i: number) => void;
+  /** Mẫu hình LTSR đang vẽ trên biểu đồ */
+  pattern: LtsrPattern | null;
+  onPattern: (id: string) => void;
   onAsk: () => void;
   /** Mở hộp Kế hoạch của bạn */
   onPlan: () => void;
@@ -31,7 +38,6 @@ export function AnalysisPanel({ data: d, price, note, onAsk, onPlan, onGlossary,
   /** Mở hộp Đánh giá kịch bản */
   onBasis: (id: ProScenario["id"]) => void;
 }) {
-  const [tab, setTab] = useState(0);
   const id = useId();
   const p = d.pro;
   const go = (i: number) => {
@@ -77,6 +83,7 @@ export function AnalysisPanel({ data: d, price, note, onAsk, onPlan, onGlossary,
             <EventList items={p.events} onEvent={onEvent} full />
           </>
         )}
+        {tab === PATTERN_TAB && <PatternPanel data={d} shown={pattern} onShow={onPattern} onEvent={onEvent} />}
         {note && <div className={css.note}>{note}</div>}
       </div>
       <div className={css.bottom}>

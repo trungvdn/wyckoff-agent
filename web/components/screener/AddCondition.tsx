@@ -14,6 +14,7 @@ const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g
 const ALIASES: Partial<Record<CondId, string>> = {
   value20: "thanh khoan", cap: "von hoa quy mo", vol_ratio: "volume dot bien", sector: "nganh nghe linh vuc", exchange: "san giao dich hose hnx upcom",
   rs20: "suc manh tuong doi", rs60: "suc manh tuong doi", sma_fast_pct: "ma duong trung binh", sma_slow_pct: "ma duong trung binh", watched: "watchlist yeu thich",
+  ltsr_state: "mau hinh ru bo dao chieu low volume test sell off",
 };
 /** Dưới tỷ lệ này thì ghi số mã có dữ liệu */
 const FULL = 0.95;

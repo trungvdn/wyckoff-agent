@@ -17,7 +17,7 @@ import { fmtDate, fmtDateShort, fmtInt } from "@/lib/format";
 import { SCREENER_HREF } from "@/lib/market";
 import {
   DEFAULT_SORT, EMPTY_FILTERS, PRESETS, SORT_OPTIONS, START_PRESET, addCond, canon, decodeFilters, encodeFilters, firstDir, funnel, hasHnx, hnxToHose, isActive, matches,
-  needsRules, normalizeFilters, removeCond, replaceCond, sortRows, type Cond, type CondId, type FilterContext, type Filters, type Sort, type SortKey,
+  needsLtsr, needsRules, normalizeFilters, removeCond, replaceCond, sortRows, type Cond, type CondId, type FilterContext, type Filters, type Sort, type SortKey,
 } from "@/lib/screener";
 import { comparable, compareSessions, countMatches } from "@/lib/screenerHistory";
 import { condText, smaText, sortText, type TextContext } from "@/lib/screenerText";
@@ -275,17 +275,17 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null, init
   const lateFilters = useDeferredValue(filters);
   const columns = useMemo<HistoryColumn[] | null>(() => {
     if (!sessions) return null;
-    const latest = sessions[sessions.length - 1], rules = needsRules(lateFilters);
-    return sessions.map((s) => ({ asOf: s.asOf, count: countMatches(s.rows, (r) => matches(r, lateFilters, ctx)), oldRules: s !== latest && !comparable(s, latest, rules) }));
+    const latest = sessions[sessions.length - 1], rules = needsRules(lateFilters), ltsr = needsLtsr(lateFilters);
+    return sessions.map((s) => ({ asOf: s.asOf, count: countMatches(s.rows, (r) => matches(r, lateFilters, ctx)), oldRules: s !== latest && !comparable(s, latest, rules, ltsr) }));
   }, [sessions, lateFilters, ctx]);
   const filtering = lateFilters.conds.some(isActive);
   const moves = useMemo(
-    () => (session && before && filtering && comparable(session, before, needsRules(lateFilters)) ? compareSessions(session.rows, before.rows, (r) => matches(r, lateFilters, ctx)) : null),
+    () => (session && before && filtering && comparable(session, before, needsRules(lateFilters), needsLtsr(lateFilters)) ? compareSessions(session.rows, before.rows, (r) => matches(r, lateFilters, ctx)) : null),
     [session, before, filtering, lateFilters, ctx],
   );
   const movesNote = !filtering ? "Đặt điều kiện để thấy mã mới khớp và mã không còn khớp so với phiên trước."
     : !before ? "Chưa có phiên quét trước đó để so mã mới khớp."
-    : "Phiên này và phiên trước quét bằng hai bộ quy tắc Wyckoff khác nhau nên không so mã mới khớp.";
+    : `Phiên này và phiên trước quét bằng hai bộ quy tắc ${needsLtsr(lateFilters) ? "" : "Wyckoff "}khác nhau nên không so mã mới khớp.`;
   const fresh = useMemo<ReadonlySet<string>>(() => new Set(moves?.entered), [moves]);
 
   // Phân trang: đổi điều kiện, sắp xếp hay số dòng mỗi trang thì về trang 1 (so khóa ngay khi render, không cần effect)

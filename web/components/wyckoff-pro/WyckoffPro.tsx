@@ -16,16 +16,16 @@ import { loadSymbols } from "@/components/search/SymbolSearch";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, readyText } from "@/lib/format";
-import { PLAN_PARAM } from "@/lib/market";
+import { PATTERN_PARAM, PLAN_PARAM } from "@/lib/market";
 import { useColumns, useRoom } from "@/lib/proLayout";
-import type { Analysis, ProScenario, SymbolItem, Timeframe } from "@/lib/types";
+import type { Analysis, LtsrPattern, ProScenario, SymbolItem, Timeframe } from "@/lib/types";
 import { useRealtime } from "@/lib/useRealtime";
 import {
   dataStatus, drawKey, noteKey, parseDrawings, parseRules, placeLive, readStore, ruleHit, rulesKey, shownQuote, storageOwner, writeStore, type Drawing, type PriceRule,
 } from "@/lib/wyckoffPro";
 import { AiDialog } from "./AiDialog";
 import { AlertDialog } from "./AlertDialog";
-import { AnalysisPanel } from "./AnalysisPanel";
+import { AnalysisPanel, PATTERN_TAB } from "./AnalysisPanel";
 import { BacktestDialog } from "./BacktestDialog";
 import { EvaluationDialog } from "./EvaluationDialog";
 import { FramesDialog } from "./FramesDialog";
@@ -143,6 +143,22 @@ function ProBody({ data: d, pending, compact, columns, onScan, onChart }: {
   const seq = `${page}|${picked?.page === page ? picked.n : phien}`;
   const focus = useMemo<FocusTarget | null>(() => (date ? { date, seq } : null), [date, seq]);
 
+  // Mẫu hình LTSR: link từ Lọc cổ phiếu, chuông (`?mau-hinh=1`) mở sẵn tab và lớp vẽ; mở tab thì bật lớp vẽ, trừ khi người dùng đã tự tắt
+  const patternLink = params.has(PATTERN_PARAM);
+  const [tabPick, setTab] = useState<number | null>(null);
+  const tab = tabPick ?? (patternLink ? PATTERN_TAB : 0);
+  const [patternPick, setPatternOn] = useState<boolean | null>(null);
+  const [past, setPast] = useState<{ page: string; id: string } | null>(null);
+  // Chỉ tự vẽ mẫu hình hiện tại; lần trước chỉ vẽ khi người dùng chọn, để mức cũ không bị đọc là đang hiệu lực
+  const drawable = [d.ltsr?.current, ...(d.ltsr?.past ?? [])].filter((x): x is LtsrPattern => !!x?.events.some((e) => e.mark));
+  const pattern = drawable.find((x) => past?.page === page && x.id === past.id) ?? drawable.find((x) => x === d.ltsr?.current) ?? null;
+  const showPattern = (id: string) => {
+    const last = drawable.find((x) => x.id === id)?.events.findLast((e) => e.mark);
+    setPast({ page, id });
+    setPatternOn(true);
+    if (last) locate(last.date);
+  };
+
   // Hộp đóng lại sau khi đã mở hộp khác thì không đóng nhầm hộp mới
   const close = (which: Dialog) => () => setDialog((cur) => (cur === which ? null : cur));
   const scenarios = useMemo(() => d.pro.scenarios.filter((s) => on[s.id]), [d, on]);
@@ -201,12 +217,13 @@ function ProBody({ data: d, pending, compact, columns, onScan, onChart }: {
         <div aria-hidden="true" className={cx("pointer-events-none absolute inset-x-2 top-0 z-10 h-0.5 overflow-hidden rounded-full", !pending && "invisible")}><div className="ws-progress h-full w-1/3 rounded-full bg-pro" /></div>
         <div className={cx(css.fill, css.dim)} data-pending={pending}>
           <ProChart data={d} live={live} realtime={rt} status={status} refresh={{ busy: refreshing, run: reanalyze }} scenarios={scenarios} drawings={drawings} onDrawings={saveDrawings}
-            focus={focus} reveal={reveal} columns={columns} compact={compact} expanded={expanded} onExpanded={setExpanded} onForecast={(show) => setOn({ down: show, up: show })} />
+            focus={focus} reveal={reveal} columns={columns} compact={compact} expanded={expanded} onExpanded={setExpanded} onForecast={(show) => setOn({ down: show, up: show })}
+            pattern={pattern} patternOn={patternPick ?? tab === PATTERN_TAB} onPattern={setPatternOn} />
           <ScenarioCards items={d.pro.scenarios} active={on} onToggle={toggle} onBasis={openBasis} onAlert={openAlert} />
         </div>
       </main>
       <div className={cx(css.analysis, css.dim)} data-pending={pending}>
-        <AnalysisPanel data={d} price={quote.price} note={note} onAsk={openAi} onPlan={() => setDialog("plan")} onGlossary={() => setDialog("terms")} onEvent={locate} onBasis={openBasis} />
+        <AnalysisPanel data={d} price={quote.price} note={note} tab={tab} onTab={setTab} pattern={pattern} onPattern={showPattern} onAsk={openAi} onPlan={() => setDialog("plan")} onGlossary={() => setDialog("terms")} onEvent={locate} onBasis={openBasis} />
       </div>
       <div className={css.foot}>
         <span>Paper2Pro / Wyckoff Pro</span>

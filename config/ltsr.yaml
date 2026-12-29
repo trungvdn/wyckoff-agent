@@ -1,0 +1,5 @@
+# Mẫu hình LTSR: Kiểm tra cung – Rũ bỏ – Đảo chiều (docs/ltsr.md). Mẫu hình nghiên cứu riêng của Paper2Pro.
+# Chỉ ghi khóa muốn đổi so với mặc định ở `wyckoff/ltsr/config.py`; khóa sai thì báo lỗi lúc khởi động.
+# Đổi bất kỳ ngưỡng nào là đổi mã phiên bản (`LtsrConfig.version`): bộ lọc không so hai lượt quét khác phiên bản với nhau.
+# Ngưỡng hiện tại là bộ ban đầu đã chốt ở docs/ltsr-preregistration.md trước khi chạy số liệu, chưa hiệu chỉnh.
+{}

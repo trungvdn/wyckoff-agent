@@ -3,10 +3,10 @@
 import { sameIsoWeek } from "@/components/dashboard/chartTime";
 import { getSession } from "./api";
 import { fmtDate, fmtTime } from "./format";
-import type { Analysis, ProTone, RealtimeBar, RealtimeCandle } from "./types";
+import type { Analysis, LtsrEvent, LtsrPattern, ProTone, RealtimeBar, RealtimeCandle } from "./types";
 
 export type Span = { from: number; to: number };
-export type LayerKey = "range" | "events" | "volume" | "phase";
+export type LayerKey = "range" | "events" | "volume" | "phase" | "pattern";
 export type ProLayers = Record<LayerKey, boolean>;
 export type Phase = "A" | "B" | "C" | "D" | "E";
 export const PHASES: Phase[] = ["A", "B", "C", "D", "E"];
@@ -39,6 +39,24 @@ export function barIndexOf(bars: { t: string }[], iso: string): number {
     if (bars[mid].t <= iso) { found = mid; lo = mid + 1; } else hi = mid - 1;
   }
   return found;
+}
+
+/** Màu mốc của mẫu hình LTSR (token `--color-ltsr-*`). */
+export const PATTERN_COLOR: Record<string, string> = { T: "ltsr-test", SO: "ltsr-sell", R: "ltsr-reject", ST: "ltsr-retest", C: "ltsr-confirm", F: "ltsr-fail" };
+/** Số thứ tự nhãn LTSR trên biểu đồ bắt đầu từ đây để không trùng `chart_events` */
+export const PATTERN_ID = 100_000;
+export interface PatternMark { id: number; i: number; mark: string; event: LtsrEvent }
+/** Các mốc vẽ được của một mẫu hình; nhiều mốc cùng phiên thì gộp chữ, giữ nội dung của mốc sau. */
+export function patternMarks(d: Pick<Analysis, "bars">, p: LtsrPattern | null): PatternMark[] {
+  const out: PatternMark[] = [];
+  p?.events.forEach((event, k) => {
+    const i = event.mark ? barIndexOf(d.bars, event.date) : -1;
+    if (i < 0) return;
+    const at = out.findIndex((m) => m.i === i);
+    if (at >= 0) out[at] = { id: PATTERN_ID + k, i, mark: `${out[at].mark}·${event.mark}`, event };
+    else out.push({ id: PATTERN_ID + k, i, mark: event.mark!, event });
+  });
+  return out;
 }
 
 export interface Live { bar: RealtimeCandle; index: number; time: string }

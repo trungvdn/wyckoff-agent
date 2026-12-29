@@ -20,6 +20,8 @@ from wyckoff.agent.payload import build_payload
 from wyckoff.config import Config, load_config
 from wyckoff.data.cache import cache_path
 from wyckoff.db import Database, open_database
+from wyckoff.ltsr import load_ltsr_config, run_ltsr
+from wyckoff.ltsr.view import build_ltsr, scan_fields
 from wyckoff.market import relative_strength
 from wyckoff.pipeline import analyze
 from wyckoff.r2 import R2Config
@@ -209,6 +211,16 @@ class Entry:
     stamp: tuple[Any, ...] | None = None   # ngày và (mtime, cỡ) các file CSV đã đọc; chỉ khi máy chủ offline
     fingerprint: str | None = None          # băm OHLCV (và chỉ số) đã phân tích
     log: list[LoggedEvent] = field(default_factory=list)   # nhật ký sự kiện cho Kiểm chứng lịch sử (wyckoff_pro.after_events)
+    ltsr: dict[str, Any] | None = None      # mẫu hình LTSR (wyckoff/ltsr), chỉ khung ngày; None khi không tính được
+
+
+def ltsr_view(result: Any, symbol: str) -> dict[str, Any] | None:
+    """Khối LTSR của trang Phương pháp Wyckoff. Lớp chỉ ghi nhận: lỗi ở đây không được làm hỏng phần phân tích."""
+    try:
+        return build_ltsr(run_ltsr(result, load_ltsr_config()), demo=symbol == DEMO_SYMBOL)
+    except Exception:  # noqa: BLE001
+        logger.exception("Không tính được mẫu hình LTSR của %s", symbol)
+        return None
 
 
 def frame_fingerprint(*frames: pd.DataFrame | None) -> str:
@@ -381,7 +393,8 @@ class AnalysisStore:
         elif self.cfg.data.offline:
             notices.append(f"Dữ liệu đồng bộ đến phiên {result.df.index[-1]:%d/%m/%Y}; máy chủ không tự cập nhật giá.")
         payload = build_payload(result, symbol, market)
-        return Entry(time.monotonic(), build_view(result, payload, symbol, tf, notices, rs), payload, log=event_log(result))
+        return Entry(time.monotonic(), build_view(result, payload, symbol, tf, notices, rs), payload, log=event_log(result),
+                     ltsr=ltsr_view(result, symbol) if tf == "1D" else None)
 
     def previous_view(self, symbol: str) -> dict[str, Any] | None:
         """View model tính đến phiên liền trước, để so sánh. Lỗi hoặc thiếu nến -> None (không so được)."""
@@ -513,6 +526,10 @@ def scan_runner(settings: Settings, cfg: Config, *, update_prices: bool = True,
                 market, _, _ = load_market(result, symbol, offline_cfg, start=start, index=index)
             payload = build_payload(result, symbol, market)
             row = scan_row(build_view(result, payload, symbol, "1D"), market, sma_periods)
+            try:
+                row.update(scan_fields(run_ltsr(result, load_ltsr_config())))
+            except Exception:   # noqa: BLE001 - thiếu mẫu hình LTSR của một mã, dòng quét của mã đó vẫn giữ
+                logger.exception("Không tính được mẫu hình LTSR của %s", symbol)
             if tally is not None:
                 try:
                     tally.add(symbol, result)

@@ -8,8 +8,8 @@ import { shortName } from "@/components/paper/board/boardModel";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPct, fmtPrice, fmtRatio, fmtVolume, fmtWeight } from "@/lib/format";
-import { symbolHref } from "@/lib/market";
-import type { Sort, SortKey } from "@/lib/screener";
+import { patternHref, symbolHref } from "@/lib/market";
+import { FIELDS, type Sort, type SortKey } from "@/lib/screener";
 import { eventLabel, smaText, type TextContext } from "@/lib/screenerText";
 import type { ScanRow } from "@/lib/types";
 import { STAGE_DOT } from "./stageDot";
@@ -132,6 +132,18 @@ function LastEvent({ r }: { r: ScanRow }) {
   );
 }
 
+const LTSR_LABEL = new Map(FIELDS.ltsr_state.options.map((o) => [o.id, o.label]));
+/** Trạng thái mẫu hình LTSR, mở thẳng trang Phương pháp Wyckoff có chú thích trên biểu đồ. */
+function PatternState({ r }: { r: ScanRow }) {
+  if (!r.ltsr_state) return NONE;
+  return (
+    <div className={TWO}>
+      <Link href={patternHref(r.symbol)} title="Xem trên biểu đồ" className="font-semibold text-fg underline decoration-line-strong underline-offset-2 hover:decoration-attn">{LTSR_LABEL.get(r.ltsr_state) ?? "Hết hạn"}</Link>
+      {r.ltsr?.cause && <span className={SUB}>{r.ltsr.cause}</span>}
+    </div>
+  );
+}
+
 type Col = { key: SortKey | null; label: string; right?: boolean; tip?: string; cell: (r: ScanRow, t: TextContext) => ReactNode };
 const pctCol = (key: "day_pct" | "ret20" | "ret60" | "sma_fast_pct" | "sma_slow_pct" | "rs20" | "rs60", label: string, cap: number, tip?: string): Col =>
   ({ key, label, right: true, tip, cell: (r) => <Heat x={r[key]} cap={cap} /> });
@@ -140,7 +152,7 @@ const PRICE: Col = { key: "close", label: "Giá", right: true, tip: "Giá đóng
 const DAY: Col = { key: "day_pct", label: "Phiên", right: true, tip: "Thay đổi so với đóng cửa phiên trước.", cell: (r) => <Pct x={r.day_pct} /> };
 const CAP: Col = { key: "cap", label: "Vốn hóa, tỷ", right: true, tip: "Cổ phiếu lưu hành nhân giá đóng cửa. Hiện có cho phần lớn mã HOSE.", cell: (r) => (r.cap == null ? NONE : fmtInt(r.cap)) };
 
-export type ColumnSet = "overview" | "wyckoff" | "trend" | "liquidity";
+export type ColumnSet = "overview" | "wyckoff" | "trend" | "liquidity" | "pattern";
 export const COLUMN_SETS: { id: ColumnSet; label: string; cols: Col[] }[] = [
   {
     id: "overview", label: "Tổng quan",
@@ -167,6 +179,19 @@ export const COLUMN_SETS: { id: ColumnSet; label: string; cols: Col[] }[] = [
       { key: "confirm_pct", label: "Cách xác nhận", right: true, tip: "Giá cần đi thêm bao nhiêu % để chạm mức xác nhận gần nhất của cấu trúc.", cell: (r) => (r.confirm_pct == null ? NONE : fmtPct(r.confirm_pct)) },
       { key: "invalidate_gap", label: "Cách vô hiệu", right: true, tip: "Mức vô hiệu của cấu trúc nằm dưới giá bao nhiêu %. “Đã thủng” là giá đã xuống dưới mức này.",
         cell: (r) => (r.invalidate_pct == null ? NONE : r.invalidate_breached ? <span className="text-event">đã thủng</span> : `${fmtDec1(-r.invalidate_pct)}%`) },
+    ],
+  },
+  {
+    id: "pattern", label: "Mẫu hình",
+    cols: [
+      { key: null, label: "LTSR", tip: "Kiểm tra cung – Rũ bỏ – Đảo chiều, mẫu hình nghiên cứu của Paper2Pro. Bấm để xem trên biểu đồ.", cell: (r) => <PatternState r={r} /> },
+      { key: "ltsr_score", label: "Điểm", right: true, tip: "Mức khớp với mô tả mẫu hình, thang 100. Không phải xác suất giá tăng.", cell: (r) => (r.ltsr_score == null ? NONE : fmtInt(r.ltsr_score)) },
+      { key: null, label: "Ngày Test", right: true, tip: "Phiên kiểm tra cung khối lượng thấp.", cell: (r) => (r.ltsr?.t0 ? fmtDate(r.ltsr.t0) : NONE) },
+      { key: null, label: "Ngày bán mạnh", right: true, tip: "Phiên bán mạnh sau phiên Test.", cell: (r) => (r.ltsr?.t1 ? fmtDate(r.ltsr.t1) : NONE) },
+      { key: null, label: "KL so Test", right: true, tip: "Khối lượng phiên bán mạnh gấp bao nhiêu lần phiên Test.", cell: (r) => (r.ltsr?.vol == null ? NONE : `${fmtRatio(r.ltsr.vol)}×`) },
+      { key: null, label: "Hồi phục", right: true, tip: "Giá đóng cửa nằm ở bao nhiêu % biên độ phiên bán mạnh: 0 là đáy phiên đó, 100 là đỉnh.", cell: (r) => (r.ltsr?.recovery == null ? NONE : r.ltsr.recovery < 0 ? "dưới đáy" : r.ltsr.recovery > 100 ? "vượt đỉnh" : `${fmtInt(r.ltsr.recovery)}%`) },
+      { key: "ltsr_ago", label: "Số phiên", right: true, tip: "Số phiên từ lần đổi trạng thái gần nhất.", cell: (r) => (r.ltsr_ago == null ? NONE : fmtInt(r.ltsr_ago)) },
+      { key: null, label: "Xác nhận", tip: "Ngày đủ điều kiện xác nhận.", cell: (r) => (r.ltsr?.confirmed ? <div className={TWO}>{fmtDate(r.ltsr.confirmed)}<span className={SUB}>{r.ltsr.confirmation}</span></div> : NONE) },
     ],
   },
   {

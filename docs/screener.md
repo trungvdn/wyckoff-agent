@@ -87,6 +87,7 @@ Có bốn loại điều kiện:
 | | Còn cách mức vô hiệu | % mức vô hiệu cao nhất nằm dưới giá. Âm khi giá đã thủng mức đó |
 | | Vị trí trong vùng giá | 0% là ngay hỗ trợ, 100% là ngay kháng cự |
 | Sự kiện | Sự kiện Wyckoff | Sự kiện trong danh sách của mã (bỏ sự kiện đã bị bác bỏ), tính theo ngày xảy ra |
+| Mẫu hình LTSR (nghiên cứu) | Trạng thái, Điểm chất lượng, Số phiên từ mốc gần nhất | [Mẫu hình LTSR](ltsr.md#lọc-cổ-phiếu) của Paper2Pro, khung ngày. Không phải mẫu hình Wyckoff kinh điển, điểm không phải xác suất; bộ cột "Mẫu hình" có ngày Test, ngày bán mạnh, KL so Test, Hồi phục, Xác nhận |
 | So với VN-Index | 20 phiên, 60 phiên | Thay đổi của tỷ số giá cổ phiếu / VN-Index, cùng định nghĩa với trang cổ phiếu |
 | Giá và xu hướng | Trong phiên, 20 phiên, 60 phiên | % thay đổi giá đóng cửa |
 | | So với SMA50, SMA200 | % giá so với đường trung bình; số phiên theo cấu hình đang chạy |

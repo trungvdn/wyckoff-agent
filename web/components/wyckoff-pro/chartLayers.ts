@@ -199,6 +199,35 @@ export class LevelBands extends Layer<{ bands: { price: number; color: string }[
   }
 }
 
+export interface PatternSpec { lines: { i: number; price: number; price2: number | null; color: string; dash: number[] }[] }
+
+/** Mức giá của mẫu hình LTSR: đường mảnh từ phiên có mức tới trục giá, vùng đáy bán mạnh là dải nhạt. Nằm dưới nến. */
+export class PatternLines extends Layer<PatternSpec> {
+  constructor() {
+    super();
+    this.views = [this.view("bottom", (ctx, size, x) => {
+      for (const s of this.spec!.lines) {
+        const from = Math.max(x(s.i) ?? 0, 0), y = this.y(s.price), y2 = s.price2 === null ? null : this.y(s.price2);
+        if (y === null || from >= size.width) continue;
+        if (y2 !== null) {
+          ctx.fillStyle = s.color;
+          ctx.globalAlpha = 0.12;
+          ctx.fillRect(from, Math.min(y, y2), size.width - from, Math.max(Math.abs(y - y2), 2));
+          ctx.globalAlpha = 1;
+          continue;
+        }
+        // Đoạn mờ nối từ chỗ đặt nhãn tới phiên bắt đầu có mức
+        const label = size.width * BAND_START, py = Math.round(y) + 0.5;
+        ctx.globalAlpha = 0.3;
+        if (label < from) line(ctx, label, py, from, py, s.color, [1, 4]);
+        ctx.globalAlpha = 0.75;
+        line(ctx, from, Math.round(y) + 0.5, size.width, Math.round(y) + 0.5, s.color, s.dash);
+        ctx.globalAlpha = 1;
+      }
+    })];
+  }
+}
+
 export interface DrawAt { i: number; price: number }
 export interface DrawingsSpec {
   items: { kind: DrawKind; a: DrawAt; b: DrawAt | null }[];
@@ -429,8 +458,8 @@ export interface LabelsSpec {
   /** Nến đang vẽ: nhãn tránh nến */
   bars: { o: number; h: number; l: number; c: number }[];
   events: EventMark[];
-  /** Mức xác nhận, bác bỏ; `texts` từ dài tới ngắn */
-  levels: { price: number; texts: string[]; color: string }[];
+  /** Mức xác nhận, bác bỏ, mức của mẫu hình LTSR; `texts` từ dài tới ngắn, `tag: false` là không có thẻ trên trục giá */
+  levels: { price: number; texts: string[]; color: string; tag?: boolean }[];
   forecast: ForecastSpec | null;
   /** Giá của các đường ngang người dùng kẻ */
   lines: { prices: number[]; color: string };

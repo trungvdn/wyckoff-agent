@@ -103,6 +103,8 @@ Cài một lần (`dc` là alias trong [release.md](release.md)). Cần image c�
 
 ## Khi nào có tin nhắn
 
+Mẫu hình LTSR đổi trạng thái chỉ báo ở chuông, không có tin Telegram hay email ([ltsr.md](ltsr.md#báo-ở-chuông)).
+
 | Sự kiện | Báo khi |
 |---|---|
 | Đủ điều kiện chốt lãi, chốt lỗ | Mã chuyển sang đủ điều kiện |

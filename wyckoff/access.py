@@ -35,7 +35,7 @@ FEATURES = {
     "exercises": "Bài tập đánh dấu sự kiện",
     "broker": "Kết nối DNSE",
     # Kế hoạch của bạn ở trang Phương pháp Wyckoff và bước 3 tới 6 của popup Phân tích nhanh; chặn trong route
-    "wyckoff_reading": "Kế hoạch theo từng mã và phân tích nhanh Wyckoff đầy đủ",
+    "wyckoff_reading": "Kế hoạch theo từng mã, mẫu hình LTSR và phân tích nhanh Wyckoff đầy đủ",
 }
 COURSE = "course"   # yêu cầu đọc một chương khóa học; không khai báo trong `features`
 FREE_COURSES = frozenset({"nhap-mon", "co-ban"})   # khóa mở cho mọi tài khoản, không tính theo chương của gói

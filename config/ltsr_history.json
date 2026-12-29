@@ -1,0 +1,13 @@
+{
+  "version": "f397721f",
+  "sessions": 20,
+  "signals": 3352,
+  "up_pct": 45.2,
+  "mean_pct": 0.57,
+  "edge": -0.33,
+  "edge_low": -0.66,
+  "edge_high": -0.01,
+  "accepted": false,
+  "since": "2018",
+  "run": "2026-12-29"
+}

@@ -37,7 +37,8 @@ test("bộ lọc có điều kiện Wyckoff chỉ so hai phiên cùng bộ quy t
   assert.equal(needsRules(F({ id: "rs60", min: 0 }, { id: "stage_group", in: [] })), false);          // chưa chọn giai đoạn nào
   assert.equal(needsRules(F({ id: "stage_group", in: ["Markup"] })), true);
   assert.equal(needsRules(F({ id: "event", in: [], within: 5 })), true);
-  const s = (rules) => ({ rules });
+  const s = (rules, ltsr = null) => ({ rules, ltsr });
+  assert.deepEqual([comparable(s(1, 1), s(1, 1), true, true), comparable(s(1), s(1, 1), true, true), comparable(s(1, 1), s(1, 2), true, true), comparable(s(1), s(1, 1), true)], [true, false, false, true]);
   assert.deepEqual([comparable(s(1), s(1), true), comparable(s(1), s(2), true), comparable(s(null), s(null), true), comparable(s(null), s(2), false)], [true, false, false, true]);
 });
 
