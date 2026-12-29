@@ -42,7 +42,7 @@ export function MarketTicker() {
   const state = feedState(data, failed);
 
   return (
-    <div className="h-10 border-b border-line bg-sunken">
+    <div data-ticker="" className="h-10 border-b border-line bg-sunken">
       <div className="flex h-full items-center gap-8 overflow-x-auto px-4 text-[13px] whitespace-nowrap no-scrollbar sm:px-6">
         {data?.indices.map((c) => (
           <span key={c.id} className="flex shrink-0 items-baseline gap-2 tabular-nums">

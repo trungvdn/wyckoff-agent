@@ -12,7 +12,7 @@ import { DEMO_ONLY, DEMO_ONLY_MESSAGE } from "@/components/dashboard/DemoOnlyPan
 import { errMessage } from "@/components/portfolio/orderFormBits";
 import { cx } from "@/components/ui/Card";
 import { getFundamentalQuick, getWyckoffQuick } from "@/lib/api";
-import { DEMO_SYMBOL, SIGNUP_HREF, fundamentalHref, readingHref } from "@/lib/market";
+import { DEMO_SYMBOL, SIGNUP_HREF, fundamentalHref, symbolHref } from "@/lib/market";
 import type { FundamentalQuick, QuickKind, QuickPanel, WyckoffQuick } from "@/lib/quick";
 import { QuickEmpty, QuickSkeleton, outlineBtn } from "./bits";
 import { QuickFundamental } from "./QuickFundamental";
@@ -59,7 +59,7 @@ function Body({ kind, symbol, result, failure, trial, onRetry, onSwitch }: {
   }
   if (failure?.code === DEMO_ONLY) {
     return <QuickEmpty icon={<LockKeyhole />} title={`Chưa mở phân tích ${symbol}`} text={DEMO_ONLY_MESSAGE}
-      action={<Link href={kind === "wyckoff" ? readingHref(DEMO_SYMBOL) : fundamentalHref(DEMO_SYMBOL)} className={outlineBtn}>Xem thử với mã {DEMO_SYMBOL}</Link>} />;
+      action={<Link href={kind === "wyckoff" ? symbolHref(DEMO_SYMBOL) : fundamentalHref(DEMO_SYMBOL)} className={outlineBtn}>Xem thử với mã {DEMO_SYMBOL}</Link>} />;
   }
   if (failure?.code === VIEW_LIMIT) {
     return <QuickEmpty icon={<LockKeyhole />} title={`Chưa xem được ${symbol} hôm nay`} text={<ViewLimitText message={failure.message} />} action={<UpgradeLink />} />;

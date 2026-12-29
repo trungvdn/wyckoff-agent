@@ -10,7 +10,6 @@ import { Header } from "@/components/layout/Header";
 import { PageNotice } from "@/components/layout/PageNotice";
 import { PageTitle } from "@/components/layout/PageTitle";
 import { PageTransition } from "@/components/layout/PageTransition";
-import { QuoteProvider } from "@/components/layout/QuoteContext";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { StatusProvider } from "@/components/layout/StatusContext";
 import { FrameRoot } from "@/components/layout/FrameRoot";
@@ -95,7 +94,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       </head>
       <body>
         <StatusProvider>
-          <QuoteProvider>
           {/* Bố cục kiểu Client Portal IBKR (05/12/2026): dải chỉ số và menu ngang ghim ở đỉnh (Sidebar), vùng nội dung tràn
               ngang với lề 16px (24px từ 640px) gồm tiêu đề trang, hàng tab con, nội dung; thanh chân trang mảnh sát đáy.
               Trang đọc chữ dài tự giới hạn bề rộng ở chính trang đó. Cao tối thiểu bằng màn hình để Footer nằm sát đáy */}
@@ -111,7 +109,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             </div>
             <Footer />
           </FrameRoot>
-          </QuoteProvider>
         </StatusProvider>
         <ReauthDialog />
         <Suspense fallback={null}><AppPageMemory /></Suspense>

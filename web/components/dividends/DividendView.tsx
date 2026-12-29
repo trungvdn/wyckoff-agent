@@ -8,7 +8,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { shortName } from "@/components/paper/board/boardModel";
-import { Seg, SECONDARY_BTN } from "@/components/reading/bits";
+import { Seg, SECONDARY_BTN } from "@/components/ui/Seg";
 import { cx } from "@/components/ui/Card";
 import { ScrollEdges } from "@/components/ui/ScrollEdges";
 import { ApiError, getDividendCompare } from "@/lib/api";

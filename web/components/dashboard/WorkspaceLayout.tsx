@@ -1,25 +1,22 @@
 "use client";
 
 // Khung trang Phương pháp Wyckoff (`app/co-phieu/layout.tsx`). App Router gắn key segment `[symbol]` theo mã: mọi thứ
-// trong page.tsx dựng lại khi đổi mã, còn layout thì không. Vì vậy cả lưới `TripleWorkspace`, Watchlist và Dashboard
-// (thanh mã, biểu đồ, Chẩn đoán, các tab) đều vẽ ở đây; page.tsx chỉ gửi phân tích lên bằng `WorkspaceData` (hoặc vẽ
-// bảng lỗi, hạn mức). Đổi mã thì các nút, công cụ, tab đang chọn, lớp biểu đồ giữ nguyên, chỉ số liệu thay; trong lúc
-// server phân tích mã mới, dữ liệu cũ mờ đi kèm thanh tiến trình (không có khung chờ thay cả trang). Khung chờ chỉ hiện
-// ở lần vào trang đầu tiên. Trang con khác (`/co-phieu/<mã>/co-ban`: Phân tích cơ bản) có bố cục riêng nên đi thẳng.
+// trong page.tsx dựng lại khi đổi mã, còn layout thì không. Vì vậy cả trang (Watchlist, thanh mã, biểu đồ, cột phân tích;
+// components/wyckoff-pro/WyckoffPro.tsx) vẽ ở đây; page.tsx chỉ gửi phân tích lên bằng `WorkspaceData` (hoặc vẽ bảng lỗi, hạn
+// mức). Đổi mã thì các nút, lớp biểu đồ, tab đang chọn giữ nguyên, chỉ số liệu thay; trong lúc server phân tích mã mới, dữ
+// liệu cũ mờ đi kèm thanh tiến trình. Khung chờ chỉ hiện ở lần vào trang đầu tiên. Trang con khác (`/co-phieu/<mã>/co-ban`:
+// Phân tích cơ bản) có bố cục riêng nên đi thẳng.
 import { Component, createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useParams, usePathname, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { normalizeSymbol, parseTimeframe } from "@/lib/market";
 import { reportError } from "@/lib/telemetry";
 import { WORKSPACE_FONT_CLASS } from "@/lib/workspaceFont";
-import { WS_HEAD } from "@/lib/workspaceGrid";
 import { beginWorkspaceNav, endWorkspaceNav, useWorkspaceNavTarget } from "@/lib/workspaceNav";
 import type { Analysis, Timeframe } from "@/lib/types";
-import { ChartFocusProvider, TripleWorkspace } from "./ChartFocus";
-import { Dashboard } from "./Dashboard";
-import { DashboardSkeleton } from "./DashboardSkeleton";
+import { WyckoffPro } from "@/components/wyckoff-pro/WyckoffPro";
+import css from "@/components/wyckoff-pro/Pro.module.css";
 import { ErrorPanel } from "./ErrorPanel";
-import { WorkspaceWatchlist } from "./WorkspaceWatchlist";
 
 /** Trang mã đã gửi gì lên: phân tích, hoặc `null` khi trang đang hiện bảng lỗi / chỉ DEMO / hết lượt xem. */
 type Report = { data: Analysis | null };
@@ -50,7 +47,6 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
   const search = useSearchParams();
   const symbol = normalizeSymbol(params.symbol ?? "");
   const tf = parseTimeframe(search.get("tf") ?? undefined);
-  const key = keyOf(symbol, tf);
   const [report, setReport] = useState<Report | undefined>(undefined);
   const target = useWorkspaceNavTarget();
 
@@ -83,22 +79,14 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
 
   return (
     <ReportCtx.Provider value={setReport}>
-      <ChartFocusProvider resetKey={dataKey ?? key}>
-        {/* `data-ws-error`: trang đang hiện bảng lỗi / chỉ DEMO / hết lượt xem, không có thanh mã -> globals.css hiện lại
-            hàng tiêu đề chung (ô mã, Mua / Bán) */}
-        <div className={`wy-terminal ${WORKSPACE_FONT_CLASS} pb-16`} data-ws-error={report && !report.data ? "" : undefined}>
-          <TripleWorkspace measureKey={dataKey ?? undefined} left={<WorkspaceWatchlist symbol={watchSymbol} tf={watchTf} asOf={asOf} />}>
-            {children}
-            {data ? (
-              <DashboardBoundary resetKey={dataKey ?? ""}>
-                <Dashboard data={data} pending={pending} />
-              </DashboardBoundary>
-            ) : report === undefined ? (
-              <DashboardSkeleton />
-            ) : null}
-          </TripleWorkspace>
-        </div>
-      </ChartFocusProvider>
+      {/* `data-ws-error`: trang đang hiện bảng lỗi / chỉ DEMO / hết lượt xem, không có thanh mã -> globals.css hiện lại
+          hàng tiêu đề chung (ô mã, Mua / Bán) */}
+      <div className={`wy-terminal wy-pro ${WORKSPACE_FONT_CLASS} ${css.wrap}`} data-ws-error={report && !report.data ? "" : undefined}>
+        <WyckoffPro data={data} pending={pending} loading={report === undefined} symbol={watchSymbol} tf={watchTf} asOf={asOf}
+          wrap={(body) => <DashboardBoundary resetKey={dataKey ?? ""}>{body}</DashboardBoundary>}>
+          {children}
+        </WyckoffPro>
+      </div>
       {(pending || report === undefined) && <SetStatus kind="loading" text="Đang phân tích…" />}
     </ReportCtx.Provider>
   );
@@ -124,8 +112,8 @@ class DashboardBoundary extends Component<{ resetKey: string; children: ReactNod
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div className={WS_HEAD}>
-        <ErrorPanel title="Đã có lỗi khi hiển thị dashboard" message={this.state.error.message} onRetry={() => this.setState({ error: null })} />
+      <div className={css.top}>
+        <ErrorPanel title="Đã có lỗi khi hiển thị phân tích" message={this.state.error.message} onRetry={() => this.setState({ error: null })} />
       </div>
     );
   }

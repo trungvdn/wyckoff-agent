@@ -1,5 +1,5 @@
 // Toàn cảnh Wyckoff (docs/wyckoff-overview.md): kiểu dữ liệu của `/api/wyckoff/overview` (wyckoff/cycle_map.py)
-import type { MyReadingPlan } from "./reading";
+import type { MyReadingPlan } from "./readingPlan";
 
 export interface ScopeCount { liquid: number; all: number }
 export type Scope = keyof ScopeCount;

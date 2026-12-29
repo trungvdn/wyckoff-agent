@@ -2,7 +2,7 @@
 
 // Diễn biến của một lần mua (Thử nắm giữ, mockup 29/12/2026): mã, VN-Index cùng số tiền, vùng giữa 80% số lần mua, ngưỡng lỗ. Số liệu đọc
 // được bằng chữ ở danh sách cạnh hình (HoldingView).
-import { useWidth } from "@/components/reading/ReadingChart";
+import { useWidth } from "@/lib/useWidth";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtInt, fmtRate } from "@/lib/format";
 import { ticks } from "@/lib/holding";

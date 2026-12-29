@@ -1,0 +1,607 @@
+"use client";
+
+// Thẻ biểu đồ của trang Phương pháp Wyckoff (mockup Wyckoff Pro V4): hàng nút lớp vẽ, thanh công cụ vẽ (DrawRail), dòng OHLC, nến và khối
+// lượng (chartEngine), ô chú thích sự kiện, dòng chú thích của đường minh họa. Biểu đồ dựng một lần; đổi mã, lớp, kịch bản chỉ cập nhật.
+import type { Logical, MouseEventParams, Time } from "lightweight-charts";
+import Link from "next/link";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { cx } from "@/components/ui/Card";
+import type { Box } from "@/lib/chartLabels";
+import { fmtDate, fmtPctInt, fmtPrice, fmtVolume } from "@/lib/format";
+import { symbolHref } from "@/lib/market";
+import type { Analysis, ProScenario } from "@/lib/types";
+import { useTheme } from "@/lib/useTheme";
+import { barIndexOf, type DataStatus, type Drawing, type DrawPoint, type LayerKey, type Live, type ProLayers } from "@/lib/wyckoffPro";
+import {
+  applyData, applyLayers, applyVolume, createProChart, forecastBars, homeBars, resetPriceScale, resizeChart, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setNow, spanOf,
+  watchCanvas, type ProChartHandle,
+} from "./chartEngine";
+import { RIBBON_BOTTOM } from "./chartLayers";
+import { createCursorStore, type CursorStore } from "./chartStore";
+import { DrawRail, toolLabel, type Tool } from "./DrawRail";
+import { ProIcon, type ProIconName } from "./ProIcon";
+import css from "./Pro.module.css";
+
+const LAYERS: { id: LayerKey; label: string; icon: ProIconName; hint: string }[] = [
+  { id: "range", label: "Vùng giá", icon: "box", hint: "Vùng giao dịch hiện tại: kháng cự và hỗ trợ" },
+  { id: "events", label: "Sự kiện", icon: "flag", hint: "Nhãn SC, AR, ST, Spring, SOW… trên nến" },
+  { id: "volume", label: "Khối lượng", icon: "chart", hint: "Cột khối lượng và đường trung bình 20 nến" },
+  { id: "phase", label: "Pha", icon: "layers", hint: "Dải pha A–E ở đỉnh biểu đồ" },
+];
+const MIN_BARS = 10;
+const ZOOM_STEP = 1.25;
+const SHADE = { max: 48, start: 10 };      // độ đậm vùng giá, %
+const TIP_GAP = 8;
+const TOUCH_REACH = 22;                   // px: chạm cách nhãn sự kiện chừng này vẫn mở được chú thích
+const EDGE_PAD = 24;                      // px: cuộn tới một nến ngoài khung nhìn thì nến đó cách mép chừng này
+const PRESS_SLOP = 6;                     // px: nhấn rồi rê quá chừng này là kéo biểu đồ, không phải đặt điểm
+const LIVE_NOTE = "Nến viền là nến đang hình thành, chưa dùng để phân tích.";
+
+/** Nến dưới con trỏ */
+type Hover = { index: number } | "forecast" | null;
+const createHover = () => createCursorStore<Hover>(null, (a, b) => a === b || (typeof a === "object" && typeof b === "object" && a?.index === b?.index));
+
+/** Nhãn sự kiện đang trỏ: `id` là vị trí trong `chart_events`, `at` là chỗ của nhãn, `box` là cỡ khung vẽ */
+type Tip = { id: number; at: Box; box: { w: number; h: number } } | null;
+const createTip = () => createCursorStore<Tip>(null, (a, b) => a === b || (a !== null && b !== null && a.id === b.id && a.at.l === b.at.l && a.at.t === b.at.t));
+
+function EventTip({ d, store }: { d: Analysis; store: CursorStore<Tip> }) {
+  const tip = useSyncExternalStore(store.subscribe, store.get, () => null);
+  const ref = useRef<HTMLDivElement>(null);
+  const e = tip && d.chart_events[tip.id];
+  const bar = e && d.bars[e.i];
+  // Đặt theo cỡ thật của ô: trên nhãn, không đủ chỗ thì dưới, rồi bên cạnh; luôn nằm trọn trong khung biểu đồ
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !tip) return;
+    const { at, box } = tip;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const clamp = (v: number, max: number) => Math.max(4, Math.min(v, max - 4));
+    let left = clamp((at.l + at.r - w) / 2, box.w - w), top = at.t - h - TIP_GAP;
+    if (top < 4) top = at.b + TIP_GAP;
+    if (top + h > box.h - 4) {
+      top = clamp((at.t + at.b - h) / 2, box.h - h);
+      left = clamp(at.r + TIP_GAP + w <= box.w - 4 ? at.r + TIP_GAP : at.l - TIP_GAP - w, box.w - w);
+    }
+    el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  });
+  if (!tip || !e || !bar) return null;
+  const kind = d.pro.kinds[e.kind];
+  return (
+    <div ref={ref} role="status" className={css.tip} data-wide={tip.box.w > 520 && tip.box.h < 260 || undefined}>
+      <b className="text-fg">{e.kind.replace(" nội bộ", "")} · {kind?.name ?? e.kind}</b>
+      <small>{fmtDate(bar.t)} · {fmtPrice(e.price)} · KL {fmtVolume(bar.v)}{e.status === "confirmed" ? "" : " · chờ xác nhận"}</small>
+      {kind?.text && <p>{kind.text}</p>}
+    </div>
+  );
+}
+
+function Ohlc({ d, live, store, focus }: { d: Analysis; live: Live | null; store: CursorStore<Hover>; focus: number }) {
+  const hover = useSyncExternalStore(store.subscribe, store.get, () => null);
+  if (hover === "forecast") return <div className={css.ohlc}><span className={css.gold}>Dự đoán minh họa · Không có dữ liệu giao dịch</span></div>;
+  const n = d.bars.length;
+  const i = hover ? hover.index : focus >= 0 ? focus : live ? live.index : n - 1;
+  const onLive = live !== null && i === live.index;
+  const b = onLive ? live.bar : d.bars[Math.min(i, n - 1)];
+  return (
+    <div className={css.ohlc}>
+      <b><span className={css.hideSm}>{d.symbol} · </span>{fmtDate(b.t)}{onLive && <span className="ml-1.5 text-xs font-medium text-muted">đang khớp</span>}</b>
+      {([["O", b.o], ["H", b.h], ["L", b.l], ["C", b.c]] as const).map(([k, v]) => <span key={k}>{k} <b>{fmtPrice(v)}</b></span>)}
+      <span className={css.volume}>KL <b>{fmtVolume(b.v)}</b></span>
+    </div>
+  );
+}
+
+/** `seq` đổi mỗi lần chọn, kể cả chọn lại cùng phiên */
+export interface FocusTarget { date: string; seq: string }
+/** Đường minh họa vừa bật từ thẻ kịch bản hoặc hộp AI: đưa vùng Dự đoán vào khung nhìn. `n` đổi mỗi lần bật */
+export interface Reveal { n: number; text: string }
+/** Hai cột hai bên biểu đồ */
+export interface Columns { list: boolean; analysis: boolean; toggle: (which: "list" | "analysis") => void; openList: () => void }
+
+export function ProChart({ data: d, live, realtime, status, refresh, scenarios, drawings, onDrawings, focus, reveal, columns, compact, expanded, onExpanded, onForecast }: {
+  data: Analysis;
+  live: Live | null;
+  realtime: { enabled: boolean; on: boolean; toggle: () => void };
+  status: DataStatus;
+  refresh: { busy: boolean; run: () => void };
+  /** Kịch bản đang bật */
+  scenarios: ProScenario[];
+  /** Nét vẽ đã lưu của mã và khung này */
+  drawings: Drawing[];
+  onDrawings: (next: Drawing[]) => void;
+  focus: FocusTarget | null;
+  reveal: Reveal | null;
+  columns: Columns;
+  /** Màn điện thoại: thanh vẽ thu gọn sẵn */
+  compact: boolean;
+  expanded: boolean;
+  onExpanded: (on: boolean) => void;
+  /** Vẽ hoặc ẩn đường của cả hai kịch bản */
+  onForecast: (on: boolean) => void;
+}) {
+  const id = useId();
+  const boxRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const railBtnRef = useRef<HTMLButtonElement>(null);
+  const focusBtnRef = useRef<HTMLButtonElement>(null);
+  const chartRef = useRef<ProChartHandle | null>(null);
+  const shownRef = useRef("");              // mã-khung đang vẽ
+  const homeRef = useRef(true);             // đang ở khung nhìn ban đầu (chưa zoom, kéo)
+  const gestureRef = useRef(false);
+  const cursorRef = useRef<number | null>(null);   // con trỏ điều khiển bằng bàn phím
+  const pressRef = useRef<{ x: number; y: number } | null>(null);   // chỗ vừa nhấn xuống khi đang vẽ
+  const touchRef = useRef(false);           // lần nhấn gần nhất là chạm ngón tay
+  const pinnedRef = useRef(false);          // ô chú thích sự kiện mở bằng bấm, giữ tới lần bấm sau
+  const [store] = useState(createHover);
+  const [tips] = useState(createTip);
+  const [railPick, setRail] = useState<boolean | null>(null);     // null: chưa chọn, theo cỡ màn hình
+  const rail = railPick ?? !compact;
+  const [tool, setTool] = useState<Tool>("cross");
+  const [begun, setBegun] = useState<{ page: string; at: DrawPoint } | null>(null);
+  const [zones, setZones] = useState(true);
+  const [shade, setShade] = useState(SHADE.start);
+  const [shadeOpen, setShadeOpen] = useState(false);
+  const [atHome, setAtHome] = useState(true);
+  const [layers, setLayers] = useState<ProLayers>({ range: true, events: true, volume: true, phase: true });
+  const theme = useTheme();
+  const n = d.bars.length;
+  const lastIndex = live ? live.index : n - 1;
+  const drawn = scenarios.length > 0;
+  const focusIndex = focus ? barIndexOf(d.bars, focus.date) : -1;
+  const page = `${d.symbol}-${d.timeframe}`;
+  const start = begun?.page === page ? begun.at : null;     // điểm đầu của nét đang vẽ; đổi mã thì bỏ
+  // Kịch bản mà vùng xác nhận, bác bỏ nói tới: kịch bản ưu tiên nếu đang vẽ, không thì kịch bản đang vẽ
+  const main = scenarios.find((s) => s.id === d.pro.lead.id) ?? scenarios[0] ?? null;
+
+  // Hàm gọi từ sự kiện của biểu đồ đọc dữ liệu mới nhất qua ref
+  const latest = useRef({ d, live, lastIndex, scenarios, tool, start, phase: layers.phase });
+  useEffect(() => { latest.current = { d, live, lastIndex, scenarios, tool, start, phase: layers.phase }; });
+
+  function pickTool(next: Tool) {
+    setTool(next);
+    setBegun(null);
+    pinnedRef.current = false;
+    tips.set(null);
+  }
+  /** Đặt một điểm của nét đang vẽ tại nến `i` (nến trực tiếp tính vào phiên đã đóng gần nhất). */
+  function place(i: number, price: number) {
+    if (tool === "cross") return;
+    const at = { t: d.bars[Math.min(Math.max(i, 0), n - 1)].t, price: Math.round(price * 100) / 100 };
+    if (at.price <= 0) return;
+    if (tool === "hline") onDrawings([...drawings, { kind: tool, a: at }]);
+    else if (!start) setBegun({ page, at });
+    else if (start.t !== at.t || start.price !== at.price) {
+      onDrawings([...drawings, { kind: tool, a: start, b: at }]);
+      setBegun(null);
+    }
+  }
+  function undo() {
+    if (start) setBegun(null);
+    else onDrawings(drawings.slice(0, -1));
+  }
+  /** Mở ô chú thích của nhãn sự kiện `event`; null hoặc nhãn không nằm trên khung nhìn thì đóng. */
+  function showTip(event: number | null) {
+    const c = chartRef.current;
+    const at = c?.labels.hits.find((h) => h.id === event);
+    tips.set(c && at ? { id: at.id, at, box: { w: c.box.clientWidth, h: c.chart.panes()[0].getHeight() } } : null);
+  }
+  function onChartClick(p: MouseEventParams<Time>) {
+    const c = chartRef.current;
+    if (!c || !p.point || tool !== "cross") return;
+    const event = eventOf(p) ?? (touchRef.current && p.paneIndex === 0 ? c.labels.nearest(p.point.x, p.point.y, TOUCH_REACH) : null);
+    pinnedRef.current = event !== null;
+    showTip(event);
+  }
+  /** Bấm (không kéo) trên vùng giá khi đang vẽ. Không dùng `subscribeClick`: thư viện gộp hai lần bấm trong 500ms thành bấm đúp. */
+  function onDrawEnd(e: ReactPointerEvent<HTMLDivElement>) {
+    const from = pressRef.current;
+    pressRef.current = null;
+    const c = chartRef.current;
+    if (!c || tool === "cross" || !from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > PRESS_SLOP) return;
+    const box = c.box.getBoundingClientRect();
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    const price = c.candles.coordinateToPrice(y), i = c.chart.timeScale().coordinateToLogical(x);
+    // Ngoài vùng giá, trên dải pha thì bỏ qua; bên phải nến cuối thì `place` đặt vào nến cuối, như nét xem trước
+    if (price === null || i === null || x > c.chart.timeScale().width() || y > c.chart.panes()[0].getHeight() || (layers.phase && y < RIBBON_BOTTOM)) return;
+    place(Math.round(i), price);
+  }
+
+  /** Đặt khung nhìn: `bars` nến gần nhất, cộng vùng Dự đoán khi đang vẽ kịch bản. */
+  function show(c: ProChartHandle, bars: number) {
+    const cur = latest.current;
+    const extra = cur.scenarios.length ? forecastBars(c, bars) : 0;
+    setForecast(c, cur.d, cur.scenarios, extra, cur.live);
+    gestureRef.current = false;
+    c.chart.timeScale().setVisibleLogicalRange(spanOf(cur.lastIndex, bars, cur.scenarios.length ? extra + 0.9 : RIGHT_GAP));
+  }
+  function goHome() {
+    const c = chartRef.current;
+    if (!c) return;
+    homeRef.current = true;
+    setAtHome(true);
+    resetPriceScale(c);
+    show(c, homeBars(c, latest.current.d));
+  }
+  const showRef = useRef(show);
+  const clickRef = useRef(onChartClick);
+  const tipRef = useRef(showTip);
+  useEffect(() => { showRef.current = show; clickRef.current = onChartClick; tipRef.current = showTip; });
+
+  // Dựng biểu đồ đúng một lần, gỡ khi rời trang; mọi thay đổi khác đi qua các effect cập nhật bên dưới
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const c = createProChart(box);
+    chartRef.current = c;
+    const time = c.chart.timeScale();
+    time.subscribeVisibleLogicalRangeChange(() => {
+      pinnedRef.current = false;
+      tips.set(null);
+      if (!gestureRef.current || !homeRef.current) return;
+      homeRef.current = false;
+      setAtHome(false);
+    });
+    c.chart.subscribeCrosshairMove((param) => {
+      if (param.sourceEvent) cursorRef.current = null;       // chuột, chạm giành lại con trỏ từ bàn phím
+      else if (cursorRef.current !== null) return;
+      const cur = latest.current;
+      if (!pinnedRef.current) tipRef.current(cur.tool === "cross" ? eventOf(param) : null);
+      if (!param.point || param.logical === undefined) {
+        c.drawings.setPreview(null);
+        return store.set(null);
+      }
+      const i = Math.round(param.logical);
+      if (cur.start) {
+        const price = param.paneIndex === 0 ? c.candles.coordinateToPrice(param.point.y) : null;
+        c.drawings.setPreview(price === null ? null : { i: Math.min(Math.max(i, 0), cur.d.bars.length - 1), price });
+      }
+      store.set(i < 0 ? null : i <= cur.lastIndex ? { index: i } : cur.scenarios.length ? "forecast" : null);
+    });
+    c.chart.subscribeClick((param) => clickRef.current(param));
+    const ro = new ResizeObserver(() => {
+      if (!resizeChart(c)) return;
+      if (homeRef.current && latest.current.d.bars.length) showRef.current(c, homeBars(c, latest.current.d));
+    });
+    ro.observe(box);
+    const unwatch = watchCanvas(c);
+    const mark = () => { gestureRef.current = true; };
+    // Bấm xuống mà không kéo thì không tính là đổi khung nhìn
+    const release = () => { window.setTimeout(() => { gestureRef.current = false; }, 400); };
+    for (const g of ["wheel", "pointerdown", "touchstart"] as const) box.addEventListener(g, mark, { capture: true, passive: true });
+    window.addEventListener("pointerup", release);
+    let alive = true;
+    document.fonts?.ready.then(() => {
+      if (alive) c.chart.applyOptions({});      // vẽ lại khi font đã về
+    });
+    return () => {
+      alive = false;
+      for (const g of ["wheel", "pointerdown", "touchstart"] as const) box.removeEventListener(g, mark, { capture: true });
+      window.removeEventListener("pointerup", release);
+      ro.disconnect();
+      unwatch();
+      chartRef.current = null;
+      c.chart.remove();
+    };
+  }, [store, tips]);
+
+  // Dữ liệu và màu. Đổi mã, khung thì về khung nhìn ban đầu; cùng mã (phân tích lại, đổi giao diện) thì giữ nguyên
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    const key = `${d.symbol}-${d.timeframe}`;
+    const fresh = shownRef.current !== key;
+    const kept = fresh ? null : c.chart.timeScale().getVisibleLogicalRange();
+    applyData(c, d);
+    if (fresh) {
+      shownRef.current = key;
+      homeRef.current = true;
+      setAtHome(true);
+      cursorRef.current = null;
+      pinnedRef.current = false;
+      store.set(null);
+      tips.set(null);
+      resetPriceScale(c);
+    }
+    if (homeRef.current) showRef.current(c, homeBars(c, d));
+    else if (kept) c.chart.timeScale().setVisibleLogicalRange(kept);
+    // Bề rộng trục giá của mã mới có thể khác: đặt lại sau lần vẽ đầu
+    const settle = requestAnimationFrame(() => { if (homeRef.current) showRef.current(c, homeBars(c, d)); });
+    return () => cancelAnimationFrame(settle);
+  }, [d, theme, store, tips]);
+
+  useEffect(() => {
+    const c = chartRef.current;
+    if (c) applyVolume(c, d, layers.volume);
+  }, [d, theme, layers.volume]);
+
+  useEffect(() => {
+    const c = chartRef.current;
+    if (c) applyLayers(c, d, layers, shade / 100);
+  }, [d, theme, layers, shade]);
+
+  useEffect(() => {
+    const c = chartRef.current;
+    if (c) setBands(c, zones ? main : null, d.pro.scenarios.find((s) => s.id !== main?.id) ?? null);
+  }, [d, theme, zones, main]);
+
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    c.labels.interactive = tool === "cross";
+    setDrawings(c, d, drawings, tool !== "cross" && start ? { kind: tool, a: start } : null);
+  }, [d, theme, drawings, tool, start]);
+
+  // Bật, tắt kịch bản: chừa chỗ vùng Dự đoán bên phải nến cuối, giữ số nến đang xem
+  const drawnRef = useRef(drawn);
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    const toggled = drawnRef.current !== drawn;
+    drawnRef.current = drawn;
+    const r = c.chart.timeScale().getVisibleLogicalRange();
+    const bars = homeRef.current || !r ? homeBars(c, d) : Math.max(MIN_BARS, Math.min(r.to, lastIndex + 1) - r.from);
+    if (toggled) showRef.current(c, bars);
+    else setForecast(c, d, scenarios, forecastBars(c, bars), live);
+  }, [scenarios, drawn, d, theme, layers.volume, live?.index]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Nến trực tiếp vẽ đè lên dữ liệu đã đóng, không có nhãn sự kiện hay pha; tắt thì trả lại dữ liệu gốc
+  const lb = live?.bar;
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    if (!live || !lb) {
+      if (c.applied) {
+        c.candles.setData(c.base.candles);
+        c.volume?.setData(c.base.volume);
+        c.applied = false;
+        setNow(c, d, null);
+      }
+      return;
+    }
+    const time = live.time as Time;
+    c.candles.update({ time, open: lb.o, high: lb.h, low: lb.l, close: lb.c, color: c.hollow, borderColor: c.liveColor, wickColor: c.liveColor });
+    c.volume?.update({ time, value: lb.v, color: c.liveColor });
+    c.applied = true;
+    setNow(c, d, live);
+  }, [live?.time, lb?.o, lb?.h, lb?.l, lb?.c, lb?.v, d, layers.volume, theme]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Phiên chọn từ Bản đồ sự kiện hoặc Kiểm chứng lịch sử: tô sáng, đưa vào khung nhìn
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    setFocus(c, focusIndex >= 0 ? focusIndex : null);
+  }, [focusIndex, theme, layers.phase, d]);
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c || !focus || focusIndex < 0) return;
+    const r = c.chart.timeScale().getVisibleLogicalRange();
+    if (r && (focusIndex < r.from + 3 || focusIndex > r.to - 3)) {
+      const half = Math.min((r.to - r.from) / 2, 90);
+      homeRef.current = false;
+      setAtHome(false);
+      c.chart.timeScale().setVisibleLogicalRange({ from: Math.max(focusIndex - half, -0.5), to: focusIndex + half });
+    }
+    const box = boxRef.current?.getBoundingClientRect();
+    if (box && (box.bottom < 120 || box.top > window.innerHeight - 160)) boxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focus?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Đường vừa bật từ chỗ khác: vùng Dự đoán đang nằm ngoài khung nhìn thì kéo về, giữ số nến đang xem
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c || !reveal) return;
+    const r = c.chart.timeScale().getVisibleLogicalRange();
+    if (!r) return;
+    const bars = homeRef.current ? homeBars(c, d) : Math.max(MIN_BARS, Math.min(r.to - r.from, r.to > lastIndex ? lastIndex + 1 - r.from : Infinity));
+    if (r.to < lastIndex + forecastBars(c, bars) * 0.8) showRef.current(c, bars);
+  }, [reveal?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Đóng ô Độ đậm vùng giá; focus đang ở trong ô thì trả về nút giọt nước. */
+  const closeShade = useCallback(() => {
+    if (popRef.current?.contains(document.activeElement)) document.getElementById(`${id}-rail`)?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
+    setShadeOpen(false);
+  }, [id]);
+  // F: bật, tắt chế độ tập trung. Esc: đóng ô độ đậm, bỏ công cụ vẽ, rồi mới thoát tập trung
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape") {
+        pinnedRef.current = false;
+        tips.set(null);
+        if (shadeOpen) closeShade();
+        else if (tool !== "cross") { setTool("cross"); setBegun(null); }
+        else if (expanded) onExpanded(false);
+      } else if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest?.("input, textarea, select, [contenteditable]")) {
+        onExpanded(!expanded);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [expanded, onExpanded, shadeOpen, closeShade, tool, tips]);
+  // Tập trung: phần trang nằm dưới lớp phủ không cuộn, không nhận focus (`inert`); hộp thoại mở từ thẻ kịch bản thì vẫn dùng được
+  useEffect(() => {
+    if (!expanded) return;
+    const main = boxRef.current?.closest("main");
+    const covered: HTMLElement[] = [];
+    for (let el: HTMLElement | null = main ?? null; el && el !== document.body; el = el.parentElement) {
+      for (const other of el.parentElement?.children ?? []) {
+        if (other !== el && other instanceof HTMLElement && !other.inert && other.tagName !== "DIALOG") { other.inert = true; covered.push(other); }
+      }
+    }
+    if (!main?.contains(document.activeElement)) focusBtnRef.current?.focus({ preventScroll: true });
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+      for (const el of covered) el.inert = false;
+    };
+  }, [expanded]);
+
+  function custom(from: number, to: number) {
+    homeRef.current = false;
+    setAtHome(false);
+    chartRef.current?.chart.timeScale().setVisibleLogicalRange({ from, to });
+  }
+
+  function moveCursor(i: number) {
+    const c = chartRef.current;
+    if (!c) return;
+    const onLive = live !== null && i === live.index;
+    cursorRef.current = i;
+    store.set({ index: i });
+    c.chart.setCrosshairPosition(onLive ? live.bar.c : d.bars[i].c, (onLive ? live.time : d.bars[i].t) as Time, c.candles);
+    const time = c.chart.timeScale();
+    const r = time.getVisibleLogicalRange();
+    const event = tool === "cross" && !onLive ? d.chart_events.findIndex((x) => x.i === i && x.status !== "rejected") : -1;
+    if (r && time.logicalToCoordinate(i as Logical) !== null && (i < r.from || i > r.to)) {
+      const pad = Math.max(1, Math.ceil(EDGE_PAD / time.options().barSpacing));        // sự kiện không nằm dính mép biểu đồ
+      const shift = i < r.from ? i - r.from - pad : i - r.to + pad;
+      custom(r.from + shift, r.to + shift);
+      // Nhãn của khung nhìn mới chỉ có chỗ sau lần vẽ tới; đổi khung nhìn cũng đóng ô chú thích đang mở
+      requestAnimationFrame(() => { if (cursorRef.current === i && event >= 0) tipRef.current(event); });
+    } else showTip(event >= 0 ? event : null);
+    if (start) c.drawings.setPreview({ i: Math.min(i, n - 1), price: d.bars[Math.min(i, n - 1)].c });
+  }
+
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
+    const cur = cursorRef.current ?? lastIndex;
+    // Shift + mũi tên: sang sự kiện liền trước, liền sau
+    if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      const at = d.chart_events.filter((x) => x.status !== "rejected").map((x) => x.i).sort((a, b) => a - b);
+      const next = e.key === "ArrowLeft" ? at.findLast((i) => i < cur) : at.find((i) => i > cur);
+      if (next !== undefined) moveCursor(next);
+      return;
+    }
+    const moves: Record<string, number> = { ArrowLeft: cur - 1, ArrowRight: cur + 1, Home: 0, End: lastIndex, PageUp: cur - 20, PageDown: cur + 20 };
+    if (e.key === "+" || e.key === "=" || e.key === "-") {
+      const r = chartRef.current?.chart.timeScale().getVisibleLogicalRange();
+      if (r) custom(Math.max(r.to - Math.max((r.to - r.from) * (e.key === "-" ? ZOOM_STEP : 1 / ZOOM_STEP), MIN_BARS), -0.5), r.to);
+    } else if (e.key in moves) {
+      e.preventDefault();
+      moveCursor(Math.min(lastIndex, Math.max(0, moves[e.key])));
+    } else if (e.key === "Enter" && tool !== "cross") {
+      // Vẽ bằng bàn phím: điểm nằm ở giá đóng cửa của nến đang chọn
+      e.preventDefault();
+      place(cur, d.bars[Math.min(cur, n - 1)].c);
+    }
+  }
+
+  function clearCursor() {
+    cursorRef.current = null;
+    store.set(null);
+    if (!pinnedRef.current) tips.set(null);
+    chartRef.current?.chart.clearCrosshairPosition();
+  }
+
+  const rng = d.pro.range;
+  const label = [
+    `Biểu đồ nến ${d.symbol}, ${n} nến khung ${d.timeframe === "1W" ? "tuần" : "ngày"}`, d.pro.phase_title,
+    rng ? `hỗ trợ ${fmtPrice(rng.support)}, kháng cự ${fmtPrice(rng.resistance)}` : null,
+    "Phím mũi tên trái phải để xem từng nến, giữ Shift để nhảy tới sự kiện, phím cộng trừ để phóng to thu nhỏ, Enter để đặt điểm khi đang vẽ",
+  ].filter(Boolean).join(". ");
+
+  return (
+    <section aria-labelledby="pro-chart-h" className={`${css.panel} ${css.chart}`}>
+      <h2 id="pro-chart-h" className="sr-only">Biểu đồ giá và khối lượng {d.symbol}</h2>
+      <div className={css.tools}>
+        <button type="button" data-side="list" className={cx(css.toolIcon, css.column)} aria-expanded={columns.list} aria-label={columns.list ? "Ẩn Watchlist" : "Hiện Watchlist"} title={columns.list ? "Ẩn Watchlist" : "Hiện Watchlist"} onClick={() => columns.toggle("list")}>
+          <ProIcon name="panelLeft" size={18} />{!columns.list && <span>Watchlist</span>}
+        </button>
+        <button type="button" data-side="dialog" className={cx(css.toolIcon, css.column)} aria-haspopup="dialog" aria-label="Mở Watchlist" title="Mở Watchlist" onClick={columns.openList}>
+          <ProIcon name="panelLeft" size={18} />
+        </button>
+        <button ref={railBtnRef} type="button" className={cx(css.toolIcon, css.railBtn)} aria-label={rail ? "Ẩn thanh vẽ" : "Mở thanh vẽ"} title={rail ? "Ẩn thanh vẽ" : "Mở thanh vẽ"} aria-expanded={rail} aria-controls={`${id}-rail`} onClick={() => setRail(!rail)}>
+          <ProIcon name="draw" size={17} /><span className={css.onlySm}>Vẽ</span>
+        </button>
+        <div className={css.name}>
+          <span className={css.hideSm}>{d.symbol}</span>
+          <nav aria-label="Khung thời gian" className={css.frames}>
+            {(["1D", "1W"] as const).map((tf) => (
+              <Link key={tf} href={symbolHref(d.symbol, tf)} scroll={false} aria-current={d.timeframe === tf ? "page" : undefined} title={tf === "1D" ? "Khung ngày" : "Khung tuần"}>{tf}</Link>
+            ))}
+          </nav>
+        </div>
+        <span aria-hidden="true" className={css.divider} style={{ height: 22 }} />
+        {LAYERS.map((l) => (
+          <button key={l.id} type="button" className={css.layer} aria-pressed={layers[l.id]} title={l.hint} onClick={() => setLayers((v) => ({ ...v, [l.id]: !v[l.id] }))}>
+            <ProIcon name={l.icon} />{l.label}
+          </button>
+        ))}
+        <span className={css.push} />
+        {realtime.enabled && (
+          <button type="button" aria-pressed={realtime.on} aria-label="Giá trực tiếp" title={`${realtime.on ? "Tắt" : "Bật"} giá trực tiếp. ${LIVE_NOTE}`} onClick={realtime.toggle}>
+            <ProIcon name="live" /><span className={css.optional}>Trực tiếp</span>
+          </button>
+        )}
+        {!atHome && (
+          <button type="button" className={css.toolIcon} aria-label="Về khung nhìn ban đầu" title="Về khung nhìn ban đầu" onClick={goHome}>
+            <ProIcon name="reset" size={16} />
+          </button>
+        )}
+        <button ref={focusBtnRef} type="button" className={css.focusBtn} aria-pressed={expanded} aria-label={expanded ? "Thoát chế độ tập trung" : "Tập trung vào biểu đồ"} title={expanded ? "Thoát chế độ tập trung (Esc)" : "Tập trung vào biểu đồ (F)"} onClick={() => onExpanded(!expanded)}>
+          <ProIcon name={expanded ? "exit" : "full"} size={16} /><span className={css.optional}>{expanded ? "Thoát" : "Tập trung"}</span>
+        </button>
+        <button type="button" data-side="analysis" className={cx(css.toolIcon, css.column)} aria-expanded={columns.analysis} aria-label={columns.analysis ? "Ẩn cột phân tích" : "Hiện cột phân tích"} title={columns.analysis ? "Ẩn cột phân tích" : "Hiện cột phân tích"} onClick={() => columns.toggle("analysis")}>
+          {!columns.analysis && <span>Phân tích</span>}<ProIcon name="panelRight" size={18} />
+        </button>
+      </div>
+      <div className={css.workarea}>
+        {rail && (
+          <DrawRail id={`${id}-rail`} tool={tool} onTool={pickTool} shadeOpen={shadeOpen} onShade={() => setShadeOpen(!shadeOpen)} zones={zones} onZones={() => setZones(!zones)}
+            canUndo={start !== null || drawings.length > 0} onUndo={undo} onFold={() => { railBtnRef.current?.focus(); setRail(false); setShadeOpen(false); pickTool("cross"); }} />
+        )}
+        <div className={css.canvas}>
+          <div className={css.readout}>
+            <Ohlc d={d} live={live} store={store} focus={focusIndex} />
+            <span className={css.status} data-calm={status.tone === "text-pos" || undefined} title={status.title}>
+              <span aria-hidden="true" className={cx(css.dot, status.tone)} /><span className={css.statusText}>{status.text}</span>
+              <button type="button" onClick={refresh.run} disabled={refresh.busy} aria-label={refresh.busy ? "Đang phân tích lại" : "Phân tích lại"} title="Phân tích lại với dữ liệu mới nhất">
+                <ProIcon name="reset" size={14} className={refresh.busy ? "motion-safe:animate-spin" : undefined} />
+              </button>
+            </span>
+          </div>
+          <div className={css.chartbox} data-drawing={tool !== "cross" || undefined}>
+            <div ref={boxRef} data-chart-box tabIndex={0} role="img" aria-label={label} onKeyDown={onKey} onBlur={clearCursor}
+              onPointerDown={(e) => { touchRef.current = e.pointerType === "touch"; pressRef.current = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; }} onPointerUp={onDrawEnd} onPointerCancel={() => { pressRef.current = null; }} />
+            <EventTip d={d} store={tips} />
+          </div>
+          {shadeOpen && (
+            <div ref={popRef} role="group" aria-labelledby={`${id}-shade`} className={css.popover}>
+              <div className={css.between}>
+                <b id={`${id}-shade`}>Độ đậm vùng giá</b>
+                <button type="button" aria-label="Đóng" onClick={closeShade}>×</button>
+              </div>
+              <input type="range" min={0} max={SHADE.max} value={shade} aria-labelledby={`${id}-shade`} aria-valuetext={fmtPctInt(shade)}
+                onChange={(e) => { setShade(Number(e.target.value)); setLayers((v) => (v.range ? v : { ...v, range: true })); }} />
+              {!d.pro.range && <span className={css.small}>{d.symbol} chưa có vùng giao dịch hiện tại để tô.</span>}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className={css.legend}>
+        {tool !== "cross" ? (
+          <>
+            <span aria-live="polite" className="text-fg">{toolLabel(tool)} · {tool === "hline" ? "Chọn mức giá" : start ? "Chọn điểm cuối" : "Chọn điểm đầu"}</span>
+            <button type="button" onClick={() => pickTool("cross")} className={css.link}>Xong</button>
+          </>
+        ) : drawn ? (
+          <>
+            <span><span aria-hidden="true" className="mr-2 inline-block w-5 border-t-2 border-dashed border-pro align-middle" /><span className={css.hideSm}>Dự đoán minh họa</span><span className={css.onlySm}>Minh họa</span></span>
+            {zones && main && (
+              <span><span aria-hidden="true" className={cx(css.swatch, main.id === "up" ? "text-pos" : "text-neg")} /><span className={css.hideSm}>Vùng xác nhận, bác bỏ: </span><span className={css.onlySm}>Vùng giá: </span>hướng {main.id === "up" ? "tăng" : "giảm"}</span>
+            )}
+            <button type="button" onClick={() => onForecast(false)} className={css.link}>Ẩn tất cả ×</button>
+          </>
+        ) : <button type="button" onClick={() => onForecast(true)} className={css.link}>Hiện hai kịch bản</button>}
+        <span role="status" className="sr-only">{reveal?.text}</span>
+      </div>
+    </section>
+  );
+}
+
+/** Sự kiện dưới con trỏ (`event:<id>` do EventChips.hitTest báo) */
+function eventOf(p: MouseEventParams<Time>): number | null {
+  const id = p.hoveredInfo?.objectId ?? p.hoveredObjectId;
+  return typeof id === "string" && id.startsWith("event:") ? Number(id.slice(6)) : null;
+}

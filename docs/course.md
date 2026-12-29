@@ -98,7 +98,7 @@ Trên trang cổ phiếu, nhãn có bài học tương ứng được gạch ch�
 | Pha A–E theo sơ đồ phân phối | `6-7` đến `6-11` |
 | Loại cấu trúc Accumulation, Re-accumulation, Distribution, Re-distribution | `5-6`, `5-36`, `6-6`, `6-36` |
 
-- Chỗ có link: cột tên của thẻ "Sự kiện đã nhận diện", tên pha trên thẻ Giai đoạn, dòng "Bài học: …" trong phần bằng chứng. Nhãn vẽ trên biểu đồ giá không bấm được.
+- Chỗ có link: hộp Thuật ngữ của trang Phương pháp Wyckoff (tên sự kiện). Nhãn vẽ trên biểu đồ giá không bấm được.
 - PS chưa có bài riêng trong giáo trình nên không có link.
 - API chỉ trả bài đang có trong tài liệu, kèm tên bài; máy chủ chưa có `docs/wyckoff/` thì nhãn hiện như chữ thường. Đổi số bài trong tài liệu thì sửa `COURSE_LINKS`.
 

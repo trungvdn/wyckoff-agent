@@ -371,6 +371,127 @@ export interface Analysis {
   market: { benchmark: string; trend: string; rs_change_60d_pct: number | null } | null;
   diagnosis: Diagnosis;
   volume_notes: VolumeNote[]; // nhãn khối lượng VSA trên pane khối lượng (wyckoff/web/vsa.py)
+  pro: WyckoffPro;
+}
+
+// Số liệu trang Phương pháp Wyckoff (wyckoff/web/wyckoff_pro.py): server tính hết, giao diện chỉ hiện.
+export type ProTone = "climax" | "neutral" | "demand" | "supply";
+
+export interface ProEvent {
+  kind: string;
+  label: string; // "SC?" khi còn chờ xác nhận
+  name: string;
+  tone: ProTone;
+  date: string;
+  price: number;
+  note: string | null; // "Chờ xác nhận", "Đang hình thành"; null khi đã xác nhận
+}
+
+export interface ProScenario {
+  id: "down" | "up";
+  title: string;
+  label: string; // nhãn ở cuối đường minh họa
+  level: number;
+  volume: string; // điều kiện khối lượng, câu ngắn
+  confirm: string;
+  reject: string; // điều kiện xác nhận của kịch bản kia
+  score: number; // điểm hỗ trợ 0–100, hai kịch bản cộng lại 100; không phải xác suất
+  rank: string; // "Ưu tiên", "Thay thế", "Cân bằng"
+  status?: string; // "Chờ xác nhận"; server bản cũ không có, như `checks`
+  checks?: ProCheck[];
+  path: number[]; // 8 mức giá minh họa, bắt đầu từ giá đóng cửa; không phải dự báo
+}
+
+/** Điều kiện của kịch bản và số hiện tại; `met` null: chỉ xét ở phiên giá qua mốc (khối lượng). */
+export interface ProCheck {
+  key: "price" | "volume";
+  label: string;
+  need: string;
+  now: string;
+  met: boolean | null;
+  gap_pct: number | null; // % từ giá đóng cửa tới mốc
+  note?: string;
+}
+
+/** Một trong bốn tín hiệu của điểm hỗ trợ; kịch bản giảm được cộng `down` điểm, kịch bản tăng nhận số đối. */
+export interface ProFactor {
+  key: "place" | "trend" | "volume" | "share";
+  label: string;
+  value: string;
+  brief: string; // bản ngắn cho mục Dữ liệu đối chiếu
+  down: number;
+}
+
+export interface WyckoffPro {
+  quote: { price: number; change: number; pct: number | null; high: number; low: number; volume: number; vol_ratio: number | null; vol_vs_avg_pct: number | null; date: string };
+  unit: string; // phiên, tuần
+  avg_label: string; // TB20
+  phase: "A" | "B" | "C" | "D" | "E" | null;
+  phase_title: string;
+  stage: string;
+  range: { support: number; resistance: number; from: string } | null;
+  place: "below" | "inside" | "above" | null;
+  place_label: string;
+  down_share: number | null; // % khối lượng thuộc nến giảm trong `down_window` nến gần nhất
+  up_share: number | null; // như trên với nến tăng; phần còn lại là nến đứng giá
+  down_window: number;
+  summary: string;
+  topics: { key: "phase" | "volume" | "scenario"; label: string; title: string; text: string }[];
+  events: ProEvent[]; // mới nhất trước, bỏ sự kiện đã bị bác bỏ
+  kinds: Record<string, { name: string; text: string }>; // tên và câu giải thích của từng loại sự kiện trên biểu đồ
+  scenarios: ProScenario[];
+  factors: ProFactor[];
+  /** Kịch bản có điểm hỗ trợ cao hơn; `id` null khi hai hướng bằng điểm */
+  lead: { id: "down" | "up" | null; score: number; title: string; trend: string; text: string; opening?: string };
+  levels: { label: string; price: number; pct: number | null }[];
+}
+
+/** GET /api/analysis/{mã}/frames: nến ngày gộp thành tuần, tháng. */
+export interface ProFrame {
+  tf: "1D" | "1W" | "1M";
+  label: string;
+  bars: { t: string; end: string; o: number; h: number; l: number; c: number; v: number }[];
+  change: number | null;
+  low: number;
+  high: number;
+  volume: number;
+  from: string;
+  to: string;
+  trend_bars: number;
+  trend: string;
+  open?: boolean; // kỳ cuối chưa kết thúc: giá đóng cửa, khối lượng của kỳ còn thay đổi
+}
+
+export interface ProFrames {
+  symbol: string;
+  as_of: string;
+  place: string;
+  range: { support: number; resistance: number } | null;
+  frames: ProFrame[];
+}
+
+/** Phân phối biến động (%) và mức giảm sâu nhất trong kỳ, trên toàn bộ mẫu. */
+export interface OutcomeSpread { median: number; q1: number; q3: number; min: number; max: number; mae: number; mae_worst: number }
+
+/** GET /api/analysis/{mã}/after-events: giá sau mỗi sự kiện trong nhật ký của engine. */
+export interface AfterEvents {
+  kinds: { kind: string; name: string; count: number }[];
+  kind: string | null;
+  sessions: number;
+  horizons: number[];
+  pending: number;
+  stats: { n: number; avg: number | null; up_pct: number | null; small: boolean };
+  baseline: { n: number; avg: number | null; up_pct: number | null };
+  rows: { symbol: string; date: string; noted: string; from: number; to: number; end: string; pct: number | null; mae?: number | null }[];
+  /** null: chưa có mẫu; `bins` null: ít hơn `min_n` mẫu. Nhóm gồm mút phải, không gồm mút trái */
+  spread?: {
+    events: OutcomeSpread; baseline: OutcomeSpread | null; min_n: number;
+    bins: { from: number | null; to: number | null; n: number; pct: number; base_pct: number }[] | null;
+  } | null;
+  symbols: number;
+  scope: "symbol" | "watchlist";
+  can_watchlist: boolean;
+  failed: string[];
 }
 
 // Cột Chẩn đoán (wyckoff/web/diagnosis.py, Wyckoff Workspace 10/12/2026): lớp chỉ ghi nhận, mẫu câu tất định.
@@ -1271,7 +1392,7 @@ export interface Watchlist {
   notices: string[];
 }
 
-/** Một dòng của cột trái Wyckoff Workspace (Watchlist hoặc VN30, wyckoff/vn30.py): có giá khi `error` là null. */
+/** Một dòng của cột trái trang Phương pháp Wyckoff (wyckoff/watch_lists.py): có giá khi `error` là null. */
 export interface ListItem {
   symbol: string;
   error: string | null;
@@ -1282,15 +1403,21 @@ export interface ListItem {
   /** Sự kiện Wyckoff gần nhất trong 60 phiên (bỏ sự kiện bị bác bỏ); `ago` số phiên trước, 0 là phiên cuối. */
   last_event?: { kind: string; ago: number } | null;
   locked?: boolean;
-  /** Phiên của giá và pha (khung 1D: Theo dõi là phân tích trong cache, VN30 là lượt quét); null khi lỗi */
+  /** Phiên của giá và pha (khung 1D: Theo dõi là phân tích trong cache, danh sách khác là lượt quét); null khi lỗi */
   as_of?: string | null;
 }
 
-/** GET /api/watchlist/vn30: 30 mã VN30 theo lượt quét mới nhất; `as_of` null khi chưa có lượt quét nào. */
-export interface Vn30 {
+/** GET /api/watchlist/lists/{id}: mã của một danh sách theo lượt quét mới nhất; `as_of` null khi chưa có lượt quét nào. */
+export interface SymbolList {
   rows: ListItem[];
   count: number;
   as_of: string | null;
+}
+
+/** GET /api/watchlist/lists: các danh sách chọn được; `label` null là nhóm đầu, không có tiêu đề. */
+export interface ListGroup {
+  label: string | null;
+  lists: { id: string; label: string }[];
 }
 
 // Giả lập mua bán (wyckoff/forward_test.py, #60): vị thế giả định; hệ thống không tự bán, quy tắc đạt thì hiện nhãn

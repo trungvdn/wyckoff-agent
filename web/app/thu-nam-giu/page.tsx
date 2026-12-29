@@ -3,7 +3,7 @@ import { DEMO_ONLY, DemoOnlyPanel } from "@/components/dashboard/DemoOnlyPanel";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { HoldingView } from "@/components/holding/HoldingView";
 import { ApiError, getHolding } from "@/lib/api";
-import { DEFAULT_SYMBOL, DEMO_SYMBOL, HOLDING_HREF, holdingTarget, readingHref } from "@/lib/market";
+import { DEFAULT_SYMBOL, DEMO_SYMBOL, HOLDING_HREF, holdingTarget, symbolHref } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Thử nắm giữ" };
 
@@ -18,7 +18,7 @@ export default async function HoldingPage({ searchParams }: { searchParams: Prom
     throw err; // lỗi không lường trước -> error.tsx
   });
   if (result instanceof ApiError) {
-    if (result.code === DEMO_ONLY) return <DemoOnlyPanel symbol="Thử nắm giữ" demoHref={readingHref(DEMO_SYMBOL)} />;
+    if (result.code === DEMO_ONLY) return <DemoOnlyPanel symbol="Thử nắm giữ" demoHref={symbolHref(DEMO_SYMBOL)} />;
     return (
       <ErrorPanel title={result.status === 503 ? "Máy chủ phân tích chưa sẵn sàng" : `Không tải được giá của ${symbol}`} message={result.message}
         link={{ href: HOLDING_HREF, label: `Thử nắm giữ ${DEFAULT_SYMBOL}` }} />

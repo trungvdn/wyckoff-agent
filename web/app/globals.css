@@ -1293,7 +1293,7 @@ body:has([data-support-docked]) .support-fab { display: none; }
 /* Trang tài khoản (AuthShell): bố cục chia hai cột phủ trọn chiều ngang. #content (app/layout.tsx) đã tràn ngang và lề
    16px cho mọi trang; không còn quy tắc riêng cho trang rộng (trước đây `data-page-wide` của Đầu tư giả lập). */
 
-/* Trang Phương pháp Wyckoff: thanh tiến trình mảnh ở đầu thẻ biểu đồ khi đang mở mã khác (Dashboard.tsx) */
+/* Trang Phương pháp Wyckoff: thanh tiến trình mảnh ở đầu thẻ biểu đồ khi đang mở mã khác (WyckoffPro.tsx) */
 @keyframes ws-progress {
   from { transform: translateX(-100%); }
   to { transform: translateX(300%); }
@@ -1356,8 +1356,40 @@ body:has([data-support-docked]) .support-fab { display: none; }
   --color-pending: #1C2230;
   background: var(--color-bg);
 }
-/* Chart-first (21/12/2026): trang Phương pháp Wyckoff bỏ hàng tiêu đề lớn "Phương pháp Wyckoff" + ô mã; ô mã, Theo dõi
-   nằm trong thanh mã của trang (StockHeader). Ẩn bằng CSS để không nhảy bố cục lúc tải. Trang mã đang hiện bảng lỗi
+/* Điện thoại xoay ngang: trang Phương pháp Wyckoff nhường chỗ của dải chỉ số cho nến */
+@media (max-height: 480px) {
+  :root:has(.wy-pro) [data-ticker] { display: none; }
+}
+/* Mã đang xem ở trang Phương pháp Wyckoff (`.wy-pro` đi cùng `.wy-terminal`, mockup Wyckoff Pro V4): xám trung tính hơn, xanh và
+   đỏ sáng hơn. Các trang khác dùng `.wy-terminal` giữ bộ màu ở trên. */
+:root:not([data-theme="light"]):has(.wy-pro) {
+  --color-bg: #0B0E12;
+}
+:root:not([data-theme="light"]) .wy-pro {
+  --color-bg: #0B0E12;
+  --color-sunken: #10141A;
+  --color-surface: #15191F;
+  --color-raised: #20252D;
+  --color-line: #2B3039;
+  --color-line-strong: #3B424E;
+  --color-grid: #1E222B;
+  --color-fg: #F1F2F6;
+  --color-fg-2: #C1CADB;
+  --color-muted: #A2ACBB;
+  --color-faint: #808A9C;
+  --color-pos: #49D4B0;
+  --color-pos-hover: #6BE6CB;
+  --color-pos-soft: #123B3E;
+  --color-on-pos: #04231D;
+  --color-neg: #FF7D86;
+  --color-neg-soft: #392432;
+}
+/* Giao diện sáng: xanh đậm hơn để chữ 11-14px trên nền xanh nhạt (nhãn pha, lựa chọn đang bật) đạt 4,5:1 */
+:root[data-theme="light"] .wy-pro {
+  --color-pos: #0B6E64;
+}
+/* Chart-first (21/12/2026): trang Phương pháp Wyckoff bỏ hàng tiêu đề lớn "Phương pháp Wyckoff" + ô mã; ô tìm mã ở
+   cột Watchlist, nút Theo dõi ở thanh mã của trang. Ẩn bằng CSS để không nhảy bố cục lúc tải. Trang mã đang hiện bảng lỗi
    (`data-ws-error` của WorkspaceLayout: không có thanh mã) thì hàng này hiện lại để còn ô mã, nút Mua / Bán. */
 :root:has(.wy-terminal:not([data-ws-error])) [data-stock-title] {
   display: none;

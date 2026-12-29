@@ -66,7 +66,7 @@ def wyckoff_quick(view: dict[str, Any], reading: dict[str, Any]) -> dict[str, An
     cung, không nghiêng về phía nào, chỉ còn dòng Bối cảnh)."""
     sym, locked, bars = view["symbol"], reading["locked"], view["bars"]
     n, close = len(bars), bars[-1]["c"]
-    off = n - len(reading["bars"])
+    off = reading["offset"]
     steps = {s["id"]: s for s in reading["steps"]}
     stage = view["stage"]
     meter: list[dict[str, Any]] = []

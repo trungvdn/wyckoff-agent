@@ -3,7 +3,7 @@
 // Biểu đồ Giá trị tài sản của Cổ tức hay gửi tiết kiệm: đường cổ phiếu và cổ tức (có vùng tô), đường sổ tiết kiệm. Rê, chạm hoặc phím
 // mũi tên để đọc từng ngày; phần đọc được bằng chữ ở ba số đầu thẻ và bảng từng năm. Màu chỉ từ token.
 import { memo, useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { useWidth } from "@/components/reading/ReadingChart";
+import { useWidth } from "@/lib/useWidth";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { DividendCompare } from "@/lib/dividends";
 import { fmtCompactVnd, fmtDate, fmtMoney, fmtMonthYear } from "@/lib/format";

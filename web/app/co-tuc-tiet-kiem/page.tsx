@@ -4,7 +4,7 @@ import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { DividendView } from "@/components/dividends/DividendView";
 import { ApiError, getDividendCompare } from "@/lib/api";
 import { choiceFrom, choiceQuery, DEFAULT_CHOICE, DIVIDEND_YEARS, OFFLINE_TEXT } from "@/lib/dividends";
-import { DEMO_SYMBOL, DIVIDEND_HREF, readingHref } from "@/lib/market";
+import { DEMO_SYMBOL, DIVIDEND_HREF, symbolHref } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Cổ tức hay gửi tiết kiệm" };
 
@@ -17,7 +17,7 @@ export default async function DividendPage({ searchParams }: { searchParams: Pro
     throw err; // lỗi không lường trước -> error.tsx
   });
   if (result instanceof ApiError) {
-    if (result.code === DEMO_ONLY) return <DemoOnlyPanel symbol="Cổ tức hay gửi tiết kiệm" demoHref={readingHref(DEMO_SYMBOL)} />;
+    if (result.code === DEMO_ONLY) return <DemoOnlyPanel symbol="Cổ tức hay gửi tiết kiệm" demoHref={symbolHref(DEMO_SYMBOL)} />;
     if (result.code === "dividends_short") {
       const years = DIVIDEND_YEARS.filter((y) => y < choice.years).at(-1) ?? 1;
       return <ErrorPanel retry={false} status="Chưa đủ dữ liệu giá" title={`Chưa đủ ${choice.years} năm`} message={result.message} link={{ href: `${DIVIDEND_HREF}${choiceQuery({ ...choice, years })}`, label: `Xem ${choice.symbol} ${years} năm` }} />;

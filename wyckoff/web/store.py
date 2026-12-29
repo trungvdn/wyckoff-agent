@@ -33,6 +33,7 @@ from wyckoff.stage_breadth import StageTally
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, DataUnavailable, analyze_loaded, cached_symbols, is_index, load_market,
                              load_market_overview, load_ohlcv, prepare_index, run_analysis, update_symbol)
 from wyckoff.web.viewmodel import build_view
+from wyckoff.web.wyckoff_pro import LoggedEvent, event_log
 
 logger = logging.getLogger(__name__)
 TF_LABEL = {"1D": "Ngày", "1W": "Tuần"}
@@ -106,8 +107,6 @@ class Settings:
     soon_pages: bool = field(default_factory=lambda: _auth_env("WYCKOFF_SOON_PAGES").strip() != "0")
     # Phân tích cổ phiếu chỉ cho mã DEMO với người dùng không phải admin khi chưa có hợp đồng nguồn dữ liệu: trang
     # Phân tích cổ phiếu mở (không còn "Sắp ra mắt"), mã khác trả 403 `demo_only`. Mặc định bật; `0` mở mọi mã
-    # Vùng mua, cắt lỗ của hệ thống ở Hồ sơ Wyckoff: chờ rà soát pháp lý (#48) nên mặc định chỉ admin thấy
-    system_plans: bool = field(default_factory=lambda: _auth_env("WYCKOFF_SYSTEM_PLANS").strip() == "1")
     analysis_demo_only: bool = field(default_factory=lambda: _auth_env("WYCKOFF_ANALYSIS_DEMO_ONLY").strip() != "0")
     # Mở bán gói dịch vụ cho người dùng thường (docs/subscription.md#mở-bán): mặc định tắt, giao diện ghi "Sắp ra mắt";
     # admin luôn dùng được đầy đủ để kiểm thử. Bật bằng WYCKOFF_SALES_OPEN=1
@@ -209,6 +208,7 @@ class Entry:
     # Dùng lại khi hết `ttl_s` mà dữ liệu nguồn không đổi (AnalysisStore._reuse_or_build)
     stamp: tuple[Any, ...] | None = None   # ngày và (mtime, cỡ) các file CSV đã đọc; chỉ khi máy chủ offline
     fingerprint: str | None = None          # băm OHLCV (và chỉ số) đã phân tích
+    log: list[LoggedEvent] = field(default_factory=list)   # nhật ký sự kiện cho Kiểm chứng lịch sử (wyckoff_pro.after_events)
 
 
 def frame_fingerprint(*frames: pd.DataFrame | None) -> str:
@@ -381,7 +381,7 @@ class AnalysisStore:
         elif self.cfg.data.offline:
             notices.append(f"Dữ liệu đồng bộ đến phiên {result.df.index[-1]:%d/%m/%Y}; máy chủ không tự cập nhật giá.")
         payload = build_payload(result, symbol, market)
-        return Entry(time.monotonic(), build_view(result, payload, symbol, tf, notices, rs), payload)
+        return Entry(time.monotonic(), build_view(result, payload, symbol, tf, notices, rs), payload, log=event_log(result))
 
     def previous_view(self, symbol: str) -> dict[str, Any] | None:
         """View model tính đến phiên liền trước, để so sánh. Lỗi hoặc thiếu nến -> None (không so được)."""

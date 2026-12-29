@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPct, fmtPrice, fmtVolume } from "@/lib/format";
-import { fundamentalHref, holdingHref, paperOrderHref, readingHref } from "@/lib/market";
+import { fundamentalHref, holdingHref, paperOrderHref, symbolHref } from "@/lib/market";
 import { isActive, passes, type Cond, type FilterContext } from "@/lib/screener";
 import { condText, condValue, eventLabel, type TextContext } from "@/lib/screenerText";
 import type { ScanCandles, ScanRow } from "@/lib/types";
@@ -209,7 +209,7 @@ function Body({ r, asOf, candles, failed, onRetry, conds, ctx, text, star, onPre
         </dl>
       </div>
       <div className="flex flex-none gap-2 border-t border-line p-3 max-sm:grid max-sm:grid-cols-2">
-        <Link href={readingHref(r.symbol)} className={GO}>Hồ sơ Wyckoff</Link>
+        <Link href={symbolHref(r.symbol)} className={GO}>Phương pháp Wyckoff</Link>
         <Link href={fundamentalHref(r.symbol)} className={GO}>Cơ bản</Link>
         <Link href={holdingHref(r.symbol)} className={GO}>Thử nắm giữ</Link>
         <Link href={paperOrderHref(r.symbol)} className={GO}>Đặt lệnh</Link>

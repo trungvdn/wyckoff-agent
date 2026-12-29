@@ -1,6 +1,6 @@
 # Toàn cảnh Wyckoff
 
-Trang `/toan-canh-wyckoff` (#106, giai đoạn 2; menu Công cụ) cho thấy mỗi mã đang ở đâu trong chu kỳ Wyckoff và mã nào vừa đổi trạng thái. Từ đây bấm một mã để mở [Hồ sơ Wyckoff](wyckoff-reading.md).
+Trang `/toan-canh-wyckoff` (#106, giai đoạn 2; menu Công cụ) cho thấy mỗi mã đang ở đâu trong chu kỳ Wyckoff và mã nào vừa đổi trạng thái. Từ đây bấm một mã để mở trang [Phương pháp Wyckoff](handoff-dashboard.md#trang-phương-pháp-wyckoff).
 
 Trang chỉ mô tả trạng thái. Thứ tự trong một vùng là thanh khoản, không phải thứ hạng, và không có gợi ý mua bán hay vùng mua của hệ thống.
 
@@ -36,7 +36,7 @@ Sau khi đưa bản này lên server, biểu đồ 250 phiên trống tới lư�
 
 ## Kế hoạch của bạn
 
-Cột phải liệt kê kế hoạch đã lưu ở Hồ sơ Wyckoff cùng kết quả lần kiểm sau phiên gần nhất (`plans` của API, [chi tiết](wyckoff-reading.md#lưu-và-báo-tin)). Hạng không có `wyckoff_reading` chỉ nhận số kế hoạch đang giữ.
+Cột phải liệt kê kế hoạch đã lưu ở [Kế hoạch của bạn](wyckoff-reading.md#kế-hoạch-của-bạn) cùng kết quả lần kiểm sau phiên gần nhất (`plans` của API, [chi tiết](wyckoff-reading.md#lưu-và-báo-tin)). Hạng không có `wyckoff_reading` chỉ nhận số kế hoạch đang giữ.
 
 ## Phân quyền
 

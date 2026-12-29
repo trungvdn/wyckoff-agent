@@ -96,14 +96,10 @@ export const STOCKS_HREF = "/co-phieu";
 /** Đoạn cuối đường dẫn của mục con Phân tích cơ bản: `/co-phieu/HPG/co-ban` (mặc định của menu, `/co-phieu` chuyển tới đây).
  *  Mục con Phương pháp Wyckoff là `/co-phieu/HPG`. */
 export const FUNDAMENTAL_SEGMENT = "co-ban";
-/** Hồ sơ Wyckoff sáu bước `/co-phieu/HPG/ho-so` (docs/wyckoff-reading.md): trang mở từ mục Phương pháp Wyckoff của menu;
- *  biểu đồ đầy đủ (công cụ vẽ, Watchlist, Hỏi Agent) vẫn ở `/co-phieu/HPG`. */
-export const READING_SEGMENT = "ho-so";
-export function readingHref(symbol: string, tf: Timeframe = "1D"): string {
-  return `${STOCKS_HREF}/${symbol}/${READING_SEGMENT}${tf === "1D" ? "" : `?tf=${tf}`}`;
-}
-export function isReadingPage(pathname: string): boolean {
-  return isStocksPage(pathname) && pathname.endsWith(`/${READING_SEGMENT}`);
+/** Trang Phương pháp Wyckoff mở sẵn hộp Kế hoạch của bạn; tin ở chuông ghi cùng đường dẫn (wyckoff/reading_plans.py). */
+export const PLAN_PARAM = "ke-hoach";
+export function planHref(symbol: string): string {
+  return `${STOCKS_HREF}/${symbol}?${PLAN_PARAM}=1`;
 }
 /** Trang Phân tích cổ phiếu (cả hai mục con). */
 export function isStocksPage(pathname: string): boolean {
@@ -279,15 +275,6 @@ export function safeNext(next: string | null | undefined): string {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.startsWith(LOGIN_HREF)) return PAPER_BOARD_HREF;
   return next;
 }
-
-export const TIMEFRAMES: { id: string; label: string; supported: boolean }[] = [
-  { id: "15m", label: "15 phút", supported: false },
-  { id: "1H", label: "Giờ", supported: false },
-  { id: "1D", label: "Ngày", supported: true },
-  { id: "1W", label: "Tuần", supported: true },
-];
-
-export const UNSUPPORTED_TF_HINT = "Chưa hỗ trợ: chưa có dữ liệu trong ngày và ngưỡng hiệu chỉnh";
 
 export function parseTimeframe(raw: string | string[] | undefined): Timeframe {
   return raw === "1W" ? "1W" : "1D";

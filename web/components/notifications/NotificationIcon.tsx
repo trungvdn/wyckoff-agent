@@ -38,7 +38,7 @@ const LOOKS: Record<string, Look> = {
   rule_profit: { icon: ShieldCheck, tone: "pos" },
   rule_loss: { icon: ShieldAlert, tone: "warn" },
   rule_near: { icon: ShieldAlert, tone: "info" },     // quy tắc bán chuyển sang Gần đạt
-  // Kế hoạch ở Hồ sơ Wyckoff (#106)
+  // Kế hoạch của bạn ở Phương pháp Wyckoff (#106)
   wyplan_confirm: { icon: ShieldCheck, tone: "pos" },
   wyplan_stop: { icon: ShieldAlert, tone: "warn" },
   wyplan_change: { icon: Activity, tone: "info" },

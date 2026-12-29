@@ -97,7 +97,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     papers = PaperStore(db, owner, load_paper_config(), load_holidays())
     paper_users = set(papers.user_keys())
     now = datetime.now(tz)
-    # Kế hoạch ở Hồ sơ Wyckoff (#106): tài khoản có gói mở `wyckoff_reading`; hết hạn thì giữ nguyên kế hoạch, không kiểm
+    # Kế hoạch của bạn (#106): tài khoản có gói mở `wyckoff_reading`; hết hạn thì giữ nguyên kế hoạch, không kiểm
     plan_store = ReadingPlanStore(db, owner)
     active = {login for login, _ in users}
     planners = {u: plan_store.for_user(u) for u in plan_store.users() if u in active and access.allows(u, "wyckoff_reading")}
@@ -187,7 +187,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             errors += 1
             logger.error("Không kiểm được kế hoạch của một tài khoản: %s", type(exc).__name__)
     if planners:
-        print(f"Kế hoạch ở Hồ sơ Wyckoff: {sum(map(len, fresh.values()))} tin mới ở {len(planners)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
+        print(f"Kế hoạch của bạn: {sum(map(len, fresh.values()))} tin mới ở {len(planners)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
     for login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols, pp in jobs:
         names = ", ".join(ch.name for ch in channels) or "chưa có kênh nhận"
         if len(jobs) > 1 or dry_run:

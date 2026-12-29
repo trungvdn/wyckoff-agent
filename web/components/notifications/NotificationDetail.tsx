@@ -365,7 +365,7 @@ function partsOf(item: Detail): Parts {
 }
 
 export function linkLabel(item: Pick<Detail, "category" | "kind">): string {
-  if (item.kind.startsWith("wyplan_")) return "Mở Hồ sơ Wyckoff";
+  if (item.kind.startsWith("wyplan_")) return "Mở kế hoạch";
   if (item.kind.startsWith("thesis_")) return "Mở luận điểm";
   if (item.kind === "screener_match") return "Mở bộ lọc";
   if (item.category === "risk") return item.kind === "margin_call" ? "Xem tài sản" : "Mở Đặt lệnh";

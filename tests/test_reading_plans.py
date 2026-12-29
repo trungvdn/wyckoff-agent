@@ -120,12 +120,16 @@ def test_api_luu_doc_xoa_theo_goi(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url, analysis_demo_only=False)
     assert c.put("/api/analysis/DEMO/plan", json=BODY).status_code == 401
     new_user(c, mailer, "lan@vidu.vn")
-    assert c.get("/api/analysis/DEMO/reading").json()["my_plan"] is None
+    first = c.get("/api/analysis/DEMO/plan").json()
+    assert first["status"] == "open" and first["my_plan"] is None and first["close"] > 0 and "confirm" in first
     assert c.put("/api/analysis/DEMO/plan", json={**BODY, "capital_vnd": 5}).status_code == 422      # không nhận vốn
     assert c.put("/api/analysis/DEMO/plan", json={**BODY, "stop": 60}).status_code == 422
     saved = c.put("/api/analysis/DEMO/plan", json=BODY).json()
     assert saved["entry"] == 60 and saved["notify"] == ON
-    assert c.get("/api/analysis/DEMO/reading").json()["my_plan"]["stop"] == 50
+    assert c.get("/api/analysis/DEMO/plan").json()["my_plan"]["stop"] == 50
+    assert c.get("/api/analysis/HAG/plan").json() == {"symbol": "HAG", "status": "locked"}          # hạng chưa mở, không tính lượt xem
+    assert c.get("/api/analysis/VNINDEX/plan").json() == {"symbol": "VNINDEX", "status": "index"}
+    assert c.get("/api/billing").json()["access"]["analysis_today"] == []
     r = c.put("/api/analysis/HAG/plan", json=BODY)
     assert r.status_code == 403 and r.json()["code"] == "plan_required"
     d = c.get("/api/wyckoff/overview").json()["plans"]
@@ -133,9 +137,18 @@ def test_api_luu_doc_xoa_theo_goi(tmp_path, db_url):
     give_plan(c, "lan@vidu.vn")
     assert c.get("/api/wyckoff/overview").json()["plans"]["rows"][0]["symbol"] == "DEMO"
     new_user(c, mailer, "minh@vidu.vn")
-    assert c.get("/api/analysis/DEMO/reading").json()["my_plan"] is None and c.delete("/api/analysis/DEMO/plan").status_code == 404
+    assert c.get("/api/analysis/DEMO/plan").json()["my_plan"] is None and c.delete("/api/analysis/DEMO/plan").status_code == 404
     assert c.put("/api/analysis/DEMO/plan", json=BODY).status_code == 200
     assert c.delete("/api/analysis/DEMO/plan").status_code == 204
+
+
+def test_api_chi_mo_ma_demo_thi_chan_ma_khac(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)                                     # analysis_demo_only mặc định bật
+    assert c.get("/api/analysis/DEMO/plan").status_code == 401
+    new_user(c, mailer, "lan@vidu.vn")
+    r = c.get("/api/analysis/HAG/plan")
+    assert r.status_code == 403 and r.json()["code"] == "demo_only"
+    assert c.get("/api/analysis/DEMO/plan").json()["status"] == "open"
 
 
 def _rewind(store):

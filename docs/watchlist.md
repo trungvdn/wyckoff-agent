@@ -63,31 +63,40 @@ Bảng `user_watchlist (user_key, symbol, added)`, khóa chính `(user_key, symb
 ## Chưa làm
 
 - Cảnh báo Telegram, email cho mã theo dõi.
-- Nhiều danh sách, ghi chú cho từng mã.
+- Nhiều danh sách theo dõi riêng (hiện dùng Danh mục tự tạo ở Bảng giá), ghi chú cho từng mã trên server.
 
-## Rổ VN30 ở cột trái Wyckoff Workspace
+## Các danh sách ở cột trái
 
-Cột trái trang Phương pháp Wyckoff có thanh chuyển **Theo dõi | VN30**. Tab VN30 hiện 30 mã của rổ `VN30` (`wyckoff/paper/settings.py`) lấy từ lượt quét mới nhất (`ScanStore`, cùng nguồn trang Lọc cổ phiếu), không phân tích lại:
+Cột trái trang Phương pháp Wyckoff (`web/components/wyckoff-pro/ProWatchlist.tsx`, [mockup Wyckoff Pro V4](handoff-dashboard.md#trang-phương-pháp-wyckoff), 29/12/2026) có ô chọn danh sách:
+
+| Danh sách | Id | Mã lấy từ |
+|---|---|---|
+| Theo dõi | `watch` | Danh sách theo dõi của tài khoản (`/api/watchlist`, phân tích từng mã) |
+| VN30 | `vn30` | Rổ `VN30` (`wyckoff/paper/settings.py`) |
+| Nắm giữ | `held` | Trang Nắm giữ (`user_portfolio`); chỉ có khi hạng dùng được Danh mục (`portfolio`), hạng khác không thấy danh sách này và gọi thẳng thì nhận 404 |
+| Nắm giữ giả lập | `paper` | Vị thế của tài khoản Tập luyện ở Đầu tư giả lập; chưa có tài khoản thì trả danh sách trống, không tự mở |
+| Danh mục tự tạo | `my-<số>` | Danh mục ở Bảng giá ([paper-trading.md](paper-trading.md#danh-mục-bảng-giá)) |
+| Ngành | `sector-<mã ngành>` | Ngành của trang Thị trường, chỉ mã có trong lượt quét |
 
 | Method | Đường dẫn | Ghi chú |
 |---|---|---|
-| GET | `/api/watchlist/vn30` | `{rows, count: 30, as_of}`; `as_of` null khi chưa có lượt quét nào; mã thiếu trong lượt quét có `error` |
+| GET | `/api/watchlist/lists` | `{groups: [{label, lists: [{id, label}]}]}` |
+| GET | `/api/watchlist/lists/{id}` | `{rows, count, as_of}` theo lượt quét mới nhất (`ScanStore`, cùng nguồn trang Lọc cổ phiếu), không phân tích lại; `as_of` null khi chưa có lượt quét nào; mã thiếu trong lượt quét có `error`. 404 khi danh sách không còn hoặc của người khác |
 
-- Mã đã có trong lượt quét mà chưa xem phân tích hôm nay (`analysis_max`) bị khóa như Watchlist: giữ giá và % ngày, bỏ pha, giai đoạn, sự kiện gần nhất (`locked: true`).
-- Không có mục quản lý như Theo dõi: rổ cố định theo `VN30`. Tab chỉ tải khi người dùng mở.
-- Mã code: `wyckoff/vn30.py::vn30_view`, `web/components/dashboard/WorkspaceWatchlist.tsx`; test `tests/test_vn30.py`.
+- Chỉ trả mã, giá, pha: không có số lượng, giá vốn hay lãi lỗ của Nắm giữ.
+- Mã đã có trong lượt quét mà chưa xem phân tích hôm nay (`analysis_max`) bị khóa như Theo dõi: giữ giá và % ngày, bỏ pha, giai đoạn, sự kiện gần nhất (`locked: true`), dòng ghi "Đang khóa". Mã DEMO và chỉ số luôn mở. Máy chủ chỉ mở phân tích mã DEMO (`WYCKOFF_ANALYSIS_DEMO_ONLY`) thì mọi mã khác đều khóa. Cùng một quy tắc cho `/api/watchlist` và các danh sách (`shown_symbols` trong `wyckoff/web/app.py`).
+- Trình duyệt nhớ danh sách đã chọn (`localStorage`, chỉ id). Chưa chọn thì mở VN30; máy chủ chưa có lượt quét nào thì mở Theo dõi.
+- Mã code: `wyckoff/watch_lists.py` (`ListItems`, `list_groups`, `list_view`), `web/lib/watchlistCache.ts`; test `tests/test_watch_lists.py`.
 
-### Bố cục cột trái (12/12/2026)
+### Bố cục cột trái
 
-Hai tab dùng chung một bố cục, gọn theo chiều dọc:
+- Hàng tiêu đề: **Watchlist** và số mã; dưới là ô chọn danh sách.
+- Ô **Tìm cổ phiếu**: lọc trong danh sách, thêm nhóm "Mã khác" cho mã ngoài danh sách; Enter mở mã khớp đầu tiên.
+- Lọc theo pha: chỉ hiện những pha đang có trong danh sách; hơn 3 pha thì nút chỉ ghi chữ cái để vừa một dòng.
+- Mỗi dòng: mã, nhãn pha (hoặc trạng thái), giá và % ngày. Mã đang mở có viền trái và nền nhạt, được cuộn vào khung nhìn. Mã `Cấu trúc vô hiệu` mờ đi và xếp cuối, các mã khác giữ thứ tự server trả.
+- Nút **Quét tín hiệu** ở đáy cột mở hộp Scanner.
 
-- Hàng tiêu đề: tiêu đề cố định `Watchlist` ở cả hai tab, số mã và Segmented Control **Theo dõi | VN30** (tab đang chọn tô màu `pos`).
-- Bộ lọc pha trên nền chìm (`bg-sunken`, viền trên) để tách khỏi hàng tiêu đề, một hàng cuộn ngang, không xuống dòng: `Tất cả (n)`, `Pha C (n)`, `Pha D (n)`, `Phân phối (n)`; số mã đếm trên các dòng API trả về.
-- Mỗi dòng: mã và badge pha nền mờ; dòng dưới là sự kiện gần nhất (`Spring · 2 phiên trước`, `SOS · phiên này`), không có sự kiện trong 60 phiên thì là tên giai đoạn; bên phải giá, % trong phiên (xanh tăng, đỏ giảm, vàng tham chiếu).
-- Mã đang mở có viền trái và nền nhạt màu token `--color-row-active`. Mã `Cấu trúc vô hiệu` mờ đi và xếp cuối, các mã khác giữ thứ tự server trả.
-- Nút `Quản lý danh sách theo dõi` (tab VN30: ngày lượt quét) cố định ở đáy cột.
-
-Trường thêm vào mỗi dòng của `/api/watchlist` và `/api/watchlist/vn30`, cùng cách tính với trang Lọc cổ phiếu (`wyckoff/scanner.py::recent_events`):
+Trường thêm vào mỗi dòng của `/api/watchlist` và `/api/watchlist/lists/{id}`, cùng cách tính với trang Lọc cổ phiếu (`wyckoff/scanner.py::recent_events`):
 
 | Trường | Ý nghĩa |
 |---|---|

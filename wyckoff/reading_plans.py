@@ -1,4 +1,4 @@
-"""Kế hoạch của bạn ở Hồ sơ Wyckoff, lưu theo tài khoản và kiểm lại sau mỗi phiên (docs/wyckoff-reading.md#lưu-và-báo-tin).
+"""Kế hoạch của bạn ở trang Phương pháp Wyckoff, lưu theo tài khoản và kiểm lại sau mỗi phiên (docs/wyckoff-reading.md#lưu-và-báo-tin).
 
 Mỗi mã một kế hoạch: giá vào, cắt lỗ, mức lỗ chịu được (% vốn) và ba công tắc báo tin. **Không lưu vốn**, số lượng hay số
 tiền. Là dữ liệu riêng: chỉ đọc qua `for_user`, không gửi cho LLM; tin Telegram, email chỉ có mã, giá đóng cửa và mức
@@ -85,7 +85,7 @@ class Plan:
     saved: str
 
     def view(self, state: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Cho giao diện. `state`: trạng thái vừa tính từ view model (trang hồ sơ), mặc định là lần kiểm gần nhất."""
+        """Cho giao diện. `state`: trạng thái vừa tính từ view model (hộp Kế hoạch của bạn), mặc định là lần kiểm gần nhất."""
         now = state or self.state
         f = now["factor"]
         return {"symbol": self.symbol, "entry": _scaled(self.entry, f), "stop": _scaled(self.stop, f), "risk_pct": self.risk_pct,
@@ -232,7 +232,7 @@ class ReadingPlanStore:
             c.execute("UPDATE user_wyckoff_plans SET state = ? WHERE id = ?", (json.dumps(state, ensure_ascii=False), plan.id))
             for e in events:
                 nt.push(c, self.user, "risk", e["kind"], e["title"], e["text"], key=f"wyplan:{plan.id}:{e['kind']}:{state['as_of']}", at=now,
-                        data=e["data"], link=f"/co-phieu/{plan.symbol}/ho-so")
+                        data=e["data"], link=f"/co-phieu/{plan.symbol}?ke-hoach=1")
                 c.execute("INSERT INTO user_wyckoff_plan_events (user_key, plan_id, day, line, created) VALUES (?, ?, ?, ?, ?)",
                           (self.user, plan.id, state["as_of"], _line(plan, e), now.isoformat()))
         return True
