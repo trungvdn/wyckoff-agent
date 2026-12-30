@@ -32,10 +32,11 @@ MAX_AGE_DAYS = 30                       # mã ngừng cập nhật giá: phiên 
 
 def symbol_events(symbol: str, view: dict[str, Any] | None) -> list[dict[str, Any]]:
     """Lần chuyển trạng thái biết ở phiên mới nhất; một mẫu hình đi nhiều bước trong một phiên thì chỉ lấy bước cuối."""
-    if not view or view.get("current") is None and not view.get("past"):
+    if not view:
         return []
     out = []
-    for p in filter(None, [view["current"], *view["past"]]):
+    # Mẫu hình vừa thất bại không hiện ở trang nên nằm riêng ở `just_failed`
+    for p in filter(None, [view.get("current"), *view.get("past", []), *view.get("just_failed", [])]):
         today = [e for e in p["events"] if e["detected"] == view["as_of"] and e["state"] in KINDS]
         if today:
             e = today[-1]

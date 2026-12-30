@@ -213,8 +213,6 @@ def _comment(e: Engine, p: Pattern, i: int) -> str:
     if p.t0 is None:
         return f"Khối lượng trung bình 5 phiên bằng {vn_num(p.contraction['ratio'])} lần trung bình 20 phiên. Chưa có phiên kiểm tra cung đủ điều kiện."
     first = f"Phiên {en._day(e.b, p.t0)} có khối lượng {vn_num(p.t0_info['vol_ratio'])} lần TB20 và biên độ {vn_num(p.t0_info['spread_atr'])} ATR gần {SUPPORTS[p.support_kind]} {vn_num(p.support)}."
-    if p.t1 is None and p.state == State.EXPIRED:
-        return f"{first} {p.last.reason} Mẫu hình không còn hiệu lực."
     if p.t1 is None:
         return f"{first} {T0_KINDS[p.t0_info['kind']]}, cần phiên sau kiểm chứng."
     second = f"Phiên {en._day(e.b, p.t1)} giảm mạnh với khối lượng gấp {vn_num(p.t1_info['vol_t0'])} lần phiên đó."
@@ -338,17 +336,33 @@ def history_text(version: str, path: Path = HISTORY_FILE) -> str | None:
 def lock_ltsr(view: dict[str, Any], message: str) -> dict[str, Any]:
     """Bản cho hạng không có tính năng `wyckoff_reading`: chỉ tên và lời giải thích, không có trạng thái hay mức giá."""
     return {**{k: view[k] for k in ("id", "short", "name", "note", "version", "as_of", "demo")}, "locked": True, "message": message, "history": None,
-            "data": {"ok": True, "problem": None, "notes": []}, "current": None, "past": []}
+            "data": {"ok": True, "problem": None, "notes": []}, "current": None, "past": [], "hidden": None, "just_failed": []}
+
+
+def _hidden_text(patterns: list[Pattern]) -> str | None:
+    """Số mẫu hình có phiên bán mạnh nhưng không thành, để danh sách chỉ có lần xác nhận không bị đọc là lần nào cũng thành công."""
+    failed, expired = [p for p in patterns if p.state == State.FAILED], sum(p.state == State.EXPIRED for p in patterns)
+    late = sum(p.confirmed is not None for p in failed)
+    parts = ([f"{vn_int(len(failed))} lần thất bại" + (f" (có {vn_int(late)} lần sau khi đã xác nhận)" if late else "")] if failed else []) + ([f"{vn_int(expired)} lần hết hạn"] if expired else [])
+    if broken := sum(p.state == State.INVALID_DATA for p in patterns):
+        parts.append(f"{vn_int(broken)} lần thiếu dữ liệu")
+    return f"Không hiện {', '.join(parts)} của mã này." if parts else None
 
 
 def build_ltsr(e: Engine, *, demo: bool = False) -> dict[str, Any]:
     """Khóa `ltsr` của `/api/analysis/{mã}` (khung ngày)."""
     problem = e.data_problem()
+    ended = (State.FAILED, State.EXPIRED, State.INVALID_DATA)
     p = None if problem else e.current()
-    past = [x for x in e.patterns if x is not p and x.t1 is not None][-HISTORY:]
+    if p is not None and p.state in ended:             # mẫu hình không thành không hiện; Lọc cổ phiếu và chuông vẫn báo
+        p = e.active
+    sold = [x for x in e.patterns if x.t1 is not None]
+    past = [x for x in sold if x is not p and x.state == State.CONFIRMED][-HISTORY:]
+    just_failed = [x for x in sold if x.state == State.FAILED and x.last.detected_idx == e.b.n - 1]
     return {"id": ID, "short": SHORT, "name": NAME, "note": NOTE, "version": e.cfg.version, "as_of": _iso(e, e.b.n - 1), "demo": demo, "locked": False, "history": history_text(e.cfg.version),
             "data": {"ok": problem is None, "problem": problem, "notes": [] if problem else data_notes(e)},
-            "current": pattern_view(e, p) if p is not None else None, "past": [past_view(e, x) for x in reversed(past)]}
+            "current": pattern_view(e, p) if p is not None else None, "past": [past_view(e, x) for x in reversed(past)],
+            "hidden": _hidden_text(sold), "just_failed": [past_view(e, x) for x in just_failed]}
 
 
 # ------------------------------------------------------------------ dòng quét

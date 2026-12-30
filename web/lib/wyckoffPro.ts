@@ -43,6 +43,14 @@ export function barIndexOf(bars: { t: string }[], iso: string): number {
 
 /** Màu mốc của mẫu hình LTSR (token `--color-ltsr-*`). */
 export const PATTERN_COLOR: Record<string, string> = { T: "ltsr-test", SO: "ltsr-sell", R: "ltsr-reject", ST: "ltsr-retest", C: "ltsr-confirm", F: "ltsr-fail" };
+/** Chú giải ký hiệu ở tab Mẫu hình, theo thứ tự xuất hiện; ngưỡng cụ thể ở docs/ltsr.md nên không ghi số ở đây. */
+export const PATTERN_LEGEND: { mark: string; name: string; text: string }[] = [
+  { mark: "T", name: "Kiểm tra cung", text: "Phiên khối lượng thấp, biên độ hẹp gần vùng hỗ trợ." },
+  { mark: "SO", name: "Bán mạnh", text: "Phiên giảm trong vài phiên sau T, khối lượng và biên độ lớn hơn hẳn." },
+  { mark: "R", name: "Từ chối giảm", text: "Lực bán không tiếp diễn, giá giữ được hoặc hồi lên." },
+  { mark: "ST", name: "Kiểm tra lại", text: "Giá về gần đáy SO, khối lượng nhỏ hơn. Có lần không có bước này." },
+  { mark: "C", name: "Xác nhận", text: "Phiên tăng có lực cầu, vượt mức xác nhận." },
+];
 /** Số thứ tự nhãn LTSR trên biểu đồ bắt đầu từ đây để không trùng `chart_events` */
 export const PATTERN_ID = 100_000;
 export interface PatternMark { id: number; i: number; mark: string; event: LtsrEvent }

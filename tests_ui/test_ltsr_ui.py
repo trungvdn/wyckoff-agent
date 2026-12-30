@@ -50,6 +50,8 @@ def test_link_mo_san_tab_va_lop_ve(page: Page) -> None:
     expect(panel.get_by_role("heading", name="Đã xác nhận")).to_be_visible()
     expect(panel).to_contain_text("Không có ở mẫu hình này: Kiểm tra lại vùng đáy")
     expect(panel).to_contain_text("không phải mẫu hình Wyckoff kinh điển")
+    legend = panel.get_by_label("Ký hiệu trên biểu đồ")
+    assert legend.locator("dt").all_inner_texts() == ["T", "SO", "R", "ST", "C"]
     expect(panel).to_contain_text("Kiểm thử chưa cho thấy mẫu hình này có lợi thế")
     expect(_layer(page)).to_have_attribute("aria-pressed", "true")
     panel.get_by_text("Chi tiết kỹ thuật").click()

@@ -547,7 +547,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
         </div>
         <span aria-hidden="true" className={css.divider} style={{ height: 22 }} />
         {LAYERS.map((l) => (
-          <button key={l.id} type="button" className={css.layer} aria-pressed={layers[l.id]} disabled={l.id === "pattern" && !pattern} title={l.id === "pattern" && !pattern ? "Chưa có mẫu hình LTSR đang diễn ra để vẽ. Lần trước xem ở tab Mẫu hình" : l.hint}
+          <button key={l.id} type="button" className={css.layer} aria-pressed={layers[l.id]} disabled={l.id === "pattern" && !pattern} title={l.id === "pattern" && !pattern ? "Chưa có mẫu hình LTSR đang diễn ra để vẽ. Các lần đã xác nhận xem ở tab Mẫu hình" : l.hint}
             onClick={() => { const k = l.id; if (k === "pattern") onPattern(!patternOn); else setLayers((v) => ({ ...v, [k]: !v[k] })); }}>
             <ProIcon name={l.icon} />{l.label}
           </button>

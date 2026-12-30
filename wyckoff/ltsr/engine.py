@@ -682,16 +682,13 @@ class Engine:
     # ------------------------------------------------------------------ mẫu hình hiện tại
 
     def current(self) -> Pattern | None:
-        """Mẫu hình đang theo dõi; chưa có thì mẫu hình vừa kết thúc trong `recent_sessions` phiên, rồi đoạn thu hẹp."""
+        """Mẫu hình đang theo dõi; chưa có thì mẫu hình vừa kết thúc trong `recent_sessions` phiên, rồi đoạn thu hẹp. Hết hiệu lực khi chưa có
+        phiên bán mạnh thì coi như mẫu hình không tồn tại: không trả về, chỉ còn trong `patterns`."""
         last = self.b.n - 1
         if self.active is not None and self.active.t0 is not None:
             return self.active
-        recent = [p for p in self.patterns if p.end_idx is not None and last - p.end_idx <= self.cfg.recent_sessions]
-        # Mẫu hình hết hạn ngay sau phiên Test không che đoạn thu hẹp mới
-        strong = [p for p in recent if p.t1 is not None]
-        if strong:
-            return max(strong, key=lambda p: p.end_idx or 0)
-        return self.active or (recent[-1] if recent else None)
+        recent = [p for p in self.patterns if p.t1 is not None and p.end_idx is not None and last - p.end_idx <= self.cfg.recent_sessions]
+        return max(recent, key=lambda p: p.end_idx or 0) if recent else self.active
 
     def data_problem(self) -> str | None:
         """Lý do dữ liệu phiên cuối không dùng được; None là dùng được."""

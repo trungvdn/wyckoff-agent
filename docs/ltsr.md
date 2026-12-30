@@ -37,6 +37,10 @@ Gói đặt ngoài pipeline và ngoài các file tính `engine_id`, ngưỡng đ
 
 **Phiên tăng mạnh trước SO làm mẫu hình hết hiệu lực** (từ 29/12/2026): nến tăng, đóng cửa trên phiên trước và ở 70% trên của biên độ, khối lượng từ 1,30 lần và biên độ từ 1,50 lần phiên T. Phiên giảm sau đó là nhịp chốt lời, không phải rũ bỏ. Ví dụ CTD: T 23/12, tăng mạnh 25/12, nên 28/12/2026 không phải SO.
 
+**Hết hiệu lực khi chưa có SO thì coi như mẫu hình không tồn tại:** tab, biểu đồ và Lọc cổ phiếu không hiện diễn biến nào của nó; engine và kiểm thử vẫn giữ đủ.
+
+**Chỉ hiện mẫu hình đang theo dõi và mẫu hình đã xác nhận:** lần thất bại, hết hạn không có trên biểu đồ và tab, kể cả lần thất bại sau khi đã xác nhận. Tab có một câu đếm số lần không hiện (`hidden`) để danh sách không bị đọc là lần nào cũng thành công. Lọc cổ phiếu vẫn lọc được trạng thái Thất bại, chuông vẫn báo lần thất bại của phiên mới nhất (`just_failed`), kiểm thử lịch sử vẫn tính đủ.
+
 Sau xác nhận, mức vô hiệu còn được theo dõi 20 phiên. Toàn bộ ngưỡng ở `LtsrConfig`; đổi một ngưỡng là đổi mã phiên bản và phải kiểm thử lại từ một bản đăng ký mới.
 
 ## Nỗ lực và kết quả
@@ -67,8 +71,8 @@ Năm thứ tách riêng trong API: tiến trình (`progress`), điểm (`score`)
 
 Trang Phương pháp Wyckoff, khung ngày. `GET /api/analysis/{mã}` có khóa `ltsr`; `null` ở khung tuần. Hạng không có `wyckoff_reading` nhận `locked: true` và câu giải thích, không có số liệu (trừ mã DEMO).
 
-- **Lớp Mẫu hình** trên biểu đồ (`chartLayers.ts::PatternLines`, `chartEngine.ts::setPattern`): mốc T, SO, R, ST, C, F (token `--color-ltsr-*`), hỗ trợ lúc Test, vùng đáy và điểm giữa phiên bán mạnh, mức xác nhận, mức vô hiệu. Mặc định tắt; mở tab Mẫu hình hoặc link `?mau-hinh=1` thì bật, trừ khi người dùng đã tự tắt. Chỉ tự vẽ mẫu hình hiện tại; lần trước chỉ vẽ khi bấm trong tab, và tab ghi rõ đang vẽ lần nào. Nhãn xếp chung chỗ với nhãn Wyckoff nên không đè nhau; hết chỗ thì bỏ nhãn mức giá, vẫn còn đường và thẻ ở trục giá.
-- **Tab Mẫu hình** (`PatternPanel.tsx`): trạng thái, điểm, nhận xét, sáu bước đã đạt hay chưa, điều kiện kế tiếp, điều kiện vô hiệu, diễn biến, điểm thuận, rủi ro, chi tiết kỹ thuật, các lần trước (bấm để vẽ lần đó).
+- **Lớp Mẫu hình** trên biểu đồ (`chartLayers.ts::PatternLines`, `chartEngine.ts::setPattern`): mốc T, SO, R, ST, C (token `--color-ltsr-*`), hỗ trợ lúc Test, vùng đáy và điểm giữa phiên bán mạnh, mức xác nhận, mức vô hiệu. Mặc định tắt; mở tab Mẫu hình hoặc link `?mau-hinh=1` thì bật, trừ khi người dùng đã tự tắt. Chỉ tự vẽ mẫu hình hiện tại; lần trước chỉ vẽ khi bấm trong tab, và tab ghi rõ đang vẽ lần nào. Nhãn xếp chung chỗ với nhãn Wyckoff nên không đè nhau; hết chỗ thì bỏ nhãn mức giá, vẫn còn đường và thẻ ở trục giá.
+- **Tab Mẫu hình** (`PatternPanel.tsx`): chú giải ký hiệu T, SO, R, ST, C (`PATTERN_LEGEND` ở `web/lib/wyckoffPro.ts`), trạng thái, điểm, nhận xét, sáu bước đã đạt hay chưa, điều kiện kế tiếp, điều kiện vô hiệu, diễn biến, điểm thuận, rủi ro, chi tiết kỹ thuật, các lần đã xác nhận (bấm để vẽ lần đó).
 
 "Mức hồi" là chỗ của giá đóng cửa trong biên độ phiên bán mạnh: 0% là đáy, 100% là đỉnh; ngoài khoảng đó ghi "dưới đáy", "vượt đỉnh".
 

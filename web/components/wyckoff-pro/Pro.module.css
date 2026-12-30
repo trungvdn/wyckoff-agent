@@ -255,6 +255,11 @@
 .level b { color: var(--color-fg); }
 .level span:last-child { text-align: right; }
 /* Tab Mẫu hình */
+.legendMarks { display: grid; gap: 6px; margin: 10px 0 12px; }
+.legendMarks > div { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: start; gap: 10px; }
+.legendMarks dt { padding-inline: 0; }
+.legendMarks dd { margin: 0; padding-top: 2px; color: var(--color-muted); font-size: 12px; line-height: 1.5; }
+.legendMarks b { color: var(--color-fg); font-weight: 550; }
 .pastPattern[aria-pressed="true"] { background: var(--color-pro-soft); padding-inline: 8px; }
 .pastNote { margin-top: 8px; border-left: 2px solid var(--color-notice-warn); padding-left: 10px; font-size: 13px; }
 .points { margin: 6px 0 0; padding-left: 17px; list-style: disc; font-size: 13px; }

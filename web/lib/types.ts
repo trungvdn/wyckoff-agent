@@ -429,7 +429,12 @@ export interface Ltsr {
   /** Kết quả kiểm thử trên lịch sử của đúng bộ ngưỡng đang chạy; null khi chưa có */
   history: string | null;
   current: LtsrCurrent | null;
+  /** Chỉ các lần đã xác nhận */
   past: LtsrPattern[];
+  /** Câu đếm số lần thất bại, hết hạn không hiện */
+  hidden: string | null;
+  /** Mẫu hình thất bại ở phiên mới nhất, cho chuông; giao diện không vẽ */
+  just_failed: LtsrPattern[];
 }
 
 // Số liệu trang Phương pháp Wyckoff (wyckoff/web/wyckoff_pro.py): server tính hết, giao diện chỉ hiện.

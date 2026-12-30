@@ -7,7 +7,7 @@ import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtNum2, fmtPrice } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
 import type { Analysis, LtsrCurrent, LtsrPattern, LtsrState } from "@/lib/types";
-import { PATTERN_COLOR } from "@/lib/wyckoffPro";
+import { PATTERN_COLOR, PATTERN_LEGEND } from "@/lib/wyckoffPro";
 import css from "./Pro.module.css";
 
 const CHECK = { met: ["✓", "Đã đạt", "text-pos"], pending: ["○", "Chưa đạt", "text-pro"], skipped: ["–", "Không có ở mẫu hình này", "text-muted"], failed: ["✕", "Không đạt", "text-neg"] } as const;
@@ -34,6 +34,16 @@ export function PatternPanel({ data: d, shown, onShow, onEvent }: {
     <>
       <span className={css.eyebrow}>{x.short} · NGHIÊN CỨU</span>
       <h3>{x.name}</h3>
+      {!x.locked && (
+        <dl aria-label="Ký hiệu trên biểu đồ" className={css.legendMarks}>
+          {PATTERN_LEGEND.map((m) => (
+            <div key={m.mark}>
+              <dt className={css.badge} style={{ color: `var(--color-${PATTERN_COLOR[m.mark]})` }}>{m.mark}</dt>
+              <dd><b>{m.name}.</b> {m.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {old && oldDate && <p role="status" className={css.pastNote}>Biểu đồ đang vẽ lần {fmtDate(oldDate)} ({old.state_label.toLowerCase()}), không phải mẫu hình hiện tại.</p>}
       {x.locked ? (
         <>
@@ -41,12 +51,12 @@ export function PatternPanel({ data: d, shown, onShow, onEvent }: {
           <p><Link href="/goi-dang-ky" className={css.link}>Xem các gói</Link></p>
         </>
       ) : !x.data.ok ? <p>{x.data.problem}</p>
-        : p ? <Current p={p} onEvent={onEvent} /> : <p>{d.symbol} chưa có mẫu hình LTSR ở phiên {fmtDate(x.as_of)}: khối lượng chưa thu hẹp gần vùng hỗ trợ.</p>}
+        : p ? <Current p={p} onEvent={onEvent} /> : <p>{d.symbol} chưa có mẫu hình LTSR ở phiên {fmtDate(x.as_of)}.</p>}
       {x.data.notes.length > 0 && <section><h3>Chất lượng dữ liệu</h3>{x.data.notes.map((n) => <p key={n}>{n}</p>)}</section>}
       {drawable.length > 0 && (
         <section>
           <h3>Vẽ trên biểu đồ</h3>
-          <p className={css.small}>Chọn một lần xuất hiện của mẫu hình ở {d.symbol}.</p>
+          <p className={css.small}>Chọn mẫu hình đang theo dõi hoặc một lần đã xác nhận ở {d.symbol}.</p>
           <ul className={css.events}>
             {drawable.map((q) => {
               const first = q.events.find((e) => e.mark);
@@ -64,6 +74,7 @@ export function PatternPanel({ data: d, shown, onShow, onEvent }: {
         </section>
       )}
       <section className={css.small}>
+        {x.hidden && <p>{x.hidden}</p>}
         {x.history && <p>{x.history}</p>}
         <p>{x.note}</p>
       </section>

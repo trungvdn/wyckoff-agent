@@ -111,6 +111,37 @@ def test_phien_tang_manh_sau_test_lam_mau_hinh_het_hieu_luc():
     assert run(t1(), QUICK).patterns[0].state == State.CONFIRMED
 
 
+def test_het_hieu_luc_truoc_phien_ban_manh_thi_khong_hien_gi():
+    from wyckoff.ltsr.view import build_ltsr, scan_fields
+
+    for e in (run(RALLY), run(*flat(CFG.t1_window + 1, P0))):                      # phiên tăng mạnh, và quá hạn chờ phiên bán mạnh
+        assert e.patterns[0].state == State.EXPIRED and e.patterns[0].t1 is None   # engine vẫn giữ lịch sử
+        view, row = build_ltsr(e), scan_fields(e)
+        assert all(x["id"] != f"LTSR-{e.b.index[e.patterns[0].t0]:%Y%m%d}" for x in filter(None, [view["current"], *view["past"]]))
+        assert "T" not in [x["mark"] for x in (view["current"] or {"events": []})["events"]] and row["ltsr_state"] in (None, "CONTRACTION")
+    assert build_ltsr(run())["current"]["state"] == "LOW_VOLUME_TEST"              # còn đang chờ thì vẫn hiện
+
+
+def test_chi_hien_mau_hinh_da_xac_nhan():
+    from wyckoff.ltsr.alerts import symbol_events
+    from wyckoff.ltsr.view import build_ltsr, scan_fields
+
+    e = run(t1(), bar(L1 - 1.8, o=L1 - 0.8, v=1_600_000))
+    view = build_ltsr(e)
+    assert e.patterns[0].state == State.FAILED and (view["current"] or {}).get("state") != "FAILED" and view["past"] == []
+    assert view["hidden"] == "Không hiện 1 lần thất bại của mã này."
+    # Lọc cổ phiếu và chuông vẫn biết lần thất bại của phiên này
+    assert scan_fields(e)["ltsr_state"] == "FAILED" and [x["state"] for x in symbol_events("HPG", view)] == ["FAILED"]
+    later = build_ltsr(run(t1(), bar(L1 - 1.8, o=L1 - 0.8, v=1_600_000), bar(L1 - 1.7, o=L1 - 1.8, v=900_000)))
+    assert later["just_failed"] == [] and later["hidden"]
+    ok = build_ltsr(run(t1(), QUICK))
+    assert ok["current"]["state"] == "CONFIRMED" and ok["hidden"] is None
+    # Xác nhận rồi thất bại thì cũng không hiện, câu đếm ghi rõ
+    fall = [bar(P0 + 0.4 - 0.8 * k, o=P0 + 0.5 - 0.8 * (k - 1), v=900_000) for k in range(1, 5)]
+    broken = build_ltsr(run(t1(), QUICK, *fall))
+    assert broken["past"] == [] and "sau khi đã xác nhận" in broken["hidden"]
+
+
 def test_chi_hien_phien_test_cuoi():
     from wyckoff.ltsr.view import build_ltsr
 
@@ -210,9 +241,10 @@ def test_13_khoi_luong_bang_0_khong_phai_can_cung():
     assert not e.patterns and e.data_problem()
     dead = run(t1(), zero, zero, zero).patterns[0]
     assert dead.state == State.INVALID_DATA
-    from wyckoff.ltsr.view import build_ltsr
-    again = build_ltsr(run(t1(), zero, zero, zero, bar(P0 - 1.2), bar(P0 - 1.2)))        # giá khớp lại: vẫn dựng được khối hiển thị
-    assert again["current"] is not None and again["current"]["absorption"] == []
+    from wyckoff.ltsr.view import build_ltsr, pattern_view
+    again = run(t1(), zero, zero, zero, bar(P0 - 1.2), bar(P0 - 1.2))                   # giá khớp lại: vẫn dựng được khối hiển thị
+    assert pattern_view(again, again.patterns[0])["absorption"] == [] and build_ltsr(again)["past"] == []
+    assert build_ltsr(again)["hidden"] == "Không hiện 1 lần thiếu dữ liệu của mã này."
     assert "khối lượng" in engine_of(frame([(o, h, lo, c, 0.0) for o, h, lo, c, _ in PREFIX])).data_problem()
     nan = frame([*PREFIX, T0])
     nan.iloc[-1, 4] = np.nan
@@ -399,8 +431,8 @@ def test_view_du_phan_va_khong_khuyen_nghi():
     import json
     import re
 
-    from wyckoff.ltsr.view import build_ltsr, scan_fields
-    cases = [run(), run(t1()), run(t1(), BOUNCE), run(t1(), QUICK), run(*INSIDE), run(t1(), bar(L1 - 1.8, o=L1 - 0.8, v=1_600_000))]
+    from wyckoff.ltsr.view import build_ltsr, pattern_view, scan_fields
+    cases = [run(), run(t1()), run(t1(), BOUNCE), run(t1(), QUICK), run(*INSIDE)]
     for e in cases:
         v = build_ltsr(e)
         text = json.dumps(v, ensure_ascii=False, allow_nan=False)
@@ -414,7 +446,8 @@ def test_view_du_phan_va_khong_khuyen_nghi():
     v = build_ltsr(cases[3])["current"]
     assert next(x for x in v["checklist"] if x["key"] == "RETEST")["status"] == "skipped"
     assert v["effort"][1]["kind"] == "absorption" and v["effort"][-1]["kind"] == "demand"
-    assert build_ltsr(cases[5])["current"]["effort"][1]["kind"] == "supply"
+    failed = run(t1(), bar(L1 - 1.8, o=L1 - 0.8, v=1_600_000))
+    assert pattern_view(failed, failed.patterns[0])["effort"][1]["kind"] == "supply"
 
 
 def test_view_du_lieu_xau():
