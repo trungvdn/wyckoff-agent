@@ -1,30 +1,10 @@
 "use client";
 
-// Hai hộp nhỏ: Ghi chú của phiên và bảng thuật ngữ. Ghi chú chỉ lưu trong trình duyệt này (lib/wyckoffPro.ts), không gửi lên
-// server; hộp nói rõ điều đó.
-import { useId, useState } from "react";
+// Bảng thuật ngữ của biểu đồ.
 import { LessonLink } from "@/components/course/LessonLink";
-import { cx } from "@/components/ui/Card";
-import { fmtDate } from "@/lib/format";
 import { ProDialog } from "./ProDialog";
-import css from "./Pro.module.css";
 
 export const SAVE_ERROR = "Trình duyệt không cho lưu. Hãy bật bộ nhớ của trang rồi thử lại.";
-
-export function NoteDialog({ symbol, day, initial, onSave, onClose }: { symbol: string; day: string; initial: string; onSave: (text: string) => boolean; onClose: () => void }) {
-  const id = useId();
-  const [text, setText] = useState(initial);
-  const [error, setError] = useState(false);
-  return (
-    <ProDialog title={`Ghi chú ${symbol} · ${fmtDate(day)}`} onClose={onClose} foot={<button type="submit" form={id} className={css.primary}>Lưu trên máy</button>}>
-      <form id={id} onSubmit={(e) => { e.preventDefault(); if (onSave(text.trim())) onClose(); else setError(true); }}>
-        <textarea data-autofocus value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} aria-label={`Ghi chú ${symbol}`} placeholder="Ghi lại nhận định của bạn cho phiên này" />
-        <p className={cx(css.small, "mt-3 mb-0!")}>Ghi chú chỉ lưu trên trình duyệt này. Để trống rồi lưu là xóa.</p>
-        {error && <p role="alert" className="mt-2 mb-0 text-[13px] text-neg">{SAVE_ERROR}</p>}
-      </form>
-    </ProDialog>
-  );
-}
 
 const TERMS: [string, string][] = [
   ["SC · Selling Climax", "Cao trào bán: nến giảm mạnh, khối lượng rất lớn sau một nhịp giảm dài."],

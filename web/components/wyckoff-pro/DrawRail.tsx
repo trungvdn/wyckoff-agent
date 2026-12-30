@@ -1,15 +1,16 @@
 "use client";
 
-// Thanh công cụ vẽ bên trái biểu đồ (mockup Wyckoff Pro V4): con trỏ, đường ngang, đường xu hướng, thước đo; độ đậm vùng giá, vùng xác nhận và
+// Thanh công cụ vẽ bên trái biểu đồ (mockup Wyckoff Pro V4): con trỏ, đường ngang, đường xu hướng, thước đo, ghi chú; độ đậm vùng giá, vùng xác nhận và
 // bác bỏ; hoàn tác; thu gọn. Nút nào bật cũng có `aria-pressed`, tên nằm ở `aria-label` và tooltip.
 import type { ReactNode } from "react";
 import type { DrawKind } from "@/lib/wyckoffPro";
 import { ProIcon, type ProIconName } from "./ProIcon";
 import css from "./Pro.module.css";
 
-export type Tool = "cross" | DrawKind;
+export type Tool = "cross" | "note" | DrawKind;
 const TOOLS: { id: Tool; label: string }[] = [
   { id: "cross", label: "Con trỏ" }, { id: "hline", label: "Kẻ đường ngang" }, { id: "slope", label: "Vẽ đường xu hướng" }, { id: "ruler", label: "Đo biến động" },
+  { id: "note", label: "Ghi chú vào nến" },
 ];
 export const toolLabel = (t: Tool) => TOOLS.find((x) => x.id === t)!.label;
 

@@ -182,6 +182,10 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/stocks/{symbol}/holding?sessions=120` | Thử nắm giữ (#108): `horizons` (thống kê 5 thời gian giữ), `data` (kết quả và lúc lỗ sâu nhất của từng ngày mua, `band`, `tolerance`, `exit`; `null` khi chưa đủ dữ liệu); mọi tỷ lệ là % đã trừ phí, thuế, không nhận số tiền ([chi tiết](holding-test.md)) |
 | GET | `/api/stocks/{symbol}/dividends-vs-deposit?years=5&reinvest=true&tax=true&rate=` | Cổ tức hay gửi tiết kiệm (#110): `stock` (`total`, `price_only`, `dividends`, `pending`, `pending_day`), `bank` (`total`, `interest`), `periods[]` từng kỳ 12 tháng (kèm `moves[]` từng bước tính, `held`, `principal` cho ngăn Cách tính), `series` theo phiên, `rights_days` (ngày chốt quyền mua trong kỳ), `symbols[]` kèm `max_years`; mọi số là tỷ lệ trên vốn, không nhận số tiền; 409 `dividends_stale` khi có đợt chia chưa nhập, 404 `dividends_short` khi giá chưa đủ số năm ([chi tiết](dividend-deposit.md)) |
 | POST | `/api/analysis/{symbol}/position-size` | Khối lượng theo mức lỗ chịu được, thân `{entry, stop, capital_vnd, risk_pct}`; chỉ tính, không lưu |
+| GET, POST | `/api/analysis/{symbol}/notes` | Ghi chú của bạn trên biểu đồ (#113): đọc `{symbol, notes}`; thêm `{day, text, pos?, collapsed?, created?}`, `pos` là `{"1D"\|"1W": {bars, ratio}}`; 409 khi đủ 2.000 ghi chú |
+| PATCH, DELETE | `/api/analysis/{symbol}/notes/{id}` | Sửa một phần (`text`, `day`, `pos`, `collapsed`), xóa; 404 khi không phải của mình |
+| PUT | `/api/analysis/{symbol}/notes/collapsed` | Thu gọn hoặc mở mọi ghi chú của mã `{collapsed}` |
+| POST | `/api/chart-notes/import` | Chuyển ghi chú cũ của trình duyệt `{notes: [{symbol, day, text}]}`, tối đa 200 mỗi lần, gọi lại không sinh bản trùng |
 | PUT, DELETE | `/api/analysis/{symbol}/plan` | Lưu, xóa Kế hoạch của bạn theo tài khoản, thân `{entry, stop, risk_pct, notify_confirm, notify_stop, notify_change}`, không vốn; đọc bằng GET cùng đường dẫn, trường `my_plan` ([chi tiết](wyckoff-reading.md#lưu-và-báo-tin)) |
 | GET | `/api/market?refresh=` | Trang thị trường: `close`, `change_pct`, `trend`, `conditions`, `returns`, `drawdown` (kèm `trough`, `trough_date`, `from_trough_pct`), `ytd` (`pct`, `from_close`, `from_date`: so đóng cửa cuối năm trước), `levels[]` (mốc kỹ thuật `ema_fast`, `ema_slow`, `sma_fast`, `sma_slow`, `peak`, `trough`, `ref`: `value`, `date`, `dist_pct` đóng cửa so mốc chia cho mốc, `reach_pct` mức cần đổi để chạm mốc chia cho đóng cửa), `bars`, `trend_segments`, `notices`, `cache_as_of`, `extended_days` (phiên đã đóng nối từ nến ngày DNSE khi `cache/` chậm hơn, cần khóa `WYCKOFF_DNSE_MD_*`) |
 | GET | `/api/market/breadth` | Toàn thị trường cho trang VN-Index, từ giá cuối phiên trong `cache/` (`wyckoff/market_breadth.py`; phiên mới nhất có dưới 80% số mã của phiên trước, tức đang đồng bộ dở, thì vẫn dùng phiên trước, cả ở `/api/market/structure`): `session_day`, `stocks[]` (`s`, `n`, `ex`, `vn30`, `sec`, `c`, `r`, `p` %, `v`, `val` đồng ước tính bằng giá × khối lượng, `cap`, `st` trạng thái giá, `ctb` điểm đóng góp ước tính, `vr` khối lượng so TB20, `k` 20 giá đóng cửa gần nhất cho Xem nhanh), `scopes` (HOSE, VN30, UPCOM: trần, tăng, tham chiếu, giảm, sàn, `value`, `missing`), `sectors[]` (ngành theo `config/sectors.yaml`: `change` 1d/1w/1m, `value`, `value_ratio` so TB20, `rs` chênh % 1 phiên so VN-Index (điểm %), số mã tăng giảm, `spark`), `index_change` (% VN-Index các khung 1d/1w/1m), `perf` (bảng hiệu suất cùng kỳ của Xem nhanh: `index` % VN-Index 1/20/60 phiên, `to` ngày cuối, `windows` ngày đầu từng cửa sổ; cùng ngày đầu, ngày cuối với `stocks[].pf` của mã và `sectors[].perf` của ngành theo vốn hóa), `history` (60 phiên HOSE: tăng, giảm, `up_pct` % mã tăng, % trên MA20/50/200, `value` GTGD ước tính, `value_ratio` so TB20 của 20 phiên trước, tính ở server cho tab Sức khỏe), `health` (mã trên MA, đỉnh/đáy 250 phiên, thanh khoản so TB20, tỷ trọng 10 mã, số ngành tăng, phiên phân phối), `contribution` (`estimated` theo vốn hóa từ `cache/fundamentals.csv` so `actual` của VN-Index, `gainers`, `losers`), `foreign: null` (chưa có nguồn khối ngoại toàn thị trường), `brief` (nhận định phiên tất định từ số liệu trên: `day`, `title`, `summary`, `tone`, `items[]` loại `movers` / `breadth` / `liquidity` / `level`) |
@@ -433,6 +437,21 @@ Mỗi kịch bản có điểm 0–100, tính bằng quy tắc cố định tron
 
 `scenarios[].checks` là hai điều kiện của mỗi kịch bản (giá đóng cửa qua mốc, khối lượng), mỗi điều kiện có trạng thái, câu cần gì (`need`) và đang ở đâu (`now`); `scenarios[].status` là câu trạng thái chung. Server tính hết (`add_checks`), giao diện chỉ hiện ở ba nơi: thẻ Tổng quan, hộp Đánh giá kịch bản, phần Tín hiệu cần theo dõi của Wyckoff AI. Khối lượng chỉ được xét ở phiên giá qua mốc, nên trước đó luôn ghi là chưa xét, không ghi đạt.
 
+### Ghi chú trên biểu đồ
+
+Ghi chú riêng của người dùng (#113), dán ngay trên biểu đồ như tờ giấy nhớ: đọc, viết, sửa tại chỗ, kéo tới đâu trong vùng giá cũng được. Mọi hạng gói dùng được, hết hạn gói vẫn đọc và sửa. Không vào phân tích, không gửi cho AI, Telegram hay email.
+
+| Phần | Cách hoạt động |
+|---|---|
+| Viết | Công cụ **Ghi chú vào nến** ở thanh vẽ rồi bấm một nến, hoặc nút **Ghi chú** ở thanh mã (phiên gần nhất). Ctrl + Enter để lưu. Esc chỉ đóng khi chưa sửa gì. Lưu lỗi thì nội dung còn nguyên; đổi mã rồi quay lại vẫn còn bản đang viết |
+| Di chuyển | Kéo thanh đầu ghi chú hoặc chấm thu gọn bằng chuột, ngón tay; phím mũi tên đi 8px, kèm Shift đi 40px. Kéo không đổi phiên, muốn đổi thì sửa ngày. Đường nối đứt nét luôn chỉ về nến của phiên đó |
+| Vị trí | Lưu theo số nến lệch và tỷ lệ so với giá đóng cửa của phiên, riêng cho 1D và 1W, nên đi theo nến khi phóng, kéo biểu đồ và không lệch khi giá được điều chỉnh. Nến còn trong khung nhìn thì ghi chú nằm trọn trong vùng giá. Ghi chú chưa kéo tự tránh ghi chú khác |
+| Thu gọn, ẩn | Từng ghi chú thu thành chấm tròn. Nút Ghi chú ở hàng công cụ: Ẩn hết, Mở hết, Thu gọn hết. Điện thoại, kể cả nằm ngang, luôn thu gọn sẵn, mở cái nào chỉ tính cho lần xem đó |
+| Tab Ghi chú | Mục lục ở cột phải (máy tính hiện bằng icon để sáu tab vừa một hàng): tìm không dấu theo nội dung hoặc ngày, Định vị, Sửa, Xóa. Đủ trạng thái đang tải, chưa có, lỗi kèm Thử lại |
+| Xóa | Xóa ngay, có Hoàn tác trong 10 giây |
+
+Máy chủ: `wyckoff/chart_notes.py`, bảng `user_chart_notes`; tối đa 2.000 ký tự mỗi ghi chú, 2.000 ghi chú mỗi tài khoản. Giao diện: `ChartNotes.tsx` (ghi chú là HTML trên canvas, `NotesLayer` gọi đặt lại chỗ ở mỗi lần biểu đồ vẽ), `NotesPanel.tsx`, `useChartNotes.ts`, phần tính ở `web/lib/chartNotes.ts`. Ghi chú bản cũ trong `localStorage` được chuyển lên tài khoản một lần khi mở trang; bản trong máy chỉ xóa sau khi máy chủ đã lưu.
+
 ### Công cụ vẽ
 
 | Nút | Việc |
@@ -441,6 +460,7 @@ Mỗi kịch bản có điểm 0–100, tính bằng quy tắc cố định tron
 | Kẻ đường ngang | Bấm một điểm |
 | Vẽ đường xu hướng | Bấm điểm đầu rồi điểm cuối |
 | Đo biến động | Như đường xu hướng, kèm % thay đổi và số phiên |
+| Ghi chú vào nến | Bấm một nến rồi viết ngay tại đó ([Ghi chú trên biểu đồ](#ghi-chú-trên-biểu-đồ)) |
 | Độ đậm vùng giá | Thanh kéo 0–48% |
 | Vùng xác nhận và bác bỏ | Tô hai mốc của kịch bản ưu tiên |
 | Hoàn tác nét vẽ | Bỏ điểm đầu đang chờ, không thì bỏ nét mới nhất |
@@ -461,7 +481,7 @@ Mỗi kịch bản có điểm 0–100, tính bằng quy tắc cố định tron
 | Đánh giá kịch bản (`EvaluationDialog`) | Mở từ Căn cứ hoặc "Xem căn cứ": điểm của từng kịch bản, bốn tín hiệu kèm số điểm cộng trừ, điều kiện xác nhận và bác bỏ, phần Còn phải chờ, quy tắc chấm; nút Vẽ lên biểu đồ, Đặt ngưỡng giá |
 | Tạo cảnh báo giá (`AlertDialog`) | Đóng cửa dưới hoặc trên một ngưỡng, có sẵn mức kháng cự, hỗ trợ, đỉnh và đáy 20 phiên; mỗi mã lưu được nhiều điều kiện. Chỉ lưu trong `localStorage` theo tài khoản; mỗi khi mở trang thì so với giá đóng cửa, nút trên thanh mã ghi "Cảnh báo · N" hoặc "Đã thỏa · N". Không gửi chuông, Telegram hay email |
 | Kế hoạch của bạn (`PlanDialog`) | Mở từ nút Kế hoạch cạnh Hỏi Wyckoff AI ở cuối cột phân tích, hoặc link `?ke-hoach=1` (chuông, Toàn cảnh). Nhập giá vào, cắt lỗ, vốn, mức lỗ chịu được thì tính số cổ phiếu mua tối đa và khoản lỗ nếu kẹt hàng T+2; lưu theo tài khoản kèm ba công tắc báo tin sau phiên, không lưu vốn ([chi tiết](wyckoff-reading.md#kế-hoạch-của-bạn)). Hạng chưa có `wyckoff_reading` thấy lời mời xem gói |
-| Ghi chú, Thuật ngữ (`SmallDialogs`) | Ghi chú theo mã và phiên, chỉ lưu trong `localStorage` theo tài khoản |
+| Thuật ngữ (`SmallDialogs`) | Giải nghĩa các nhãn trên biểu đồ |
 
 **Theo bề rộng khung chứa** (container query `pro`; hộp thoại theo màn hình):
 

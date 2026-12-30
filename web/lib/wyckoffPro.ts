@@ -1,5 +1,5 @@
 // Phần tính thuần của trang Phương pháp Wyckoff (components/wyckoff-pro/): nến trực tiếp, giá ở thanh mã, nhãn trạng thái dữ
-// liệu, ghi chú, cảnh báo giá và nét vẽ lưu trên máy. Số liệu phân tích lấy nguyên từ API (`Analysis.pro`).
+// liệu, cảnh báo giá và nét vẽ lưu trên máy. Số liệu phân tích lấy nguyên từ API (`Analysis.pro`).
 import { sameIsoWeek } from "@/components/dashboard/chartTime";
 import { getSession } from "./api";
 import { fmtDate, fmtTime } from "./format";
@@ -117,7 +117,7 @@ export function dataStatus(d: Analysis, rt: RealtimeBar | null, stale: boolean):
     : { text: `Dữ liệu dừng ở ${day}`, title: "Chưa có phiên mới hơn", tone: "text-pro" };
 }
 
-// Ghi chú, cảnh báo giá, nét vẽ: chỉ lưu trong trình duyệt này, tách theo tài khoản để người dùng chung máy không thấy của nhau.
+// Cảnh báo giá, nét vẽ: chỉ lưu trong trình duyệt này, tách theo tài khoản để người dùng chung máy không thấy của nhau.
 
 let owner: Promise<string> | null = null;
 
@@ -151,7 +151,6 @@ export interface DrawPoint { t: string; price: number }
 /** Nét vẽ neo theo ngày và giá nên còn đúng chỗ khi có phiên mới; đường ngang chỉ có một điểm. */
 export interface Drawing { kind: DrawKind; a: DrawPoint; b?: DrawPoint }
 
-export const noteKey = (who: string, symbol: string, day: string) => `wyckoff:pro:${who}:note:${symbol}:${day}`;
 export const rulesKey = (who: string, symbol: string) => `wyckoff:pro:${who}:rules:${symbol}`;
 export const drawKey = (who: string, symbol: string, tf: string) => `wyckoff:pro:${who}:draw:${symbol}:${tf}`;
 

@@ -1,8 +1,8 @@
 "use client";
 
-// Cột phải: bốn tab Tổng quan, 3 quy luật, Mức giá, Sự kiện (mockup Wyckoff Pro V4) và tab Mẫu hình (LTSR, docs/ltsr.md). Số, điểm hỗ trợ và câu theo quy tắc lấy từ `pro`,
+// Cột phải: bốn tab Tổng quan, 3 quy luật, Mức giá, Sự kiện (mockup Wyckoff Pro V4), tab Mẫu hình (LTSR, docs/ltsr.md) và tab Ghi chú (#113). Số, điểm hỗ trợ và câu theo quy tắc lấy từ `pro`,
 // `diagnosis.laws`, `momentum` do server tính; phần AI chỉ ở hộp Hỏi Wyckoff AI.
-import { useId, type CSSProperties } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPct2, fmtPctInt, fmtPrice } from "@/lib/format";
 import type { Analysis, LawTone, LtsrPattern, Momentum, ProEvent, ProScenario } from "@/lib/types";
@@ -12,19 +12,20 @@ import { PatternPanel } from "./PatternPanel";
 import { ProIcon } from "./ProIcon";
 import css from "./Pro.module.css";
 
-const TABS = ["Tổng quan", "3 quy luật", "Mức giá", "Sự kiện", "Mẫu hình"];
+const TABS = ["Tổng quan", "3 quy luật", "Mức giá", "Sự kiện", "Mẫu hình", "Ghi chú"];
 const EVENTS_TAB = 3;
 export const PATTERN_TAB = 4;
+const NOTES_TAB = 5;
 const OVERVIEW_EVENTS = 2;
 const LAW_NAMES = { supply_demand: "Cung và cầu", cause_effect: "Nguyên nhân và kết quả", effort_result: "Nỗ lực và kết quả" };
 const LAW_TONE: Record<LawTone, string> = { ok: "text-pos", warn: "text-pro", bad: "text-neg" };
 const EVENT_TEXT = { climax: "text-pro", neutral: "text-pro-blue", demand: "text-pos", supply: "text-neg" };
 
-export function AnalysisPanel({ data: d, price, note, tab, onTab: setTab, pattern, onPattern, onAsk, onPlan, onGlossary, onEvent, onBasis }: {
+export function AnalysisPanel({ data: d, price, notes, tab, onTab: setTab, pattern, onPattern, onAsk, onPlan, onGlossary, onEvent, onBasis }: {
   data: Analysis;
   price: number;
-  /** Ghi chú đã lưu của phiên này */
-  note: string | null;
+  /** Nội dung tab Ghi chú */
+  notes: ReactNode;
   tab: number;
   onTab: (i: number) => void;
   /** Mẫu hình LTSR đang vẽ trên biểu đồ */
@@ -48,12 +49,12 @@ export function AnalysisPanel({ data: d, price, note, tab, onTab: setTab, patter
     <aside aria-label="Phân tích Wyckoff" className={css.panel}>
       <div role="tablist" aria-label="Phân tích Wyckoff" className={css.tabs}>
         {TABS.map((t, i) => (
-          <button key={t} type="button" role="tab" id={`${id}-t${i}`} aria-selected={tab === i} aria-controls={`${id}-p`} tabIndex={tab === i ? 0 : -1} onClick={() => setTab(i)}
+          <button key={t} type="button" role="tab" id={`${id}-t${i}`} data-notes={i === NOTES_TAB || undefined} aria-label={t} title={i === NOTES_TAB ? t : undefined} aria-selected={tab === i} aria-controls={`${id}-p`} tabIndex={tab === i ? 0 : -1} onClick={() => setTab(i)}
             onKeyDown={(e) => {
               const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
               if (step) go((i + step + TABS.length) % TABS.length);
             }}>
-            {i === 0 && <ProIcon name="spark" />}{t}
+            {i === 0 && <ProIcon name="spark" />}{i === NOTES_TAB ? <><ProIcon name="note" /><span>{t}</span></> : t}
           </button>
         ))}
       </div>
@@ -85,7 +86,7 @@ export function AnalysisPanel({ data: d, price, note, tab, onTab: setTab, patter
           </>
         )}
         {tab === PATTERN_TAB && <PatternPanel data={d} shown={pattern} onShow={onPattern} onEvent={onEvent} />}
-        {note && <div className={css.note}>{note}</div>}
+        {tab === NOTES_TAB && notes}
       </div>
       <div className={css.bottom}>
         <button type="button" aria-haspopup="dialog" onClick={onAsk} className={cx(css.outline, css.ask)}><ProIcon name="spark" />Hỏi Wyckoff AI</button>

@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from wyckoff.admin import AdminStore
 from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS, MAX_SYMBOLS, Turn, answer_question,
@@ -34,6 +34,8 @@ from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS
 from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
+from wyckoff.chart_notes import IMPORT_MAX as NOTE_IMPORT_MAX, NOTE_MAX, TEXT_MAX_CHARS as NOTE_TEXT_MAX, ChartNoteStore, NoteLimit
+from wyckoff.fmt import vn_num
 from wyckoff.cycle_map import index_view, overview, state_text
 from wyckoff.course import (FUNDAMENTAL_COURSE, CourseNotFound, CourseStore, chapter_quiz_key, chapter_quiz_path, grade_quiz, practice_target,
                             quiz_public)
@@ -291,6 +293,52 @@ class ReadingPlanBody(BaseModel):
     notify_confirm: bool = True
     notify_stop: bool = True
     notify_change: bool = True
+
+
+class NoteSpot(BaseModel):
+    """Chỗ đặt ghi chú so với nến của phiên (wyckoff/chart_notes.py)."""
+    model_config = ConfigDict(extra="forbid")
+    bars: Finite = Field(ge=-20_000, le=20_000)
+    ratio: Finite = Field(ge=-1_000, le=1_000)
+
+
+NoteText = Annotated[str, Field(max_length=NOTE_TEXT_MAX)]
+NoteSpots = dict[Literal["1D", "1W"], NoteSpot]
+
+
+class NewChartNote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    day: date
+    text: NoteText
+    pos: NoteSpots = Field(default_factory=dict)
+    collapsed: bool = False
+    created: AwareDatetime | None = None    # giờ viết ban đầu, khi hoàn tác việc xóa
+
+
+class ChartNotePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    day: date | None = None
+    text: NoteText | None = None
+    pos: NoteSpots | None = None
+    collapsed: bool | None = None
+
+
+class NotesCollapsed(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    collapsed: bool
+
+
+class LocalNote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str
+    day: date
+    text: NoteText
+
+
+class ImportNotes(BaseModel):
+    """Ghi chú bản cũ chỉ lưu ở trình duyệt, chuyển lên tài khoản."""
+    model_config = ConfigDict(extra="forbid")
+    notes: list[LocalNote] = Field(min_length=1, max_length=NOTE_IMPORT_MAX)
 
 
 class ThesisCondition(BaseModel):
@@ -803,6 +851,7 @@ def create_app(settings: Settings | None = None,
         return portfolios.for_user(current_user())
 
     reading_plans = ReadingPlanStore(db, owner)   # Kế hoạch của bạn (#106, docs/wyckoff-reading.md)
+    chart_notes = ChartNoteStore(db, owner)  # ghi chú trên biểu đồ Phương pháp Wyckoff (#113)
     theses = ThesisStore(db, owner)          # luận điểm ở trang Phân tích cơ bản (#100, docs/financials.md)
     watchlists = WatchlistStore(db, owner)   # danh sách theo dõi (#43, docs/watchlist.md)
     paper_lists = ListStore(db, owner)       # danh mục tự tạo ở Bảng giá (#85)
@@ -4924,6 +4973,70 @@ def create_app(settings: Settings | None = None,
         """Xóa kế hoạch của mình; hết hạn gói vẫn xóa được."""
         if not my_reading_plans().delete(_symbol(symbol)):
             raise HTTPException(404, "Mã này chưa có kế hoạch.")
+
+    # Ghi chú trên biểu đồ (#113): dữ liệu riêng, mọi hạng gói; không tính là một lượt xem phân tích
+
+    def _note_day(day: date) -> str:
+        if not date(2000, 1, 1) <= day <= datetime.now(ZoneInfo(cfg.data.timezone)).date():
+            raise HTTPException(422, "Phiên của ghi chú không được ở tương lai.")
+        return day.isoformat()
+
+    def _note_text(text: str) -> str:
+        clean = text.replace("\x00", "").strip()
+        if not clean:
+            raise HTTPException(422, "Ghi chú chưa có nội dung.")
+        return clean
+
+    def _spots(pos: NoteSpots | None) -> dict[str, dict[str, float]] | None:
+        return None if pos is None else {tf: spot.model_dump() for tf, spot in pos.items()}
+
+    def _notes_full() -> HTTPException:
+        return HTTPException(409, f"Mỗi tài khoản lưu tối đa {vn_num(NOTE_MAX, 0)} ghi chú. Xóa bớt ghi chú cũ rồi lưu lại.")
+
+    @app.get("/api/analysis/{symbol}/notes")
+    def list_chart_notes(symbol: str) -> dict[str, Any]:
+        """Ghi chú của mình về một mã, phiên mới trước."""
+        s = _symbol(symbol)
+        return {"symbol": s, "notes": [n.view() for n in chart_notes.for_user(current_user()).list(s)]}
+
+    @app.post("/api/analysis/{symbol}/notes", status_code=201)
+    def add_chart_note(symbol: str, body: NewChartNote) -> dict[str, Any]:
+        s, now = _symbol(symbol), datetime.now(ZoneInfo(cfg.data.timezone))
+        created = body.created.astimezone(now.tzinfo) if body.created and body.created <= now else None
+        try:
+            return chart_notes.for_user(current_user()).add(s, _note_day(body.day), _note_text(body.text), now, pos=_spots(body.pos),
+                                                            collapsed=body.collapsed, created=created).view()
+        except NoteLimit:
+            raise _notes_full() from None
+
+    @app.put("/api/analysis/{symbol}/notes/collapsed", status_code=204)
+    def collapse_chart_notes(symbol: str, body: NotesCollapsed) -> None:
+        """Thu gọn hoặc mở mọi ghi chú của mã."""
+        chart_notes.for_user(current_user()).collapse_all(_symbol(symbol), body.collapsed)
+
+    @app.patch("/api/analysis/{symbol}/notes/{note_id}")
+    def edit_chart_note(symbol: str, note_id: int, body: ChartNotePatch) -> dict[str, Any]:
+        """Sửa nội dung, đổi phiên, kéo tới chỗ khác hoặc thu gọn; chỉ đổi phần có trong thân JSON."""
+        note = chart_notes.for_user(current_user()).update(
+            _symbol(symbol), note_id, datetime.now(ZoneInfo(cfg.data.timezone)), text=None if body.text is None else _note_text(body.text),
+            day=None if body.day is None else _note_day(body.day), pos=_spots(body.pos), collapsed=body.collapsed)
+        if note is None:
+            raise HTTPException(404, "Ghi chú này không còn. Có thể bạn đã xóa ở máy khác.")
+        return note.view()
+
+    @app.delete("/api/analysis/{symbol}/notes/{note_id}", status_code=204)
+    def delete_chart_note(symbol: str, note_id: int) -> None:
+        if not chart_notes.for_user(current_user()).delete(_symbol(symbol), note_id):
+            raise HTTPException(404, "Ghi chú này không còn. Có thể bạn đã xóa ở máy khác.")
+
+    @app.post("/api/chart-notes/import")
+    def import_chart_notes(body: ImportNotes) -> dict[str, int]:
+        """Chuyển ghi chú cũ của trình duyệt lên tài khoản; gọi lại không tạo trùng."""
+        items = [(_symbol(n.symbol), _note_day(n.day), _note_text(n.text)) for n in body.notes]
+        try:
+            return {"added": chart_notes.for_user(current_user()).import_local(items, datetime.now(ZoneInfo(cfg.data.timezone)))}
+        except NoteLimit:
+            raise _notes_full() from None
 
     @app.post("/api/analysis/{symbol}/position-size")
     def analysis_position_size(symbol: str, body: PositionSizeBody) -> dict[str, Any]:
