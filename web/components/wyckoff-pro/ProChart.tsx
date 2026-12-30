@@ -654,11 +654,6 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
           title={notes.status === "error" ? "Chưa tải được ghi chú" : notes.shown ? "Mở, thu gọn hoặc ẩn các ghi chú trên biểu đồ" : "Ghi chú đang ẩn"} onClick={() => { setShadeOpen(false); setNotesOpen(!notesOpen); }}>
           <ProIcon name="note" /><span aria-hidden="true" className={cx("min-w-2 tabular-nums", notes.status === "error" && "text-neg")}>{notes.status === "ready" ? fmtInt(notes.list.length) : notes.status === "error" ? "!" : ""}</span>
         </button>
-        {!atHome && (
-          <button type="button" data-home className={css.toolIcon} aria-label="Về khung nhìn ban đầu" title="Về khung nhìn ban đầu" onClick={goHome}>
-            <ProIcon name="reset" size={16} />
-          </button>
-        )}
         <button ref={focusBtnRef} type="button" className={css.focusBtn} aria-pressed={expanded} aria-label={expanded ? "Thoát chế độ tập trung" : "Tập trung vào biểu đồ"} title={expanded ? "Thoát chế độ tập trung (Esc)" : "Tập trung vào biểu đồ (F)"} onClick={() => onExpanded(!expanded)}>
           <ProIcon name={expanded ? "exit" : "full"} size={16} />{expanded && <span className={css.optional}>Thoát</span>}
         </button>
@@ -687,6 +682,11 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
             {(["rsi", "macd"] as const).map((k) => layers[k] && <LaneEdge key={k} lane={k} chart={chartRef} />)}
             <EventTip d={d} marks={marks} volumeOn={layers.volume} store={tips} />
             <ChartNotes data={d} notes={notes} chart={chartRef} paint={paintRef} />
+            {!atHome && (
+              <button type="button" className={css.home} aria-label="Về khung nhìn ban đầu" title="Về khung nhìn ban đầu" onClick={goHome}>
+                <ProIcon name="reset" size={16} />
+              </button>
+            )}
           </div>
           {notesOpen && <NotesMenu notes={notes} onClose={closeNotes} />}
           {shadeOpen && (

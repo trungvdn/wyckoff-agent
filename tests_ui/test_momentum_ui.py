@@ -230,6 +230,39 @@ def test_ca_trang_vua_mot_khung_man_hinh(page: Page, size: tuple[int, int]) -> N
         assert r and r["y"] + r["height"] <= size[1], (label, r)
 
 
+@pytest.mark.parametrize("size", [(900, 900), (768, 1024), (430, 932), (390, 844), (390, 664), (360, 800), (360, 640)])
+def test_man_hep_bon_phan_deu_vua_mot_khung(page: Page, size: tuple[int, int]) -> None:
+    """Điện thoại, máy tính bảng: phần nào cũng vừa khung màn hình, trang không cuộn; link pháp lý vẫn mở được."""
+    _open(page, *size)
+    for view in ("chart", "cases", "analysis", "list"):
+        page.locator(f"[data-view-id={view}]").click()
+        page.wait_for_timeout(150)
+        assert page.evaluate("document.documentElement.scrollHeight - innerHeight") <= 0, view
+        bar = page.get_by_role("group", name="Phần đang xem").bounding_box()
+        assert bar and bar["y"] + bar["height"] <= size[1], (view, bar)
+        if view == "cases":
+            cards = page.get_by_role("group", name="Kịch bản giá").locator("[data-on]")
+            assert cards.count() == 2 and all(c.evaluate("(e) => e.scrollWidth <= e.clientWidth + 1") for c in cards.all())
+        if view == "analysis":
+            legal = page.get_by_role("navigation", name="Văn bản pháp lý")
+            expect(legal).to_have_count(1)
+            for label in ("Điều khoản sử dụng", "Quyền riêng tư", "Miễn trừ trách nhiệm"):
+                r = legal.get_by_role("link", name=label).bounding_box()
+                assert r and r["x"] >= 0 and r["x"] + r["width"] <= size[0] and r["y"] + r["height"] <= size[1], (label, r)
+    page.locator("[data-view-id=chart]").click()
+    chart = page.locator("[data-chart-box]").bounding_box()
+    assert chart and chart["height"] >= 150, chart
+
+
+@pytest.mark.parametrize("width", [1920, 1440, 1366, 1280, 1100])
+def test_hang_nut_khong_tran_khi_co_gia_truc_tiep(page: Page, width: int, lan: None) -> None:
+    page.route("**/api/realtime", lambda r: r.fulfill(json={"enabled": True, "market_open": False}))
+    _open(page, width, 900, "LAN")
+    expect(page.get_by_role("button", name="Giá trực tiếp")).to_be_visible()
+    bar = _layer(page, "MACD").locator("xpath=..")
+    assert bar.evaluate("(b) => b.scrollWidth - b.clientWidth") <= 0
+
+
 def test_dien_thoai_giu_chan_trang_chung(page: Page) -> None:
     _open(page, 390, 844)
     expect(page.locator("footer")).to_be_visible()
