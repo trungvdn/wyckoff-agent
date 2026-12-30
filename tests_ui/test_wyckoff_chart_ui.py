@@ -272,7 +272,7 @@ def test_dinh_vi_su_kien_tu_backtest(page: Page) -> None:
 def test_cac_hop_thoai_dong_bang_esc_va_tra_focus(page: Page) -> None:
     _open(page)
     for button, title in (("Đa khung", re.compile("^Đa khung thời gian")), ("Backtest", "Kiểm chứng lịch sử"), ("Scanner", "Quét tín hiệu"),
-                          ("Ghi chú", re.compile("^Ghi chú DEMO")), ("Hỏi Wyckoff AI", "Phân tích Wyckoff AI")):
+                          ("Hỏi Wyckoff AI", "Phân tích Wyckoff AI")):
         opener = page.get_by_role("button", name=button, exact=True)
         opener.click()
         expect(page.get_by_role("dialog", name=title)).to_be_visible()
@@ -326,7 +326,7 @@ def test_ai_ve_kich_ban_va_tra_loi(page: Page) -> None:
     expect(_line(page, "up")).to_have_attribute("aria-pressed", "true")
 
 
-def test_ghi_chu_va_canh_bao_gia_chi_luu_o_trinh_duyet(page: Page) -> None:
+def test_canh_bao_gia_chi_luu_o_trinh_duyet(page: Page) -> None:
     writes: list[str] = []
     page.on("request", lambda r: writes.append(r.url) if r.method != "GET" and "/api/" in r.url else None)
     _open(page)
@@ -350,15 +350,8 @@ def test_ghi_chu_va_canh_bao_gia_chi_luu_o_trinh_duyet(page: Page) -> None:
     expect(box.get_by_text("Đã lưu · 2")).to_be_visible()
     page.keyboard.press("Escape")
     expect(_alert_button(page, "Đã thỏa · 1")).to_be_visible()
-    page.get_by_role("button", name="Ghi chú", exact=True).click()
-    page.get_by_label("Ghi chú DEMO", exact=True).fill("Chờ khối lượng cạn dần")
-    page.get_by_role("button", name="Lưu trên máy").click()
-
     page.reload()
     expect(_alert_button(page, "Đã thỏa · 1")).to_be_visible()
-    page.get_by_role("button", name="Ghi chú", exact=True).click()
-    expect(page.get_by_label("Ghi chú DEMO", exact=True)).to_have_value("Chờ khối lượng cạn dần")
-    page.keyboard.press("Escape")
     _alert_button(page, "Đã thỏa · 1").click()
     remove = page.get_by_role("dialog").get_by_role("button", name=re.compile("^Xóa"))
     remove.first.click()
@@ -366,7 +359,7 @@ def test_ghi_chu_va_canh_bao_gia_chi_luu_o_trinh_duyet(page: Page) -> None:
     remove.first.click()
     page.keyboard.press("Escape")
     expect(_alert_button(page, "Tạo cảnh báo")).to_be_visible()
-    assert not [u for u in writes if "note" in u or "alert" in u or "draw" in u], writes
+    assert not [u for u in writes if "alert" in u or "draw" in u], writes
 
 
 def test_ma_loi_van_con_danh_sach_va_o_nhap_ma(page: Page) -> None:

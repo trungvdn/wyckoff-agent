@@ -170,7 +170,7 @@ def test_man_hep_moi_phan_mot_nut(page: Page) -> None:
     expect(page.get_by_role("complementary", name="Danh sách mã")).to_be_visible()
 
 
-@pytest.mark.parametrize("name", ["Đa khung", "Ghi chú", "Tạo cảnh báo", "Backtest", "Scanner"])
+@pytest.mark.parametrize("name", ["Đa khung", "Tạo cảnh báo", "Backtest", "Scanner"])
 def test_hop_thoai_tren_dien_thoai_khi_ban_phim_mo(page: Page, name: str) -> None:
     """Bàn phím ảo che nửa dưới (giả bằng `visualViewport`): cả hộp, nút Đóng và nút chính nằm trong phần còn thấy."""
     page.add_init_script("""Object.defineProperty(window, 'visualViewport', { value: Object.assign(new EventTarget(),
@@ -183,7 +183,7 @@ def test_hop_thoai_tren_dien_thoai_khi_ban_phim_mo(page: Page, name: str) -> Non
     page.wait_for_timeout(200)
     b = box.bounding_box()
     assert b and b["y"] >= 0 and b["y"] + b["height"] <= 481, b
-    main = {"Đa khung": "Kiểm chứng lịch sử", "Ghi chú": "Lưu trên máy", "Tạo cảnh báo": "Lưu cảnh báo"}.get(name)
+    main = {"Đa khung": "Kiểm chứng lịch sử", "Tạo cảnh báo": "Lưu cảnh báo"}.get(name)
     for button in [box.get_by_role("button", name="Đóng", exact=True).first] + ([box.get_by_role("button", name=main)] if main else []):
         r = button.bounding_box()
         assert r and r["y"] >= b["y"] and r["y"] + r["height"] <= 481, (name, r)
@@ -386,7 +386,7 @@ def test_vung_cham_tren_dien_thoai_tu_44px(page: Page) -> None:
     for name in ("Kịch bản", "Phân tích", "Watchlist"):
         _view(page, name)
         assert page.evaluate(SMALL) == [], name
-    for name in ("Đa khung", "Backtest", "Scanner", "Ghi chú", "Tạo cảnh báo"):
+    for name in ("Đa khung", "Backtest", "Scanner", "Tạo cảnh báo"):
         page.get_by_role("group", name="Công cụ Wyckoff").get_by_role("button", name=name).click()
         expect(page.get_by_role("dialog")).to_be_visible()
         page.wait_for_timeout(300)

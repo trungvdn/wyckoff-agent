@@ -24,6 +24,7 @@ import type { AgendaData, HeatMapData, ImpactData, LabSeries } from "./macroLab"
 import type { TodayData } from "./today";
 import type { FeedbackStatus } from "./types";
 import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, FacebookPending, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
+import type { ChartNote, LocalNote, NewNote, NotePatch } from "./chartNotes";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MarketBreadth, MarketForeign, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, ListGroup, SymbolList, Watchlist, SavedFilter, ScanCandles, ScanData, ScanHistoryData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperPortfolio, PaperRebalance, PaperScenario, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, ImpliedGrowth, Thesis, ThesisView, FinancialMode, SymbolItem, PaperAccountOption, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueRace, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRace, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo, MarketProfile, MarketLiveStocks, MarketStructure, ProFrames, AfterEvents } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
@@ -292,6 +293,31 @@ export function saveReadingPlan(symbol: string, body: { entry: number; stop: num
 
 export function deleteReadingPlan(symbol: string) {
   return request<null>(`${base()}/api/analysis/${enc(symbol)}/plan`, { method: "DELETE" });
+}
+
+/** Ghi chú của người đang đăng nhập trên biểu đồ một mã (#113, wyckoff/chart_notes.py) */
+export function getChartNotes(symbol: string, signal?: AbortSignal) {
+  return request<{ symbol: string; notes: ChartNote[] }>(`${base()}/api/analysis/${enc(symbol)}/notes`, { cache: "no-store", signal });
+}
+
+export function addChartNote(symbol: string, note: NewNote) {
+  return request<ChartNote>(`${base()}/api/analysis/${enc(symbol)}/notes`, jsonBody("POST", note));
+}
+
+export function updateChartNote(symbol: string, id: number, patch: NotePatch) {
+  return request<ChartNote>(`${base()}/api/analysis/${enc(symbol)}/notes/${id}`, jsonBody("PATCH", patch));
+}
+
+export function collapseChartNotes(symbol: string, collapsed: boolean) {
+  return request<null>(`${base()}/api/analysis/${enc(symbol)}/notes/collapsed`, jsonBody("PUT", { collapsed }));
+}
+
+export function deleteChartNote(symbol: string, id: number) {
+  return request<null>(`${base()}/api/analysis/${enc(symbol)}/notes/${id}`, { method: "DELETE" });
+}
+
+export function importChartNotes(notes: LocalNote[]) {
+  return request<{ added: number }>(`${base()}/api/chart-notes/import`, jsonBody("POST", { notes }));
 }
 
 export function getMarket(signal?: AbortSignal) {

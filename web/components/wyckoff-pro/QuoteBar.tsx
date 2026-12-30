@@ -24,7 +24,7 @@ export function QuoteBar({ data: d, info, quote: q, alerts, onFrames, onBacktest
   const name = info?.alias || info?.name || (d.symbol === "DEMO" ? "Mã mẫu, dữ liệu tổng hợp" : "");
   const tools: [ProIconName, string, string, () => void][] = [
     ["layers", "Đa khung", "So sánh ngày, tuần, tháng", onFrames], ["history", "Backtest", "Giá sau sự kiện trong quá khứ", onBacktest],
-    ["scan", "Scanner", "Quét tín hiệu toàn thị trường", onScan], ["pen", "Ghi chú", "Ghi chú của phiên này, lưu trên máy", onNote],
+    ["scan", "Scanner", "Quét tín hiệu toàn thị trường", onScan], ["pen", "Ghi chú", "Viết ghi chú cho phiên gần nhất, ngay trên biểu đồ", onNote],
   ];
   const count = alerts.hit || alerts.saved;
   const short = alerts.hit ? "Đã thỏa" : count ? "Cảnh báo" : "Tạo cảnh báo";
@@ -58,7 +58,7 @@ export function QuoteBar({ data: d, info, quote: q, alerts, onFrames, onBacktest
       <div className={css.trade}><TradeButtons symbol={d.symbol} /></div>
       <div role="group" aria-label="Công cụ Wyckoff" className={css.actions}>
         {tools.map(([icon, name, hint, go]) => (
-          <button key={name} type="button" aria-haspopup="dialog" title={hint} onClick={go}><ProIcon name={icon} size={18} /><span>{name}</span></button>
+          <button key={name} type="button" aria-haspopup={go === onNote ? undefined : "dialog"} title={hint} onClick={go}><ProIcon name={icon} size={18} /><span>{name}</span></button>
         ))}
         <button type="button" aria-haspopup="dialog" aria-label={label} title={alerts.hit ? "Giá đóng cửa đã thỏa cảnh báo của bạn" : "Báo khi giá đóng cửa qua một mức, lưu trên máy"} data-hit={alerts.hit > 0 || undefined} onClick={onAlert} className={css.primary}>
           <ProIcon name="bell" size={18} filled={alerts.hit > 0} />

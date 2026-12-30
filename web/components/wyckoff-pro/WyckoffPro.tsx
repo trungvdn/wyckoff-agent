@@ -16,13 +16,14 @@ import { SetStatus } from "@/components/layout/StatusContext";
 import { loadSymbols } from "@/components/search/SymbolSearch";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/Card";
+import { noteIndex, type ChartNote } from "@/lib/chartNotes";
 import { fmtDate, readyText } from "@/lib/format";
 import { LEGAL_PAGES, PATTERN_PARAM, PLAN_PARAM } from "@/lib/market";
 import { useColumns, useRoom } from "@/lib/proLayout";
 import type { Analysis, LtsrPattern, ProScenario, SymbolItem, Timeframe } from "@/lib/types";
 import { useRealtime } from "@/lib/useRealtime";
 import {
-  dataStatus, drawKey, noteKey, parseDrawings, parseRules, placeLive, readStore, ruleHit, rulesKey, shownQuote, storageOwner, writeStore, type Drawing, type PriceRule,
+  dataStatus, drawKey, parseDrawings, parseRules, placeLive, readStore, ruleHit, rulesKey, shownQuote, storageOwner, writeStore, type Drawing, type PriceRule,
 } from "@/lib/wyckoffPro";
 import { AiDialog } from "./AiDialog";
 import { AlertDialog } from "./AlertDialog";
@@ -39,9 +40,11 @@ import { QuoteBar } from "./QuoteBar";
 import { ScannerDialog } from "./ScannerDialog";
 import { ScenarioCards } from "./ScenarioCards";
 import { PlanDialog } from "./PlanDialog";
-import { GlossaryDialog, NoteDialog } from "./SmallDialogs";
+import { GlossaryDialog } from "./SmallDialogs";
+import { NotesPanel, NoteToast } from "./NotesPanel";
+import { useChartNotes } from "./useChartNotes";
 
-type Dialog = "ai" | "frames" | "backtest" | "note" | "alert" | "terms" | "basis" | "plan";
+type Dialog = "ai" | "frames" | "backtest" | "alert" | "terms" | "basis" | "plan";
 /** Phần đang xem ở màn hẹp */
 type View = "chart" | "cases" | "analysis" | "list";
 const VIEWS: { id: View; label: string; icon: ProIconName }[] = [
@@ -124,7 +127,7 @@ function ProBody({ data: d, pending, compact, stacked, columns, onScan, onChart 
   const [picked, setPicked] = useState<{ page: string; date: string; n: number } | null>(null);
   const [symbols, setSymbols] = useState<SymbolItem[]>([]);
   const [who, setWho] = useState<string | null>(null);
-  const [, refresh] = useState(0);                                     // vẽ lại sau khi lưu ghi chú, cảnh báo
+  const [, refresh] = useState(0);                                     // vẽ lại sau khi lưu cảnh báo
   const [sketch, setSketch] = useState<{ page: string; items: Drawing[] } | null>(null);
   const { reanalyze, refreshing } = useReanalyze(d.symbol, d.timeframe);
 
@@ -188,7 +191,15 @@ function ProBody({ data: d, pending, compact, stacked, columns, onScan, onChart 
     window.history.replaceState(null, "", url);
   };
 
-  const note = who ? readStore(noteKey(who, d.symbol, d.as_of)) : null;
+  // Ghi chú trên biểu đồ (#113): viết ở phiên gần nhất, sửa, định vị đều đưa màn hẹp về phần Biểu đồ
+  const notes = useChartNotes(d.symbol, compact);
+  const writeNote = () => { notes.begin(d.bars[d.bars.length - 1].t); onChart(); };
+  const showNote = (n: ChartNote) => {
+    notes.setShown(true);
+    notes.collapse(n, false);
+    const i = noteIndex(d.bars, n.day, d.timeframe);
+    if (i >= 0) locate(d.bars[i].t); else onChart();
+  };
   const rules = who ? parseRules(readStore(rulesKey(who, d.symbol))) : [];
   const hits = rules.filter((r) => ruleHit(r, d.pro.quote.price)).length;
   const save = (key: ((w: string) => string), value: string | null) => {
@@ -215,29 +226,29 @@ function ProBody({ data: d, pending, compact, stacked, columns, onScan, onChart 
       <SetStatus kind="ok" text={readyText(d.symbol, d.as_of)} />
       <div data-page-top className={cx(css.top, css.dim)} data-pending={pending}>
         <QuoteBar data={d} info={info} quote={quote} alerts={{ saved: rules.length, hit: hits }}
-          onFrames={() => setDialog("frames")} onBacktest={() => setDialog("backtest")} onScan={onScan} onNote={() => setDialog("note")} onAlert={() => openAlert(null)} />
+          onFrames={() => setDialog("frames")} onBacktest={() => setDialog("backtest")} onScan={onScan} onNote={writeNote} onAlert={() => openAlert(null)} />
         {notices.length > 0 && <Banner notices={notices} warnings={[]} />}
       </div>
       <main className={cx(css.center, expanded && css.expanded)} aria-busy={pending || undefined}>
         <div aria-hidden="true" className={cx("pointer-events-none absolute inset-x-2 top-0 z-10 h-0.5 overflow-hidden rounded-full", !pending && "invisible")}><div className="ws-progress h-full w-1/3 rounded-full bg-pro" /></div>
         <div className={cx(css.fill, css.dim)} data-pending={pending}>
-          <ProChart data={d} live={live} realtime={rt} status={status} refresh={{ busy: refreshing, run: reanalyze }} scenarios={scenarios} drawings={drawings} onDrawings={saveDrawings}
+          <ProChart data={d} live={live} realtime={rt} status={status} refresh={{ busy: refreshing, run: reanalyze }} scenarios={scenarios} drawings={drawings} onDrawings={saveDrawings} notes={notes}
             focus={focus} reveal={reveal} columns={columns} compact={compact} expanded={expanded} onExpanded={setExpanded} casesOpen={casesOpen && !stacked} onForecast={showCases}
             pattern={pattern} patternOn={patternPick ?? tab === PATTERN_TAB} onPattern={setPatternOn} />
           <ScenarioCards open={casesOpen} items={d.pro.scenarios} active={on} onToggle={toggle} onBasis={openBasis} onAlert={openAlert} />
         </div>
       </main>
       <div className={cx(css.analysis, css.dim)} data-pending={pending}>
-        <AnalysisPanel data={d} price={quote.price} note={note} tab={tab} onTab={setTab} pattern={pattern} onPattern={showPattern} onAsk={openAi} onPlan={() => setDialog("plan")} onGlossary={() => setDialog("terms")} onEvent={locate} onBasis={openBasis} />
+        <AnalysisPanel data={d} price={quote.price} notes={<NotesPanel key={d.symbol} data={d} notes={notes} onWrite={writeNote} onEdit={(n) => { showNote(n); notes.revise(n); }} onLocate={showNote} />} tab={tab} onTab={setTab} pattern={pattern} onPattern={showPattern} onAsk={openAi} onPlan={() => setDialog("plan")} onGlossary={() => setDialog("terms")} onEvent={locate} onBasis={openBasis} />
       </div>
       <ProFoot asOf={d.as_of} />
 
+      <NoteToast message={notes.message} onClose={notes.dismiss} />
       <AiDialog key={page} data={d} exchange={info?.exchange ?? null} open={dialog === "ai"} onClose={close("ai")} onDraw={draw} onFrames={() => setDialog("frames")} />
       {dialog === "frames" && <FramesDialog symbol={d.symbol} tf={d.timeframe} onBacktest={() => setDialog("backtest")} onAsk={openAi} onClose={close("frames")} />}
       {dialog === "backtest" && <BacktestDialog symbol={d.symbol} onLocate={(day) => { setDialog(null); locate(day); }} onClose={close("backtest")} />}
       {(dialog === "plan" || (dialog === null && planLink)) && <PlanDialog key={d.symbol} symbol={d.symbol} onClose={closePlan} />}
       {dialog === "terms" && <GlossaryDialog onClose={close("terms")} />}
-      {dialog === "note" && <NoteDialog symbol={d.symbol} day={d.as_of} initial={note ?? ""} onSave={(text) => save((w) => noteKey(w, d.symbol, d.as_of), text || null)} onClose={close("note")} />}
       {dialog === "basis" && <EvaluationDialog sub={sub} pro={d.pro} shown={basis} onPick={setBasis} onDraw={draw} onAlert={openAlert} onClose={close("basis")} />}
       {dialog === "alert" && <AlertDialog symbol={d.symbol} sub={sub} pro={d.pro} start={start} rules={rules} onSave={(next) => save((w) => rulesKey(w, d.symbol), next.length ? JSON.stringify(next) : null)} onClose={close("alert")} />}
     </ExplanationProvider>

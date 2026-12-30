@@ -7,21 +7,25 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { cx } from "@/components/ui/Card";
 import type { Box } from "@/lib/chartLabels";
-import { fmtDate, fmtPctInt, fmtPrice, fmtVolume } from "@/lib/format";
+import { noteIndex } from "@/lib/chartNotes";
+import { fmtDate, fmtInt, fmtPctInt, fmtPrice, fmtVolume } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
 import type { Analysis, LtsrPattern, ProScenario } from "@/lib/types";
 import { type Lane, readLanes, saveLanes } from "@/lib/proLayout";
 import { useTheme } from "@/lib/useTheme";
 import { barIndexOf, type DataStatus, type Drawing, type DrawPoint, type LayerKey, type Live, patternMarks, type PatternMark, type ProLayers } from "@/lib/wyckoffPro";
 import {
-  applyData, applyLanes, applyLayers, applyVolume, createProChart, forecastBars, homeBars, laneShareOf, resetPriceScale, resizeChart, resizeLane, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setLaneCursor, setNow, setPattern, spanOf,
+  applyData, applyLanes, applyLayers, applyVolume, createProChart, forecastBars, homeBars, laneShareOf, resetPriceScale, resizeChart, resizeLane, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setLaneCursor, setNotes, setNow, setPattern, spanOf,
   watchCanvas, type ProChartHandle,
 } from "./chartEngine";
+import { ChartNotes, type PaintNotes } from "./ChartNotes";
 import { RIBBON_BOTTOM } from "./chartLayers";
 import { createCursorStore, type CursorStore } from "./chartStore";
 import { DrawRail, toolLabel, type Tool } from "./DrawRail";
+import { NotesMenu } from "./NotesPanel";
 import { ProIcon, type ProIconName } from "./ProIcon";
 import css from "./Pro.module.css";
+import type { ChartNotes as Notes } from "./useChartNotes";
 
 const LAYERS: { id: LayerKey; label: string; icon: ProIconName; hint: string }[] = [
   { id: "range", label: "Vùng giá", icon: "box", hint: "Vùng giao dịch hiện tại: kháng cự và hỗ trợ" },
@@ -113,7 +117,7 @@ export interface Reveal { n: number; text: string }
 /** Hai cột hai bên biểu đồ */
 export interface Columns { list: boolean; analysis: boolean; toggle: (which: "list" | "analysis") => void; openList: () => void }
 
-export function ProChart({ data: d, live, realtime, status, refresh, scenarios, drawings, onDrawings, focus, reveal, columns, compact, expanded, onExpanded, casesOpen, onForecast, pattern, patternOn, onPattern }: {
+export function ProChart({ data: d, live, realtime, status, refresh, scenarios, drawings, onDrawings, notes, focus, reveal, columns, compact, expanded, onExpanded, casesOpen, onForecast, pattern, patternOn, onPattern }: {
   data: Analysis;
   live: Live | null;
   realtime: { enabled: boolean; on: boolean; toggle: () => void };
@@ -124,6 +128,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   /** Nét vẽ đã lưu của mã và khung này */
   drawings: Drawing[];
   onDrawings: (next: Drawing[]) => void;
+  /** Ghi chú của người dùng về mã này (#113) */
+  notes: Notes;
   focus: FocusTarget | null;
   reveal: Reveal | null;
   columns: Columns;
@@ -145,6 +151,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   const popRef = useRef<HTMLDivElement>(null);
   const railBtnRef = useRef<HTMLButtonElement>(null);
   const focusBtnRef = useRef<HTMLButtonElement>(null);
+  const notesBtnRef = useRef<HTMLButtonElement>(null);
+  const paintRef = useRef<PaintNotes>(null);
   const chartRef = useRef<ProChartHandle | null>(null);
   const shownRef = useRef("");              // mã-khung đang vẽ
   const homeRef = useRef(true);             // đang ở khung nhìn ban đầu (chưa zoom, kéo)
@@ -162,6 +170,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   const [zones, setZones] = useState(true);
   const [shade, setShade] = useState(SHADE.start);
   const [shadeOpen, setShadeOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);      // lựa chọn hiện ghi chú
   const [atHome, setAtHome] = useState(true);
   const [own, setLayers] = useState<Omit<ProLayers, "pattern">>({ range: true, events: true, volume: true, phase: true, rsi: false, macd: false });
   const patternDrawn = patternOn && pattern !== null;
@@ -200,6 +209,12 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     if (tool === "cross") return;
     const at = { t: d.bars[Math.min(Math.max(i, 0), n - 1)].t, price: Math.round(price * 100) / 100 };
     if (at.price <= 0) return;
+    if (tool === "note") {
+      // Mép trên bên trái của ô viết ở đúng chỗ vừa bấm; bấm bên phải nến cuối thì ghi cho phiên cuối
+      const k = Math.min(Math.max(i, 0), n - 1);
+      notes.begin(at.t, { [d.timeframe]: { bars: i - k, ratio: at.price / d.bars[k].c } });
+      return pickTool("cross");
+    }
     if (tool === "hline") onDrawings([...drawings, { kind: tool, a: at }]);
     else if (!start) setBegun({ page, at });
     else if (start.t !== at.t || start.price !== at.price) {
@@ -210,6 +225,15 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   function undo() {
     if (start) setBegun(null);
     else onDrawings(drawings.slice(0, -1));
+  }
+  /** Nến `i` nằm ngoài khung nhìn (hoặc cách mép chưa tới `pad` nến) thì đưa vào giữa. */
+  function bringIn(i: number, pad: number) {
+    const time = chartRef.current?.chart.timeScale(), r = time?.getVisibleLogicalRange();
+    if (!time || !r || i < 0 || (i >= r.from + pad && i <= r.to - pad)) return;
+    const half = Math.min((r.to - r.from) / 2, 90);
+    homeRef.current = false;
+    setAtHome(false);
+    time.setVisibleLogicalRange({ from: Math.max(i - half, -0.5), to: i + half });
   }
   /** Mở ô chú thích của nhãn sự kiện `event`; null hoặc nhãn không nằm trên khung nhìn thì đóng. */
   function showTip(event: number | null) {
@@ -383,8 +407,18 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     const c = chartRef.current;
     if (!c) return;
     c.labels.interactive = tool === "cross";
-    setDrawings(c, d, drawings, tool !== "cross" && start ? { kind: tool, a: start } : null);
+    setDrawings(c, d, drawings, tool !== "cross" && tool !== "note" && start ? { kind: tool, a: start } : null);
   }, [d, theme, drawings, tool, start]);
+
+  useEffect(() => {
+    const c = chartRef.current;
+    if (c) setNotes(c, (ctx, color) => paintRef.current?.(c, ctx, color));
+  }, [theme]);
+  // Mở ô viết cho một phiên đang nằm ngoài khung nhìn: đưa nến đó vào
+  const draftKey = notes.draft?.key;
+  useEffect(() => {
+    if (notes.draft) bringIn(noteIndex(d.bars, notes.draft.day, d.timeframe), 0);
+  }, [draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Bật, tắt kịch bản: chừa chỗ vùng Dự đoán bên phải nến cuối, giữ số nến đang xem
   const drawnRef = useRef(drawn);
@@ -427,15 +461,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     setFocus(c, focusIndex >= 0 ? focusIndex : null);
   }, [focusIndex, theme, layers.phase, d]);
   useEffect(() => {
-    const c = chartRef.current;
-    if (!c || !focus || focusIndex < 0) return;
-    const r = c.chart.timeScale().getVisibleLogicalRange();
-    if (r && (focusIndex < r.from + 3 || focusIndex > r.to - 3)) {
-      const half = Math.min((r.to - r.from) / 2, 90);
-      homeRef.current = false;
-      setAtHome(false);
-      c.chart.timeScale().setVisibleLogicalRange({ from: Math.max(focusIndex - half, -0.5), to: focusIndex + half });
-    }
+    if (!focus || focusIndex < 0) return;
+    bringIn(focusIndex, 3);
     const box = boxRef.current?.getBoundingClientRect();
     if (box && (box.bottom < 120 || box.top > window.innerHeight - 160)) boxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [focus?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -455,6 +482,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     if (popRef.current?.contains(document.activeElement)) document.getElementById(`${id}-rail`)?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
     setShadeOpen(false);
   }, [id]);
+  const noteCount = notes.status === "ready" ? `${fmtInt(notes.list.length)} ghi chú` : notes.status === "error" ? "chưa tải được" : "đang tải";
+  const closeNotes = useCallback(() => { setNotesOpen(false); notesBtnRef.current?.focus(); }, []);
   // F: bật, tắt chế độ tập trung. Esc: đóng ô độ đậm, bỏ công cụ vẽ, rồi mới thoát tập trung
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -463,6 +492,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
         pinnedRef.current = false;
         tips.set(null);
         if (shadeOpen) closeShade();
+        else if (notesOpen) closeNotes();
         else if (tool !== "cross") { setTool("cross"); setBegun(null); }
         else if (expanded) onExpanded(false);
       } else if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest?.("input, textarea, select, [contenteditable]")) {
@@ -471,7 +501,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [expanded, onExpanded, shadeOpen, closeShade, tool, tips]);
+  }, [expanded, onExpanded, shadeOpen, closeShade, notesOpen, closeNotes, tool, tips]);
   // Tập trung: phần trang nằm dưới lớp phủ không cuộn, không nhận focus (`inert`); hộp thoại mở từ thẻ kịch bản thì vẫn dùng được
   useEffect(() => {
     if (!expanded) return;
@@ -589,6 +619,10 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
             <ProIcon name="live" />
           </button>
         )}
+        <button ref={notesBtnRef} type="button" data-notes className={css.layer} aria-expanded={notesOpen} aria-label={`Hiện ghi chú, ${noteCount}`}
+          title={notes.status === "error" ? "Chưa tải được ghi chú" : notes.shown ? "Mở, thu gọn hoặc ẩn các ghi chú trên biểu đồ" : "Ghi chú đang ẩn"} onClick={() => { setShadeOpen(false); setNotesOpen(!notesOpen); }}>
+          <ProIcon name="note" /><span aria-hidden="true" className={cx("min-w-2 tabular-nums", notes.status === "error" && "text-neg")}>{notes.status === "ready" ? fmtInt(notes.list.length) : notes.status === "error" ? "!" : ""}</span>
+        </button>
         {!atHome && (
           <button type="button" data-home className={css.toolIcon} aria-label="Về khung nhìn ban đầu" title="Về khung nhìn ban đầu" onClick={goHome}>
             <ProIcon name="reset" size={16} />
@@ -603,7 +637,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
       </div>
       <div className={css.workarea}>
         {rail && (
-          <DrawRail id={`${id}-rail`} tool={tool} onTool={pickTool} shadeOpen={shadeOpen} onShade={() => setShadeOpen(!shadeOpen)} zones={zones} onZones={() => setZones(!zones)}
+          <DrawRail id={`${id}-rail`} tool={tool} onTool={pickTool} shadeOpen={shadeOpen} onShade={() => { setNotesOpen(false); setShadeOpen(!shadeOpen); }} zones={zones} onZones={() => setZones(!zones)}
             canUndo={start !== null || drawings.length > 0} onUndo={undo} onFold={() => { railBtnRef.current?.focus(); setRail(false); setShadeOpen(false); pickTool("cross"); }} />
         )}
         <div className={css.canvas}>
@@ -621,7 +655,9 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
               onPointerDown={(e) => { touchRef.current = e.pointerType === "touch"; pressRef.current = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; }} onPointerUp={onDrawEnd} onPointerCancel={() => { pressRef.current = null; }} />
             {(["rsi", "macd"] as const).map((k) => layers[k] && <LaneEdge key={k} lane={k} chart={chartRef} />)}
             <EventTip d={d} marks={marks} store={tips} />
+            <ChartNotes data={d} notes={notes} chart={chartRef} paint={paintRef} />
           </div>
+          {notesOpen && <NotesMenu notes={notes} onClose={closeNotes} />}
           {shadeOpen && (
             <div ref={popRef} role="group" aria-labelledby={`${id}-shade`} className={css.popover}>
               <div className={css.between}>
@@ -638,7 +674,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
       <div ref={legendRef} className={css.legend}>
         {tool !== "cross" ? (
           <>
-            <span aria-live="polite" className="text-fg">{toolLabel(tool)} · {tool === "hline" ? "Chọn mức giá" : start ? "Chọn điểm cuối" : "Chọn điểm đầu"}</span>
+            <span aria-live="polite" className="text-fg">{toolLabel(tool)} · {tool === "note" ? "Bấm vào nến muốn ghi" : tool === "hline" ? "Chọn mức giá" : start ? "Chọn điểm cuối" : "Chọn điểm đầu"}</span>
             <button type="button" onClick={() => pickTool("cross")} className={css.link}>Xong</button>
           </>
         ) : drawn ? (
