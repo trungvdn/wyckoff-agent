@@ -451,6 +451,67 @@ export class VolumeTitle extends Layer<{ avg: string; font: string; fg: string; 
   }
 }
 
+export interface LaneSpec {
+  /** Tên làn và số của nến đang xem, vẽ ở góc trên bên trái */
+  title: { text: string; color: string; strong?: boolean }[];
+  /** Mốc ngang, ghi chữ ở trục phải */
+  ticks: { value: number; text: string }[];
+  line: string;
+  dash: number[];
+  /** Nền nhạt giữa hai mốc */
+  band: { from: number; to: number; color: string } | null;
+  font: string;
+  axisFont: string;
+  ink: string;
+}
+
+/** Khung của làn RSI, MACD: mốc ngang, dải nền, tên kèm số. Đường và cột do thư viện vẽ. */
+export class LaneFrame extends Layer<LaneSpec> {
+  private readonly axis: IPrimitivePaneView[];
+
+  constructor() {
+    super();
+    this.views = [this.view("bottom", (ctx, size) => {
+      const s = this.spec!;
+      const from = s.band && this.y(s.band.from), to = s.band && this.y(s.band.to);
+      if (s.band && from !== null && to !== null) {
+        ctx.fillStyle = s.band.color;
+        ctx.globalAlpha = 0.09;
+        ctx.fillRect(0, to, size.width, from - to);
+        ctx.globalAlpha = 1;
+      }
+      for (const t of s.ticks) {
+        const y = this.y(t.value);
+        if (y !== null) line(ctx, 0, Math.round(y) + 0.5, size.width, Math.round(y) + 0.5, s.line, s.dash);
+      }
+    }), this.view("top", (ctx) => {
+      const s = this.spec!;
+      ctx.textBaseline = "middle";
+      let at = 6;
+      for (const p of s.title) {
+        ctx.font = `${p.strong ? 600 : 500} 12px ${s.font}`;
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, at, 12);
+        at += ctx.measureText(p.text).width + 10;
+      }
+    })];
+    this.axis = [this.view("normal", (ctx, size) => {
+      const s = this.spec!;
+      ctx.font = s.axisFont;
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = s.ink;
+      for (const t of s.ticks) {
+        const y = this.y(t.value);
+        if (y !== null) ctx.fillText(t.text, 10, Math.min(Math.max(y, 7), size.height - 7) + 0.5);
+      }
+    })];
+  }
+
+  priceAxisPaneViews() {
+    return this.axis;
+  }
+}
+
 // Nhãn trên vùng giá
 
 export interface EventMark { id: number; i: number; label: string; above: boolean; current: boolean; color: string }

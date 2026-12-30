@@ -30,6 +30,12 @@ def _pro(page: Page) -> dict:
     return page.evaluate("async () => (await (await fetch('/api/analysis/DEMO')).json()).pro")
 
 
+def _show_cases(page: Page) -> None:
+    """Hai thẻ kịch bản và hai đường mặc định ẩn: bấm nút ở chân biểu đồ để hiện."""
+    page.get_by_role("button", name="Hiện hai kịch bản").click()
+    expect(page.get_by_role("group", name="Kịch bản giá")).to_be_visible()
+
+
 def _case(page: Page, which: str):
     return page.get_by_role("group", name="Kịch bản giá").locator(f'[data-id="{which}"][data-on]')
 
@@ -88,6 +94,7 @@ def test_nam_nut_mot_hang_o_moi_co_man(page: Page, as_admin, extra: str) -> None
 
 def test_laptop_thay_du_nut_ma_khong_cuon(page: Page) -> None:
     _open(page)
+    _show_cases(page)
     for width, height in LAPTOPS:
         page.set_viewport_size({"width": width, "height": height})
         page.evaluate("window.scrollTo(0, 0)")
@@ -122,6 +129,7 @@ def test_an_hien_tung_cot_va_nho_lua_chon(page: Page) -> None:
 
 def test_tap_trung_bang_phim_roi_ve_dung_bo_cuc(page: Page) -> None:
     _open(page)
+    _show_cases(page)
     page.get_by_role("button", name="Ẩn Watchlist", exact=True).click()
     before = _chart_width(page)
     search = page.get_by_role("tab", name="Tổng quan", exact=True)
@@ -151,10 +159,11 @@ def test_man_hep_moi_phan_mot_nut(page: Page) -> None:
     chart = page.locator("[data-chart-box]")
     _view(page, "Kịch bản")
     expect(chart).to_be_hidden()
-    _case(page, "down").get_by_role("button", name=re.compile("^Ẩn đường")).click()
-    expect(group.get_by_role("button", name="Kịch bản")).to_have_attribute("aria-pressed", "true")
     _case(page, "down").get_by_role("button", name=re.compile("^Vẽ đường")).click()
     expect(chart).to_be_visible()                                                                    # vẽ xong thì về biểu đồ để thấy đường
+    _view(page, "Kịch bản")
+    _case(page, "down").get_by_role("button", name=re.compile("^Ẩn đường")).click()
+    expect(group.get_by_role("button", name="Kịch bản")).to_have_attribute("aria-pressed", "true")
     _view(page, "Phân tích")
     expect(page.get_by_role("tab", name="Tổng quan", exact=True)).to_be_visible()
     _view(page, "Watchlist")
@@ -182,6 +191,7 @@ def test_hop_thoai_tren_dien_thoai_khi_ban_phim_mo(page: Page, name: str) -> Non
 
 def test_dieu_kien_con_thieu_khop_api_o_ba_noi(page: Page) -> None:
     _open(page)
+    _show_cases(page)
     pro = _pro(page)
     for s in pro["scenarios"]:
         expect(_case(page, s["id"])).to_contain_text(s["status"])
@@ -346,6 +356,7 @@ def test_thong_tin_su_kien_nam_tron_trong_bieu_do(page: Page, size: tuple[int, i
 
 def test_diem_ho_tro_ghi_ro_la_diem_theo_quy_tac(page: Page) -> None:
     _open(page)
+    _show_cases(page)
     for which in ("down", "up"):
         expect(_case(page, which).get_by_text("Điểm hỗ trợ theo quy tắc", exact=True)).to_be_visible()      # chữ thấy được, không chỉ title
     expect(page.get_by_role("tabpanel", name="Tổng quan").get_by_text("Điểm hỗ trợ", exact=True)).to_be_visible()
@@ -418,6 +429,7 @@ def test_man_720_bieu_do_khong_doi_chieu_cao_theo_ma(page: Page, api_url: str) -
         page.unroute("**/api/analysis/DEMO?*")
         page.route("**/api/analysis/DEMO?*", changed)
         _open(page, 1280, 720)
+        _show_cases(page)
         page.wait_for_timeout(300)
         heights.append(page.locator("[data-chart-box]").bounding_box()["height"])
     assert max(heights) - min(heights) <= 1, heights

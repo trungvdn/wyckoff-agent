@@ -4,16 +4,17 @@
 // lượng (chartEngine), ô chú thích sự kiện, dòng chú thích của đường minh họa. Biểu đồ dựng một lần; đổi mã, lớp, kịch bản chỉ cập nhật.
 import type { Logical, MouseEventParams, Time } from "lightweight-charts";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { cx } from "@/components/ui/Card";
 import type { Box } from "@/lib/chartLabels";
 import { fmtDate, fmtPctInt, fmtPrice, fmtVolume } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
 import type { Analysis, LtsrPattern, ProScenario } from "@/lib/types";
+import { type Lane, readLanes, saveLanes } from "@/lib/proLayout";
 import { useTheme } from "@/lib/useTheme";
 import { barIndexOf, type DataStatus, type Drawing, type DrawPoint, type LayerKey, type Live, patternMarks, type PatternMark, type ProLayers } from "@/lib/wyckoffPro";
 import {
-  applyData, applyLayers, applyVolume, createProChart, forecastBars, homeBars, resetPriceScale, resizeChart, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setNow, setPattern, spanOf,
+  applyData, applyLanes, applyLayers, applyVolume, createProChart, forecastBars, homeBars, laneShareOf, resetPriceScale, resizeChart, resizeLane, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setLaneCursor, setNow, setPattern, spanOf,
   watchCanvas, type ProChartHandle,
 } from "./chartEngine";
 import { RIBBON_BOTTOM } from "./chartLayers";
@@ -28,6 +29,8 @@ const LAYERS: { id: LayerKey; label: string; icon: ProIconName; hint: string }[]
   { id: "volume", label: "Khối lượng", icon: "chart", hint: "Cột khối lượng và đường trung bình 20 nến" },
   { id: "pattern", label: "Mẫu hình", icon: "scan", hint: "Mẫu hình LTSR: mốc T, SO, R, ST, C, F và các mức giá" },
   { id: "phase", label: "Pha", icon: "layers", hint: "Dải pha A–E ở đỉnh biểu đồ" },
+  { id: "rsi", label: "RSI", icon: "chart", hint: "RSI 14 nến, chỉ để đối chiếu" },
+  { id: "macd", label: "MACD", icon: "chart", hint: "MACD 12, 26, 9 theo % giá, chỉ để đối chiếu" },
 ];
 const MIN_BARS = 10;
 const ZOOM_STEP = 1.25;
@@ -110,7 +113,7 @@ export interface Reveal { n: number; text: string }
 /** Hai cột hai bên biểu đồ */
 export interface Columns { list: boolean; analysis: boolean; toggle: (which: "list" | "analysis") => void; openList: () => void }
 
-export function ProChart({ data: d, live, realtime, status, refresh, scenarios, drawings, onDrawings, focus, reveal, columns, compact, expanded, onExpanded, onForecast, pattern, patternOn, onPattern }: {
+export function ProChart({ data: d, live, realtime, status, refresh, scenarios, drawings, onDrawings, focus, reveal, columns, compact, expanded, onExpanded, casesOpen, onForecast, pattern, patternOn, onPattern }: {
   data: Analysis;
   live: Live | null;
   realtime: { enabled: boolean; on: boolean; toggle: () => void };
@@ -129,6 +132,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   expanded: boolean;
   onExpanded: (on: boolean) => void;
   /** Vẽ hoặc ẩn đường của cả hai kịch bản */
+  /** Hai thẻ kịch bản dưới biểu đồ đang hiện */
+  casesOpen: boolean;
   onForecast: (on: boolean) => void;
   /** Mẫu hình LTSR đang chọn ở tab Mẫu hình; null khi chưa có mốc nào để vẽ */
   pattern: LtsrPattern | null;
@@ -158,9 +163,11 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   const [shade, setShade] = useState(SHADE.start);
   const [shadeOpen, setShadeOpen] = useState(false);
   const [atHome, setAtHome] = useState(true);
-  const [own, setLayers] = useState<Omit<ProLayers, "pattern">>({ range: true, events: true, volume: true, phase: true });
+  const [own, setLayers] = useState<Omit<ProLayers, "pattern">>({ range: true, events: true, volume: true, phase: true, rsi: false, macd: false });
   const patternDrawn = patternOn && pattern !== null;
-  const layers = useMemo<ProLayers>(() => ({ ...own, pattern: patternDrawn }), [own, patternDrawn]);
+  const layers = useMemo<ProLayers>(() => ({
+    ...own, pattern: patternDrawn, rsi: own.rsi && d.momentum !== null, macd: own.macd && d.momentum !== null && !(compact && own.rsi),
+  }), [own, patternDrawn, d.momentum, compact]);
   const marks = useMemo(() => patternMarks(d, patternDrawn ? pattern : null), [d, pattern, patternDrawn]);
   const theme = useTheme();
   const n = d.bars.length;
@@ -176,6 +183,12 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   const latest = useRef({ d, live, lastIndex, scenarios, tool, start, phase: layers.phase });
   useEffect(() => { latest.current = { d, live, lastIndex, scenarios, tool, start, phase: layers.phase }; });
 
+  function toggleLayer(k: LayerKey) {
+    if (k === "pattern") onPattern(!patternOn);
+    // Điện thoại: mỗi lúc một làn RSI hoặc MACD, không thì vùng nến quá thấp
+    else if (compact && (k === "rsi" || k === "macd")) setLayers((v) => ({ ...v, rsi: false, macd: false, [k]: !layers[k] }));
+    else setLayers((v) => ({ ...v, [k]: !v[k] }));
+  }
   function pickTool(next: Tool) {
     setTool(next);
     setBegun(null);
@@ -233,6 +246,11 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     gestureRef.current = false;
     c.chart.timeScale().setVisibleLogicalRange(spanOf(cur.lastIndex, bars, cur.scenarios.length ? extra + 0.9 : RIGHT_GAP));
   }
+  /** Nút vừa bấm được thay bằng nút khác ở cùng chỗ: chuyển focus sang nút đó cho người dùng bàn phím. */
+  function showForecast(on: boolean) {
+    onForecast(on);
+    requestAnimationFrame(() => legendRef.current?.querySelector("button")?.focus({ preventScroll: true }));
+  }
   function goHome() {
     const c = chartRef.current;
     if (!c) return;
@@ -241,6 +259,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     resetPriceScale(c);
     show(c, homeBars(c, latest.current.d));
   }
+  const legendRef = useRef<HTMLDivElement>(null);
   const showRef = useRef(show);
   const clickRef = useRef(onChartClick);
   const tipRef = useRef(showTip);
@@ -251,6 +270,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     const box = boxRef.current;
     if (!box) return;
     const c = createProChart(box);
+    c.laneShare = readLanes();
     chartRef.current = c;
     const time = c.chart.timeScale();
     time.subscribeVisibleLogicalRangeChange(() => {
@@ -332,6 +352,17 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     const c = chartRef.current;
     if (c) applyVolume(c, d, layers.volume);
   }, [d, theme, layers.volume]);
+
+  // Làn RSI, MACD; tên làn hiện số của nến dưới con trỏ
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    applyLanes(c, d, layers.rsi, layers.macd);
+    if (!layers.rsi && !layers.macd) return;
+    const sync = () => { const at = store.get(); setLaneCursor(c, d, typeof at === "object" && at ? at.index : null); };
+    sync();
+    return store.subscribe(sync);
+  }, [d, theme, layers.rsi, layers.macd, compact, store]);
 
   useEffect(() => {
     const c = chartRef.current;
@@ -535,7 +566,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
           <ProIcon name="panelLeft" size={18} />
         </button>
         <button ref={railBtnRef} type="button" className={cx(css.toolIcon, css.railBtn)} aria-label={rail ? "Ẩn thanh vẽ" : "Mở thanh vẽ"} title={rail ? "Ẩn thanh vẽ" : "Mở thanh vẽ"} aria-expanded={rail} aria-controls={`${id}-rail`} onClick={() => setRail(!rail)}>
-          <ProIcon name="draw" size={17} /><span className={css.onlySm}>Vẽ</span>
+          <ProIcon name="draw" size={17} />
         </button>
         <div className={css.name}>
           <span className={css.hideSm}>{d.symbol}</span>
@@ -547,24 +578,24 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
         </div>
         <span aria-hidden="true" className={css.divider} style={{ height: 22 }} />
         {LAYERS.map((l) => (
-          <button key={l.id} type="button" className={css.layer} aria-pressed={layers[l.id]} disabled={l.id === "pattern" && !pattern} title={l.id === "pattern" && !pattern ? "Chưa có mẫu hình LTSR đang diễn ra để vẽ. Các lần đã xác nhận xem ở tab Mẫu hình" : l.hint}
-            onClick={() => { const k = l.id; if (k === "pattern") onPattern(!patternOn); else setLayers((v) => ({ ...v, [k]: !v[k] })); }}>
+          <button key={l.id} type="button" data-lane={l.id === "rsi" || l.id === "macd" || undefined} className={css.layer} aria-pressed={layers[l.id]} disabled={(l.id === "pattern" && !pattern) || ((l.id === "rsi" || l.id === "macd") && !d.momentum)} title={l.id === "pattern" && !pattern ? "Chưa có mẫu hình LTSR đang diễn ra để vẽ. Các lần đã xác nhận xem ở tab Mẫu hình" : l.hint}
+            onClick={() => toggleLayer(l.id)}>
             <ProIcon name={l.icon} />{l.label}
           </button>
         ))}
         <span className={css.push} />
         {realtime.enabled && (
           <button type="button" aria-pressed={realtime.on} aria-label="Giá trực tiếp" title={`${realtime.on ? "Tắt" : "Bật"} giá trực tiếp. ${LIVE_NOTE}`} onClick={realtime.toggle}>
-            <ProIcon name="live" /><span className={css.optional}>Trực tiếp</span>
+            <ProIcon name="live" />
           </button>
         )}
         {!atHome && (
-          <button type="button" className={css.toolIcon} aria-label="Về khung nhìn ban đầu" title="Về khung nhìn ban đầu" onClick={goHome}>
+          <button type="button" data-home className={css.toolIcon} aria-label="Về khung nhìn ban đầu" title="Về khung nhìn ban đầu" onClick={goHome}>
             <ProIcon name="reset" size={16} />
           </button>
         )}
         <button ref={focusBtnRef} type="button" className={css.focusBtn} aria-pressed={expanded} aria-label={expanded ? "Thoát chế độ tập trung" : "Tập trung vào biểu đồ"} title={expanded ? "Thoát chế độ tập trung (Esc)" : "Tập trung vào biểu đồ (F)"} onClick={() => onExpanded(!expanded)}>
-          <ProIcon name={expanded ? "exit" : "full"} size={16} /><span className={css.optional}>{expanded ? "Thoát" : "Tập trung"}</span>
+          <ProIcon name={expanded ? "exit" : "full"} size={16} />{expanded && <span className={css.optional}>Thoát</span>}
         </button>
         <button type="button" data-side="analysis" className={cx(css.toolIcon, css.column)} aria-expanded={columns.analysis} aria-label={columns.analysis ? "Ẩn cột phân tích" : "Hiện cột phân tích"} title={columns.analysis ? "Ẩn cột phân tích" : "Hiện cột phân tích"} onClick={() => columns.toggle("analysis")}>
           {!columns.analysis && <span>Phân tích</span>}<ProIcon name="panelRight" size={18} />
@@ -588,6 +619,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
           <div className={css.chartbox} data-drawing={tool !== "cross" || undefined}>
             <div ref={boxRef} data-chart-box tabIndex={0} role="img" aria-label={label} onKeyDown={onKey} onBlur={clearCursor}
               onPointerDown={(e) => { touchRef.current = e.pointerType === "touch"; pressRef.current = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; }} onPointerUp={onDrawEnd} onPointerCancel={() => { pressRef.current = null; }} />
+            {(["rsi", "macd"] as const).map((k) => layers[k] && <LaneEdge key={k} lane={k} chart={chartRef} />)}
             <EventTip d={d} marks={marks} store={tips} />
           </div>
           {shadeOpen && (
@@ -603,7 +635,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
           )}
         </div>
       </div>
-      <div className={css.legend}>
+      <div ref={legendRef} className={css.legend}>
         {tool !== "cross" ? (
           <>
             <span aria-live="polite" className="text-fg">{toolLabel(tool)} · {tool === "hline" ? "Chọn mức giá" : start ? "Chọn điểm cuối" : "Chọn điểm đầu"}</span>
@@ -615,12 +647,44 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
             {zones && main && (
               <span><span aria-hidden="true" className={cx(css.swatch, main.id === "up" ? "text-pos" : "text-neg")} /><span className={css.hideSm}>Vùng xác nhận, bác bỏ: </span><span className={css.onlySm}>Vùng giá: </span>hướng {main.id === "up" ? "tăng" : "giảm"}</span>
             )}
-            <button type="button" onClick={() => onForecast(false)} className={css.link}>Ẩn tất cả ×</button>
+            <button type="button" aria-expanded={true} onClick={() => showForecast(false)} className={css.link}>Ẩn tất cả ×</button>
           </>
-        ) : <button type="button" onClick={() => onForecast(true)} className={css.link}>Hiện hai kịch bản</button>}
+        ) : casesOpen ? <button type="button" aria-expanded={true} onClick={() => showForecast(false)} className={css.link}>Ẩn hai kịch bản</button>
+          : <button type="button" aria-expanded={false} onClick={() => showForecast(true)} className={css.link}>Hiện hai kịch bản</button>}
         <span role="status" className="sr-only">{reveal?.text}</span>
       </div>
     </section>
+  );
+}
+
+const LANE_STEP = 12;
+
+/** Mép trên của làn RSI, MACD: kéo lên để mở rộng, kéo xuống để thu hẹp; bàn phím dùng mũi tên lên, xuống. */
+function LaneEdge({ lane, chart }: { lane: Lane; chart: RefObject<ProChartHandle | null> }) {
+  const name = lane.toUpperCase();
+  const [grab, setGrab] = useState<{ y: number; h: number } | null>(null);
+  const [share, setShare] = useState<number | null>(null);
+  // Chờ biểu đồ xếp xong các làn rồi mới đọc chiều cao đang dùng (mặc định hoặc đã nhớ)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => { if (chart.current) setShare(laneShareOf(chart.current, lane)); });
+    return () => cancelAnimationFrame(frame);
+  }, [chart, lane]);
+  const resize = (px: number) => { if (chart.current) setShare(resizeLane(chart.current, lane, px)); };
+  const save = () => { if (chart.current) saveLanes(chart.current.laneShare); };
+  const height = () => chart.current?.laneHeights[lane] ?? 0;
+  const drop = () => { if (grab) { setGrab(null); save(); } };
+  return (
+    <div role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={`Chiều cao làn ${name}`} title={`Kéo lên hoặc xuống để đổi chiều cao làn ${name}`}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((share ?? 0) * 100)} aria-valuetext={`${fmtPctInt((share ?? 0) * 100)} chiều cao biểu đồ`}
+      data-dragging={grab ? "" : undefined} className={css.laneEdge} style={{ bottom: `var(--edge-${lane})` }}
+      onPointerDown={(e) => { if (!e.isPrimary || e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); setGrab({ y: e.clientY, h: height() }); }}
+      onPointerMove={(e) => { if (grab) resize(grab.h + grab.y - e.clientY); }} onPointerUp={drop} onPointerCancel={drop}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        e.preventDefault();
+        resize(height() + (e.key === "ArrowUp" ? LANE_STEP : -LANE_STEP));
+        save();
+      }} />
   );
 }
 

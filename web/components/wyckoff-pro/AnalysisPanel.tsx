@@ -1,11 +1,11 @@
 "use client";
 
 // Cột phải: bốn tab Tổng quan, 3 quy luật, Mức giá, Sự kiện (mockup Wyckoff Pro V4) và tab Mẫu hình (LTSR, docs/ltsr.md). Số, điểm hỗ trợ và câu theo quy tắc lấy từ `pro`,
-// `diagnosis.laws` do server tính; phần AI chỉ ở hộp Hỏi Wyckoff AI.
+// `diagnosis.laws`, `momentum` do server tính; phần AI chỉ ở hộp Hỏi Wyckoff AI.
 import { useId, type CSSProperties } from "react";
 import { cx } from "@/components/ui/Card";
-import { fmtDate, fmtDateShort, fmtInt, fmtPct2, fmtPctInt, fmtPrice } from "@/lib/format";
-import type { Analysis, LawTone, LtsrPattern, ProEvent, ProScenario } from "@/lib/types";
+import { fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPct2, fmtPctInt, fmtPrice } from "@/lib/format";
+import type { Analysis, LawTone, LtsrPattern, Momentum, ProEvent, ProScenario } from "@/lib/types";
 import { PHASES, phaseColor, signTone } from "@/lib/wyckoffPro";
 import { CheckList } from "./CheckList";
 import { PatternPanel } from "./PatternPanel";
@@ -63,6 +63,7 @@ export function AnalysisPanel({ data: d, price, note, tab, onTab: setTab, patter
           const body = <><h3>{i + 1}. {LAW_NAMES[law.key]}</h3><b className={LAW_TONE[law.tone]}>{law.verdict}</b><p>{law.detail}</p></>;
           return i ? <section key={law.key}>{body}</section> : <div key={law.key}>{body}</div>;
         })}
+        {tab === 1 && <MomentumSection m={d.momentum} />}
         {tab === 2 && (
           <>
             <h3>Khoảng cách từ giá {fmtPrice(p.quote.price)}</h3>
@@ -91,6 +92,32 @@ export function AnalysisPanel({ data: d, price, note, tab, onTab: setTab, patter
         <button type="button" aria-haspopup="dialog" onClick={onPlan} aria-label="Kế hoạch của bạn" className={css.outline}><ProIcon name="flag" />Kế hoạch</button>
       </div>
     </aside>
+  );
+}
+
+/** RSI, MACD ở nến đã đóng cuối cùng (wyckoff/momentum.py): để đối chiếu với ba quy luật, không tính vào pha hay điểm hỗ trợ. */
+function MomentumSection({ m }: { m: Momentum | null }) {
+  const rsi = m?.rsi.at(-1) ?? null;
+  return (
+    <section>
+      <div className={css.between}><h3>Động lượng</h3><span className={css.small}>Chỉ để đối chiếu</span></div>
+      {!m ? <p>Chưa tính được RSI, MACD của mã này. Bấm nút Phân tích lại ở biểu đồ để thử lại.</p> : (
+        <>
+          <div className={css.momentum}><span>RSI<small>{m.rsi_period} {m.unit}</small></span><b>{fmtDec1(rsi)}</b></div>
+          {rsi !== null && (
+            <div aria-hidden="true" className={css.rsiScale}>
+              <span className={css.rsiBand} style={{ left: `${m.rsi_levels[0]}%`, right: `${100 - m.rsi_levels[1]}%` }} />
+              <span className={css.rsiMark} style={{ left: `${rsi}%` }} />
+              {m.rsi_levels.map((x) => <small key={x} style={{ left: `${x}%` }}>{x}</small>)}
+            </div>
+          )}
+          <p>{m.rsi_text}</p>
+          <div className={css.momentum}><span>MACD<small>{m.macd_periods.join(", ")} · % giá</small></span><b>{fmtPct2(m.macd.at(-1))}</b></div>
+          <p>{m.macd_text}</p>
+          <p className={cx(css.small, "mt-3.5!")}>Không tính vào pha, sự kiện hay điểm hỗ trợ.</p>
+        </>
+      )}
+    </section>
   );
 }
 

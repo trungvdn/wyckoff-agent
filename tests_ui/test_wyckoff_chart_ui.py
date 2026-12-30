@@ -29,6 +29,12 @@ def _open(page: Page, width: int = 1440, height: int = 900, path: str = "/co-phi
     page.evaluate("() => { window.__chart = document.querySelector('[data-chart-box] .tv-lightweight-charts'); }")
 
 
+def _show_cases(page: Page) -> None:
+    """Hai thẻ kịch bản và hai đường mặc định ẩn: bấm nút ở chân biểu đồ để hiện."""
+    page.get_by_role("button", name="Hiện hai kịch bản").click()
+    expect(page.get_by_role("group", name="Kịch bản giá")).to_be_visible()
+
+
 def _case(page: Page, which: str):
     """Thẻ kịch bản `down` hoặc `up`; tên thẻ đổi theo vị trí giá so với vùng giao dịch nên tìm theo mã."""
     return page.get_by_role("group", name="Kịch bản giá").locator(f'[data-id="{which}"][data-on]')
@@ -123,6 +129,7 @@ def test_khong_tran_ngang(page: Page, width: int) -> None:
 def test_re_chuot_khong_lam_bieu_do_nhay(page: Page, width: int) -> None:
     """Dòng OHLC đổi nội dung (nến, vùng Dự đoán) mà mép trên của biểu đồ đứng yên."""
     _open(page, width, 844)
+    page.get_by_role("button", name="Hiện hai kịch bản").click()
     chart = page.locator("[data-chart-box]")
     chart.scroll_into_view_if_needed()
     before = chart.bounding_box()
@@ -136,6 +143,7 @@ def test_re_chuot_khong_lam_bieu_do_nhay(page: Page, width: int) -> None:
 
 def test_tap_trung_giu_focus_trong_bieu_do(page: Page) -> None:
     _open(page)
+    _show_cases(page)
     page.get_by_role("button", name="Tập trung vào biểu đồ").click()
     exit_ = page.get_by_role("button", name="Thoát chế độ tập trung")
     expect(exit_).to_be_focused()
@@ -152,23 +160,38 @@ def test_tap_trung_giu_focus_trong_bieu_do(page: Page) -> None:
 def test_kich_ban_ve_roi_an(page: Page) -> None:
     _open(page)
     down, up = _line(page, "down"), _line(page, "up")
-    expect(down).to_have_attribute("aria-pressed", "true")                              # hai kịch bản vẽ sẵn
-    expect(up).to_have_attribute("aria-pressed", "true")
-    expect(page.get_by_text("Dự đoán minh họa", exact=True)).to_be_visible()
-    page.get_by_role("button", name="Ẩn tất cả").click()
-    expect(down).to_have_attribute("aria-pressed", "false")
-    expect(up).to_have_attribute("aria-pressed", "false")
-    assert page.evaluate(SAME) and page.evaluate(INK) > 100
-    down.click()
+    cards, forecast = page.get_by_role("group", name="Kịch bản giá"), page.get_by_text("Dự đoán minh họa", exact=True)
+    chart = page.locator("[data-chart-box]")
+    expect(cards).to_be_hidden()                                                        # mở trang: cả thẻ và đường đều ẩn
+    expect(forecast).to_have_count(0)
+    tall = chart.bounding_box()["height"]
+    _show_cases(page)
+    expect(page.get_by_role("button", name="Ẩn tất cả")).to_be_focused()
     expect(down).to_have_attribute("aria-pressed", "true")
-    expect(up).to_have_attribute("aria-pressed", "false")
-    page.get_by_role("button", name="Ẩn tất cả").click()
-    page.get_by_role("button", name="Hiện hai kịch bản").click()
     expect(up).to_have_attribute("aria-pressed", "true")
+    expect(forecast).to_be_visible()
+    page.get_by_role("button", name="Ẩn tất cả").click()
+    expect(cards).to_be_hidden()
+    expect(forecast).to_have_count(0)
+    page.wait_for_function("(h) => Math.abs(document.querySelector('[data-chart-box]').getBoundingClientRect().height - h) <= 1", arg=tall)
+    assert page.evaluate(SAME) and page.evaluate(INK) > 100
+    _show_cases(page)
+    down.click()                                                                        # tắt từng đường: thẻ vẫn còn
+    expect(down).to_have_attribute("aria-pressed", "false")
+    expect(up).to_have_attribute("aria-pressed", "true")
+    up.click()
+    expect(forecast).to_have_count(0)
+    expect(cards).to_be_visible()
+    page.get_by_role("button", name="Ẩn hai kịch bản").click()
+    expect(cards).to_be_hidden()
+    page.reload()
+    expect(page.get_by_role("button", name="Hiện hai kịch bản")).to_be_visible()
+    expect(cards).to_be_hidden()
 
 
 def test_diem_ho_tro_khop_giua_the_va_hop_danh_gia(page: Page) -> None:
     _open(page)
+    _show_cases(page)
     api = page.evaluate("async () => (await (await fetch('/api/analysis/DEMO')).json()).pro")
     score = {s["id"]: s["score"] for s in api["scenarios"]}
     assert score["down"] + score["up"] == 100
@@ -260,6 +283,7 @@ def test_cac_hop_thoai_dong_bang_esc_va_tra_focus(page: Page) -> None:
 
 def test_mo_hop_tu_hop_khac_van_tra_focus(page: Page) -> None:
     _open(page)
+    _show_cases(page)
     opener = _case(page, "down").get_by_role("button", name="Căn cứ")
     opener.click()
     page.get_by_role("dialog", name="Đánh giá kịch bản").get_by_role("button", name="Đặt ngưỡng giá").click()
@@ -288,7 +312,6 @@ def test_da_khung_du_ba_khung(page: Page) -> None:
 
 def test_ai_ve_kich_ban_va_tra_loi(page: Page) -> None:
     _open(page)
-    page.get_by_role("button", name="Ẩn tất cả").click()
     page.get_by_role("button", name="Hỏi Wyckoff AI", exact=True).click()
     box = page.get_by_role("dialog", name="Phân tích Wyckoff AI")
     expect(box.get_by_text("Theo quy tắc", exact=True)).to_be_visible()                 # máy chủ test không có LLM: không ghi "AI"

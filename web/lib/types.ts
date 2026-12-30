@@ -374,6 +374,22 @@ export interface Analysis {
   pro: WyckoffPro;
   /** Mẫu hình LTSR (wyckoff/ltsr/view.py), chỉ khung ngày; null ở khung tuần hoặc khi không tính được */
   ltsr: Ltsr | null;
+  /** RSI, MACD để đối chiếu (wyckoff/momentum.py); null khi không tính được */
+  momentum: Momentum | null;
+}
+
+/** Các chuỗi cùng thứ tự với `bars`, null là chưa đủ nến. MACD, tín hiệu, chênh lệch theo % giá. */
+export interface Momentum {
+  unit: string;
+  rsi_period: number;
+  macd_periods: [number, number, number];
+  rsi_levels: [number, number];
+  rsi: (number | null)[];
+  macd: (number | null)[];
+  signal: (number | null)[];
+  hist: (number | null)[];
+  rsi_text: string;
+  macd_text: string;
 }
 
 // Mẫu hình Kiểm tra cung – Rũ bỏ – Đảo chiều (docs/ltsr.md): server tính và soạn câu, giao diện chỉ hiện.
