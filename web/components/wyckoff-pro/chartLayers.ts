@@ -82,6 +82,18 @@ function line(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number,
   ctx.setLineDash([]);
 }
 
+/** Gọi `spec` mỗi lần vùng giá được vẽ lại: ghi chú HTML (ChartNotes.tsx) đi cùng nến và kẻ đường nối vào canvas. */
+export class NotesLayer extends Layer<(ctx: CanvasRenderingContext2D) => void> {
+  constructor() {
+    super();
+    this.views = [this.view("normal", (ctx) => this.spec!(ctx))];
+  }
+
+  refresh() {
+    this.host?.requestUpdate();
+  }
+}
+
 export interface RibbonSpec {
   segments: { i0: number; i1: number; label: string; short: string; color: string }[];
   font: string;

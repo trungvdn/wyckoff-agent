@@ -161,6 +161,56 @@
 .tip p { margin: 5px 0 0; }
 .chartbox { position: relative; min-height: 0; flex: 1; margin: 0 7px; }
 .chartbox > [data-chart-box] { position: absolute; inset: 0; }
+.page .tools > .layer[data-notes] svg { display: block; }
+/* Ghi chú của người dùng (#113): lớp phủ không nhận chuột, chỉ từng ghi chú nhận. ChartNotes.tsx đặt chỗ bằng `transform` và cỡ vùng giá ở
+   `--pane-*`; chưa đặt xong thì ẩn để không nháy ở góc. `clip` chứ không `hidden`: focus vào ghi chú ở mép không làm lớp này cuộn. */
+.notes { position: absolute; z-index: 2; inset: 0 auto 0 0; width: var(--pane-w, 100%); overflow: clip; pointer-events: none; }
+.notes > * { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: auto; }
+.notes > [data-front] { z-index: 1; }
+.noteCard { display: flex; width: max-content; min-width: 176px; max-width: min(240px, calc(100% - 8px)); max-height: min(220px, calc(var(--pane-h, 100%) - 8px)); flex-direction: column; border: 1px solid var(--color-pro-line); border-radius: 8px; background: var(--color-pro-card); color: var(--color-fg); font-size: 13px; line-height: 1.5; box-shadow: var(--shadow-notif); }
+.noteCard > header { display: flex; flex: none; align-items: center; border-bottom: 1px solid var(--color-pro-line); }
+.noteCard > header button { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 6px; color: var(--color-muted); }
+.noteCard > header button:hover { color: var(--color-fg); }
+.noteCard > header .noteGrip { display: flex; width: auto; min-width: 28px; flex: 1; align-items: center; justify-content: flex-start; gap: 4px; padding: 0 7px; color: var(--color-pro); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.page .noteGrip, .page .noteDot { cursor: grab; touch-action: none; user-select: none; }
+.page :is(.noteGrip, .noteDot):active { cursor: grabbing; }
+.noteGrip svg { stroke-width: 3; }
+.noteCard > p { min-height: 0; margin: 0; overflow: auto; padding: 8px 10px 10px; overflow-wrap: anywhere; white-space: pre-wrap; scrollbar-width: thin; }
+.noteDot { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid var(--color-pro-line); border-radius: 50%; background: var(--color-pro-card); color: var(--color-pro); box-shadow: var(--shadow-notif); }
+.noteDot:hover { border-color: var(--color-pro); }
+.noteEdit { width: 260px; max-width: calc(100% - 8px); max-height: calc(100% - 8px); border-color: var(--color-pro); }
+.noteEdit > header .noteGrip { flex: none; }
+.noteEdit input { min-width: 0; height: 32px; flex: 1; border: 0; background: none; padding: 0 8px 0 0; color: var(--color-fg); font: inherit; font-variant-numeric: tabular-nums; }
+.noteEdit textarea { min-height: 40px; height: 92px; flex: 0 1 auto; resize: none; border: 0; background: none; padding: 8px 10px; color: var(--color-fg); font: inherit; outline: 0; }
+.noteEdit textarea::placeholder { color: var(--color-muted); }
+.noteEdit:focus-within { box-shadow: 0 0 0 1px var(--color-pro), var(--shadow-notif); }
+.noteEdit > small { flex: none; padding: 0 10px 6px; font-size: 12px; }
+:where(.noteEdit > small:not([class*="text-"])) { color: var(--color-muted); }
+.noteEdit > footer { display: flex; flex: none; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }
+.noteEdit > footer button { min-height: 32px; padding: 0 12px; }
+@media (pointer: coarse) {
+  .noteCard > header button, .noteDot { width: 44px; height: 44px; }
+  .noteEdit input, .noteEdit > footer button { min-height: 44px; }
+  .noteCard > header .noteGrip { min-width: 44px; justify-content: center; }
+  .noteEdit textarea, .noteEdit input { font-size: 16px; }
+}
+.popover.notesMenu { top: 6px; right: 10px; left: auto; display: grid; width: auto; padding: 6px; }
+.notesMenu button { display: block; width: auto; height: 36px; margin: 0; padding: 0 12px; color: var(--color-fg); font-size: 13px; line-height: inherit; text-align: left; }
+.notesMenu button:hover:enabled { background: var(--color-surface); }
+@media (pointer: coarse) { .notesMenu button { height: 44px; } }
+.notesMenu p { margin: 0; padding: 8px 12px 4px; color: var(--color-neg); font-size: 13px; white-space: nowrap; }
+.noteList { margin: 0; padding: 0; list-style: none; }
+.noteList li { border-top: 1px solid var(--color-line); padding: 12px 0 8px; }
+.noteList li:first-child { border-top: 0; padding-top: 4px; }
+.noteList p { color: var(--color-fg); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.noteList small { color: var(--color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.noteDay { display: flex; align-items: baseline; gap: 8px; color: var(--color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.noteDay b { color: var(--color-fg); font-size: 13px; }
+.noteActions { display: flex; align-items: center; gap: 16px; }
+.search.noteSearch { margin: 4px 0 10px; }
+.noteToast { position: fixed; z-index: 80; bottom: calc(76px + env(safe-area-inset-bottom)); left: 50%; display: flex; width: max-content; max-width: calc(100vw - 24px); align-items: center; gap: 14px; transform: translateX(-50%); border: 1px solid var(--color-line-strong); border-radius: 10px; background: var(--color-raised); padding: 6px 6px 6px 16px; color: var(--color-fg); font-size: 13px; box-shadow: var(--shadow-notif); }
+.noteToast button { min-height: 44px; flex: none; cursor: pointer; font-weight: 600; }
+.noteToast > button:last-child { display: grid; width: 44px; place-items: center; color: var(--color-muted); }
 /* Mép trên của làn RSI, MACD: kéo để đổi chiều cao; `--edge-*` do chartEngine.ts đặt */
 .laneEdge { position: absolute; z-index: 3; right: 0; left: 0; height: 12px; transform: translateY(50%); cursor: row-resize; touch-action: none; }
 .laneEdge::before { position: absolute; top: 5px; left: 50%; width: 36px; height: 3px; margin-left: -18px; border-radius: 3px; background: var(--color-line-strong); content: ""; transition: background-color 0.15s; }
@@ -218,6 +268,7 @@
 /* Cột phân tích */
 .tabs { display: flex; overflow-x: auto; height: 48px; scrollbar-width: none; flex: none; justify-content: space-between; gap: 6px; border-bottom: 1px solid var(--color-line); padding: 0 18px; }
 .tabs button { display: inline-flex; flex: none; height: 100%; align-items: center; gap: 9px; padding: 0 2px; color: var(--color-muted); font-size: 14px; font-weight: 600; }
+.tabs [data-notes] svg { display: none; }
 .tabs button:hover { color: var(--color-fg); }
 .tabs button[aria-selected="true"] { box-shadow: inset 0 -2px var(--color-pro); color: var(--color-pro); }
 .body { position: relative; min-height: 0; flex: 1; overflow: auto; padding: 18px 19px; color: var(--color-fg-2); line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
@@ -289,7 +340,6 @@
 .reason { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; padding-left: 10px; color: var(--color-muted); font-size: 12px; }
 .reason b { flex: none; font: 500 12px var(--mono); }
 .tools .layer:disabled { cursor: not-allowed; opacity: 0.45; }
-.note { margin-top: 13px; border: 1px solid var(--color-pro-line); border-radius: 8px; background: var(--color-pro-card); padding: 10px 12px; color: var(--color-fg-2); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .foot { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 6px 16px; color: var(--color-muted); font-size: 12px; }
 .legal { display: none; gap: 4px 14px; }
 .legal a:hover { color: var(--color-fg); text-decoration: underline; }
@@ -478,6 +528,12 @@
 /* Cột giữa có chiều cao xác định (hàng ba cột, chế độ tập trung): thu theo chính chiều cao đó */
 @container pro (min-width: 860px) {
   .fill { container: mid / size; }
+  /* Sáu nhãn chữ không vừa cột phải: tab Ghi chú chỉ còn icon, tên ở aria-label và title */
+  .tabs button { padding: 0; }
+  .page .tabs { padding: 0 8px; }
+  .tabs [data-notes] { min-width: 20px; justify-content: center; }
+  .page .tabs [data-notes] svg { display: block; }
+  .tabs [data-notes] span { display: none; }
 }
 /* Thẻ hẹp thì dòng điều kiện giá có mã một dòng, có mã hai: luôn chừa đủ ba dòng để đổi mã biểu đồ không đổi chiều cao */
 @container mid (max-width: 660px) {
@@ -669,6 +725,7 @@
   .tools::before { order: 1; flex: 0 0 100%; content: ""; }
   .tools > .layer { order: 2; height: 44px; flex: 1 1 auto; padding: 0; font-size: 12px; }
   .tools > .layer[data-lane] { order: 0; flex: none; }
+  .tools > .layer[data-notes] { flex: none; }
   .tools > [data-home] { order: 2; flex: none; }   /* hiện sau khi kéo, phóng: nằm cuối hàng 2 để thanh không cao thêm */
   .tools > .layer[aria-pressed="true"] { color: var(--color-pro); }
   .tools .name { gap: 0; margin: 0; }

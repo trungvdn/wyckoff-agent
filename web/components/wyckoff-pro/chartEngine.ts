@@ -10,7 +10,7 @@ import { fmtDate, fmtDec1, fmtPct2, fmtPrice, fmtVolume } from "@/lib/format";
 import type { Lane, LaneShare } from "@/lib/proLayout";
 import type { Analysis, LtsrLevel, LtsrPattern, ProScenario } from "@/lib/types";
 import { barIndexOf, isPhase, PATTERN_COLOR, patternMarks, phaseColor, toneOf, type Drawing, type DrawKind, type DrawPoint, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
-import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LaneFrame, LevelBands, type EventMark, type LabelsSpec, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeTitle } from "./chartLayers";
+import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LaneFrame, LevelBands, type EventMark, type LabelsSpec, NotesLayer, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeTitle } from "./chartLayers";
 
 export const RIGHT_GAP = 3;          // số ô trống bên phải nến cuối khi không vẽ kịch bản
 const FORECAST_SHARE = 0.255;        // vùng Dự đoán chiếm 25,5% bề ngang như mockup
@@ -62,6 +62,7 @@ export interface ProChartHandle {
   marks: { wyckoff: EventMark[]; pattern: EventMark[] };
   levels: { bands: LabelsSpec["levels"]; pattern: LabelsSpec["levels"] };
   drawings: DrawingLayer;
+  notes: NotesLayer;
   forecast: ForecastZone;
   forecastVolume: ForecastZone | null;
 }
@@ -105,10 +106,10 @@ export function createProChart(box: HTMLElement): ProChartHandle {
     box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, rsi: null, macd: null, laneShare: {}, laneHeights: {}, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
     layers: { range: true, events: true, volume: true, phase: true, pattern: false, rsi: false, macd: false },
     pattern: new PatternLines(), marks: { wyckoff: [], pattern: [] }, levels: { bands: [], pattern: [] },
-    axis: new AxisLayer(), ribbon: new PhaseRibbon(), zone: new PriceZone(), focus: new FocusBand(), bands: new LevelBands(), forecast: new ForecastZone("price"), labels: new PaneLabels(), drawings: new DrawingLayer(),
+    axis: new AxisLayer(), ribbon: new PhaseRibbon(), zone: new PriceZone(), focus: new FocusBand(), bands: new LevelBands(), forecast: new ForecastZone("price"), labels: new PaneLabels(), drawings: new DrawingLayer(), notes: new NotesLayer(),
     forecastVolume: null,
   };
-  for (const p of [c.axis, c.zone, c.focus, c.bands, c.pattern, c.ribbon, c.forecast, c.labels, c.drawings]) candles.attachPrimitive(p);
+  for (const p of [c.axis, c.zone, c.focus, c.bands, c.pattern, c.ribbon, c.forecast, c.labels, c.drawings, c.notes]) candles.attachPrimitive(p);
   return c;
 }
 
@@ -302,6 +303,12 @@ export function applyLayers(c: ProChartHandle, d: Analysis, layers: ProLayers, s
     }));
   syncLabels(c);
   layoutPanes(c);
+}
+
+/** Ghi chú của người dùng: `paint` đặt các ô HTML và kẻ đường nối màu vàng về nến. */
+export function setNotes(c: ProChartHandle, paint: (ctx: CanvasRenderingContext2D, color: string) => void): void {
+  const color = paletteOf(c).color("pro");
+  c.notes.set((ctx) => paint(ctx, color));
 }
 
 export function setFocus(c: ProChartHandle, i: number | null): void {
