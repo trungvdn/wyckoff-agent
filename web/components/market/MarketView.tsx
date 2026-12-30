@@ -2,7 +2,7 @@
 
 // Trang VN-Index (tab đầu của /thi-truong), đọc từ trên xuống:
 // 1. Chỉ số (IndexOverview, mockup 28/12/2026): điểm, trạng thái phiên, liên kết tới từng phần, biểu đồ Đường / Nến / So sánh
-//    HOSE, số của phiên, độ rộng và mã đóng góp; nút Mở rộng mở biểu đồ kỹ thuật (MarketChart) phủ cả trang.
+//    HOSE, dải ba hình (IndexDeck: phiên, phân bố mã, mã kéo chỉ số); nút Toàn màn hình mở biểu đồ kỹ thuật (MarketChart) phủ cả trang.
 // 2. Cổ phiếu (StockSwarm, đổi sang bản đồ nhiệt + tác động), Ngành (SectorRotation), Khối ngoại (ForeignFlow), Đợt giảm
 //    (DrawdownCompare), Xu hướng (TrendOutlook: mốc giá, điều kiện, thanh khoản, lịch công bố).
 // 3. Cuối trang: làm mới, Dự đoán phiên tới, chọn phần hiển thị.

@@ -1,25 +1,20 @@
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Skeleton } from "@/components/ui/Skeleton";
 
-// Khung giữ chỗ cùng bố cục với phần Chỉ số (IndexOverview): cột trái điểm, hàng tab, biểu đồ, bốn số; cột phải độ rộng, đóng góp
+// Khung giữ chỗ cùng bố cục với phần Chỉ số (IndexOverview): vừa một khung màn hình, biểu đồ tràn ngang, dải ba hình ở dưới
 export default function Loading() {
   return (
     <>
       <SetStatus kind="loading" text="Đang tải dữ liệu thị trường…" />
       <main aria-busy="true" className="market-v3 flex flex-col gap-4 pb-16">
-        <div className="-mx-4 -mt-5 grid grid-cols-1 border-b border-line sm:-mx-6 sm:-mt-6 min-[961px]:grid-cols-[minmax(0,1fr)_clamp(350px,26vw,448px)]">
-          <div className="flex min-w-0 flex-col gap-4 px-4 py-[18px] sm:px-6 sm:py-6">
-            <Skeleton className="h-10 w-64" />
-            <Skeleton className="h-14 w-80 max-w-full" />
-            <Skeleton className="h-12" />
-            <Skeleton className="h-9 w-72 max-w-full" />
-            <Skeleton className="h-[330px] sm:h-[clamp(335px,43vh,540px)]" />
-            <Skeleton className="h-9 max-w-[560px]" />
-            <div className="grid grid-cols-2 gap-4 min-[1151px]:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}</div>
+        <div className="-mx-4 -mt-5 grid grid-cols-1 border-b border-line sm:-mx-6 sm:-mt-6 min-[961px]:h-[max(620px,calc(100dvh-104px))] index-short:h-[max(540px,calc(100dvh-104px))] min-[961px]:grid-rows-[minmax(0,1fr)_clamp(132px,20vh,200px)]">
+          <div className="flex min-h-0 min-w-0 flex-col gap-3 px-4 py-3 sm:px-6">
+            <Skeleton className="h-14 w-[620px] max-w-full shrink-0" />
+            <Skeleton className="h-9 shrink-0" />
+            <Skeleton className="h-[424px] min-[961px]:h-auto min-[961px]:min-h-0 min-[961px]:flex-1" />
           </div>
-          <div className="flex min-w-0 flex-col gap-6 border-line px-4 py-6 max-[960px]:border-t sm:px-6 min-[961px]:border-l">
-            <Skeleton className="h-52" />
-            <Skeleton className="h-[620px]" />
+          <div className="grid min-w-0 grid-cols-1 border-t border-line bg-sunken min-[961px]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.3fr)]">
+            {[0, 1, 2].map((i) => <div key={i} className="h-60 min-w-0 px-4 py-3 sm:px-6 min-[961px]:h-full"><Skeleton className="h-full" /></div>)}
           </div>
         </div>
       </main>
