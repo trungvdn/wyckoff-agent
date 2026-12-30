@@ -1374,8 +1374,8 @@ body:has([data-support-docked]) .support-fab { display: none; }
   --color-pending: #1C2230;
   background: var(--color-bg);
 }
-/* Điện thoại xoay ngang: trang Phương pháp Wyckoff nhường chỗ của dải chỉ số cho nến */
-@media (max-height: 480px) {
+/* Điện thoại xoay ngang, màn hẹp và thấp: trang Phương pháp Wyckoff nhường chỗ của dải chỉ số cho nến */
+@media (max-height: 480px), (max-width: 907px) and (max-height: 740px) {
   :root:has(.wy-pro) [data-ticker] { display: none; }
 }
 /* Mã đang xem ở trang Phương pháp Wyckoff (`.wy-pro` đi cùng `.wy-terminal`, mockup Wyckoff Pro V4): xám trung tính hơn, xanh và
