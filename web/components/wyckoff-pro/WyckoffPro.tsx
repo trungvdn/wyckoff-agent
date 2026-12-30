@@ -5,6 +5,7 @@
 // Layout vẽ trang này (components/dashboard/WorkspaceLayout.tsx) nên đổi mã chỉ thay số liệu; mọi phần là ô của một lưới (Pro.module.css).
 // Màn rộng: ba cột cao vừa phần còn lại của cửa sổ, ẩn được từng cột hai bên. Dưới 860px: mỗi lúc một phần (Biểu đồ, Kịch bản, Phân tích,
 // Watchlist) chọn ở thanh dưới; phần khác chỉ ẩn bằng CSS nên biểu đồ không dựng lại, giữ khung nhìn và nét vẽ.
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SupportEntry } from "@/components/common/SupportEntry";
@@ -16,7 +17,7 @@ import { loadSymbols } from "@/components/search/SymbolSearch";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, readyText } from "@/lib/format";
-import { PATTERN_PARAM, PLAN_PARAM } from "@/lib/market";
+import { LEGAL_PAGES, PATTERN_PARAM, PLAN_PARAM } from "@/lib/market";
 import { useColumns, useRoom } from "@/lib/proLayout";
 import type { Analysis, LtsrPattern, ProScenario, SymbolItem, Timeframe } from "@/lib/types";
 import { useRealtime } from "@/lib/useRealtime";
@@ -47,6 +48,7 @@ const VIEWS: { id: View; label: string; icon: ProIconName }[] = [
   { id: "chart", label: "Biểu đồ", icon: "bars" }, { id: "cases", label: "Kịch bản", icon: "up" }, { id: "analysis", label: "Phân tích", icon: "spark" }, { id: "list", label: "Watchlist", icon: "star" },
 ];
 const PHONE_PX = 700;
+const STACK_PX = 860;   // hẹp hơn: mỗi lúc một phần, thẻ kịch bản ở mục riêng (cùng mốc với Pro.module.css)
 const MAX_DRAWINGS = 50;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -84,7 +86,7 @@ export function WyckoffPro({ data, pending, loading, symbol, tf, asOf, wrap, chi
   return (
     <div ref={pageRef} className={css.page} data-state={state} data-view={view} data-list={cols.shown.list ? undefined : "off"} data-analysis={cols.shown.analysis ? undefined : "off"}>
       <div className={css.slot}>{children}</div>
-      {data ? wrap(<ProBody data={data} pending={pending} compact={width > 0 && width < PHONE_PX} columns={columns} onScan={openScan} onChart={showChart} />) : loading ? <ProSkeleton /> : null}
+      {data ? wrap(<ProBody data={data} pending={pending} compact={width > 0 && width < PHONE_PX} stacked={width > 0 && width < STACK_PX} columns={columns} onScan={openScan} onChart={showChart} />) : loading ? <ProSkeleton /> : null}
       {/* Đứng sau trong thứ tự Tab: không phải đi qua cả danh sách mã mới tới thanh nút và biểu đồ. Chỗ trên màn do `grid-area` đặt */}
       <ProWatchlist symbol={symbol} tf={tf} asOf={asOf} onScan={openScan} onOpen={showChart} className={css.side} />
       {state !== "error" && (
@@ -102,8 +104,8 @@ export function WyckoffPro({ data, pending, loading, symbol, tf, asOf, wrap, chi
   );
 }
 
-function ProBody({ data: d, pending, compact, columns, onScan, onChart }: {
-  data: Analysis; pending: boolean; compact: boolean; columns: Columns; onScan: () => void;
+function ProBody({ data: d, pending, compact, stacked, columns, onScan, onChart }: {
+  data: Analysis; pending: boolean; compact: boolean; stacked: boolean; columns: Columns; onScan: () => void;
   /** Đưa màn hẹp về phần Biểu đồ */
   onChart: () => void;
 }) {
@@ -112,7 +114,8 @@ function ProBody({ data: d, pending, compact, columns, onScan, onChart }: {
   const live = useMemo(() => placeLive(d, rt.data), [d, rt.data]);
   const quote = shownQuote(d, rt.data, live);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [on, setOn] = useState<Record<ProScenario["id"], boolean>>({ down: true, up: true });
+  const [on, setOn] = useState<Record<ProScenario["id"], boolean>>({ down: false, up: false });
+  const [casesOpen, setCasesOpen] = useState(false);                   // hai thẻ và hai đường mặc định ẩn, người dùng tự bật
   const [basis, setBasis] = useState<ProScenario["id"]>("down");       // kịch bản đang đọc ở hộp Đánh giá
   const [alertFor, setAlertFor] = useState<ProScenario | null>(null);  // kịch bản vừa bấm Cảnh báo
   const [aiSeen, setAiSeen] = useState(false);
@@ -165,11 +168,13 @@ function ProBody({ data: d, pending, compact, columns, onScan, onChart }: {
   /** Bật đường minh họa: đóng hộp thoại, về biểu đồ và đưa đường vừa bật vào khung nhìn. */
   const draw = (id: ProScenario["id"]) => {
     setOn((v) => ({ ...v, [id]: true }));
+    setCasesOpen(true);
     setDialog(null);
     setReveal((v) => ({ n: (v?.n ?? 0) + 1, text: `Đã vẽ đường ${d.pro.scenarios.find((s) => s.id === id)?.title ?? ""} trên biểu đồ` }));
     onChart();
   };
   const toggle = (id: ProScenario["id"]) => (on[id] ? setOn((v) => ({ ...v, [id]: false })) : draw(id));
+  const showCases = (show: boolean) => { setCasesOpen(show); setOn({ down: show, up: show }); };
   const openBasis = (id: ProScenario["id"]) => { setBasis(id); setDialog("basis"); };
   const openAlert = (s: ProScenario | null) => { setAlertFor(s); setDialog("alert"); };
   const openAi = () => { setAiSeen(true); setDialog("ai"); };
@@ -217,19 +222,15 @@ function ProBody({ data: d, pending, compact, columns, onScan, onChart }: {
         <div aria-hidden="true" className={cx("pointer-events-none absolute inset-x-2 top-0 z-10 h-0.5 overflow-hidden rounded-full", !pending && "invisible")}><div className="ws-progress h-full w-1/3 rounded-full bg-pro" /></div>
         <div className={cx(css.fill, css.dim)} data-pending={pending}>
           <ProChart data={d} live={live} realtime={rt} status={status} refresh={{ busy: refreshing, run: reanalyze }} scenarios={scenarios} drawings={drawings} onDrawings={saveDrawings}
-            focus={focus} reveal={reveal} columns={columns} compact={compact} expanded={expanded} onExpanded={setExpanded} onForecast={(show) => setOn({ down: show, up: show })}
+            focus={focus} reveal={reveal} columns={columns} compact={compact} expanded={expanded} onExpanded={setExpanded} casesOpen={casesOpen && !stacked} onForecast={showCases}
             pattern={pattern} patternOn={patternPick ?? tab === PATTERN_TAB} onPattern={setPatternOn} />
-          <ScenarioCards items={d.pro.scenarios} active={on} onToggle={toggle} onBasis={openBasis} onAlert={openAlert} />
+          <ScenarioCards open={casesOpen} items={d.pro.scenarios} active={on} onToggle={toggle} onBasis={openBasis} onAlert={openAlert} />
         </div>
       </main>
       <div className={cx(css.analysis, css.dim)} data-pending={pending}>
         <AnalysisPanel data={d} price={quote.price} note={note} tab={tab} onTab={setTab} pattern={pattern} onPattern={showPattern} onAsk={openAi} onPlan={() => setDialog("plan")} onGlossary={() => setDialog("terms")} onEvent={locate} onBasis={openBasis} />
       </div>
-      <div className={css.foot}>
-        <span>Paper2Pro / Wyckoff Pro</span>
-        <span className={css.push}>Dữ liệu tới phiên {fmtDate(d.as_of)}. Không phải khuyến nghị đầu tư</span>
-        <SupportEntry />
-      </div>
+      <ProFoot asOf={d.as_of} />
 
       <AiDialog key={page} data={d} exchange={info?.exchange ?? null} open={dialog === "ai"} onClose={close("ai")} onDraw={draw} onFrames={() => setDialog("frames")} />
       {dialog === "frames" && <FramesDialog symbol={d.symbol} tf={d.timeframe} onBacktest={() => setDialog("backtest")} onAsk={openAi} onClose={close("frames")} />}
@@ -243,6 +244,17 @@ function ProBody({ data: d, pending, compact, columns, onScan, onChart }: {
   );
 }
 
+/** Một dòng cuối trang. Màn rộng: thay cho chân trang chung (Pro.module.css ẩn đi) để cả trang vừa một khung màn hình, nên phải đủ link pháp lý. */
+function ProFoot({ asOf }: { asOf: string | null }) {
+  return (
+    <div className={css.foot}>
+      <nav aria-label="Văn bản pháp lý" className={css.legal}>{LEGAL_PAGES.map((p) => <Link key={p.slug} href={p.href}>{p.label}</Link>)}</nav>
+      <span className={css.push}>{asOf && `Dữ liệu tới phiên ${fmtDate(asOf)}. `}Không phải khuyến nghị đầu tư</span>
+      <SupportEntry />
+    </div>
+  );
+}
+
 /** Khung giữ chỗ lúc vào trang lần đầu, đúng kích thước ba cột; Watchlist đã có sẵn. */
 function ProSkeleton() {
   return (
@@ -253,13 +265,13 @@ function ProSkeleton() {
       <main className={css.center} aria-busy="true" aria-label="Đang tải biểu đồ">
         <div className={css.fill}>
           <div className={cx(css.panel, css.chart, "p-4")}><Skeleton className="h-8 w-2/3 flex-none" /><Skeleton className="mt-4 min-h-0 flex-1" /></div>
-          <div className={css.cases}><Skeleton className="h-[116px]" /><Skeleton className="h-[116px]" /></div>
+          <div className={css.cases} data-open="false"><Skeleton className="h-[116px]" /><Skeleton className="h-[116px]" /></div>
         </div>
       </main>
       <div className={css.analysis} aria-busy="true" aria-label="Đang tải phân tích">
         <div className={cx(css.panel, "gap-4 p-4")}><Skeleton className="h-8" /><Skeleton className="h-20" /><Skeleton className="h-28" /><Skeleton className="h-16" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div>
       </div>
-      <div className={css.foot}><SupportEntry className="ml-auto" /></div>
+      <ProFoot asOf={null} />
     </>
   );
 }

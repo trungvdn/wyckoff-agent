@@ -39,6 +39,24 @@ export function useColumns(): { shown: ShownColumns; toggle: (which: Column) => 
   return { shown: value, toggle };
 }
 
+/** Làn RSI, MACD kéo được mép trên để đổi chiều cao; giá trị là tỷ lệ so với chiều cao vẽ của biểu đồ, nhớ trên trình duyệt này. */
+export type Lane = "rsi" | "macd";
+export type LaneShare = Partial<Record<Lane, number>>;
+const LANE_KEY = "wyckoff:pro:lanes";
+
+/** Hỏng, lạ hoặc ngoài khoảng hợp lý thì bỏ, làn đó về chiều cao mặc định. */
+export function parseLanes(raw: string | null): LaneShare {
+  try {
+    const v = raw ? (JSON.parse(raw) as LaneShare | null) : null;
+    const ok = (x: unknown): x is number => typeof x === "number" && x > 0 && x < 1;
+    return { ...(ok(v?.rsi) && { rsi: v.rsi }), ...(ok(v?.macd) && { macd: v.macd }) };
+  } catch {
+    return {};
+  }
+}
+export const readLanes = () => parseLanes(readStore(LANE_KEY));
+export const saveLanes = (v: LaneShare) => writeStore(LANE_KEY, JSON.stringify(v));
+
 /** Đặt biến CSS `--above` trên khung trang: khoảng từ đầu trang tới hết thanh mã khi chưa cuộn (dải chỉ số, menu, thông báo, hạn mức, thanh mã),
  *  đo thật nên phần nào đổi chiều cao thì vùng biểu đồ co theo. Trả về bề ngang của khung. `ready` đổi khi thanh mã được vẽ lại. */
 export function useRoom(ref: RefObject<HTMLElement | null>, ready: unknown): number {

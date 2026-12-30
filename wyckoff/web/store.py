@@ -23,6 +23,7 @@ from wyckoff.db import Database, open_database
 from wyckoff.ltsr import load_ltsr_config, run_ltsr
 from wyckoff.ltsr.view import build_ltsr, scan_fields
 from wyckoff.market import relative_strength
+from wyckoff.momentum import build_momentum
 from wyckoff.pipeline import analyze
 from wyckoff.r2 import R2Config
 from wyckoff.r2 import make_config as make_r2_config
@@ -212,6 +213,16 @@ class Entry:
     fingerprint: str | None = None          # băm OHLCV (và chỉ số) đã phân tích
     log: list[LoggedEvent] = field(default_factory=list)   # nhật ký sự kiện cho Kiểm chứng lịch sử (wyckoff_pro.after_events)
     ltsr: dict[str, Any] | None = None      # mẫu hình LTSR (wyckoff/ltsr), chỉ khung ngày; None khi không tính được
+    momentum: dict[str, Any] | None = None  # RSI, MACD để đối chiếu (wyckoff/momentum.py); None khi không tính được
+
+
+def momentum_view(result: Any, symbol: str, tf: str) -> dict[str, Any] | None:
+    """Khối Động lượng của trang Phương pháp Wyckoff. Lớp chỉ ghi nhận: lỗi ở đây không được làm hỏng phần phân tích."""
+    try:
+        return build_momentum(result.df["close"], tf)
+    except Exception:  # noqa: BLE001
+        logger.exception("Không tính được RSI, MACD của %s", symbol)
+        return None
 
 
 def ltsr_view(result: Any, symbol: str) -> dict[str, Any] | None:
@@ -394,7 +405,7 @@ class AnalysisStore:
             notices.append(f"Dữ liệu đồng bộ đến phiên {result.df.index[-1]:%d/%m/%Y}; máy chủ không tự cập nhật giá.")
         payload = build_payload(result, symbol, market)
         return Entry(time.monotonic(), build_view(result, payload, symbol, tf, notices, rs), payload, log=event_log(result),
-                     ltsr=ltsr_view(result, symbol) if tf == "1D" else None)
+                     ltsr=ltsr_view(result, symbol) if tf == "1D" else None, momentum=momentum_view(result, symbol, tf))
 
     def previous_view(self, symbol: str) -> dict[str, Any] | None:
         """View model tính đến phiên liền trước, để so sánh. Lỗi hoặc thiếu nến -> None (không so được)."""

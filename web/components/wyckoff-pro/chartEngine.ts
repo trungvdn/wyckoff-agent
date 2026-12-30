@@ -3,13 +3,14 @@
 // giữ canvas không bao giờ trống: đổi cỡ thì vẽ ngay, mất bộ nhớ GPU thì vẽ lại.
 import {
   CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineStyle, createChart,
-  type CandlestickData, type HistogramData, type IChartApi, type ISeriesApi, type Time,
+  type AutoscaleInfo, type CandlestickData, type HistogramData, type IChartApi, type ISeriesApi, type Time,
 } from "lightweight-charts";
 import { timeToIso } from "@/components/dashboard/chartTime";
-import { fmtDate, fmtPrice, fmtVolume } from "@/lib/format";
+import { fmtDate, fmtDec1, fmtPct2, fmtPrice, fmtVolume } from "@/lib/format";
+import type { Lane, LaneShare } from "@/lib/proLayout";
 import type { Analysis, LtsrLevel, LtsrPattern, ProScenario } from "@/lib/types";
 import { barIndexOf, isPhase, PATTERN_COLOR, patternMarks, phaseColor, toneOf, type Drawing, type DrawKind, type DrawPoint, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
-import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LevelBands, type EventMark, type LabelsSpec, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeTitle } from "./chartLayers";
+import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LaneFrame, LevelBands, type EventMark, type LabelsSpec, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeTitle } from "./chartLayers";
 
 export const RIGHT_GAP = 3;          // số ô trống bên phải nến cuối khi không vẽ kịch bản
 const FORECAST_SHARE = 0.255;        // vùng Dự đoán chiếm 25,5% bề ngang như mockup
@@ -17,6 +18,12 @@ const FORECAST_MIN_PX = 76;           // vừa đủ nhãn hai đường minh h�
 const NARROW_PX = 560;
 const VOLUME_PX = 96;
 const VOLUME_SHARE = 0.22;
+const LANE_PX = [VOLUME_PX, 82, 74];   // chiều cao mỗi pane phụ khi đang bật 0, 1, 2 làn RSI, MACD
+const LANES_SHARE = 0.5;              // các pane phụ chiếm nhiều nhất chừng này, còn lại là vùng nến
+const LANE_MIN_PX = 44;                // kéo mép thì làn không thấp hơn chừng này
+const PRICE_MIN_PX = 110;             // và vùng nến không thấp hơn chừng này
+const LANE_TITLE = 0.27;              // phần trên của làn dành cho tên và số
+const RSI_VIEW = [10, 90];            // khoảng RSI luôn hiện; vượt ra ngoài thì nới theo dữ liệu
 const TIME_AXIS_PX = 28;
 const PRICE_AXIS_PX = 62;             // giữ một bề rộng để đổi mã, đổi khung vùng nến không xê dịch; giá dài hơn (chỉ số) thì tự rộng ra
 const VOLUME_FORMAT = { type: "custom", formatter: fmtVolume, minMove: 1 } as const;
@@ -30,6 +37,8 @@ export interface ProChartHandle {
   volume: ISeriesApi<"Histogram"> | null;
   volumeMa: ISeriesApi<"Line"> | null;
   volumeTitle: VolumeTitle | null;
+  rsi: { line: ISeriesApi<"Line">; frame: LaneFrame } | null;
+  macd: { hist: ISeriesApi<"Histogram">; line: ISeriesApi<"Line">; signal: ISeriesApi<"Line">; frame: LaneFrame } | null;
   /** Nến đã đóng, để trả lại khi tắt giá trực tiếp */
   base: { candles: CandlestickData<Time>[]; volume: HistogramData<Time>[] };
   up: string;
@@ -38,6 +47,10 @@ export interface ProChartHandle {
   hollow: string;
   applied: boolean;                    // đang có nến trực tiếp trên biểu đồ
   layers: ProLayers;
+  /** Chiều cao làn người dùng đã kéo, theo tỷ lệ chiều cao vẽ; chưa kéo thì không có */
+  laneShare: LaneShare;
+  /** Chiều cao đang dùng của từng pane phụ (px) */
+  laneHeights: Partial<Record<Lane | "volume", number>>;
   axis: AxisLayer;
   ribbon: PhaseRibbon;
   zone: PriceZone;
@@ -89,8 +102,8 @@ export function createProChart(box: HTMLElement): ProChartHandle {
   });
   candles.priceScale().applyOptions({ textColor: "transparent" });       // chữ trên trục giá do AxisLayer vẽ; trục vẫn tự tính bề rộng
   const c: ProChartHandle = {
-    box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
-    layers: { range: true, events: true, volume: true, phase: true, pattern: false },
+    box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, rsi: null, macd: null, laneShare: {}, laneHeights: {}, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
+    layers: { range: true, events: true, volume: true, phase: true, pattern: false, rsi: false, macd: false },
     pattern: new PatternLines(), marks: { wyckoff: [], pattern: [] }, levels: { bands: [], pattern: [] },
     axis: new AxisLayer(), ribbon: new PhaseRibbon(), zone: new PriceZone(), focus: new FocusBand(), bands: new LevelBands(), forecast: new ForecastZone("price"), labels: new PaneLabels(), drawings: new DrawingLayer(),
     forecastVolume: null,
@@ -143,7 +156,7 @@ export function setNow(c: ProChartHandle, d: Analysis, live: Live | null): void 
 /** Đổi mã, khung: trục giá về tự co (người dùng có thể đã kéo trục ở mã trước). */
 export function resetPriceScale(c: ProChartHandle): void {
   c.candles.priceScale().applyOptions({ autoScale: true });
-  c.volume?.priceScale().applyOptions({ autoScale: true });
+  for (const s of [c.volume, c.rsi?.line, c.macd?.hist]) s?.priceScale().applyOptions({ autoScale: true });
 }
 
 export function applyVolume(c: ProChartHandle, d: Analysis, on: boolean): void {
@@ -158,7 +171,8 @@ export function applyVolume(c: ProChartHandle, d: Analysis, on: boolean): void {
   }
   const { color, fontFamily } = paletteOf(c);
   if (!c.volume) {
-    c.volume = c.chart.addSeries(HistogramSeries, { priceFormat: VOLUME_FORMAT, priceLineVisible: false, lastValueVisible: false }, 1);
+    c.volume = c.chart.addSeries(HistogramSeries, { priceFormat: VOLUME_FORMAT, priceLineVisible: false, lastValueVisible: false }, c.chart.panes().length);
+    c.volume.getPane().moveTo(1);       // luôn ngay dưới vùng giá, trên làn RSI, MACD
     c.volume.priceScale().applyOptions({ scaleMargins: { top: 0.26, bottom: 0 } });
     c.forecastVolume = new ForecastZone("volume");
     c.volume.attachPrimitive(c.forecastVolume);
@@ -173,6 +187,90 @@ export function applyVolume(c: ProChartHandle, d: Analysis, on: boolean): void {
   c.volumeMa!.applyOptions({ color: color("pro-support") });
   c.volumeMa!.setData(d.bars.flatMap((b) => (b.vma ? [{ time: b.t as Time, value: b.vma }] : [])));
   layoutPanes(c);
+}
+
+const QUIET = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false } as const;
+const RSI_FORMAT = { type: "custom", formatter: fmtDec1, minMove: 0.1 } as const;
+const MACD_FORMAT = { type: "custom", formatter: fmtPct2, minMove: 0.01 } as const;
+
+/** Làn RSI, MACD dưới khối lượng (#112): chỉ để đối chiếu, số lấy nguyên từ `d.momentum`. */
+export function applyLanes(c: ProChartHandle, d: Analysis, rsi: boolean, macd: boolean): void {
+  c.layers = { ...c.layers, rsi, macd };
+  const m = d.momentum, { color } = paletteOf(c);
+  if (c.rsi && (!rsi || !m)) {
+    c.chart.removeSeries(c.rsi.line);
+    c.rsi = null;
+  }
+  if (c.macd && (!macd || !m)) {
+    for (const s of [c.macd.hist, c.macd.line, c.macd.signal]) c.chart.removeSeries(s);
+    c.macd = null;
+  }
+  const points = (xs: (number | null)[]) => xs.flatMap((value, i) => (value === null ? [] : [{ time: d.bars[i].t as Time, value }]));
+  const margins = { scaleMargins: { top: LANE_TITLE, bottom: 0.06 }, textColor: "transparent" };
+  if (rsi && m) {
+    if (!c.rsi) {
+      const series = c.chart.addSeries(LineSeries, {
+        ...QUIET, lineWidth: 2, priceFormat: RSI_FORMAT,
+        autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+          const r = original()?.priceRange;
+          return { priceRange: { minValue: Math.min(RSI_VIEW[0], r?.minValue ?? RSI_VIEW[0]), maxValue: Math.max(RSI_VIEW[1], r?.maxValue ?? RSI_VIEW[1]) } };
+        },
+      }, c.chart.panes().length);
+      series.priceScale().applyOptions(margins);
+      series.getPane().moveTo(c.volume ? 2 : 1);
+      c.rsi = { line: series, frame: new LaneFrame() };
+      series.attachPrimitive(c.rsi.frame);
+    }
+    c.rsi.line.applyOptions({ color: color("market-osc") });
+    c.rsi.line.setData(points(m.rsi));
+  }
+  if (macd && m) {
+    if (!c.macd) {
+      const pane = c.chart.panes().length;
+      // Mốc 0 luôn ở giữa làn
+      const autoscaleInfoProvider = (original: () => AutoscaleInfo | null) => {
+        const r = original()?.priceRange;
+        if (!r) return null;
+        const top = Math.max(Math.abs(r.minValue), Math.abs(r.maxValue), 0.01);
+        return { priceRange: { minValue: -top, maxValue: top } };
+      };
+      const hist = c.chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: MACD_FORMAT, autoscaleInfoProvider }, pane);
+      const main = c.chart.addSeries(LineSeries, { ...QUIET, lineWidth: 2, priceFormat: MACD_FORMAT, autoscaleInfoProvider }, pane);
+      const signal = c.chart.addSeries(LineSeries, { ...QUIET, lineWidth: 1, lineStyle: LineStyle.Dashed, priceFormat: MACD_FORMAT, autoscaleInfoProvider }, pane);
+      hist.priceScale().applyOptions(margins);
+      c.macd = { hist, line: main, signal, frame: new LaneFrame() };
+      hist.attachPrimitive(c.macd.frame);
+    }
+    const up = fade(color("pos"), 0.45), down = fade(color("neg"), 0.45);
+    c.macd.hist.setData(points(m.hist).map((p) => ({ ...p, color: p.value < 0 ? down : up })));
+    c.macd.line.applyOptions({ color: color("market-rest-fg") });
+    c.macd.line.setData(points(m.macd));
+    c.macd.signal.applyOptions({ color: color("pro-support") });
+    c.macd.signal.setData(points(m.signal));
+  }
+  setLaneCursor(c, d, null);
+  layoutPanes(c);
+}
+
+/** Số ở tên làn theo nến `i`; null là nến đã đóng cuối cùng. Nến đang khớp chưa có RSI, MACD nên hiện "—". */
+export function setLaneCursor(c: ProChartHandle, d: Analysis, i: number | null): void {
+  const m = d.momentum;
+  if (!m || (!c.rsi && !c.macd)) return;
+  const { color, fontFamily, figures, narrow } = paletteOf(c);
+  const at = i ?? d.bars.length - 1;
+  const look = { line: color("line-strong"), font: fontFamily, axisFont: `500 ${axisSize(narrow)}px ${figures}`, ink: color("muted") };
+  const [low, high] = m.rsi_levels;
+  c.rsi?.frame.set({
+    ...look, dash: [3, 3], band: { from: low, to: high, color: color("market-osc") }, ticks: [low, high].map((value) => ({ value, text: String(value) })),
+    title: [{ text: `RSI ${m.rsi_period}`, color: color("fg-2"), strong: true }, { text: fmtDec1(m.rsi[at]), color: color("market-osc"), strong: true }],
+  });
+  c.macd?.frame.set({
+    ...look, dash: [], band: null, ticks: [{ value: 0, text: "0%" }],
+    title: [
+      { text: "MACD", color: color("fg-2"), strong: true }, { text: fmtPct2(m.macd[at]), color: color("market-rest-fg"), strong: true },
+      { text: `Tín hiệu ${fmtPct2(m.signal[at])}`, color: color("pro-support") },
+    ],
+  });
 }
 
 /** Dải pha, vùng giá, nhãn sự kiện, thẻ giá hai biên trên trục. `shade`: độ đậm nền vùng giá, 0–1. */
@@ -305,22 +403,54 @@ export function spanOf(last: number, bars: number, right: number): Span {
   return { from: Math.max(last + 1 - bars, 0) - 0.5, to: last + right };
 }
 
-/** Pane khối lượng giữ khoảng 96px; lề trên, dưới của vùng giá tính bằng px để dải pha và nhãn sự kiện không đè lên nến. */
+/** Pane khối lượng giữ khoảng 96px, thấp hơn khi có làn RSI, MACD; lề trên, dưới của vùng giá tính bằng px để dải pha và nhãn sự kiện không đè lên nến. */
 function layoutPanes(c: ProChartHandle): void {
-  const h = (c.box.clientHeight || c.chart.options().height) - TIME_AXIS_PX;
+  const h = plotHeight(c);
   let priceH = h;
-  const [price, vol] = c.chart.panes();
-  if (c.volume && vol) {
-    const v = Math.min(VOLUME_PX, Math.round(h * VOLUME_SHARE));
-    priceH = h - v;
-    price.setStretchFactor(priceH);
-    vol.setStretchFactor(v);
+  const under = ([["volume", c.volume], ["rsi", c.rsi?.line], ["macd", c.macd?.hist]] as const).flatMap(([k, s]) => (s ? [{ k, pane: s.getPane() }] : []));
+  c.laneHeights = {};
+  if (under.length) {
+    const lanes = Number(c.rsi !== null) + Number(c.macd !== null);
+    const each = Math.min(LANE_PX[lanes], Math.round(lanes ? (h * LANES_SHARE) / under.length : h * VOLUME_SHARE));
+    const px = under.map(({ k }) => (k !== "volume" && c.laneShare[k] ? Math.max(LANE_MIN_PX, c.laneShare[k] * h) : each));
+    // Cửa sổ thấp hơn lúc kéo: các pane phụ cùng co lại để vùng nến còn chỗ
+    const total = px.reduce((a, b) => a + b, 0), fit = Math.min(1, Math.max(h - PRICE_MIN_PX, h * LANES_SHARE) / total);
+    let edge = TIME_AXIS_PX;
+    priceH = h - total * fit;
+    c.candles.getPane().setStretchFactor(priceH);
+    for (let i = under.length - 1; i >= 0; i--) {
+      const { k, pane } = under[i], size = px[i] * fit;
+      pane.setStretchFactor(size);
+      edge += size;
+      c.laneHeights[k] = size;
+      c.box.parentElement?.style.setProperty(`--edge-${k}`, `${Math.round(edge)}px`);
+    }
   }
   if (priceH <= 0) return;
   const top = (c.layers.phase ? RIBBON_BOTTOM : 8) + (c.layers.events || c.layers.pattern ? 34 : 6);
   const bottom = c.layers.events || c.layers.pattern ? 36 : 10;
   c.candles.priceScale().applyOptions({ scaleMargins: { top: Math.min(0.32, top / priceH), bottom: Math.min(0.25, bottom / priceH) } });
 }
+
+/** Đặt chiều cao một làn theo px, lấy chỗ của vùng nến (các làn khác giữ nguyên). Trả về tỷ lệ so với chiều cao vẽ để nhớ và để đổi cỡ
+ *  cửa sổ thì làn co theo; null khi làn đang tắt. */
+export function resizeLane(c: ProChartHandle, k: Lane, px: number): number | null {
+  const h = plotHeight(c), now = c.laneHeights;
+  if (h <= 0 || now[k] === undefined) return null;
+  const others = Object.entries(now).reduce((sum, [id, v]) => (id === k ? sum : sum + v), 0);
+  const next = Math.max(LANE_MIN_PX, Math.min(px, h - others - PRICE_MIN_PX));
+  c.laneShare = { ...c.laneShare, [k]: next / h };
+  layoutPanes(c);
+  return next / h;
+}
+
+/** Tỷ lệ chiều cao đang dùng của một làn; null khi làn đang tắt. */
+export function laneShareOf(c: ProChartHandle, k: Lane): number | null {
+  const px = c.laneHeights[k], h = plotHeight(c);
+  return px === undefined || h <= 0 ? null : px / h;
+}
+
+const plotHeight = (c: ProChartHandle) => (c.box.clientHeight || c.chart.options().height) - TIME_AXIS_PX;
 
 /** Đổi cỡ canvas là xóa trắng canvas nên vẽ lại ngay trong lần gọi này, giữ đúng đoạn nến đang xem. Khung đang ẩn (0px) thì giữ nguyên. */
 export function resizeChart(c: ProChartHandle): boolean {

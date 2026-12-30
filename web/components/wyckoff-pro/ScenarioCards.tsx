@@ -1,4 +1,4 @@
-// Hai thẻ kịch bản dưới biểu đồ (mockup Wyckoff Pro V4): bấm thẻ để vẽ hoặc ẩn đường minh họa; hàng nút dưới thẻ mở căn cứ chấm điểm (có mũi
+// Hai thẻ kịch bản dưới biểu đồ (mockup Wyckoff Pro V4), ẩn tới khi bấm Hiện hai kịch bản: bấm thẻ để vẽ hoặc ẩn đường minh họa; hàng nút dưới thẻ mở căn cứ chấm điểm (có mũi
 // tên), bật tắt đường (có công tắc) và đặt cảnh báo. Điểm hỗ trợ, trạng thái, điều kiện do server viết (`pro.scenarios`); điểm không phải xác suất.
 import { cx } from "@/components/ui/Card";
 import { fmtInt, fmtPct2, fmtPrice } from "@/lib/format";
@@ -6,12 +6,14 @@ import type { ProScenario } from "@/lib/types";
 import { ProIcon } from "./ProIcon";
 import css from "./Pro.module.css";
 
-export function ScenarioCards({ items, active, onToggle, onBasis, onAlert }: {
+export function ScenarioCards({ open, items, active, onToggle, onBasis, onAlert }: {
+  /** Mặc định đóng; ở màn hẹp mục Kịch bản của thanh chuyển luôn hiện thẻ */
+  open: boolean;
   items: ProScenario[]; active: Record<ProScenario["id"], boolean>;
   onToggle: (id: ProScenario["id"]) => void; onBasis: (id: ProScenario["id"]) => void; onAlert: (s: ProScenario) => void;
 }) {
   return (
-    <div className={css.cases} role="group" aria-label="Kịch bản giá">
+    <div className={css.cases} data-open={open} role="group" aria-label="Kịch bản giá">
       {items.map((s) => {
         const on = active[s.id];
         const gap = s.checks?.[0]?.gap_pct;

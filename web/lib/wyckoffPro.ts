@@ -6,7 +6,7 @@ import { fmtDate, fmtTime } from "./format";
 import type { Analysis, LtsrEvent, LtsrPattern, ProTone, RealtimeBar, RealtimeCandle } from "./types";
 
 export type Span = { from: number; to: number };
-export type LayerKey = "range" | "events" | "volume" | "phase" | "pattern";
+export type LayerKey = "range" | "events" | "volume" | "phase" | "pattern" | "rsi" | "macd";
 export type ProLayers = Record<LayerKey, boolean>;
 export type Phase = "A" | "B" | "C" | "D" | "E";
 export const PHASES: Phase[] = ["A", "B", "C", "D", "E"];

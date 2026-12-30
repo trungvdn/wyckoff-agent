@@ -3,12 +3,12 @@
    Bố cục theo bề ngang của chính khung (container `pro`), vì menu có thể mở hoặc thu: ba cột Watchlist | biểu đồ | phân tích từ 1100px;
    hẹp hơn thì bỏ Watchlist (mở bằng nút ở hàng công cụ biểu đồ); dưới 860px mỗi lúc một phần, chọn ở thanh `.views`.
    Chiều cao hàng ba cột `--main-h` là phần còn lại của cửa sổ dưới thanh mã: `--above` do trang đo thật (lib/proLayout.ts), số trong var() chỉ
-   dùng cho khung hình đầu tiên. Thiếu chỗ thì thu khoảng cách và phần phụ của cột giữa theo chính chiều cao của nó (container `mid`). */
+   dùng cho khung hình đầu tiên, 34px là dòng cuối trang, nên trang không phải cuộn. Thiếu chỗ thì thu khoảng cách và phần phụ của cột giữa theo chính chiều cao của nó (container `mid`). */
 
 .wrap { --mono: var(--font-plex-mono), ui-monospace, Consolas, monospace; container: pro / inline-size; }
 /* container-type tạo khung bao cho position: fixed ở vài trình duyệt: chế độ tập trung thì bỏ, khung biểu đồ tự làm container */
 .wrap:has(.expanded) { container-type: normal; }
-.page { --gap: 14px; --left: clamp(232px, 16cqw, 307px); --right: clamp(325px, 23cqw, 430px); --main-h: max(436px, calc(100dvh - var(--above, 180px) - 10px)); display: grid; grid-template: auto auto minmax(0, var(--main-h)) auto / var(--left) minmax(0, 1fr) var(--right); margin-top: -20px; color: var(--color-fg); font-size: 14px; font-variant-numeric: tabular-nums; }
+.page { --gap: 14px; --left: clamp(232px, 16cqw, 307px); --right: clamp(325px, 23cqw, 430px); --main-h: max(400px, calc(100dvh - var(--above, 180px) - 34px)); display: grid; grid-template: auto auto minmax(0, var(--main-h)) auto / var(--left) minmax(0, 1fr) var(--right); margin-top: -20px; color: var(--color-fg); font-size: 14px; font-variant-numeric: tabular-nums; }
 .slot { grid-area: 1 / 1 / 2 / -1; min-width: 0; }
 .slot > * { margin-top: 20px; }
 .top { grid-area: 2 / 1 / 3 / -1; min-width: 0; }
@@ -109,7 +109,7 @@
 .stock small { display: block; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 :where(.stock small:not([class*="text-"])) { color: var(--color-muted); }
 .stock[data-faded="true"] { opacity: 0.6; }
-.list { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; margin: 0; padding: 0; list-style: none; scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+.list { position: relative; min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; margin: 0; padding: 0; list-style: none; scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
 .listNote { margin: 0; padding: 12px; color: var(--color-muted); font-size: 12px; line-height: 1.55; }
 .emptyList { display: flex; flex-direction: column; align-items: stretch; gap: 9px; padding: 20px 14px; font-size: 13px; }
 .listInDialog { height: 66dvh; }
@@ -161,6 +161,14 @@
 .tip p { margin: 5px 0 0; }
 .chartbox { position: relative; min-height: 0; flex: 1; margin: 0 7px; }
 .chartbox > [data-chart-box] { position: absolute; inset: 0; }
+/* Mép trên của làn RSI, MACD: kéo để đổi chiều cao; `--edge-*` do chartEngine.ts đặt */
+.laneEdge { position: absolute; z-index: 3; right: 0; left: 0; height: 12px; transform: translateY(50%); cursor: row-resize; touch-action: none; }
+.laneEdge::before { position: absolute; top: 5px; left: 50%; width: 36px; height: 3px; margin-left: -18px; border-radius: 3px; background: var(--color-line-strong); content: ""; transition: background-color 0.15s; }
+.laneEdge:is(:hover, :focus-visible, [data-dragging])::before { background: var(--color-pro); }
+@media (pointer: coarse) {
+  .laneEdge { height: 28px; }
+  .laneEdge::before { top: 13px; }
+}
 .chartbox[data-drawing] canvas { cursor: crosshair; }
 .legend { display: flex; min-height: 36px; flex: none; align-items: center; justify-content: center; gap: 14px; border-top: 1px solid var(--color-line); padding: 0 12px; color: var(--color-muted); font-size: 12px; }
 .legend .link { font-size: 12px; }
@@ -175,6 +183,7 @@
 
 /* Kịch bản */
 .cases { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); flex: none; }
+.cases[data-open="false"] { display: none; }
 .case { min-width: 0; overflow: hidden; border: 1px solid var(--color-line-strong); border-radius: 12px; background: var(--color-surface); transition: border-color 0.15s, background-color 0.15s; }
 :is(.case, .scoreBar)[data-id="down"] { --accent: var(--color-neg); }
 :is(.case, .scoreBar)[data-id="up"] { --accent: var(--color-pos); }
@@ -211,7 +220,7 @@
 .tabs button { display: inline-flex; flex: none; height: 100%; align-items: center; gap: 9px; padding: 0 2px; color: var(--color-muted); font-size: 14px; font-weight: 600; }
 .tabs button:hover { color: var(--color-fg); }
 .tabs button[aria-selected="true"] { box-shadow: inset 0 -2px var(--color-pro); color: var(--color-pro); }
-.body { min-height: 0; flex: 1; overflow: auto; padding: 18px 19px; color: var(--color-fg-2); line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+.body { position: relative; min-height: 0; flex: 1; overflow: auto; padding: 18px 19px; color: var(--color-fg-2); line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
 .body h2 { margin: 6px 0; color: var(--color-fg); font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: -0.6px; }
 .body h3 { margin: 0; color: var(--color-fg); font-size: 15px; font-weight: 700; }
 .body p { margin: 6px 0 0; }
@@ -241,6 +250,16 @@
 .evid { display: flex; align-items: center; gap: 9px; margin-top: 10px; font-size: 13px; }
 .lean { width: 9px; flex: none; font-size: 9px; line-height: 1; text-align: center; }
 .evid b { margin-left: auto; color: var(--color-fg); font: 500 13px var(--mono); letter-spacing: -0.035em; text-align: right; }
+/* Mục Động lượng ở tab 3 quy luật */
+.momentum { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 14px; color: var(--color-fg); }
+.momentum small { margin-left: 6px; color: var(--color-muted); font-size: 12px; }
+.momentum b { font: 500 15px var(--mono); letter-spacing: -0.035em; }
+.momentum ~ p { margin-top: 4px; font-size: 13px; }
+.momentum ~ p.small { font-size: 12px; }
+.rsiScale { position: relative; height: 6px; margin: 9px 0 22px; border-radius: 6px; background: var(--color-raised); }
+.rsiBand { position: absolute; inset-block: 0; background: var(--color-line-strong); }
+.rsiMark { position: absolute; top: -4px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--color-market-osc); box-shadow: 0 0 0 2px var(--color-surface); }
+.rsiScale small { position: absolute; top: 10px; transform: translateX(-50%); color: var(--color-muted); font: 500 12px/1 var(--mono); }
 .events { margin: 0; padding: 0; list-style: none; }
 .event { display: grid; width: 100%; grid-template-columns: minmax(45px, auto) minmax(0, 1fr) auto; align-items: center; gap: 10px; border-radius: 6px; padding: 7px 0; font-size: 13px; line-height: 1.5; text-align: left; }
 .event:hover { background: var(--color-raised); }
@@ -272,6 +291,15 @@
 .tools .layer:disabled { cursor: not-allowed; opacity: 0.45; }
 .note { margin-top: 13px; border: 1px solid var(--color-pro-line); border-radius: 8px; background: var(--color-pro-card); padding: 10px 12px; color: var(--color-fg-2); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .foot { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 6px 16px; color: var(--color-muted); font-size: 12px; }
+.legal { display: none; gap: 4px 14px; }
+.legal a:hover { color: var(--color-fg); text-decoration: underline; }
+/* Ba cột hoặc hai cột (khung từ 860px, thêm lề trang hai bên): chân trang chung nhường chỗ, link pháp lý nằm ở dòng cuối của trang này */
+@media (min-width: 908px) {
+  :global(#content):has(.foot) { padding-bottom: 0; }
+  :global(#content):has(.foot) + footer { display: none; }
+  .legal { display: flex; }
+  .foot { height: 34px; min-height: 0; white-space: nowrap; }
+}
 
 /* Hộp thoại */
 /* Tiêu đề và hàng nút đứng yên, phần giữa cuộn. `--seen`, `--covered` (useSeenArea) là phần cửa sổ còn thấy, bị bàn phím ảo che */
@@ -502,6 +530,13 @@
   .stock, .labels { padding: 0 12px; }
   .layer svg { display: none; }
 }
+/* Bảy nút lớp vẽ và nút bên phải vừa một hàng: bỏ tên mã (đã có ở thanh mã), thu khoảng cách */
+@container pro (min-width: 860px) and (max-width: 1320px) {
+  .page .tools { gap: 1px; padding: 0 5px; }
+  .tools .name { margin-right: 2px; }
+  .tools .name > .hideSm, .tools > .divider { display: none; }
+  .page .tools > .layer { padding: 0 5px; font-size: 12px; }
+}
 @container pro (min-width: 1100px) {
   .page[data-list="off"]:not([data-state="error"]) { --left: 0px; }
   .page[data-list="off"]:not([data-state="error"]) .side { display: none; }
@@ -557,6 +592,7 @@
   .foot { order: 5; }
   .page[data-view="analysis"] .center, .page[data-view="list"] .center, .page:not([data-view="analysis"]) .analysis, .page:not([data-view="list"], [data-state="error"]) .side,
   .page[data-view="chart"] .cases, .page[data-view="cases"] .chart { display: none; }
+  .page[data-view="cases"] .cases { display: grid; }
   .center { flex: none; margin: 0; }
   .page[data-view="chart"] .center:not(.expanded), .page[data-view="list"] .side { height: max(min(100svh - var(--bar) - 12px, 440px), var(--room)); }
   .page[data-view="cases"] .center, .page[data-view="analysis"] .analysis { min-height: var(--room); }
@@ -628,12 +664,14 @@
   .wideLabel { display: none; }
   .shortLabel { display: inline; }
   .count { position: absolute; top: 4px; left: calc(50% + 5px); display: grid; min-width: 17px; height: 17px; place-items: center; border-radius: 9px; background: var(--color-on-pro); padding: 0 4px; color: var(--color-pro-fill); font-size: 11px; font-weight: 700; line-height: 1; }
-  /* Hàng 1: thanh vẽ, khung thời gian, tập trung; hàng 2: bốn lớp hiển thị */
-  .tools { height: auto; flex-wrap: wrap; gap: 2px; overflow: visible; padding: 2px 4px 4px; }
+  /* Hàng 1: thanh vẽ, khung thời gian, tập trung; hàng 2: năm lớp hiển thị. RSI, MACD ở hàng 1 để mọi nút đủ 44px, không thành hàng thứ ba */
+  .tools { height: auto; flex-wrap: wrap; gap: 2px 0; overflow: visible; padding: 2px 0 4px; }
   .tools::before { order: 1; flex: 0 0 100%; content: ""; }
-  .tools > .layer { order: 2; height: 44px; flex: 1 1 auto; padding: 0 2px; font-size: 12px; }
+  .tools > .layer { order: 2; height: 44px; flex: 1 1 auto; padding: 0; font-size: 12px; }
+  .tools > .layer[data-lane] { order: 0; flex: none; }
+  .tools > [data-home] { order: 2; flex: none; }   /* hiện sau khi kéo, phóng: nằm cuối hàng 2 để thanh không cao thêm */
   .tools > .layer[aria-pressed="true"] { color: var(--color-pro); }
-  .tools > .railBtn { width: auto; padding: 0 10px; }
+  .tools .name { gap: 0; margin: 0; }
   .rail { width: 47px; padding-inline: 1px; }
   .cases { grid-template-columns: 1fr; }
   .hideSm { display: none; }
