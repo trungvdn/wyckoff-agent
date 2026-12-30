@@ -9,8 +9,8 @@ import { timeToIso } from "@/components/dashboard/chartTime";
 import { fmtDate, fmtDec1, fmtPct2, fmtPrice, fmtVolume } from "@/lib/format";
 import type { Lane, LaneShare } from "@/lib/proLayout";
 import type { Analysis, LtsrLevel, LtsrPattern, ProScenario } from "@/lib/types";
-import { barIndexOf, isPhase, PATTERN_COLOR, patternMarks, phaseColor, toneOf, type Drawing, type DrawKind, type DrawPoint, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
-import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LaneFrame, LevelBands, type EventMark, type LabelsSpec, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeTitle } from "./chartLayers";
+import { barIndexOf, isPhase, PATTERN_COLOR, patternMarks, phaseColor, toneOf, VOLUME_MARK_COLOR, type Drawing, type DrawKind, type DrawPoint, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
+import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LaneFrame, LevelBands, type EventMark, type LabelsSpec, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeMarks, VolumeTitle } from "./chartLayers";
 
 export const RIGHT_GAP = 3;          // số ô trống bên phải nến cuối khi không vẽ kịch bản
 const FORECAST_SHARE = 0.255;        // vùng Dự đoán chiếm 25,5% bề ngang như mockup
@@ -37,6 +37,7 @@ export interface ProChartHandle {
   volume: ISeriesApi<"Histogram"> | null;
   volumeMa: ISeriesApi<"Line"> | null;
   volumeTitle: VolumeTitle | null;
+  volumeMarks: VolumeMarks | null;
   rsi: { line: ISeriesApi<"Line">; frame: LaneFrame } | null;
   macd: { hist: ISeriesApi<"Histogram">; line: ISeriesApi<"Line">; signal: ISeriesApi<"Line">; frame: LaneFrame } | null;
   /** Nến đã đóng, để trả lại khi tắt giá trực tiếp */
@@ -102,7 +103,7 @@ export function createProChart(box: HTMLElement): ProChartHandle {
   });
   candles.priceScale().applyOptions({ textColor: "transparent" });       // chữ trên trục giá do AxisLayer vẽ; trục vẫn tự tính bề rộng
   const c: ProChartHandle = {
-    box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, rsi: null, macd: null, laneShare: {}, laneHeights: {}, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
+    box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, volumeMarks: null, rsi: null, macd: null, laneShare: {}, laneHeights: {}, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
     layers: { range: true, events: true, volume: true, phase: true, pattern: false, rsi: false, macd: false },
     pattern: new PatternLines(), marks: { wyckoff: [], pattern: [] }, levels: { bands: [], pattern: [] },
     axis: new AxisLayer(), ribbon: new PhaseRibbon(), zone: new PriceZone(), focus: new FocusBand(), bands: new LevelBands(), forecast: new ForecastZone("price"), labels: new PaneLabels(), drawings: new DrawingLayer(),
@@ -164,7 +165,7 @@ export function applyVolume(c: ProChartHandle, d: Analysis, on: boolean): void {
   if (!on) {
     if (c.volume) c.chart.removeSeries(c.volume);
     if (c.volumeMa) c.chart.removeSeries(c.volumeMa);
-    c.volume = c.volumeMa = c.volumeTitle = c.forecastVolume = null;
+    c.volume = c.volumeMa = c.volumeTitle = c.volumeMarks = c.forecastVolume = null;
     c.base.volume = [];
     layoutPanes(c);
     return;
@@ -173,14 +174,19 @@ export function applyVolume(c: ProChartHandle, d: Analysis, on: boolean): void {
   if (!c.volume) {
     c.volume = c.chart.addSeries(HistogramSeries, { priceFormat: VOLUME_FORMAT, priceLineVisible: false, lastValueVisible: false }, c.chart.panes().length);
     c.volume.getPane().moveTo(1);       // luôn ngay dưới vùng giá, trên làn RSI, MACD
-    c.volume.priceScale().applyOptions({ scaleMargins: { top: 0.26, bottom: 0 } });
+    c.volume.priceScale().applyOptions({ scaleMargins: { top: 0.38, bottom: 0 } });
     c.forecastVolume = new ForecastZone("volume");
     c.volume.attachPrimitive(c.forecastVolume);
     c.volumeMa = c.chart.addSeries(LineSeries, { lineWidth: 1, priceFormat: VOLUME_FORMAT, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, 1);
     c.volumeTitle = new VolumeTitle();
     c.volume.attachPrimitive(c.volumeTitle);
+    c.volumeMarks = new VolumeMarks(() => c.labels.interactive);
+    c.volume.attachPrimitive(c.volumeMarks);
   }
   c.volumeTitle!.set({ avg: d.pro.avg_label, font: fontFamily, fg: color("fg-2"), gold: color("pro-support") });
+  c.volumeMarks!.set({
+    marks: (d.volume_marks?.marks ?? []).map((m) => ({ i: m.i, kind: m.kind, volume: d.bars[m.i].v, color: color(VOLUME_MARK_COLOR[m.kind]) })), halo: color("surface"),
+  });
   const up = fade(color("pos"), 0.6), down = fade(color("neg"), 0.6);
   c.base.volume = d.bars.map((b) => ({ time: b.t as Time, value: b.v, color: b.c < b.o ? down : up }));
   c.volume.setData(c.base.volume);

@@ -8,6 +8,7 @@ import type {
 } from "lightweight-charts";
 import { around, Board, dayMarks, priceTicks, stackTags, visibleMarks, zoneText, type Box } from "@/lib/chartLabels";
 import { fmtDateShort, fmtInt, fmtPct2, fmtPrice } from "@/lib/format";
+import type { VolumeMarkKind } from "@/lib/types";
 import type { DrawKind } from "@/lib/wyckoffPro";
 
 export const RIBBON_TOP = 7;
@@ -448,6 +449,83 @@ export class VolumeTitle extends Layer<{ avg: string; font: string; fg: string; 
       ctx.fillStyle = s.gold;
       ctx.fillText(s.avg, 6 + w + 18, 13);
     })];
+  }
+}
+
+export interface VolumeMarkSpec {
+  marks: { i: number; kind: VolumeMarkKind; volume: number; color: string }[];
+  /** Viền quanh ký hiệu cho rõ trên nền cột và đường trung bình */
+  halo: string;
+}
+
+const MARK_GAP = 8;           // tâm ký hiệu cách đỉnh cột
+const MARK_HIT = 7;           // quanh ký hiệu nhận chuột rộng chừng này về mỗi bên; phần cột bên dưới chỉ rộng bằng một nến
+
+/** Hình ký hiệu quanh (x, y), bán kính r: tam giác lên, xuống, thoi, vuông, hai vạch ngang. */
+function markPath(ctx: CanvasRenderingContext2D, kind: VolumeMarkKind, x: number, y: number, r: number) {
+  ctx.beginPath();
+  if (kind === "effort") {
+    const h = r * 0.55;
+    ctx.rect(x - r, y - r * 0.8, r * 2, h);
+    ctx.rect(x - r, y + r * 0.8 - h, r * 2, h);
+    return;
+  }
+  const s = r * 0.85;
+  const points = kind === "surge" ? [[0, -r], [r, s], [-r, s]] : kind === "selloff" ? [[0, r], [r, -s], [-r, -s]]
+    : kind === "buying_climax" ? [[0, -r], [r, 0], [0, r], [-r, 0]] : [[-s, -s], [s, -s], [s, s], [-s, s]];
+  points.forEach(([dx, dy], k) => (k ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)));
+  ctx.closePath();
+}
+
+/** Ký hiệu trên đầu cột khối lượng; trỏ vào ký hiệu hoặc cột bên dưới thì ProChart mở ô giải thích. */
+export class VolumeMarks extends Layer<VolumeMarkSpec> {
+  /** Ký hiệu kèm cột của nó ở lần vẽ gần nhất, `id` là vị trí nến */
+  hits: (Box & { id: number; half: number; foot: number })[] = [];
+  /** Nến đang khớp vẽ đè lên một nến đã đóng: không ghi ký hiệu của nến cũ lên đó */
+  private hidden: number | null = null;
+
+  constructor(private readonly interactive: () => boolean) {
+    super();
+    this.views = [this.view("top", (ctx, size, x, step) => {
+      this.hits = [];
+      const s = this.spec!;
+      const r = Math.max(3.5, Math.min(5, step * 0.6)), wide = Math.max(MARK_HIT, step / 2);
+      ctx.lineWidth = 2;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = s.halo;
+      for (const m of s.marks) {
+        const cx = x(m.i), top = this.y(m.volume);
+        if (m.i === this.hidden || cx === null || top === null || cx < -wide || cx > size.width + wide) continue;
+        const cy = Math.max(top - MARK_GAP, r + 1);
+        markPath(ctx, m.kind, cx, cy, r);
+        ctx.stroke();
+        ctx.fillStyle = m.color;
+        ctx.fill();
+        this.hits.push({ id: m.i, l: cx - wide, r: cx + wide, t: cy - r - 3, b: size.height, half: step / 2, foot: cy + r + 3 });
+      }
+    })];
+  }
+
+  hide(i: number | null) {
+    if (i === this.hidden) return;
+    this.hidden = i;
+    this.host?.requestUpdate();
+  }
+
+  /** Ký hiệu gần chỗ trỏ nhất trong `reach` px quanh ký hiệu hoặc cột của nó. */
+  nearest(x: number, y: number, reach: number): number | null {
+    let best: { id: number; far: number } | null = null;
+    for (const h of this.hits) {
+      const far = Math.abs(x - (h.l + h.r) / 2);
+      const wide = y <= h.foot + reach ? (h.r - h.l) / 2 : h.half;
+      if (far <= wide + reach && y >= h.t - reach && (!best || far < best.far)) best = { id: h.id, far };
+    }
+    return best?.id ?? null;
+  }
+
+  hitTest(x: number, y: number): PrimitiveHoveredItem | null {
+    const id = this.interactive() ? this.nearest(x, y, 0) : null;
+    return id === null ? null : { externalId: `volume:${id}`, zOrder: "top", cursorStyle: "help" };
   }
 }
 

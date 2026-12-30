@@ -12,7 +12,7 @@ import { symbolHref } from "@/lib/market";
 import type { Analysis, LtsrPattern, ProScenario } from "@/lib/types";
 import { type Lane, readLanes, saveLanes } from "@/lib/proLayout";
 import { useTheme } from "@/lib/useTheme";
-import { barIndexOf, type DataStatus, type Drawing, type DrawPoint, type LayerKey, type Live, patternMarks, type PatternMark, type ProLayers } from "@/lib/wyckoffPro";
+import { barIndexOf, type DataStatus, type Drawing, type DrawPoint, type LayerKey, type Live, patternMarks, type PatternMark, type ProLayers, VOLUME_MARK_COLOR } from "@/lib/wyckoffPro";
 import {
   applyData, applyLanes, applyLayers, applyVolume, createProChart, forecastBars, homeBars, laneShareOf, resetPriceScale, resizeChart, resizeLane, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setLaneCursor, setNow, setPattern, spanOf,
   watchCanvas, type ProChartHandle,
@@ -26,7 +26,7 @@ import css from "./Pro.module.css";
 const LAYERS: { id: LayerKey; label: string; icon: ProIconName; hint: string }[] = [
   { id: "range", label: "Vùng giá", icon: "box", hint: "Vùng giao dịch hiện tại: kháng cự và hỗ trợ" },
   { id: "events", label: "Sự kiện", icon: "flag", hint: "Nhãn SC, AR, ST, Spring, SOW… trên nến" },
-  { id: "volume", label: "Khối lượng", icon: "chart", hint: "Cột khối lượng và đường trung bình 20 nến" },
+  { id: "volume", label: "Khối lượng", icon: "chart", hint: "Cột khối lượng, đường trung bình 20 nến và ký hiệu ở nến có khối lượng đáng chú ý" },
   { id: "pattern", label: "Mẫu hình", icon: "scan", hint: "Mẫu hình LTSR: mốc T, SO, R, ST, C, F và các mức giá" },
   { id: "phase", label: "Pha", icon: "layers", hint: "Dải pha A–E ở đỉnh biểu đồ" },
   { id: "rsi", label: "RSI", icon: "chart", hint: "RSI 14 nến, chỉ để đối chiếu" },
@@ -45,16 +45,22 @@ const LIVE_NOTE = "Nến viền là nến đang hình thành, chưa dùng để 
 type Hover = { index: number } | "forecast" | null;
 const createHover = () => createCursorStore<Hover>(null, (a, b) => a === b || (typeof a === "object" && typeof b === "object" && a?.index === b?.index));
 
-/** Nhãn sự kiện đang trỏ: `id` là vị trí trong `chart_events`, `at` là chỗ của nhãn, `box` là cỡ khung vẽ */
-type Tip = { id: number; at: Box; box: { w: number; h: number } } | null;
-const createTip = () => createCursorStore<Tip>(null, (a, b) => a === b || (a !== null && b !== null && a.id === b.id && a.at.l === b.at.l && a.at.t === b.at.t));
+/** Nhãn sự kiện (`id` là vị trí trong `chart_events`) hoặc ký hiệu khối lượng (`id` là vị trí nến) */
+interface Mark { on: "event" | "volume"; id: number }
+/** Nhãn đang trỏ: `at` là chỗ của nhãn, `box` là cỡ khung để đặt ô chú thích */
+type Tip = Mark & { at: Box; box: { w: number; h: number } } | null;
+const createTip = () => createCursorStore<Tip>(null, (a, b) => a === b || (a !== null && b !== null && a.on === b.on && a.id === b.id && a.at.l === b.at.l && a.at.t === b.at.t));
 
-function EventTip({ d, marks, store }: { d: Analysis; marks: PatternMark[]; store: CursorStore<Tip> }) {
+function EventTip({ d, marks, volumeOn, store }: { d: Analysis; marks: PatternMark[]; volumeOn: boolean; store: CursorStore<Tip> }) {
   const tip = useSyncExternalStore(store.subscribe, store.get, () => null);
   const ref = useRef<HTMLDivElement>(null);
-  const m = tip && marks.find((x) => x.id === tip.id);
-  const e = tip && d.chart_events[tip.id];
-  const bar = d.bars[(m ?? e)?.i ?? -1];
+  const onVolume = tip?.on === "volume";
+  const m = tip && !onVolume && marks.find((x) => x.id === tip.id) || null;
+  const e = tip && !onVolume ? d.chart_events[tip.id] : null;
+  const i = onVolume ? tip.id : (m ?? e)?.i ?? -1;
+  const bar = d.bars[i];
+  const mark = volumeOn ? d.volume_marks?.marks.find((x) => x.i === i) : undefined;
+  const volume = mark && d.volume_marks?.kinds[mark.kind];
   // Đặt theo cỡ thật của ô: trên nhãn, không đủ chỗ thì dưới, rồi bên cạnh; luôn nằm trọn trong khung biểu đồ
   useLayoutEffect(() => {
     const el = ref.current;
@@ -70,12 +76,26 @@ function EventTip({ d, marks, store }: { d: Analysis; marks: PatternMark[]; stor
     }
     el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   });
+  if (tip && onVolume) {
+    if (!bar || !mark || !volume) return null;
+    return (
+      <div ref={ref} role="status" className={css.tip} data-wide={tip.box.w > 520 && tip.box.h < 260 || undefined}>
+        <b className="text-fg"><span aria-hidden="true" className={css.tipDot} style={{ background: `var(--color-${VOLUME_MARK_COLOR[mark.kind]})` }} />{volume.name}</b>
+        <p>{volume.text}</p>
+        <small className="tabular-nums">{fmtDate(bar.t)} · KL {fmtVolume(bar.v)}, {mark.facts}</small>
+        <small>{d.volume_marks?.note}</small>
+      </div>
+    );
+  }
+  // Nến vừa có sự kiện vừa có ký hiệu khối lượng: bàn phím chỉ mở được một ô nên ghi kèm tên ký hiệu
+  const also = volume && <small>Khối lượng: {volume.name}</small>;
   if (tip && m && bar) {
     return (
       <div ref={ref} role="status" className={css.tip} data-wide={tip.box.w > 520 && tip.box.h < 260 || undefined}>
         <b className="text-fg">{m.mark} · LTSR · {m.event.label}</b>
         <small>{fmtDate(bar.t)} · {fmtPrice(bar.c)} · KL {fmtVolume(bar.v)}{m.event.detected !== m.event.date ? ` · nhận biết ${fmtDate(m.event.detected)}` : ""}</small>
         <p>{m.event.reason}</p>
+        {also}
       </div>
     );
   }
@@ -86,6 +106,7 @@ function EventTip({ d, marks, store }: { d: Analysis; marks: PatternMark[]; stor
       <b className="text-fg">{e.kind.replace(" nội bộ", "")} · {kind?.name ?? e.kind}</b>
       <small>{fmtDate(bar.t)} · {fmtPrice(e.price)} · KL {fmtVolume(bar.v)}{e.status === "confirmed" ? "" : " · chờ xác nhận"}</small>
       {kind?.text && <p>{kind.text}</p>}
+      {also}
     </div>
   );
 }
@@ -211,18 +232,26 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     if (start) setBegun(null);
     else onDrawings(drawings.slice(0, -1));
   }
-  /** Mở ô chú thích của nhãn sự kiện `event`; null hoặc nhãn không nằm trên khung nhìn thì đóng. */
-  function showTip(event: number | null) {
+  /** Mở ô chú thích của nhãn sự kiện hoặc ký hiệu khối lượng; null hoặc nhãn không nằm trên khung nhìn thì đóng. */
+  function showTip(mark: Mark | null) {
     const c = chartRef.current;
-    const at = c?.labels.hits.find((h) => h.id === event);
-    tips.set(c && at ? { id: at.id, at, box: { w: c.box.clientWidth, h: c.chart.panes()[0].getHeight() } } : null);
+    const hit = c && mark ? (mark.on === "volume" ? c.volumeMarks?.hits : c.labels.hits)?.find((h) => h.id === mark.id) : undefined;
+    if (!c || !mark || !hit) return tips.set(null);
+    const price = c.chart.panes()[0].getHeight();
+    const down = mark.on === "volume" ? price + 1 : 0;      // pane khối lượng nằm ngay dưới vùng giá, cách một vạch 1px
+    tips.set({ ...mark, at: { l: hit.l, r: hit.r, t: hit.t + down, b: hit.b + down }, box: { w: c.box.clientWidth, h: down ? c.box.clientHeight : price } });
   }
   function onChartClick(p: MouseEventParams<Time>) {
     const c = chartRef.current;
     if (!c || !p.point || tool !== "cross") return;
-    const event = eventOf(p) ?? (touchRef.current && p.paneIndex === 0 ? c.labels.nearest(p.point.x, p.point.y, TOUCH_REACH) : null);
-    pinnedRef.current = event !== null;
-    showTip(event);
+    let mark = markOf(p);
+    if (!mark && touchRef.current) {
+      const onVolume = p.paneIndex === 1 && c.volume !== null;
+      const id = onVolume ? c.volumeMarks?.nearest(p.point.x, p.point.y, TOUCH_REACH - 7) : p.paneIndex === 0 ? c.labels.nearest(p.point.x, p.point.y, TOUCH_REACH) : null;
+      if (typeof id === "number") mark = { on: onVolume ? "volume" : "event", id };
+    }
+    pinnedRef.current = mark !== null;
+    showTip(mark);
   }
   /** Bấm (không kéo) trên vùng giá khi đang vẽ. Không dùng `subscribeClick`: thư viện gộp hai lần bấm trong 500ms thành bấm đúp. */
   function onDrawEnd(e: ReactPointerEvent<HTMLDivElement>) {
@@ -284,7 +313,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
       if (param.sourceEvent) cursorRef.current = null;       // chuột, chạm giành lại con trỏ từ bàn phím
       else if (cursorRef.current !== null) return;
       const cur = latest.current;
-      if (!pinnedRef.current) tipRef.current(cur.tool === "cross" ? eventOf(param) : null);
+      if (!pinnedRef.current) tipRef.current(cur.tool === "cross" ? markOf(param) : null);
       if (!param.point || param.logical === undefined) {
         c.drawings.setPreview(null);
         return store.set(null);
@@ -404,6 +433,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   useEffect(() => {
     const c = chartRef.current;
     if (!c) return;
+    c.volumeMarks?.hide(live?.index ?? null);
     if (!live || !lb) {
       if (c.applied) {
         c.candles.setData(c.base.candles);
@@ -507,13 +537,14 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     const time = c.chart.timeScale();
     const r = time.getVisibleLogicalRange();
     const event = tool !== "cross" || onLive ? -1 : marks.find((m) => m.i === i)?.id ?? (layers.events ? d.chart_events.findIndex((x) => x.i === i && x.status !== "rejected") : -1);
+    const mark: Mark | null = event >= 0 ? { on: "event", id: event } : tool === "cross" && !onLive && layers.volume && d.volume_marks?.marks.some((x) => x.i === i) ? { on: "volume", id: i } : null;
     if (r && time.logicalToCoordinate(i as Logical) !== null && (i < r.from || i > r.to)) {
       const pad = Math.max(1, Math.ceil(EDGE_PAD / time.options().barSpacing));        // sự kiện không nằm dính mép biểu đồ
       const shift = i < r.from ? i - r.from - pad : i - r.to + pad;
       custom(r.from + shift, r.to + shift);
       // Nhãn của khung nhìn mới chỉ có chỗ sau lần vẽ tới; đổi khung nhìn cũng đóng ô chú thích đang mở
-      requestAnimationFrame(() => { if (cursorRef.current === i && event >= 0) tipRef.current(event); });
-    } else showTip(event >= 0 ? event : null);
+      requestAnimationFrame(() => { if (cursorRef.current === i && mark) tipRef.current(mark); });
+    } else showTip(mark);
     if (start) c.drawings.setPreview({ i: Math.min(i, n - 1), price: d.bars[Math.min(i, n - 1)].c });
   }
 
@@ -620,7 +651,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
             <div ref={boxRef} data-chart-box tabIndex={0} role="img" aria-label={label} onKeyDown={onKey} onBlur={clearCursor}
               onPointerDown={(e) => { touchRef.current = e.pointerType === "touch"; pressRef.current = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; }} onPointerUp={onDrawEnd} onPointerCancel={() => { pressRef.current = null; }} />
             {(["rsi", "macd"] as const).map((k) => layers[k] && <LaneEdge key={k} lane={k} chart={chartRef} />)}
-            <EventTip d={d} marks={marks} store={tips} />
+            <EventTip d={d} marks={marks} volumeOn={layers.volume} store={tips} />
           </div>
           {shadeOpen && (
             <div ref={popRef} role="group" aria-labelledby={`${id}-shade`} className={css.popover}>
@@ -688,8 +719,9 @@ function LaneEdge({ lane, chart }: { lane: Lane; chart: RefObject<ProChartHandle
   );
 }
 
-/** Sự kiện dưới con trỏ (`event:<id>` do EventChips.hitTest báo) */
-function eventOf(p: MouseEventParams<Time>): number | null {
+/** Nhãn dưới con trỏ (`event:<id>` do PaneLabels.hitTest báo, `volume:<nến>` do VolumeMarks.hitTest) */
+function markOf(p: MouseEventParams<Time>): Mark | null {
   const id = p.hoveredInfo?.objectId ?? p.hoveredObjectId;
-  return typeof id === "string" && id.startsWith("event:") ? Number(id.slice(6)) : null;
+  const [on, at] = typeof id === "string" ? id.split(":") : [];
+  return on === "event" || on === "volume" ? { on, id: Number(at) } : null;
 }

@@ -381,7 +381,7 @@ Bố cục là một lưới (`Pro.module.css`), từ trên xuống:
 
 1. **Thanh mã** (`QuoteBar`): mã, sàn, tên, ngôi sao theo dõi, giá, Cao / Thấp, Khối lượng, So với TB20, Phiên gần nhất. Cạnh giá là Mua / Bán (#72, chỉ khi bật). Bên phải luôn là một hàng năm nút theo đúng thứ tự **Đa khung**, **Backtest**, **Scanner**, **Ghi chú**, **Tạo cảnh báo**; hẹp thì cả hàng xuống dưới giá, không tách làm hai hàng. Trong phiên hoặc giữa tuần (khung 1W) ô TB20 ghi "Chờ hết phiên", "Chờ hết tuần" vì khối lượng chưa đủ để so. Không có hàng menu riêng của trang.
 2. **Watchlist** (`ProWatchlist`, cột trái): ô chọn danh sách (Theo dõi, VN30, Nắm giữ, Nắm giữ giả lập, danh mục tự tạo, ngành; [watchlist.md](watchlist.md#các-danh-sách-ở-cột-trái)), ô tìm mã, lọc theo pha, nút Quét tín hiệu. Danh sách trống có nút để làm tiếp (Thêm mã đang xem, Xem VN30, Xóa bộ lọc).
-3. **Biểu đồ** (`ProChart`): khung 1D / 1W, bảy lớp Vùng giá, Sự kiện, Khối lượng, Mẫu hình ([LTSR](ltsr.md#hiển-thị), mặc định tắt), Pha, RSI, MACD ([Động lượng](#động-lượng-rsi-macd), mặc định tắt), Trực tiếp (#70, chỉ khi bật), **Tập trung** (phím F, Esc để thoát). Dòng OHLC có trạng thái dữ liệu (Trực tiếp, Mất kết nối, Dữ liệu cuối phiên, Dữ liệu dừng ở ngày nào, Dữ liệu tổng hợp) và nút Phân tích lại. Rê hoặc bấm nhãn sự kiện thì hiện tên, giá, khối lượng và một câu giải thích.
+3. **Biểu đồ** (`ProChart`): khung 1D / 1W, bảy lớp Vùng giá, Sự kiện, Khối lượng, Mẫu hình ([LTSR](ltsr.md#hiển-thị), mặc định tắt), Pha, RSI, MACD ([Động lượng](#động-lượng-rsi-macd), mặc định tắt), Trực tiếp (#70, chỉ khi bật), **Tập trung** (phím F, Esc để thoát). Dòng OHLC có trạng thái dữ liệu (Trực tiếp, Mất kết nối, Dữ liệu cuối phiên, Dữ liệu dừng ở ngày nào, Dữ liệu tổng hợp) và nút Phân tích lại. Rê hoặc bấm nhãn sự kiện thì hiện tên, giá, khối lượng và một câu giải thích; [ký hiệu trên cột khối lượng](#ký-hiệu-khối-lượng) cũng vậy.
 4. **Thanh công cụ vẽ** (`DrawRail`, cạnh trái biểu đồ): xem [Công cụ vẽ](#công-cụ-vẽ).
 5. **Hai thẻ kịch bản** (`ScenarioCards`): điểm hỗ trợ, điều kiện theo giá đóng cửa và khối lượng, dòng "Điểm hỗ trợ theo quy tắc" luôn hiện cạnh thanh điểm, trạng thái (`status`), khoảng cách từ giá đóng cửa tới mốc, ba nút Căn cứ, Ẩn / Vẽ đường, Cảnh báo. Hai thẻ và hai đường nét đứt trong vùng "DỰ ĐOÁN" bên phải nến cuối **mặc định ẩn**; bấm "Hiện hai kịch bản" ở chân biểu đồ mới hiện cả hai, "Ẩn tất cả" thì ẩn lại (30/12/2026). Đổi mã giữ nguyên lựa chọn, tải lại trang thì về ẩn. Màn hẹp: mục Kịch bản của thanh chuyển vẫn hiện thẻ, đường chưa vẽ. Đường này là hình minh họa tới mốc giá, không phải dự báo; dòng chú thích dưới biểu đồ và dòng OHLC khi rê vào vùng đó đều nói vậy.
 6. **Cột phân tích** (`AnalysisPanel`): **Tổng quan** (giai đoạn, vòng điểm của kịch bản ưu tiên, năm pha, thẻ kịch bản ưu tiên kèm Điều kiện còn thiếu, Cán cân cung cầu chia theo màu nến, Dữ liệu đối chiếu, hai sự kiện mới nhất), **3 quy luật** (`diagnosis.laws`, cuối tab là mục [Động lượng](#động-lượng-rsi-macd)), **Mức giá** (khoảng cách từ giá đóng cửa tới kháng cự, hỗ trợ, đỉnh và đáy 20 phiên), **Sự kiện** (đủ bản đồ sự kiện, Thuật ngữ). Nút Hỏi Wyckoff AI ở đáy cột; mở hộp đó mới gọi phần diễn giải. Tab thứ năm **Mẫu hình** (`PatternPanel`) là [mẫu hình LTSR](ltsr.md#hiển-thị), nhận link `?mau-hinh=1`.
@@ -395,6 +395,24 @@ Mockup duyệt ngày 30/12/2026 (#112). Khóa `momentum` của `/api/analysis/{m
 - **Mục Động lượng** ở cuối tab 3 quy luật: số ở nến đã đóng cuối cùng, một câu mô tả cho mỗi chỉ số (`rsi_text`, `macd_text`), ghi rõ "Chỉ để đối chiếu".
 
 Không cộng vào điểm vì hai chỉ số phần lớn lặp lại điều sự kiện đã nói. Số khám phá ngày 30/12/2026 trên 311 mã, chỉ đo tại phiên sự kiện, không đo giá về sau: RSI trung vị tại SC là 28, tại SOS là 71; khi giá tạo đáy thấp hơn, tỷ lệ có phân kỳ RSI ở Spring là 46% so với 45% ở mọi phiên và 52–58% trên giá xáo trộn, ở ST là 71% so với 69–78% trên giá xáo trộn. Muốn dùng phân kỳ làm tín hiệu thì phải đăng ký giả thuyết riêng ([quy trình](h8-investigation.md)).
+
+### Ký hiệu khối lượng
+
+Mẫu duyệt ngày 30/12/2026. Khóa `volume_marks` của `/api/analysis/{mã}` do `wyckoff/volume_marks.py` tính, cả 1D và 1W; null khi không tính được, khi đó biểu đồ không có ký hiệu. Lớp chỉ ghi nhận, mô tả riêng một nến: không vào sự kiện, pha, tin cậy, điểm hỗ trợ, LTSR, backtest, LLM hay `engine_id`, không phải tín hiệu mua bán.
+
+Mọi ký hiệu cần khối lượng từ 1,5 lần trung bình 20 nến trước. ATR tính tới nến trước; đỉnh, đáy 20 nến không gồm nến đang xét, nên ký hiệu không đổi khi có thêm dữ liệu. Mỗi nến một ký hiệu; hợp nhiều loại thì lấy loại đứng trước trong bảng. Cột cuối là số lần trung bình của một mã trong 250 phiên gần nhất, đo trên 160 mã giao dịch từ 5 tỷ đồng mỗi phiên.
+
+| Ký hiệu | `kind` | Tên | Điều kiện | Lần |
+|---|---|---|---|---|
+| ◆ cam | `buying_climax` | Cao trào mua, giá quay đầu | Đã tăng từ 3 ATR so với đáy 20 nến, giá cao nhất chạm vùng đỉnh (cách tối đa 0,5 ATR), nến giảm, đóng cửa ở 40% dưới, biên độ từ 1 ATR | 2,2 |
+| ■ tím | `selling_climax` | Cao trào bán, giá bật lại | Đã giảm từ 3 ATR so với đỉnh 20 nến, giá thấp nhất chạm vùng đáy, đóng cửa ở nửa trên, biên độ từ 1 ATR | 2,7 |
+| ▼ đỏ | `selloff` | Bán tháo | Giá giảm từ 1 ATR, đóng cửa ở 40% dưới | 4,6 |
+| ▲ xanh | `surge` | Khối lượng đột biến, giá tăng mạnh | Giá tăng từ 1 ATR, đóng cửa ở 40% trên | 8,9 |
+| ＝ xám | `effort` | Nhiều khối lượng, giá ít đi | Biên độ kể cả khoảng trống giá tối đa 0,7 ATR | 1,5 |
+
+- **Khác nhãn SC, BC:** SC, BC là sự kiện của cấu trúc do engine xác nhận; ký hiệu chỉ đọc một nến nên có thể xuất hiện ở nến không có sự kiện, và ngược lại. `volume_notes` (nhãn VSA của view model) là bộ khác, trang này không vẽ.
+- **Hiển thị:** lớp `VolumeMarks` trong `chartLayers.ts`, bật tắt theo nút Khối lượng. Trỏ vào ký hiệu hoặc cột bên dưới, chạm, hay đi phím mũi tên tới nến đó thì mở ô giải thích (tên, ý nghĩa, ngày, khối lượng, số lần trung bình, % giá). Đi phím tới nến có cả sự kiện thì ô của sự kiện ghi kèm tên ký hiệu. Đang vẽ thì không mở. Nến đang khớp trong phiên không có ký hiệu.
+- Ngưỡng là hằng số hiển thị, chưa kiểm định giá về sau; muốn dùng làm tín hiệu thì phải đăng ký giả thuyết riêng ([quy trình](h8-investigation.md)).
 
 ### Điểm hỗ trợ của kịch bản
 

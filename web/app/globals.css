@@ -75,6 +75,9 @@
   --color-ltsr-retest: #C39BFF;     /* ST: kiểm tra lại */
   --color-ltsr-confirm: #3FD69B;    /* C: đủ điều kiện xác nhận */
   --color-ltsr-fail: #FF7B7B;       /* F: thất bại */
+  /* Ký hiệu trên cột khối lượng (đột biến, bán tháo dùng màu tăng, giảm; giằng co dùng màu chữ mờ) */
+  --color-vol-buy-climax: #FF9F5A;  /* cao trào mua, giá quay đầu */
+  --color-vol-sell-climax: #C39BFF; /* cao trào bán, giá bật lại */
   --color-ema-fast: #5AB4F0;     /* EMA ngắn */
   --color-ema-slow: #C792EA;     /* EMA dài */
   --color-evt-climax: #FB923C;   /* sự kiện cao trào, dừng xu hướng (PS, SC, PSY, BC) ở danh sách Sự kiện đã nhận diện */
@@ -961,6 +964,8 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-ltsr-retest: #7040C8;
     --color-ltsr-confirm: #087A50;
     --color-ltsr-fail: #C0303A;
+    --color-vol-buy-climax: #A84A00;
+    --color-vol-sell-climax: #7040C8;
     --color-verdict-cheap: #047857;
     --color-verdict-fair: #0369A1;
     --color-verdict-rich: #B91C1C;
