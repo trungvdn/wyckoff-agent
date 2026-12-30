@@ -20,6 +20,7 @@ from wyckoff.data.cache import cache_path
 from wyckoff.fundamentals import Fundamental
 from wyckoff.market_breadth import OTHER_SECTOR, Sector
 from wyckoff.paper.board import read_candles
+from wyckoff.scan_filter import ltsr_version
 from wyckoff.scan_listing import READ_SESSIONS, size_of
 from wyckoff.scanner import ScanStore
 
@@ -28,8 +29,8 @@ CANDLE_SESSIONS = 90            # nến ngày của khung xem nhanh; lưới bi�
 MAX_CANDLE_SYMBOLS = 100        # bằng số mã nhiều nhất trên một trang kết quả
 # Trường số và chữ mà điều kiện lọc dùng (FIELDS của web/lib/screener.ts); cap, turnover_pct tính ở đây
 NUMBERS = ("close", "day_pct", "value20", "vol_ratio", "phase_age", "confidence_rank", "confirm_pct", "invalidate_pct", "range_pos",
-           "sma_fast_pct", "sma_slow_pct", "ret20", "ret60", "rs20", "rs60", "high52_pct")
-TEXTS = ("stage_group", "stage_status", "phase")
+           "sma_fast_pct", "sma_slow_pct", "ret20", "ret60", "rs20", "rs60", "high52_pct", "ltsr_score", "ltsr_ago")
+TEXTS = ("stage_group", "stage_status", "phase", "ltsr_state")
 
 
 def build_history(scans: Iterable[dict[str, Any]], names: Mapping[str, Any], sectors: Iterable[Sector],
@@ -42,6 +43,7 @@ def build_history(scans: Iterable[dict[str, Any]], names: Mapping[str, Any], sec
     sector_of = {s: x.id for x in sectors for s in x.symbols}
     words: dict[str, int] = {}
     rules: dict[str, int] = {}
+    ltsr: dict[str, int] = {}
 
     def word(text: str | None) -> int | None:
         return None if text is None else words.setdefault(text, len(words))
@@ -53,6 +55,7 @@ def build_history(scans: Iterable[dict[str, Any]], names: Mapping[str, Any], sec
         out.append({
             "as_of": s["as_of"],
             "rules": rules.setdefault(engine, len(rules) + 1) if engine else None,
+            "ltsr": ltsr.setdefault(v, len(ltsr) + 1) if (v := ltsr_version(rows)) else None,     # bộ ngưỡng mẫu hình LTSR
             "at": [index[r["symbol"]] for r in rows],
             "cols": {**{f: [r.get(f) for r in rows] for f in NUMBERS}, **{f: [word(r.get(f)) for r in rows] for f in TEXTS},
                      "cap": [cap for cap, _ in sizes], "turnover_pct": [t for _, t in sizes]},

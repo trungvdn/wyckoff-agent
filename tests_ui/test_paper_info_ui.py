@@ -45,12 +45,18 @@ def _fake_fpt(page: Page, api_url: str, depth: dict = DEPTH, summary: dict = SUM
     page.route("**/api/realtime/FPT/depth", lambda r: r.fulfill(json=depth))
 
 
+def _settled(box: Locator) -> None:
+    """Chờ hết hiệu ứng mở (`quick-pop`, 150 ms). Bấm nút trong popup khi nút còn di chuyển thì Playwright tự cuộn trang 73px để bấm;
+    bấm chuột thật hay phím Esc không làm trang cuộn."""
+    box.evaluate("e => Promise.all(e.getAnimations().map((a) => a.finished)).then(() => null)")
+
+
 def _open(page: Page, symbol: str) -> Locator:
     page.goto(f"{PATH}?ma={symbol}")
     page.get_by_role("button", name="Thông tin mã").click()
     box = page.get_by_role("dialog", name=f"Thông tin mã {symbol}")
     expect(box).to_be_visible()
-    page.wait_for_timeout(300)                                             # hết hiệu ứng mở, bấm trong popup không làm trang cuộn
+    _settled(box)
     return box
 
 
@@ -67,6 +73,8 @@ def test_nut_thong_tin_mo_popup_khong_che_phieu_lenh(page: Page) -> None:
     before = form.bounding_box()
     tools.first.click()
     box = page.get_by_role("dialog", name="Thông tin mã DEMO")
+    expect(box).to_be_visible()
+    _settled(box)
     # DEMO không có giá trực tiếp: số cuối phiên từ nến ngày, ghi rõ phiên
     expect(box).to_contain_text("Giá đóng cửa")
     expect(box.get_by_role("heading", name="Giao dịch phiên gần nhất")).to_be_visible()

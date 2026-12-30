@@ -24,7 +24,7 @@ from wyckoff.db import Conn, sql_step
 from wyckoff.fmt import vn_int
 from wyckoff.fundamentals import Fundamental
 from wyckoff.market_breadth import OTHER_SECTOR, Sector
-from wyckoff.scan_filter import Cond, FilterContext, matches, needs_rules, normalize
+from wyckoff.scan_filter import Cond, FilterContext, ltsr_version, matches, needs_ltsr, needs_rules, normalize
 from wyckoff.scan_listing import size_of
 from wyckoff.scanner import SavedFilter, ScanStore, migrations
 
@@ -104,6 +104,7 @@ class ScanPair:
     rows: list[dict[str, Any]]
     rows_before: list[dict[str, Any]]
     same_rules: bool
+    same_ltsr: bool = False         # cùng bộ ngưỡng mẫu hình LTSR
 
 
 def filter_rows(rows: Iterable[dict[str, Any]], names: Mapping[str, Any], sectors: Iterable[Sector], funds: Mapping[str, Fundamental]) -> list[dict[str, Any]]:
@@ -125,7 +126,8 @@ def load_pair(scans: ScanStore, names: Mapping[str, Any], sectors: Iterable[Sect
         return None
     sectors = list(sectors)
     return ScanPair(latest["as_of"], prev["as_of"], filter_rows(latest["rows"], names, sectors, funds), filter_rows(prev["rows"], names, sectors, funds),
-                    bool(latest.get("engine")) and latest.get("engine") == prev.get("engine"))
+                    bool(latest.get("engine")) and latest.get("engine") == prev.get("engine"),
+                    (v := ltsr_version(latest["rows"])) is not None and v == ltsr_version(prev["rows"]))
 
 
 @dataclass(frozen=True)
@@ -138,7 +140,7 @@ class Moves:
 def compare(pair: ScanPair, conds: list[Cond], ctx: FilterContext) -> Moves | None:
     """Mã mới khớp, không còn khớp (GTGD lớn trước) và số mã đang khớp. Chỉ tính mã có trong cả hai lượt quét, như
     `compareSessions` ở web/lib/screenerHistory.ts. None: hai phiên khác bộ quy tắc nên không so được."""
-    if needs_rules(conds) and not pair.same_rules:
+    if (needs_rules(conds) and not pair.same_rules) or (needs_ltsr(conds) and not pair.same_ltsr):
         return None
     was = {r["symbol"]: matches(r, conds, ctx) for r in pair.rows_before}
     entered, left, count = [], [], 0

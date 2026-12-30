@@ -2,7 +2,7 @@
 
 Mỗi sự kiện quan trọng của người dùng là một dòng trong `user_notifications`: nhóm (`CATEGORIES`), loại, tiêu đề, nội
 dung một dòng, dữ liệu chi tiết (JSON) và đường dẫn mở trang liên quan. Nhóm: Giao dịch giả lập (lệnh đặt, sửa, hủy,
-khớp một phần, khớp hết, hết hạn, bán giải chấp), Quy tắc và rủi ro (quy tắc bán đạt, Call margin, Kế hoạch của bạn ở trang Phương pháp Wyckoff, luận điểm ở Phân tích cơ bản, bộ lọc đã lưu có mã mới khớp), Giải đấu (xếp hạng
+khớp một phần, khớp hết, hết hạn, bán giải chấp), Quy tắc và rủi ro (quy tắc bán đạt, Call margin, Kế hoạch của bạn ở trang Phương pháp Wyckoff, luận điểm ở Phân tích cơ bản, bộ lọc đã lưu có mã mới khớp, mẫu hình LTSR chuyển trạng thái), Giải đấu (xếp hạng
 phiên, nhắc thiếu phiên có lệnh khớp), Hành trình (chặng xong chờ nhận thưởng), Tài khoản (kích hoạt, cộng hạn gói, gói
 sắp hết hạn, đã hết hạn).
 
@@ -34,7 +34,8 @@ PAGE_MAX = 50
 # Mức độ theo loại tin, trả trong `severity` của mỗi tin: `high` Khẩn (đỏ), `warn` Cần chú ý (hổ phách); loại không có ở
 # đây là tin thường. Giao diện vẽ nhãn và mốc màu theo trường này, không tự gán.
 SEVERITY = {"force_sell": "high", "margin_call": "high", "rule_loss": "warn", "sessions_warning": "warn",
-            "league_rules": "warn", "plan_expiring": "warn", "plan_expired": "warn", "wyplan_stop": "warn", "thesis_broken": "warn"}
+            "league_rules": "warn", "plan_expiring": "warn", "plan_expired": "warn", "wyplan_stop": "warn", "thesis_broken": "warn",
+            "ltsr_failed": "warn"}
 
 MIGRATIONS = [
     sql_step(1, "thông báo trong ứng dụng",

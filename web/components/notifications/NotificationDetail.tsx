@@ -197,6 +197,7 @@ function risk(d: Record<string, unknown>, kind: string): Parts {
     };
   }
   if (kind === "screener_match") return screener(d);
+  if (kind.startsWith("ltsr_")) return pattern(d);
   const loss = str(d.side) === "loss";
   return {
     head: <Headline
@@ -336,6 +337,18 @@ function pulse(d: Record<string, unknown>): Parts {
   };
 }
 
+/** Mẫu hình LTSR đổi trạng thái (wyckoff/ltsr/alerts.py): từng mã kèm số liệu đã dùng để kết luận. */
+function pattern(d: Record<string, unknown>): Parts {
+  const items = Array.isArray(d.items) ? (d.items as { symbol: string; reason: string; score: number }[]) : [];
+  return {
+    rest: (
+      <Section title={`Theo giá đóng cửa phiên ${fmtDate(str(d.day))}`}>
+        {items.map((x) => <Row key={x.symbol} label={x.symbol} text>{x.reason} Điểm {fmtInt(x.score)}/100.</Row>)}
+      </Section>
+    ),
+  };
+}
+
 /** Thách đấu 1v1 (#103): mã phòng và giải nhóm. Kết quả thắng, thua đã ghi trong nội dung tin theo góc nhìn người nhận. */
 function duel(d: Record<string, unknown>): Parts {
   return {
@@ -368,6 +381,7 @@ export function linkLabel(item: Pick<Detail, "category" | "kind">): string {
   if (item.kind.startsWith("wyplan_")) return "Mở kế hoạch";
   if (item.kind.startsWith("thesis_")) return "Mở luận điểm";
   if (item.kind === "screener_match") return "Mở bộ lọc";
+  if (item.kind.startsWith("ltsr_")) return "Xem mẫu hình";
   if (item.category === "risk") return item.kind === "margin_call" ? "Xem tài sản" : "Mở Đặt lệnh";
   if (item.kind === "pulse_result") return "Mở Dự Đoán Phiên Mai";
   if (item.kind.startsWith("duel_")) return "Mở phòng thách đấu";

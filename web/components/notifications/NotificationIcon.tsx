@@ -45,6 +45,12 @@ const LOOKS: Record<string, Look> = {
   // Luận điểm ở Phân tích cơ bản (#100)
   thesis_broken: { icon: ShieldAlert, tone: "warn" },
   thesis_met: { icon: ShieldCheck, tone: "pos" },
+  ltsr_test_detected: { icon: Activity, tone: "info" },   // mẫu hình LTSR đổi trạng thái (docs/ltsr.md)
+  ltsr_sell_off_detected: { icon: Activity, tone: "info" },
+  ltsr_rejection_detected: { icon: Activity, tone: "info" },
+  ltsr_retest_detected: { icon: Activity, tone: "info" },
+  ltsr_confirmed: { icon: Activity, tone: "info" },
+  ltsr_failed: { icon: ShieldAlert, tone: "warn" },
   screener_match: { icon: ListFilterPlus, tone: "info" },   // bộ lọc đã lưu có mã mới khớp (#109)
   margin_call: { icon: ShieldAlert, tone: "neg" },
   ranked: { icon: Trophy, tone: "gold" },

@@ -101,6 +101,11 @@ export const PLAN_PARAM = "ke-hoach";
 export function planHref(symbol: string): string {
   return `${STOCKS_HREF}/${symbol}?${PLAN_PARAM}=1`;
 }
+/** Trang Phương pháp Wyckoff mở sẵn tab Mẫu hình và lớp vẽ LTSR; tin ở chuông ghi cùng đường dẫn (wyckoff/ltsr/alerts.py). */
+export const PATTERN_PARAM = "mau-hinh";
+export function patternHref(symbol: string): string {
+  return `${STOCKS_HREF}/${symbol}?${PATTERN_PARAM}=1`;
+}
 /** Trang Phân tích cổ phiếu (cả hai mục con). */
 export function isStocksPage(pathname: string): boolean {
   return pathname === STOCKS_HREF || pathname.startsWith(`${STOCKS_HREF}/`);

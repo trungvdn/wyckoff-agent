@@ -4,16 +4,16 @@
 // lượng (chartEngine), ô chú thích sự kiện, dòng chú thích của đường minh họa. Biểu đồ dựng một lần; đổi mã, lớp, kịch bản chỉ cập nhật.
 import type { Logical, MouseEventParams, Time } from "lightweight-charts";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import type { Box } from "@/lib/chartLabels";
 import { fmtDate, fmtPctInt, fmtPrice, fmtVolume } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
-import type { Analysis, ProScenario } from "@/lib/types";
+import type { Analysis, LtsrPattern, ProScenario } from "@/lib/types";
 import { useTheme } from "@/lib/useTheme";
-import { barIndexOf, type DataStatus, type Drawing, type DrawPoint, type LayerKey, type Live, type ProLayers } from "@/lib/wyckoffPro";
+import { barIndexOf, type DataStatus, type Drawing, type DrawPoint, type LayerKey, type Live, patternMarks, type PatternMark, type ProLayers } from "@/lib/wyckoffPro";
 import {
-  applyData, applyLayers, applyVolume, createProChart, forecastBars, homeBars, resetPriceScale, resizeChart, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setNow, spanOf,
+  applyData, applyLayers, applyVolume, createProChart, forecastBars, homeBars, resetPriceScale, resizeChart, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setNow, setPattern, spanOf,
   watchCanvas, type ProChartHandle,
 } from "./chartEngine";
 import { RIBBON_BOTTOM } from "./chartLayers";
@@ -26,6 +26,7 @@ const LAYERS: { id: LayerKey; label: string; icon: ProIconName; hint: string }[]
   { id: "range", label: "Vùng giá", icon: "box", hint: "Vùng giao dịch hiện tại: kháng cự và hỗ trợ" },
   { id: "events", label: "Sự kiện", icon: "flag", hint: "Nhãn SC, AR, ST, Spring, SOW… trên nến" },
   { id: "volume", label: "Khối lượng", icon: "chart", hint: "Cột khối lượng và đường trung bình 20 nến" },
+  { id: "pattern", label: "Mẫu hình", icon: "scan", hint: "Mẫu hình LTSR: mốc T, SO, R, ST, C, F và các mức giá" },
   { id: "phase", label: "Pha", icon: "layers", hint: "Dải pha A–E ở đỉnh biểu đồ" },
 ];
 const MIN_BARS = 10;
@@ -45,11 +46,12 @@ const createHover = () => createCursorStore<Hover>(null, (a, b) => a === b || (t
 type Tip = { id: number; at: Box; box: { w: number; h: number } } | null;
 const createTip = () => createCursorStore<Tip>(null, (a, b) => a === b || (a !== null && b !== null && a.id === b.id && a.at.l === b.at.l && a.at.t === b.at.t));
 
-function EventTip({ d, store }: { d: Analysis; store: CursorStore<Tip> }) {
+function EventTip({ d, marks, store }: { d: Analysis; marks: PatternMark[]; store: CursorStore<Tip> }) {
   const tip = useSyncExternalStore(store.subscribe, store.get, () => null);
   const ref = useRef<HTMLDivElement>(null);
+  const m = tip && marks.find((x) => x.id === tip.id);
   const e = tip && d.chart_events[tip.id];
-  const bar = e && d.bars[e.i];
+  const bar = d.bars[(m ?? e)?.i ?? -1];
   // Đặt theo cỡ thật của ô: trên nhãn, không đủ chỗ thì dưới, rồi bên cạnh; luôn nằm trọn trong khung biểu đồ
   useLayoutEffect(() => {
     const el = ref.current;
@@ -65,6 +67,15 @@ function EventTip({ d, store }: { d: Analysis; store: CursorStore<Tip> }) {
     }
     el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   });
+  if (tip && m && bar) {
+    return (
+      <div ref={ref} role="status" className={css.tip} data-wide={tip.box.w > 520 && tip.box.h < 260 || undefined}>
+        <b className="text-fg">{m.mark} · LTSR · {m.event.label}</b>
+        <small>{fmtDate(bar.t)} · {fmtPrice(bar.c)} · KL {fmtVolume(bar.v)}{m.event.detected !== m.event.date ? ` · nhận biết ${fmtDate(m.event.detected)}` : ""}</small>
+        <p>{m.event.reason}</p>
+      </div>
+    );
+  }
   if (!tip || !e || !bar) return null;
   const kind = d.pro.kinds[e.kind];
   return (
@@ -99,7 +110,7 @@ export interface Reveal { n: number; text: string }
 /** Hai cột hai bên biểu đồ */
 export interface Columns { list: boolean; analysis: boolean; toggle: (which: "list" | "analysis") => void; openList: () => void }
 
-export function ProChart({ data: d, live, realtime, status, refresh, scenarios, drawings, onDrawings, focus, reveal, columns, compact, expanded, onExpanded, onForecast }: {
+export function ProChart({ data: d, live, realtime, status, refresh, scenarios, drawings, onDrawings, focus, reveal, columns, compact, expanded, onExpanded, onForecast, pattern, patternOn, onPattern }: {
   data: Analysis;
   live: Live | null;
   realtime: { enabled: boolean; on: boolean; toggle: () => void };
@@ -119,6 +130,10 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   onExpanded: (on: boolean) => void;
   /** Vẽ hoặc ẩn đường của cả hai kịch bản */
   onForecast: (on: boolean) => void;
+  /** Mẫu hình LTSR đang chọn ở tab Mẫu hình; null khi chưa có mốc nào để vẽ */
+  pattern: LtsrPattern | null;
+  patternOn: boolean;
+  onPattern: (on: boolean) => void;
 }) {
   const id = useId();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -143,7 +158,10 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   const [shade, setShade] = useState(SHADE.start);
   const [shadeOpen, setShadeOpen] = useState(false);
   const [atHome, setAtHome] = useState(true);
-  const [layers, setLayers] = useState<ProLayers>({ range: true, events: true, volume: true, phase: true });
+  const [own, setLayers] = useState<Omit<ProLayers, "pattern">>({ range: true, events: true, volume: true, phase: true });
+  const patternDrawn = patternOn && pattern !== null;
+  const layers = useMemo<ProLayers>(() => ({ ...own, pattern: patternDrawn }), [own, patternDrawn]);
+  const marks = useMemo(() => patternMarks(d, patternDrawn ? pattern : null), [d, pattern, patternDrawn]);
   const theme = useTheme();
   const n = d.bars.length;
   const lastIndex = live ? live.index : n - 1;
@@ -322,6 +340,11 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
 
   useEffect(() => {
     const c = chartRef.current;
+    if (c) setPattern(c, d, patternDrawn ? pattern : null);
+  }, [d, theme, pattern, patternDrawn]);
+
+  useEffect(() => {
+    const c = chartRef.current;
     if (c) setBands(c, zones ? main : null, d.pro.scenarios.find((s) => s.id !== main?.id) ?? null);
   }, [d, theme, zones, main]);
 
@@ -452,7 +475,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     c.chart.setCrosshairPosition(onLive ? live.bar.c : d.bars[i].c, (onLive ? live.time : d.bars[i].t) as Time, c.candles);
     const time = c.chart.timeScale();
     const r = time.getVisibleLogicalRange();
-    const event = tool === "cross" && !onLive ? d.chart_events.findIndex((x) => x.i === i && x.status !== "rejected") : -1;
+    const event = tool !== "cross" || onLive ? -1 : marks.find((m) => m.i === i)?.id ?? (layers.events ? d.chart_events.findIndex((x) => x.i === i && x.status !== "rejected") : -1);
     if (r && time.logicalToCoordinate(i as Logical) !== null && (i < r.from || i > r.to)) {
       const pad = Math.max(1, Math.ceil(EDGE_PAD / time.options().barSpacing));        // sự kiện không nằm dính mép biểu đồ
       const shift = i < r.from ? i - r.from - pad : i - r.to + pad;
@@ -468,7 +491,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     // Shift + mũi tên: sang sự kiện liền trước, liền sau
     if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
-      const at = d.chart_events.filter((x) => x.status !== "rejected").map((x) => x.i).sort((a, b) => a - b);
+      const at = [...d.chart_events.filter((x) => x.status !== "rejected"), ...marks].map((x) => x.i).sort((a, b) => a - b);
       const next = e.key === "ArrowLeft" ? at.findLast((i) => i < cur) : at.find((i) => i > cur);
       if (next !== undefined) moveCursor(next);
       return;
@@ -524,7 +547,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
         </div>
         <span aria-hidden="true" className={css.divider} style={{ height: 22 }} />
         {LAYERS.map((l) => (
-          <button key={l.id} type="button" className={css.layer} aria-pressed={layers[l.id]} title={l.hint} onClick={() => setLayers((v) => ({ ...v, [l.id]: !v[l.id] }))}>
+          <button key={l.id} type="button" className={css.layer} aria-pressed={layers[l.id]} disabled={l.id === "pattern" && !pattern} title={l.id === "pattern" && !pattern ? "Chưa có mẫu hình LTSR đang diễn ra để vẽ. Các lần đã xác nhận xem ở tab Mẫu hình" : l.hint}
+            onClick={() => { const k = l.id; if (k === "pattern") onPattern(!patternOn); else setLayers((v) => ({ ...v, [k]: !v[k] })); }}>
             <ProIcon name={l.icon} />{l.label}
           </button>
         ))}
@@ -564,7 +588,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
           <div className={css.chartbox} data-drawing={tool !== "cross" || undefined}>
             <div ref={boxRef} data-chart-box tabIndex={0} role="img" aria-label={label} onKeyDown={onKey} onBlur={clearCursor}
               onPointerDown={(e) => { touchRef.current = e.pointerType === "touch"; pressRef.current = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; }} onPointerUp={onDrawEnd} onPointerCancel={() => { pressRef.current = null; }} />
-            <EventTip d={d} store={tips} />
+            <EventTip d={d} marks={marks} store={tips} />
           </div>
           {shadeOpen && (
             <div ref={popRef} role="group" aria-labelledby={`${id}-shade`} className={css.popover}>

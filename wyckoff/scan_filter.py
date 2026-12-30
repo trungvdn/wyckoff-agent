@@ -17,7 +17,7 @@ EVENT_MAX = 60                  # lượt quét chỉ giữ sự kiện trong 60
 EVENTS = ("PS", "SC", "SC failed", "AR", "ST", "Spring", "Test", "SOS nội bộ", "SOS", "LPS",
           "PSY", "BC", "AR(d)", "ST(d)", "UT", "UTAD", "SOW nội bộ", "SOW", "LPSY")
 RANGES = ("phase_age", "confirm_pct", "invalidate_gap", "range_pos", "rs20", "rs60", "day_pct", "ret20", "ret60", "sma_fast_pct",
-          "sma_slow_pct", "high52_pct", "value20", "vol_ratio", "turnover_pct", "cap", "close")
+          "sma_slow_pct", "high52_pct", "value20", "vol_ratio", "turnover_pct", "cap", "close", "ltsr_score", "ltsr_ago")
 # Giá trị chọn được của từng điều kiện dạng danh sách; rỗng (ngành) thì nhận mọi chữ
 SETS: dict[str, tuple[str, ...]] = {
     "stage_group": ("Accumulation", "Re-accumulation", "Markup", "Distribution", "Re-distribution", "Markdown", "unclear"),
@@ -26,10 +26,13 @@ SETS: dict[str, tuple[str, ...]] = {
     "confidence_rank": ("1", "2", "3"),
     "exchange": ("HOSE", "HNX", "UPCOM"),
     "sector": (),
+    "ltsr_state": ("CONTRACTION", "LOW_VOLUME_TEST", "SELL_OFF", "REJECTION", "RETEST", "CONFIRMED", "FAILED"),
 }
 FLAGS = ("watched", "not_held")
 # Điều kiện dựa vào nhận định Wyckoff: hai phiên quét bằng hai bộ quy tắc khác nhau thì không so được
-RULE_FIELDS = frozenset({"stage_group", "stage_status", "phase", "confidence_rank", "phase_age", "confirm_pct", "invalidate_gap", "range_pos", "event"})
+# Mẫu hình LTSR (wyckoff/ltsr) có thêm bộ ngưỡng riêng: hai lượt quét còn phải cùng `ltsr.v`
+LTSR_FIELDS = frozenset({"ltsr_state", "ltsr_score", "ltsr_ago"})
+RULE_FIELDS = LTSR_FIELDS | frozenset({"stage_group", "stage_status", "phase", "confidence_rank", "phase_age", "confirm_pct", "invalidate_gap", "range_pos", "event"})
 
 Cond = dict[str, Any]
 
@@ -131,6 +134,16 @@ def is_active(c: Cond) -> bool:
 
 def needs_rules(conds: Iterable[Cond]) -> bool:
     return any(is_active(c) and c["id"] in RULE_FIELDS for c in conds)
+
+
+def needs_ltsr(conds: Iterable[Cond]) -> bool:
+    return any(is_active(c) and c["id"] in LTSR_FIELDS for c in conds)
+
+
+def ltsr_version(rows: Iterable[Mapping[str, Any]]) -> str | None:
+    """Bộ ngưỡng LTSR của một lượt quét; None: lượt quét chưa có mẫu hình này, hoặc lẫn nhiều bộ."""
+    found = {v for r in rows if (v := (r.get("ltsr") or {}).get("v"))}
+    return found.pop() if len(found) == 1 else None
 
 
 def passes(row: Mapping[str, Any], c: Cond, ctx: FilterContext) -> bool:

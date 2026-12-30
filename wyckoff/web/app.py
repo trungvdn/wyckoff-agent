@@ -62,6 +62,8 @@ from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, 
                                UnknownRuleSet, NOTE_MAX_CHARS, clean_note, evaluate_rule, normalize_rule_side, normalize_rule_value,
                                rule_label, validate_rule)
 from wyckoff.export_csv import closed_csv, forward_csv, holdings_csv
+from wyckoff.ltsr.config import load_ltsr_config
+from wyckoff.ltsr.view import lock_ltsr
 from wyckoff.reading_plans import PLAN_MAX, PlanLimit, ReadingPlanStore, plan_state
 from wyckoff.filter_alerts import FilterAlertStore
 from wyckoff.scan_history import MAX_CANDLE_SYMBOLS, HistoryCache, candles
@@ -698,6 +700,7 @@ def create_app(settings: Settings | None = None,
     settings = settings or Settings()
     redact_logs()   # cả khi uvicorn dựng app trong tiến trình con (--reload), #21
     cfg = load_app_config(settings)
+    load_ltsr_config()   # khóa sai trong config/ltsr.yaml thì dừng ngay lúc khởi động
     store = AnalysisStore(settings, cfg, client_factory or default_client_factory(settings))
     symbol_names = load_symbols()     # tên công ty cho ô tìm cổ phiếu (#90), đọc một lần lúc dựng app
     @asynccontextmanager
@@ -4809,9 +4812,12 @@ def create_app(settings: Settings | None = None,
     def analysis(symbol: str, tf: str = Query("1D"), refresh: bool = False) -> dict[str, Any]:
         s, t = _symbol(symbol), _tf(tf)
         require_demo([s])
-        view = store.get(s, t, refresh=refresh).view   # mã không có dữ liệu: báo lỗi trước, không tính lượt xem
+        entry = store.get(s, t, refresh=refresh)   # mã không có dữ liệu: báo lỗi trước, không tính lượt xem
         claim_analysis([s])
-        return {**view, "pro": build_pro(view)}
+        ltsr = entry.ltsr
+        if ltsr is not None and s != DEMO_SYMBOL and not access.allows(current_user(), "wyckoff_reading"):
+            ltsr = lock_ltsr(ltsr, access.message("wyckoff_reading", None, plans))
+        return {**entry.view, "pro": build_pro(entry.view), "ltsr": ltsr}
 
     @app.get("/api/analysis/{symbol}/frames")
     def analysis_frames(symbol: str) -> dict[str, Any]:

@@ -372,6 +372,69 @@ export interface Analysis {
   diagnosis: Diagnosis;
   volume_notes: VolumeNote[]; // nhãn khối lượng VSA trên pane khối lượng (wyckoff/web/vsa.py)
   pro: WyckoffPro;
+  /** Mẫu hình LTSR (wyckoff/ltsr/view.py), chỉ khung ngày; null ở khung tuần hoặc khi không tính được */
+  ltsr: Ltsr | null;
+}
+
+// Mẫu hình Kiểm tra cung – Rũ bỏ – Đảo chiều (docs/ltsr.md): server tính và soạn câu, giao diện chỉ hiện.
+export type LtsrState = "CONTRACTION" | "LOW_VOLUME_TEST" | "SELL_OFF" | "REJECTION" | "RETEST" | "CONFIRMED" | "FAILED" | "EXPIRED";
+export interface LtsrEvent {
+  id: string;
+  state: LtsrState;
+  label: string;
+  mark: string | null; // chữ trên biểu đồ: T, SO, R, ST, C, F
+  date: string; // phiên diễn ra
+  detected: string; // phiên nhận biết được
+  close: number;
+  volume: number;
+  reason: string;
+  score: number;
+  checks: { label: string; met: boolean; value: string }[];
+}
+export interface LtsrLevel { key: "support" | "low_zone" | "midpoint" | "confirm" | "invalid"; label: string; price: number; price2?: number; from: string }
+/** Mẫu hình đã qua: đủ để vẽ lên biểu đồ */
+export interface LtsrPattern {
+  id: string;
+  state: LtsrState;
+  state_label: string;
+  confirmation_label: string;
+  cause_label: string | null;
+  ended: string | null;
+  score: number;
+  events: LtsrEvent[];
+  levels: LtsrLevel[];
+}
+export interface LtsrCurrent extends LtsrPattern {
+  confirmation: string;
+  context_label: string;
+  sell_off_label: string | null;
+  score_parts: { key: string; label: string; max: number; points: number; reasons: { text: string; delta: number }[] }[];
+  checklist: { key: string; label: string; status: "met" | "pending" | "skipped" | "failed" }[];
+  comment: string;
+  positives: string[];
+  risks: string[];
+  next: string | null;
+  invalidation: string | null;
+  metrics: { label: string; value: string; how: string }[];
+  effort: { step: string; date: string; text: string }[];
+}
+export interface Ltsr {
+  short: string;
+  name: string;
+  note: string;
+  as_of: string;
+  locked: boolean;
+  message?: string;
+  data: { ok: boolean; problem: string | null; notes: string[] };
+  /** Kết quả kiểm thử trên lịch sử của đúng bộ ngưỡng đang chạy; null khi chưa có */
+  history: string | null;
+  current: LtsrCurrent | null;
+  /** Chỉ các lần đã xác nhận */
+  past: LtsrPattern[];
+  /** Câu đếm số lần thất bại, hết hạn không hiện */
+  hidden: string | null;
+  /** Mẫu hình thất bại ở phiên mới nhất, cho chuông; giao diện không vẽ */
+  just_failed: LtsrPattern[];
 }
 
 // Số liệu trang Phương pháp Wyckoff (wyckoff/web/wyckoff_pro.py): server tính hết, giao diện chỉ hiện.
@@ -1755,6 +1818,11 @@ export interface ScanRow {
   rs20: number | null;
   rs60: number | null;
   high52_pct: number | null;
+  // Mẫu hình LTSR (wyckoff/ltsr/view.py::scan_fields); lượt quét cũ không có
+  ltsr_state?: LtsrState | null;
+  ltsr_score?: number | null;
+  ltsr_ago?: number | null; // số phiên từ lần chuyển trạng thái gần nhất
+  ltsr?: { v: string; confirmation?: string; cause?: string | null; t0?: string | null; t1?: string | null; vol?: number | null; recovery?: number | null; confirmed?: string | null };
   held: boolean;
   // Ghép lúc trả API (wyckoff/scan_listing.py), không lưu trong lượt quét
   name: string | null;
@@ -1811,6 +1879,8 @@ export interface ScanHistoryData {
     as_of: string;
     /** Số thứ tự bộ quy tắc Wyckoff của lượt quét; null là lượt cũ không ghi lại */
     rules: number | null;
+    /** Số thứ tự bộ ngưỡng mẫu hình LTSR; null là lượt quét chưa có mẫu hình này */
+    ltsr: number | null;
     /** Mã thứ i của phiên là `symbols[at[i]]` */
     at: number[];
     cols: Record<string, (number | null)[]>;
@@ -4509,7 +4579,7 @@ export interface NotificationItem {
   id: number;
   category: NotificationCategory;
   /** trade: placed, modified, canceled, partial, partial_closed, filled, expired, force_sell; risk: rule_profit,
-   *  rule_loss, rule_near, margin_call, wyplan_confirm, wyplan_stop, wyplan_change, thesis_broken, thesis_met, screener_match; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch, duel_challenge, duel_result; journey: stage_done, chest; account: activated,
+   *  rule_loss, rule_near, margin_call, wyplan_confirm, wyplan_stop, wyplan_change, thesis_broken, thesis_met, screener_match, ltsr_*; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch, duel_challenge, duel_result; journey: stage_done, chest; account: activated,
    *  plan_granted, plan_expiring, plan_expired */
   kind: string;
   title: string;

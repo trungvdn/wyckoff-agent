@@ -3,11 +3,12 @@
 // Module thuần (không import runtime) để test bằng `node --test lib/*.test.mjs`; phần chữ hiển thị ở `screenerText.ts`.
 import type { ScanEvent, ScanRow, StageGroup } from "./types";
 
-export type GroupId = "wyckoff" | "event" | "index" | "price" | "liquidity" | "profile" | "mine";
+export type GroupId = "wyckoff" | "event" | "pattern" | "index" | "price" | "liquidity" | "profile" | "mine";
 
 export const GROUP_LABELS: Record<GroupId, string> = {
   wyckoff: "Cấu trúc Wyckoff",
   event: "Sự kiện",
+  pattern: "Mẫu hình LTSR (nghiên cứu)",
   index: "So với VN-Index",
   price: "Giá và xu hướng",
   liquidity: "Thanh khoản",
@@ -17,8 +18,8 @@ export const GROUP_LABELS: Record<GroupId, string> = {
 
 export type RangeId =
   | "phase_age" | "confirm_pct" | "invalidate_gap" | "range_pos" | "rs20" | "rs60" | "day_pct" | "ret20" | "ret60"
-  | "sma_fast_pct" | "sma_slow_pct" | "high52_pct" | "value20" | "vol_ratio" | "turnover_pct" | "cap" | "close";
-export type SetId = "stage_group" | "stage_status" | "phase" | "confidence_rank" | "exchange" | "sector";
+  | "sma_fast_pct" | "sma_slow_pct" | "high52_pct" | "value20" | "vol_ratio" | "turnover_pct" | "cap" | "close" | "ltsr_score" | "ltsr_ago";
+export type SetId = "stage_group" | "stage_status" | "phase" | "confidence_rank" | "exchange" | "sector" | "ltsr_state";
 export type FlagId = "watched" | "not_held";
 export type CondId = RangeId | SetId | FlagId | "event";
 
@@ -32,7 +33,7 @@ interface FieldBase {
 }
 export interface RangeField extends FieldBase {
   type: "range";
-  unit: "%" | "tỷ" | "lần" | "phiên" | "nghìn đ";
+  unit: "%" | "tỷ" | "lần" | "phiên" | "nghìn đ" | "điểm";
   /** Khoảng vẽ trên biểu đồ phân bố; giá trị ngoài khoảng dồn vào cột đầu, cột cuối */
   domain: [number, number];
   log?: boolean;
@@ -112,6 +113,15 @@ export const FIELDS: Record<RangeId, RangeField> & Record<SetId, SetField> & Rec
   close: { type: "range", group: "profile", label: "Giá", unit: "nghìn đ", hint: "Giá đóng cửa đã điều chỉnh", domain: [1, 250], log: true },
   watched: { type: "flag", group: "mine", label: "Chỉ mã đang theo dõi", hint: "Danh sách Theo dõi của bạn" },
   not_held: { type: "flag", group: "mine", label: "Bỏ mã đang giữ", hint: "Theo danh mục Nắm giữ của bạn" },
+  ltsr_state: {
+    type: "set", group: "pattern", label: "Trạng thái mẫu hình LTSR", short: "LTSR", hint: "Kiểm tra cung, bán mạnh, từ chối giảm, xác nhận hay thất bại",
+    options: [
+      { id: "CONTRACTION", label: "Khối lượng thu hẹp" }, { id: "LOW_VOLUME_TEST", label: "Có phiên kiểm tra cung" }, { id: "SELL_OFF", label: "Vừa bán mạnh" }, { id: "REJECTION", label: "Lực bán chưa tiếp diễn" },
+      { id: "RETEST", label: "Đang kiểm tra lại" }, { id: "CONFIRMED", label: "Đã xác nhận" }, { id: "FAILED", label: "Thất bại" },
+    ],
+  },
+  ltsr_score: { type: "range", group: "pattern", label: "Điểm chất lượng LTSR", short: "Điểm LTSR", unit: "điểm", hint: "Mức khớp với mô tả mẫu hình, không phải xác suất giá tăng", domain: [0, 100], whole: true },
+  ltsr_ago: { type: "range", group: "pattern", label: "Số phiên từ lần đổi trạng thái LTSR", short: "LTSR đổi", unit: "phiên", hint: "0 là vừa đổi trạng thái ở phiên cuối", domain: [0, 40], whole: true },
 };
 export const FIELD_IDS = Object.keys(FIELDS) as CondId[];
 
@@ -157,7 +167,9 @@ export function isActive(c: Cond): boolean {
 }
 
 /** Bộ lọc có điều kiện dựa vào nhận định Wyckoff: hai phiên quét bằng hai bộ quy tắc khác nhau thì không so được với nhau. */
-export const needsRules = (f: Filters) => f.conds.some((c) => isActive(c) && (FIELDS[c.id].group === "wyckoff" || FIELDS[c.id].group === "event"));
+export const needsRules = (f: Filters) => f.conds.some((c) => isActive(c) && ["wyckoff", "event", "pattern"].includes(FIELDS[c.id].group));
+/** Mẫu hình LTSR có bộ ngưỡng riêng: hai phiên còn phải cùng bộ ngưỡng đó. */
+export const needsLtsr = (f: Filters) => f.conds.some((c) => isActive(c) && FIELDS[c.id].group === "pattern");
 
 /** Phần của một dòng quét mà bộ lọc cần. Dòng của phiên cũ (`screenerHistory.ts`) chỉ có đúng phần này. */
 export type FilterRow = Pick<ScanRow, "symbol" | "held" | "invalidate_pct" | Exclude<RangeId, "invalidate_gap"> | SetId> & { events: Pick<ScanEvent, "kind" | "ago" | "status">[] };
@@ -165,7 +177,7 @@ export type FilterRow = Pick<ScanRow, "symbol" | "held" | "invalidate_pct" | Exc
 /** Giá trị số của một điều kiện. "Cách mức vô hiệu": mức vô hiệu nằm dưới giá bao nhiêu %; đã thủng thì âm. */
 export function numValue(row: FilterRow, id: RangeId): number | null {
   if (id === "invalidate_gap") return row.invalidate_pct == null ? null : -row.invalidate_pct;
-  return row[id];
+  return row[id] ?? null;
 }
 export function setValue(row: FilterRow, id: SetId): string | null {
   const v = row[id];
@@ -426,7 +438,7 @@ export interface Sort { key: SortKey; dir: 1 | -1 }
 export const DEFAULT_SORT: Sort = { key: "value20", dir: -1 };
 
 /** Bấm tiêu đề cột: cột chữ, cột "càng nhỏ càng gần" (cách xác nhận, vào pha) xếp tăng dần trước; cột số khác giảm dần. */
-export const firstDir = (key: SortKey): 1 | -1 => (["symbol", "stage_group", "sector", "confirm_pct", "phase_age"].includes(key) ? 1 : -1);
+export const firstDir = (key: SortKey): 1 | -1 => (["symbol", "stage_group", "sector", "confirm_pct", "phase_age", "ltsr_ago"].includes(key) ? 1 : -1);
 
 export const SORT_OPTIONS: { key: SortKey; dir: 1 | -1; label: string }[] = [
   { key: "value20", dir: -1, label: "GTGD ↓" },

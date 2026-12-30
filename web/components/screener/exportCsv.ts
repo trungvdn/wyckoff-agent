@@ -26,6 +26,9 @@ const COLUMNS: [string, (r: ScanRow, t: TextContext) => Cell][] = [
   ["GTGD TB20 (tỷ đồng)", (r) => r.value20],
   ["KL so TB20 (lần)", (r) => r.vol_ratio],
   ["Vốn hóa (tỷ đồng)", (r) => r.cap],
+  ["LTSR", (r) => FIELDS.ltsr_state.options.find((o) => o.id === r.ltsr_state)?.label ?? null],
+  ["Điểm LTSR", (r) => r.ltsr_score ?? null],
+  ["Số phiên từ khi LTSR đổi", (r) => r.ltsr_ago ?? null],
 ];
 
 export function exportRows(rows: ScanRow[], asOf: string, text: TextContext) {

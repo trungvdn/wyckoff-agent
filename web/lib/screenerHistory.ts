@@ -7,11 +7,13 @@ export interface HistorySession {
   asOf: string;
   /** Số thứ tự bộ quy tắc Wyckoff; null là lượt quét cũ không ghi lại */
   rules: number | null;
+  /** Số thứ tự bộ ngưỡng mẫu hình LTSR; null là lượt quét chưa có mẫu hình này */
+  ltsr: number | null;
   rows: FilterRow[];
 }
 type Match = (r: FilterRow) => boolean;
 
-const TEXT_COLS = ["stage_group", "stage_status", "phase"];
+const TEXT_COLS = ["stage_group", "stage_status", "phase", "ltsr_state"];
 
 /** `held`: mã đang giữ hiện nay (lượt quét dùng chung cho mọi người nên không ghi mã đang giữ). Phiên cũ trước mới sau. */
 export function unpackHistory(d: ScanHistoryData, held: ReadonlySet<string>): HistorySession[] {
@@ -20,6 +22,7 @@ export function unpackHistory(d: ScanHistoryData, held: ReadonlySet<string>): Hi
     return {
       asOf: s.as_of,
       rules: s.rules,
+      ltsr: s.ltsr ?? null,
       rows: s.at.map((at, i) => {
         const symbol = d.symbols[at];
         const row: Record<string, unknown> = {
@@ -38,8 +41,11 @@ export function unpackHistory(d: ScanHistoryData, held: ReadonlySet<string>): Hi
 
 export const countMatches = (rows: FilterRow[], match: Match) => rows.reduce((n, r) => n + (match(r) ? 1 : 0), 0);
 
-/** Hai phiên so được với nhau: bộ lọc không dựa vào nhận định Wyckoff, hoặc hai lượt quét chạy cùng bộ quy tắc. */
-export const comparable = (a: { rules: number | null }, b: { rules: number | null }, needsRules: boolean) => !needsRules || (a.rules != null && a.rules === b.rules);
+type Versions = Pick<HistorySession, "rules" | "ltsr">;
+/** Hai phiên so được với nhau: bộ lọc không dựa vào nhận định Wyckoff, hoặc hai lượt quét chạy cùng bộ quy tắc; có điều kiện LTSR thì
+ *  còn phải cùng bộ ngưỡng LTSR. */
+export const comparable = (a: Versions, b: Versions, needsRules: boolean, needsLtsr = false) =>
+  (!needsRules || (a.rules != null && a.rules === b.rules)) && (!needsLtsr || (a.ltsr != null && a.ltsr === b.ltsr));
 
 export interface Moves {
   /** Khớp ở phiên này, không khớp ở phiên trước */

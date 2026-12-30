@@ -30,6 +30,7 @@ from wyckoff.alerts import (AlertSendError, TelegramSender, load_env_file, near_
                             telegram_bot_from_env, telegram_from_env)
 from wyckoff.alerts import forward_lines, paper_lines  # noqa: E402
 from wyckoff.forward_test import ForwardTestStore  # noqa: E402
+from wyckoff.ltsr.alerts import check_ltsr  # noqa: E402
 from wyckoff.notifications import NotificationStore  # noqa: E402
 from wyckoff import telemetry  # noqa: E402
 from wyckoff.paper.calendar import load_holidays  # noqa: E402
@@ -41,6 +42,7 @@ from wyckoff.reading_plans import ReadingPlanStore, check_plans  # noqa: E402
 from wyckoff.financials import DEMO_SYMBOL, FinancialStore, financial_view  # noqa: E402
 from wyckoff.theses import ThesisStore, check_theses  # noqa: E402
 from wyckoff.scanner import engine_id  # noqa: E402
+from wyckoff.watchlist import WatchlistStore  # noqa: E402
 
 logger = logging.getLogger("send_alerts")
 
@@ -102,6 +104,18 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     active = {login for login, _ in users}
     planners = {u: plan_store.for_user(u) for u in plan_store.users() if u in active and access.allows(u, "wyckoff_reading")}
     plan_symbols = {p.symbol for mine in planners.values() for p in mine.list()}
+    # Mẫu hình LTSR (docs/ltsr.md): chỉ ghi chuông, mã ở Theo dõi và Nắm giữ của tài khoản có gói mở `wyckoff_reading`
+    watchlists = WatchlistStore(db, owner)
+    ltsr_symbols: dict[str, set[str]] = {}
+    for login, _ in users:
+        if access.allows(login, "wyckoff_reading"):
+            mine = {w.symbol for w in watchlists.for_user(login).list()}
+            if access.allows(login, "portfolio"):
+                mine |= {h.symbol for h in portfolios.for_user(login).list()}
+            if settings.analysis_demo_only:
+                mine &= {DEMO_SYMBOL}
+            if mine:
+                ltsr_symbols[login] = mine
     jobs = []
     for login, email in users:
         prefs = channel_store.for_user(login).settings()
@@ -162,12 +176,12 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     if thesis_users:
         print(f"Luận điểm ở Phân tích cơ bản: {thesis_news} tin mới ở {len(thesis_users)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
 
-    if not jobs and not bell and not planners:
+    if not jobs and not bell and not planners and not ltsr_symbols:
         print("Chưa có tài khoản nào có kênh nhận: liên kết Telegram hoặc bật email trong Cài đặt thông báo, "
               "hoặc đặt TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong .env (docs/alerts.md).", file=sys.stderr)
         return 2
 
-    wanted = set().union(bell_symbols, plan_symbols, *(job[4] | job[7] for job in jobs))
+    wanted = set().union(bell_symbols, plan_symbols, *ltsr_symbols.values(), *(job[4] | job[7] for job in jobs))
     failed: set[str] = set()
     indices = index_symbols(cfg)
     if wanted and not no_update:   # tải giá một lần cho mọi tài khoản
@@ -188,6 +202,19 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             logger.error("Không kiểm được kế hoạch của một tài khoản: %s", type(exc).__name__)
     if planners:
         print(f"Kế hoạch của bạn: {sum(map(len, fresh.values()))} tin mới ở {len(planners)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
+    ltsr_news = 0
+    for login, mine in ltsr_symbols.items():
+        try:
+            found = check_ltsr(NotificationStore(db, login, now=lambda: now), mine, lambda s: store.get(s, "1D").ltsr, dry_run=dry_run)
+            ltsr_news += len(found)
+            if dry_run:
+                for n in found:
+                    print(f"[LTSR] {login}: {n['title']}. {n['body']}")
+        except Exception as exc:  # noqa: BLE001 - một tài khoản lỗi không dừng job
+            errors += 1
+            logger.error("Không xét được mẫu hình LTSR của một tài khoản: %s", type(exc).__name__)
+    if ltsr_symbols:
+        print(f"Mẫu hình LTSR: {ltsr_news} tin ở {len(ltsr_symbols)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
     for login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols, pp in jobs:
         names = ", ".join(ch.name for ch in channels) or "chưa có kênh nhận"
         if len(jobs) > 1 or dry_run:
