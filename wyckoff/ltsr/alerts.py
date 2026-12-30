@@ -2,7 +2,8 @@
 
 `scripts/send_alerts.py` gọi sau phiên. Chỉ xét lần chuyển trạng thái được biết ở đúng phiên mới nhất, theo nến đã đóng; hệ thống không
 phân tích nến đang chạy nên không có tin tạm trong phiên. Mỗi trạng thái mỗi phiên một tin gom mọi mã, khóa `ltsr:<loại>:<phiên>` nên job
-chạy lặp không báo hai lần. Tin không nói mã nào đang nắm giữ, không khuyến nghị; chỉ nằm ở chuông, không ra Telegram hay email.
+chạy lặp không báo hai lần. Tin không nói mã nào đang nắm giữ, không khuyến nghị; chỉ nằm ở chuông. Tin Telegram của R, ST, C ở
+`wyckoff/ltsr/telegram.py`.
 """
 from __future__ import annotations
 

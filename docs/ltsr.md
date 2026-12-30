@@ -13,6 +13,7 @@
 | `wyckoff/ltsr/score.py` | Điểm chất lượng |
 | `wyckoff/ltsr/view.py` | JSON cho API, phần thêm vào dòng quét, câu nhận xét |
 | `wyckoff/ltsr/alerts.py` | Tin ở chuông |
+| `wyckoff/ltsr/telegram.py` | Tin Telegram cho R, ST, C |
 | `scripts/ltsr_eval.py` | Kiểm thử lịch sử |
 
 Gói đặt ngoài pipeline và ngoài các file tính `engine_id`, ngưỡng để ở dataclass riêng thay vì `wyckoff/config.py`: pha, giai đoạn, sự kiện, backtest cũ và lịch sử bộ lọc Wyckoff không đổi. LTSR có mã phiên bản riêng (`LtsrConfig.version`).
@@ -82,7 +83,24 @@ Dòng quét có thêm `ltsr_state`, `ltsr_score`, `ltsr_ago` và `ltsr` (ngày T
 
 ## Báo ở chuông
 
-`scripts/send_alerts.py` ghi tin cho mã ở Theo dõi và Nắm giữ khi mẫu hình chuyển sang một trong sáu trạng thái từ T trở đi, theo nến đã đóng. Khóa `ltsr:<loại>:<phiên>` nên chạy lại không báo trùng; nhiều mã cùng trạng thái trong một phiên gộp một tin. Vì khóa không có mã, mã được thêm vào Theo dõi sau khi job đã chạy thì phiên đó không báo nữa. Mã có phiên cuối cũ hơn 30 ngày thì không báo. Không gửi Telegram, email; tin không có số lượng, giá vốn. `--dry-run` in dòng `[LTSR]`.
+`scripts/send_alerts.py` ghi tin cho mã ở Theo dõi và Nắm giữ khi mẫu hình chuyển sang một trong sáu trạng thái từ T trở đi, theo nến đã đóng. Khóa `ltsr:<loại>:<phiên>` nên chạy lại không báo trùng; nhiều mã cùng trạng thái trong một phiên gộp một tin. Vì khóa không có mã, mã được thêm vào Theo dõi sau khi job đã chạy thì phiên đó không báo nữa. Mã có phiên cuối cũ hơn 30 ngày thì không báo. Tin không có số lượng, giá vốn. `--dry-run` in dòng `[LTSR]`.
+
+## Báo ở Telegram
+
+Cùng job, cùng danh sách mã (Theo dõi, Nắm giữ) và cùng điều kiện gói với chuông, nhưng chỉ ba mốc **R**, **ST**, **C**, thành một tin riêng tới chat Telegram đã liên kết. T, SO và thất bại chỉ báo ở chuông. Không gửi email.
+
+```text
+🧭 Paper2Pro · MẪU HÌNH LTSR
+
+HPG  R (từ chối giảm) · phiên 30/12/2026. Giá hồi mạnh, đóng cửa gần đỉnh phiên.
+```
+
+- **Mỗi mốc một dòng, gửi một lần:** bảng `user_ltsr_alerts` giữ khóa mã, mẫu hình, mốc, phiên. Hai mốc cùng phiên thì ghi cả hai (chuông chỉ ghi mốc cuối).
+- **Gửi lỗi:** mốc vẫn là chưa gửi, lần chạy sau gửi lại, trong 7 ngày.
+- **Chưa liên kết hoặc đã tắt Telegram:** không ghi mốc, nên lúc liên kết không nhận dồn tin cũ.
+- **Mã đã tắt thông báo ở Nắm giữ:** bỏ qua, kể cả khi mã cũng ở Theo dõi.
+- **Khi chỉ mở mã DEMO** (`WYCKOFF_ANALYSIS_DEMO_ONLY`, mặc định bật): người dùng thường chỉ nhận tin của DEMO, admin nhận tin của mọi mã, cả ở chuông.
+- Tin không có số lượng, giá vốn, không nói mã nào đang nắm giữ, và ghi rõ mẫu hình chưa có lợi thế trên lịch sử. `--dry-run` in tin, không ghi, không gửi.
 
 ## Kiểm thử lịch sử
 

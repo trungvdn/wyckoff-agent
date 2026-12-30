@@ -103,7 +103,7 @@ Cài một lần (`dc` là alias trong [release.md](release.md)). Cần image c�
 
 ## Khi nào có tin nhắn
 
-Mẫu hình LTSR đổi trạng thái chỉ báo ở chuông, không có tin Telegram hay email ([ltsr.md](ltsr.md#báo-ở-chuông)).
+Mẫu hình LTSR có R, ST hoặc C ở mã Theo dõi, Nắm giữ thì có một tin Telegram riêng, không gửi email; các trạng thái khác chỉ báo ở chuông ([ltsr.md](ltsr.md#báo-ở-telegram)).
 
 | Sự kiện | Báo khi |
 |---|---|
