@@ -376,6 +376,17 @@ export interface Analysis {
   ltsr: Ltsr | null;
   /** RSI, MACD để đối chiếu (wyckoff/momentum.py); null khi không tính được */
   momentum: Momentum | null;
+  /** Ký hiệu trên cột khối lượng (wyckoff/volume_marks.py); null khi không tính được */
+  volume_marks: VolumeMarks | null;
+}
+
+export type VolumeMarkKind = "surge" | "selloff" | "buying_climax" | "selling_climax" | "effort";
+/** `i` là vị trí nến trong `bars`; `facts` là câu số liệu, `note` là câu nhắc chung, server soạn sẵn */
+export interface VolumeMark { i: number; kind: VolumeMarkKind; facts: string }
+export interface VolumeMarks {
+  kinds: Record<VolumeMarkKind, { name: string; text: string }>;
+  marks: VolumeMark[];
+  note: string;
 }
 
 /** Các chuỗi cùng thứ tự với `bars`, null là chưa đủ nến. MACD, tín hiệu, chênh lệch theo % giá. */

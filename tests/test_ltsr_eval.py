@@ -90,5 +90,5 @@ def test_cau_lich_su_chi_hien_khi_cung_phien_ban():
     from wyckoff.ltsr.view import history_text
 
     text = history_text(load_ltsr_config().version)
-    assert text and "2.704" in text and "chưa cho thấy" in text
+    assert text and "2.810" in text and "chưa cho thấy" in text
     assert history_text("khac") is None

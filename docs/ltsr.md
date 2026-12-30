@@ -26,13 +26,15 @@ Gói đặt ngoài pipeline và ngoài các file tính `engine_id`, ngưỡng đ
 |---|---|
 | Bối cảnh | Một trong: xu hướng giảm (3 trên 5 dấu hiệu), nhịp điều chỉnh trong xu hướng tăng, 35% dưới của vùng giao dịch, gần đáy Selling Climax |
 | Khối lượng thu hẹp | 3 trên 5 tiêu chí, có ít nhất một tiêu chí khối lượng; TB5 / TB20 tối đa 0,80 |
-| T, phiên kiểm tra cung | Khối lượng tối đa 0,65 lần TB20 và thuộc nhóm thấp của 20 phiên hoặc thấp nhất 5 phiên; biên độ tối đa 0,80 ATR; cách hỗ trợ tối đa 1,5 ATR |
+| T, phiên kiểm tra cung | Khối lượng tối đa 0,70 lần TB20 và thuộc nhóm thấp của 20 phiên hoặc thấp nhất 5 phiên; biên độ tối đa 0,80 ATR; cách hỗ trợ tối đa 1,5 ATR; phiên thu hẹp gần nhất cách tối đa 4 phiên |
 | SO, phiên bán mạnh | Trong 5 phiên sau T: phiên giảm, khối lượng từ 1,30 lần và biên độ từ 1,50 lần phiên T. Khối lượng dưới TB20 vẫn được nhận nhưng bị ghi vào rủi ro |
 | R, từ chối giảm | Trong 5 phiên: không giảm thêm quá 0,50 ATR và hồi từ 50% biên độ SO với cầu tham gia (chủ động), hoặc ba phiên biên độ, khối lượng tối đa 0,70 lần SO (thụ động) |
 | ST, kiểm tra lại | Phiên thứ 2 tới 15 sau SO, sau một nhịp hồi: về gần đáy với khối lượng và biên độ tối đa 0,70 lần SO; xuyên nhẹ thì lấy lại trong 2 phiên. Không bắt buộc |
 | C, xác nhận | Nến tăng đóng cửa ở 70% trên của biên độ, khối lượng và biên độ hơn TB5, vượt đỉnh SO hoặc đỉnh cấu trúc nhỏ và ở trên hỗ trợ. Dạng chữ V: vượt đỉnh SO trong 5 phiên với khối lượng từ TB20 |
 | F, thất bại | Đóng cửa dưới đáy SO quá 1 ATR; hai phiên giảm rộng hoặc ba phiên liên tiếp đóng cửa dưới đáy SO; không lấy lại hỗ trợ trong 10 phiên; cung lớn quay lại; kiểm tra lại thất bại |
 | Hết hạn | Hết 5 phiên sau T không có SO; có phiên tăng mạnh giữa T và SO (xem dưới); 20 phiên từ SO chưa xác nhận |
+
+**Hai ngưỡng của phiên T nới ngày 30/12/2026** (khối lượng từ 0,65 lên 0,70 lần TB20, khoảng cách tới phiên thu hẹp từ 3 lên 4 phiên) theo yêu cầu người dùng từ ca VIB: T 23/12, SO 24/12, R 25/12, C 28/12/2026 ([lần 3](ltsr-preregistration.md#lần-3-nới-điều-kiện-phiên-test-ghi-trước-khi-chạy-30122026)).
 
 **Phiên T dùng để so là phiên cuối:** gặp phiên đủ điều kiện có khối lượng không cao hơn thì phiên đó thay phiên T trước. Biểu đồ và tab chỉ hiện phiên cuối.
 
@@ -108,7 +110,7 @@ HPG  R (từ chối giảm) · phiên 30/12/2026. Giá hồi mạnh, đóng cử
 python scripts/ltsr_eval.py --workers 11      # -> output/ltsr/report.md, summary.json
 ```
 
-Cách đo, tiêu chí, kết quả ở [ltsr-preregistration.md](ltsr-preregistration.md). Tóm tắt lần 2 (có quy tắc phiên tăng mạnh): 2.704 lần xác nhận từ 2018, 44,3% có giá cao hơn sau 20 phiên, lợi suất thấp hơn 0,42 điểm % so với phiên cùng vị trí giá. Danh sách mã là mã còn niêm yết nên có thiên lệch sống sót.
+Cách đo, tiêu chí, kết quả ở [ltsr-preregistration.md](ltsr-preregistration.md). Tóm tắt lần 3 (nới điều kiện phiên Test): 2.810 lần xác nhận từ 2018, 44,5% có giá cao hơn sau 20 phiên, lợi suất thấp hơn 0,39 điểm % so với phiên cùng vị trí giá. Danh sách mã là mã còn niêm yết nên có thiên lệch sống sót.
 
 ## Test
 

@@ -3,7 +3,7 @@
 import { sameIsoWeek } from "@/components/dashboard/chartTime";
 import { getSession } from "./api";
 import { fmtDate, fmtTime } from "./format";
-import type { Analysis, LtsrEvent, LtsrPattern, ProTone, RealtimeBar, RealtimeCandle } from "./types";
+import type { Analysis, LtsrEvent, LtsrPattern, ProTone, RealtimeBar, RealtimeCandle, VolumeMarkKind } from "./types";
 
 export type Span = { from: number; to: number };
 export type LayerKey = "range" | "events" | "volume" | "phase" | "pattern" | "rsi" | "macd";
@@ -43,6 +43,10 @@ export function barIndexOf(bars: { t: string }[], iso: string): number {
 
 /** Màu mốc của mẫu hình LTSR (token `--color-ltsr-*`). */
 export const PATTERN_COLOR: Record<string, string> = { T: "ltsr-test", SO: "ltsr-sell", R: "ltsr-reject", ST: "ltsr-retest", C: "ltsr-confirm", F: "ltsr-fail" };
+/** Màu ký hiệu trên cột khối lượng (wyckoff/volume_marks.py). */
+export const VOLUME_MARK_COLOR: Record<VolumeMarkKind, string> = {
+  surge: "pos", selloff: "neg", buying_climax: "vol-buy-climax", selling_climax: "vol-sell-climax", effort: "muted",
+};
 /** Chú giải ký hiệu ở tab Mẫu hình, theo thứ tự xuất hiện; ngưỡng cụ thể ở docs/ltsr.md nên không ghi số ở đây. */
 export const PATTERN_LEGEND: { mark: string; name: string; text: string }[] = [
   { mark: "T", name: "Kiểm tra cung", text: "Phiên khối lượng thấp, biên độ hẹp gần vùng hỗ trợ." },
