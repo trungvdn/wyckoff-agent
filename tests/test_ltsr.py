@@ -86,8 +86,21 @@ def test_phien_test_la_ung_vien_chua_ket_luan():
     p = e.current()
     assert p.state == State.LOW_VOLUME_TEST and path(p) == ["CONTRACTION", "LOW_VOLUME_TEST"]
     assert p.t0 == len(PREFIX) and p.confirmation == en.UNCONFIRMED and p.context == en.DOWNTREND
-    assert p.t0_info["vol_ratio"] <= 0.65 and p.t0_info["spread_atr"] <= 0.8
+    assert p.t0_info["vol_ratio"] <= 0.70 and p.t0_info["spread_atr"] <= 0.8
     assert e.invalid_level(p) is None
+
+
+def test_phien_test_sau_ba_phien_khoi_luong_lon():
+    """Ca VIB 23–28/12/2026: khối lượng 0,69 lần TB20, phiên thu hẹp gần nhất cách 4 phiên, xác nhận dạng chữ V không qua kiểm tra lại."""
+    busy = [bar(P0 + 0.1 * (k % 2), o=P0, h=P0 + 0.45, lo=P0 - 0.35, v=v) for k, v in enumerate((1_800_000, 2_100_000, 1_300_000))]
+    df = frame([*PREFIX, *busy, (*T0[:4], 785_000.0), t1(1_900_000), BOUNCE, (*QUICK[:4], 2_400_000.0)])
+    e = engine_of(df)
+    p, k = e.patterns[0], len(PREFIX) + len(busy)
+    assert p.t0 == k and 0.65 < p.t0_info["vol_ratio"] <= 0.70
+    assert e.contraction(k - 4) is not None and all(e.contraction(i) is None for i in range(k - 3, k + 1))
+    assert path(p) == ["CONTRACTION", "LOW_VOLUME_TEST", "SELL_OFF", "REJECTION", "CONFIRMED"] and p.confirmation == en.V_REVERSAL
+    for old in ({"t0_vol_ma": 0.65}, {"contraction_memory": 3}):              # nới một ngưỡng là chưa đủ
+        assert not engine_of(df, replace(CFG, **old)).patterns
 
 
 def test_1_test_roi_tang_ngay_thi_het_han_khong_co_sell_off():

@@ -42,9 +42,9 @@ class LtsrConfig:
     spread_contraction_ratio: float = 0.90  # biên độ TB5 / TB10 trước đó
     contraction_near_atr: float = 2.0
     contraction_votes: int = 3          # trên 5 tiêu chí, phải có ít nhất một tiêu chí về khối lượng
-    contraction_memory: int = 3         # phiên Test được cách phiên thu hẹp gần nhất tối đa 3 phiên
+    contraction_memory: int = 4         # phiên Test được cách phiên thu hẹp gần nhất tối đa 4 phiên
     # C. T0
-    t0_vol_ma: float = 0.65
+    t0_vol_ma: float = 0.70
     t0_vol_percentile: float = 0.20     # trong 20 phiên trước
     t0_lowest_of: int = 5               # hoặc thấp nhất 5 phiên
     t0_spread_atr: float = 0.80

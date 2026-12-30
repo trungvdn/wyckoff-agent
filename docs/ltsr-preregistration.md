@@ -243,3 +243,103 @@ So với phiên cầu cùng ô mà không có mẫu hình: `D` −0,27 [−0,66;
 | HNXINDEX | 5 | −2,96 | 20,0 |
 | UPCOMINDEX | 4 | +5,24 | 75,0 |
 | VNINDEX | 3 | −0,98 | 33,3 |
+
+## Lần 3: nới điều kiện phiên Test (ghi trước khi chạy, 30/12/2026)
+
+Người dùng xem ca VIB và đọc là T 23/12, SO 24/12, rồi xác nhận, nhưng hệ thống không nhận 23/12/2026 là phiên Test: khối lượng 0,686 lần TB20 (ngưỡng 0,65) và phiên thu hẹp gần nhất là 17/12, cách 4 phiên (ngưỡng 3). Người dùng duyệt nới cả hai ngưỡng.
+
+- **Đổi hai ngưỡng:** `t0_vol_ma` 0,65 → 0,70; `contraction_memory` 3 → 4. Đổi một trong hai thì ca VIB vẫn không được nhận. Không ngưỡng hay quy tắc nào khác đổi.
+- **Cách đo, năm tiêu chí:** giữ nguyên như trên, cùng bản chụp `output/ltsr/cache`.
+- **Xem thêm, không dùng để chấm:** các lần xác nhận có ở lần 3 mà không có ở lần 2, so với phiên cùng ô.
+- **Đã biết trước khi chạy:** số lượng trên 100 mã ngẫu nhiên từ 2018, xác nhận từ 638 lên 666, phiên bán mạnh từ 3.060 lên 3.183. Chưa xem lợi suất của bộ ngưỡng này.
+- **Không phải kiểm chứng độc lập:** ngưỡng được chọn để nhận một ca đã biết giá tăng sau đó, và dữ liệu đã xem hai lần. Dù đạt cũng chỉ là khám phá. Dù trượt, ngưỡng mới vẫn dùng vì đây là đổi định nghĩa theo yêu cầu người dùng, và giao diện vẫn ghi rõ là chưa có lợi thế.
+
+### Kết quả lần 3 (chạy ngày 30/12/2026)
+
+Lệnh `python scripts/ltsr_eval.py --out output/ltsr/lan3` trên cùng bản chụp. **Không chấp nhận:** vẫn trượt bốn trong năm tiêu chí. Số lần xác nhận có đủ 20 phiên về sau là 2.810 (lần 2: 2.704). `D` cả hai mẫu −0,39 (lần 2: −0,42): chênh lệch nhỏ hơn nhiều so với khoảng tin cậy, nên nới ngưỡng không làm mẫu hình tốt hơn hay kém đi thấy được.
+
+**Các lần xác nhận mới thêm** (138 lần, 136 lần đủ 20 phiên, cả hai mẫu): `D` +0,44 [−1,45; +2,60]. Khoảng tin cậy rộng và chứa 0, không kết luận được. Ngược lại 31 lần xác nhận của lần 2 không còn, vì phiên Test mới được nhận làm đổi diễn biến sau đó.
+
+Mẫu chính 300 mã, mẫu kiểm tra chéo 78 mã, tín hiệu xác nhận từ 01/01/2018, ngưỡng LTSR `ed2c9d7c`. `D` là chênh lệch lợi suất 20 phiên so với phiên cùng ô (điểm %), trong ngoặc là khoảng tin cậy 90%.
+
+| Tiêu chí | Kết quả |
+|---|---|
+| 1. Từ 300 và 100 tín hiệu | Đạt: 2.291 và 502 |
+| 2. Mẫu chính `D` ≥ +1,0, cận dưới > 0 | **Trượt: −0,31 [−0,67; +0,08]** |
+| 3. Hơn từng bản placebo ≥ 1,0 điểm % | **Trượt: cách bản gần nhất −0,55** |
+| 4. `D` > 0 ở cả hai giai đoạn | **Trượt: 2018–2022: −0,14; 2023–nay: −0,46** |
+| 5. Mẫu kiểm tra chéo `D` ≥ +0,5 | **Trượt: −0,71 [−1,69; +0,27]** |
+| Kết luận | **KHÔNG CHẤP NHẬN** |
+
+#### Placebo
+
+| Dữ liệu | Tín hiệu ghép được | Lợi suất tín hiệu / đối chứng (%) | `D` 20 phiên |
+|---|---|---|---|
+| thật | 2.291 | −0,08 / +0,23 | −0,31 [−0,67; +0,08] |
+| xáo từng ngày, seed 1 | 2.330 | +0,82 / +0,78 | +0,05 [−0,31; +0,41] |
+| xáo từng ngày, seed 2 | 2.313 | +0,95 / +0,71 | +0,24 [−0,15; +0,63] |
+| xáo khối 20 phiên | 1.945 | +0,48 / +0,88 | −0,40 [−0,85; +0,04] |
+| thật, kiểm tra chéo | 502 | +0,13 / +0,84 | −0,71 [−1,69; +0,27] |
+
+#### Bảy nhóm (dữ liệu thật, cả hai mẫu, để tham khảo)
+
+| Nhóm | Số mẫu | 3 phiên: TB / trung vị / % dương | 5 phiên: TB / trung vị / % dương | 10 phiên: TB / trung vị / % dương | 20 phiên: TB / trung vị / % dương | 60 phiên: TB / trung vị / % dương |
+|---|---|---|---|---|---|---|
+| Chỉ phiên Test | 29.963 | −0,28 / −0,30 / 44,0 | −0,26 / −0,30 / 45,0 | −0,22 / −0,30 / 45,7 | +0,20 / −0,50 / 46,6 | +2,31 / −0,95 / 46,9 |
+| Test + bán mạnh | 13.320 | −0,53 / −0,30 / 43,4 | −0,63 / −0,30 / 44,6 | −0,51 / −0,43 / 45,4 | −0,16 / −0,70 / 46,3 | +1,78 / −0,99 / 47,3 |
+| + từ chối giảm | 5.073 | −0,22 / −0,30 / 43,1 | −0,13 / −0,30 / 44,3 | −0,05 / −0,30 / 45,9 | +0,31 / −0,52 / 46,7 | +2,01 / −0,83 / 47,5 |
+| + kiểm tra lại | 1.326 | −0,22 / −0,30 / 43,2 | −0,24 / −0,30 / 45,3 | −0,13 / −0,30 / 47,2 | −0,09 / −0,48 / 46,3 | +2,40 / −0,40 / 48,4 |
+| Xác nhận (không phải chữ V) | 1.464 | −0,63 / −0,92 / 37,6 | −0,51 / −0,93 / 40,0 | −0,10 / −0,91 / 43,1 | +0,41 / −0,91 / 43,9 | +3,14 / −0,86 / 47,0 |
+| V-Reversal | 1.381 | −0,65 / −0,87 / 39,4 | −0,60 / −0,97 / 40,3 | −0,50 / −1,08 / 42,0 | +0,26 / −0,89 / 45,2 | +2,09 / −0,85 / 47,4 |
+| Thất bại vì giá tiếp tục giảm | 5.657 | −0,45 / −0,30 / 45,2 | −0,42 / −0,30 / 47,2 | −0,21 / −0,30 / 47,1 | +0,33 / −0,30 / 48,8 | +2,41 / −0,46 / 48,3 |
+
+| Nhóm | TB 20 phiên, khoảng tin cậy 90% | Vượt VN-Index 20 phiên | MFE / MAE 20 phiên | Đóng cửa dưới đáy bán mạnh trong 20 phiên (%) | Mở cửa giá trần (%) | `D` 20 phiên |
+|---|---|---|---|---|---|---|
+| Chỉ phiên Test | +0,20 [+0,08; +0,32] | −0,29 | +8,9 / −8,1 | 74,0 | 0,3 | −0,29 [−0,38; −0,20] |
+| Test + bán mạnh | −0,16 [−0,34; +0,01] | −0,70 | +8,9 / −8,9 | 74,8 | 0,6 | −0,55 [−0,67; −0,43] |
+| + từ chối giảm | +0,31 [+0,01; +0,60] | −0,23 | +9,0 / −7,7 | 51,4 | 0,9 | −0,15 [−0,39; +0,08] |
+| + kiểm tra lại | −0,09 [−0,59; +0,46] | −0,56 | +8,3 / −7,5 | 59,5 | 0,4 | −0,18 [−0,61; +0,27] |
+| Xác nhận (không phải chữ V) | +0,41 [−0,15; +0,99] | +0,02 | +9,5 / −8,0 | 28,2 | 2,6 | −0,35 [−0,84; +0,19] |
+| V-Reversal | +0,26 [−0,33; +0,90] | −0,19 | +9,6 / −8,2 | 35,8 | 2,0 | −0,42 [−0,93; +0,07] |
+| Thất bại vì giá tiếp tục giảm | +0,33 [+0,03; +0,64] | −0,27 | +9,8 / −9,9 | 97,6 | 0,9 | −0,14 [−0,35; +0,07] |
+
+#### Diễn biến sau phiên bán mạnh
+
+- 13.320 phiên bán mạnh: 21,3% được xác nhận, trung bình 6,7 phiên (trung vị 5); 63,5% thất bại trước khi xác nhận.
+- Xuyên hỗ trợ: 7.915 lần, 70,9% đóng cửa lại trên hỗ trợ trong 20 phiên.
+- Sau xác nhận, 19,8% rơi dưới mức vô hiệu trong 20 phiên.
+
+#### So sánh trong nhóm xác nhận
+
+So với phiên cầu cùng ô mà không có mẫu hình: `D` −0,23 [−0,61; +0,13], 2.775 tín hiệu.
+
+| So sánh | Nhóm | Số mẫu | % dương 20 phiên | `D` 20 phiên |
+|---|---|---|---|---|
+| Hỗ trợ | xuyên | 1.522 | 44,7 | −0,42 [−0,83; +0,01] |
+| Hỗ trợ | không xuyên | 1.323 | 44,2 | −0,34 [−0,93; +0,22] |
+| KL bán mạnh / TB20 | từ 1 | 1.297 | 45,9 | −0,39 [−0,94; +0,16] |
+| KL bán mạnh / TB20 | dưới 1 | 1.548 | 43,3 | −0,38 [−0,88; +0,12] |
+| KL bán mạnh / Test | 1,3–2 | 1.007 | 42,4 | −1,04 [−1,67; −0,42] |
+| KL bán mạnh / Test | 2–3 | 830 | 43,6 | −0,62 [−1,25; +0,05] |
+| KL bán mạnh / Test | từ 3 | 1.008 | 47,3 | +0,47 [−0,19; +1,15] |
+| Từ chối giảm | tối đa 2 phiên | 1.175 | 45,6 | −0,42 [−0,98; +0,12] |
+| Từ chối giảm | từ 3 phiên | 1.670 | 43,7 | −0,36 [−0,79; +0,11] |
+| Kiểm tra lại | có | 517 | 43,6 | −0,59 [−1,36; +0,22] |
+| Kiểm tra lại | không | 2.328 | 44,7 | −0,34 [−0,73; +0,05] |
+| Xu hướng lúc Test | giảm | 2.022 | 45,0 | −0,29 [−0,68; +0,13] |
+| Xu hướng lúc Test | đi ngang | 132 | 42,3 | +0,25 [−1,05; +1,61] |
+| Xu hướng lúc Test | tăng | 691 | 43,5 | −0,77 [−1,66; +0,12] |
+| GTGD trung bình 20 phiên | dưới 5 tỷ | 1.549 | 45,4 | +0,41 [−0,08; +0,92] |
+| GTGD trung bình 20 phiên | 5–50 tỷ | 908 | 43,9 | −1,13 [−1,71; −0,53] |
+| GTGD trung bình 20 phiên | từ 50 tỷ | 388 | 42,0 | −1,79 [−2,74; −0,84] |
+| Điểm chất lượng lúc xác nhận | dưới 60 | 65 | 37,5 | −1,60 [−4,07; +0,85] |
+| Điểm chất lượng lúc xác nhận | 60–74 | 825 | 44,5 | −0,05 [−0,75; +0,67] |
+| Điểm chất lượng lúc xác nhận | từ 75 | 1.955 | 44,7 | −0,49 [−0,91; −0,06] |
+
+#### Chỉ số
+
+| Chỉ số | Xác nhận | Lợi suất 20 phiên TB (%) | % dương |
+|---|---|---|---|
+| HNXINDEX | 6 | −1,29 | 33,3 |
+| UPCOMINDEX | 5 | +4,26 | 80,0 |
+| VNINDEX | 4 | −4,27 | 25,0 |
