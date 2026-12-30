@@ -846,6 +846,10 @@
 @custom-variant short {
   @media (width >= 1081px) and (height <= 820px) { @slot; }
 }
+/* Phần Chỉ số trang VN-Index (IndexOverview) trên cửa sổ thấp, như laptop 1366x768: dồn hàng để vẫn vừa một khung */
+@custom-variant index-short {
+  @media (min-width: 961px) and (max-height: 740px) { @slot; }
+}
 
 /* Popup Thông tin mã trên biểu đồ Đặt lệnh: từ dưới hàng nút tới đáy cửa sổ không đủ cho bản thoáng thì nén khoảng cách */
 @custom-variant pop-dense {

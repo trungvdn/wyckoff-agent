@@ -1,6 +1,6 @@
 "use client";
 
-// Biểu đồ kỹ thuật VN-Index, vẽ bằng canvas (techChart.ts), phủ cả trang khi bấm Mở rộng biểu đồ ở phần Chỉ số (Esc để đóng):
+// Biểu đồ kỹ thuật VN-Index, vẽ bằng canvas (techChart.ts), phủ cả trang khi bấm Toàn màn hình ở phần Chỉ số (Esc để đóng):
 // - Trên: khung thời gian, kiểu vẽ (nến hoặc đường), Đo, thang log, đóng; hàng lớp hiển thị; dòng số của nến đang trỏ.
 // - Giữa: giá, rồi ô khối lượng, RSI, MACD dùng chung trục thời gian. Cột bên phải xếp mốc giá theo đúng độ cao trên trục (bấm
 //   EMA, SMA để bật tắt) và số của từng ô; màn hẹp thì mốc giá thành danh sách dưới biểu đồ.

@@ -53,7 +53,7 @@ export function IndexChart({ mode, range, bars, window: w, largest, resetKey, fi
   mode: IndexMode; range: IndexRange; bars: IndexBar[]; window: MarketWindow | null; largest: string | null;
   /** Đổi số này để đưa biểu đồ về khung đang chọn */
   resetKey: number;
-  /** Cao hết khung chứa (toàn màn hình) */
+  /** Cao hết khung chứa ở mọi bề rộng (toàn màn hình); từ 961px luôn cao hết khung chứa */
   fill?: boolean;
 }) {
   const theme = useTheme();
@@ -88,7 +88,7 @@ export function IndexChart({ mode, range, bars, window: w, largest, resetKey, fi
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: color("muted"), fontFamily: css.fontFamily, fontSize: 12, attributionLogo: false },
       grid: { vertLines: { color: color("grid") }, horzLines: { color: color("grid") } },
       crosshair: { mode: CrosshairMode.Normal, vertLine: { color: color("muted"), labelBackgroundColor: color("raised") }, horzLine: { color: color("muted"), labelBackgroundColor: color("raised") } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: pct ? 0.08 : 0.24 } },
+      rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.08, bottom: pct ? 0.08 : 0.24 } },
       timeScale: { borderVisible: false, minBarSpacing: 0.1, tickMarkFormatter: tick },
       localization: { locale: "vi-VN", timeFormatter: (t: Time) => fmtDate(timeToIso(t)) },
       handleScroll: { mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
@@ -153,9 +153,9 @@ export function IndexChart({ mode, range, bars, window: w, largest, resetKey, fi
     ? `So sánh từ ${fmtDate(w?.from)}: ${lines.map((s) => `${s.name} ${fmtChangePct(s.v[n - 1])}`).join(", ")}`
     : `Biểu đồ VN-Index, phiên ${fmtDate(b?.t)} đóng cửa ${fmtPrice(b?.c)}`;
   return (
-    <div className={cx("flex min-w-0 flex-col gap-1.5", fill && "min-h-0 flex-1")}>
+    <div className={cx("flex min-w-0 flex-col gap-1.5 min-[961px]:min-h-0 min-[961px]:flex-1", fill && "min-h-0 flex-1")}>
       {/* Giữ hai dòng ở màn hẹp để đổi số không đẩy biểu đồ */}
-      <div className="flex min-h-5 flex-wrap content-start gap-x-3 gap-y-1 text-[13px] text-muted tabular-nums max-sm:min-h-11">
+      <div className="flex min-h-5 shrink-0 flex-wrap content-start gap-x-3 gap-y-1 text-[13px] text-muted tabular-nums max-sm:min-h-11">
         {compare ? (
           <>
             {at != null && <span>{fmtDate(times[i])}</span>}
@@ -171,7 +171,7 @@ export function IndexChart({ mode, range, bars, window: w, largest, resetKey, fi
       </div>
       <div ref={box} role="img" tabIndex={0} aria-label={`${label}. Dùng phím mũi tên để xem từng phiên.`} onKeyDown={key}
         onBlur={() => { api.current?.chart.clearCrosshairPosition(); setAt(null); }}
-        className={cx("min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-index", fill ? "min-h-0 flex-1" : "h-[330px] sm:h-[clamp(335px,43vh,540px)]")} />
+        className={cx("min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-index", fill ? "min-h-0 flex-1" : "h-[330px] min-[961px]:h-auto min-[961px]:min-h-0 min-[961px]:flex-1")} />
     </div>
   );
 }
