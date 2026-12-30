@@ -31,6 +31,7 @@ from wyckoff.alerts import (AlertSendError, TelegramSender, load_env_file, near_
 from wyckoff.alerts import forward_lines, paper_lines  # noqa: E402
 from wyckoff.forward_test import ForwardTestStore  # noqa: E402
 from wyckoff.ltsr.alerts import check_ltsr  # noqa: E402
+from wyckoff.ltsr.telegram import LtsrAlertStore, send_ltsr  # noqa: E402
 from wyckoff.notifications import NotificationStore  # noqa: E402
 from wyckoff import telemetry  # noqa: E402
 from wyckoff.paper.calendar import load_holidays  # noqa: E402
@@ -104,15 +105,19 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     active = {login for login, _ in users}
     planners = {u: plan_store.for_user(u) for u in plan_store.users() if u in active and access.allows(u, "wyckoff_reading")}
     plan_symbols = {p.symbol for mine in planners.values() for p in mine.list()}
-    # Mẫu hình LTSR (docs/ltsr.md): chỉ ghi chuông, mã ở Theo dõi và Nắm giữ của tài khoản có gói mở `wyckoff_reading`
+    # Mẫu hình LTSR (docs/ltsr.md): mã ở Theo dõi và Nắm giữ của tài khoản có gói mở `wyckoff_reading`. Chuông báo sáu trạng thái,
+    # Telegram chỉ báo R, ST, C và bỏ mã đã tắt thông báo ở Nắm giữ
     watchlists = WatchlistStore(db, owner)
     ltsr_symbols: dict[str, set[str]] = {}
+    ltsr_muted: dict[str, set[str]] = {}
     for login, _ in users:
         if access.allows(login, "wyckoff_reading"):
             mine = {w.symbol for w in watchlists.for_user(login).list()}
             if access.allows(login, "portfolio"):
-                mine |= {h.symbol for h in portfolios.for_user(login).list()}
-            if settings.analysis_demo_only:
+                held_rows = portfolios.for_user(login).list()
+                mine |= {h.symbol for h in held_rows}
+                ltsr_muted[login] = {h.symbol for h in held_rows if not h.alerts_enabled}
+            if settings.analysis_demo_only and not access.is_admin(login):   # admin xem được mọi mã, như trên web
                 mine &= {DEMO_SYMBOL}
             if mine:
                 ltsr_symbols[login] = mine
@@ -202,7 +207,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             logger.error("Không kiểm được kế hoạch của một tài khoản: %s", type(exc).__name__)
     if planners:
         print(f"Kế hoạch của bạn: {sum(map(len, fresh.values()))} tin mới ở {len(planners)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
-    ltsr_news = 0
+    ltsr_news = ltsr_sent = 0
     for login, mine in ltsr_symbols.items():
         try:
             found = check_ltsr(NotificationStore(db, login, now=lambda: now), mine, lambda s: store.get(s, "1D").ltsr, dry_run=dry_run)
@@ -213,8 +218,19 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
         except Exception as exc:  # noqa: BLE001 - một tài khoản lỗi không dừng job
             errors += 1
             logger.error("Không xét được mẫu hình LTSR của một tài khoản: %s", type(exc).__name__)
+        telegram = next((ch for ch in user_channels(channel_store.for_user(login).settings(), bot=bot, env_sender=env_sender if login == owner else None,
+                                                    mailer=None, email=None) if ch.name == "telegram"), None)
+        try:
+            text = send_ltsr(LtsrAlertStore(db, login), mine - ltsr_muted.get(login, set()), lambda s: store.get(s, "1D").ltsr,
+                             telegram.send if telegram else None, now, dry_run=dry_run)
+            if text and dry_run:
+                print(f"== {login} (LTSR, {'telegram' if telegram else 'chưa liên kết Telegram'}) ==\n{text}")
+            ltsr_sent += text is not None and not dry_run
+        except Exception as exc:  # noqa: BLE001 - gửi lỗi thì mốc vẫn là chưa gửi, lần sau gửi lại
+            errors += 1
+            logger.error("Không gửi được tin LTSR cho một tài khoản: %s", exc if isinstance(exc, AlertSendError) else type(exc).__name__)
     if ltsr_symbols:
-        print(f"Mẫu hình LTSR: {ltsr_news} tin ở {len(ltsr_symbols)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
+        print(f"Mẫu hình LTSR: {ltsr_news} tin chuông, {ltsr_sent} tin Telegram ở {len(ltsr_symbols)} tài khoản" + (" (chạy thử, không ghi)" if dry_run else ""))
     for login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols, pp in jobs:
         names = ", ".join(ch.name for ch in channels) or "chưa có kênh nhận"
         if len(jobs) > 1 or dry_run:

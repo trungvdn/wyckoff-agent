@@ -2,19 +2,26 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
 
 from tests.test_accounts import give_plan, make, new_user
-from tests.test_alert_channels import site  # noqa: F401 - fixture
+from tests.test_alert_channels import _link, site  # noqa: F401 - fixture
 from tests.test_auth import USER
 from tests.test_filter_alerts import DAY, NOW, PREV, pair, row
 from tests.test_forward_alerts import _env, _job
+from wyckoff.alerts import AlertSendError
 from wyckoff.filter_alerts import compare
 from wyckoff.ltsr import load_ltsr_config
 from wyckoff.ltsr.alerts import check_ltsr, notices, symbol_events
+from wyckoff.ltsr.telegram import LtsrAlertStore, send_ltsr, symbol_lines
 from wyckoff.notifications import NotificationStore
+from wyckoff.portfolio import PortfolioStore
 from wyckoff.scan_filter import FilterContext, normalize
 from wyckoff.scan_history import build_history
 from wyckoff.scanner import ScanStore
+from wyckoff.watchlist import WatchlistStore
 
 
 def ev(state: str, detected: str = DAY, date: str = DAY) -> dict:
@@ -81,6 +88,96 @@ def test_job_ghi_chuong_theo_goi(site, tmp_path, db_url, monkeypatch, capsys):  
     for _ in range(2):
         job.run_once(dry_run=False, no_update=True)
     assert kinds("a@vidu.vn") == ["ltsr_sell_off_detected"] and kinds("b@vidu.vn") == []
+
+
+# ------------------------------------------------------------------ Telegram
+
+def test_telegram_chi_co_r_st_c_va_ghi_du_moc_cung_phien():
+    marks = lambda *e, **k: [line.split(" (")[0] for _, line in symbol_lines("HPG", block(*e, **k))]  # noqa: E731
+    assert symbol_lines("HPG", None) == [] and marks() == []
+    assert marks(ev("LOW_VOLUME_TEST"), ev("SELL_OFF"), ev("FAILED")) == []          # chỉ báo ở chuông
+    assert marks(ev("REJECTION", PREV)) == []                                        # biết từ phiên trước
+    assert marks(ev("REJECTION"), ev("CONFIRMED")) == ["HPG  R", "HPG  C"]
+    assert marks(past=[{"id": "LTSR-0", "events": [ev("CONFIRMED")]}]) == ["HPG  C"]   # vừa xác nhận xong đã sang mẫu hình khác
+    [(_, line)] = symbol_lines("HPG", block(ev("RETEST", date=PREV)))
+    assert "ST (" in line and "biết ở phiên" in line and "Lý do RETEST." in line
+
+
+def test_telegram_khong_gui_trung_va_gui_lai_khi_loi(db):
+    sent: list[str] = []
+    store, data = LtsrAlertStore(db, "lan"), {"HPG": block(ev("REJECTION")), "SSI": None}
+
+    def fail(_: str) -> None:
+        raise AlertSendError("lỗi")
+    assert "HPG  R" in send_ltsr(store, data, data.get, None, NOW, dry_run=True) and store.known() == set()
+    assert send_ltsr(store, data, data.get, None, NOW) is None and store.known() == set()     # chưa liên kết: không dồn tin
+    with pytest.raises(AlertSendError):
+        send_ltsr(store, data, data.get, fail, NOW)
+    data["HPG"] = block(ev("REJECTION"), ev("CONFIRMED", "2026-12-28"), as_of="2026-12-28")   # lần sau đã sang phiên mới
+    for _ in range(2):
+        send_ltsr(store, data, data.get, sent.append, NOW)
+    assert len(sent) == 1 and "HPG  R" in sent[0] and "HPG  C" in sent[0] and "không phải khuyến nghị" in sent[0]
+    assert send_ltsr(LtsrAlertStore(db, "minh"), data, data.get, sent.append, NOW) and len(sent) == 2      # mỗi người một sổ
+    assert send_ltsr(LtsrAlertStore(db, "ha"), data, data.get, sent.append, NOW + timedelta(days=60)) is None
+
+
+def test_job_gui_telegram_dung_nguoi(site, tmp_path, db_url, monkeypatch):  # noqa: F811
+    c, mailer, bot, _ = site
+    monkeypatch.setattr("wyckoff.ltsr.telegram.MAX_AGE_DAYS", 100_000)
+    monkeypatch.setattr("wyckoff.web.store.ltsr_view", lambda result, symbol: block(ev("REJECTION")) if symbol == "DEMO" else None)
+    new_user(c, mailer, "a@vidu.vn", plan="month")
+    c.post("/api/watchlist", json={"symbol": "DEMO"})
+    _link(c, bot, 111)
+    new_user(c, mailer, "b@vidu.vn")                                         # hạng chưa mở tính năng
+    c.post("/api/watchlist", json={"symbol": "DEMO"})
+    _link(c, bot, 222)
+    bot.box["sent"].clear()
+    _env(monkeypatch, tmp_path, db_url)
+    job = _job(monkeypatch, bot)
+    mine = lambda: [(chat, text) for chat, text in bot.box["sent"] if "LTSR" in text]  # noqa: E731
+    job.run_once(dry_run=True, no_update=True)
+    assert mine() == []
+    bot.box["fail"].add("111")
+    assert job.run_once(dry_run=False, no_update=True) == 1 and mine() == []
+    bot.box["fail"].clear()
+    for _ in range(2):
+        assert job.run_once(dry_run=False, no_update=True) == 0
+    assert [chat for chat, _ in mine()] == ["111"] and "DEMO  R" in mine()[0][1]
+
+
+def test_job_bo_ma_da_tat_thong_bao(site, tmp_path, db_url, monkeypatch):  # noqa: F811
+    c, mailer, bot, _ = site
+    monkeypatch.setattr("wyckoff.ltsr.telegram.MAX_AGE_DAYS", 100_000)
+    monkeypatch.setattr("wyckoff.web.store.ltsr_view", lambda result, symbol: block(ev("REJECTION")))
+    new_user(c, mailer, "a@vidu.vn", plan="month")
+    c.post("/api/portfolio", json={"symbol": "DEMO", "quantity": 100, "cost": 50, "bought_on": "2023-01-02"})
+    _link(c, bot, 111)
+    holdings = PortfolioStore(c.app.state.billing.db, "a@vidu.vn")
+    holdings.set_alerts("DEMO", False)
+    bot.box["sent"].clear()
+    _env(monkeypatch, tmp_path, db_url)
+    job = _job(monkeypatch, bot)
+    job.run_once(dry_run=False, no_update=True)
+    assert [t for _, t in bot.box["sent"] if "LTSR" in t] == []
+    holdings.set_alerts("DEMO", True)
+    job.run_once(dry_run=False, no_update=True)
+    [text] = [t for _, t in bot.box["sent"] if "LTSR" in t]
+    assert "DEMO  R" in text and "nắm giữ" not in text.lower()
+
+
+def test_job_chi_demo_khong_gioi_han_admin(site, tmp_path, db_url, monkeypatch, capsys):  # noqa: F811
+    """WYCKOFF_ANALYSIS_DEMO_ONLY mặc định bật: người dùng thường chỉ có DEMO, admin nhận tin của mọi mã như trên web."""
+    c, mailer, bot, _ = site
+    monkeypatch.setattr("wyckoff.ltsr.telegram.MAX_AGE_DAYS", 100_000)
+    new_user(c, mailer, "a@vidu.vn", plan="month")
+    db = c.app.state.billing.db
+    for u in (USER, "a@vidu.vn"):
+        WatchlistStore(db, u).add("HPG", DAY)
+    _env(monkeypatch, tmp_path, db_url, WYCKOFF_ANALYSIS_DEMO_ONLY="1")
+    monkeypatch.setattr("wyckoff.web.store.AnalysisStore.get", lambda self, s, tf: SimpleNamespace(ltsr=block(ev("CONFIRMED")), view={}))
+    _job(monkeypatch, bot).run_once(dry_run=True, no_update=True)
+    out = capsys.readouterr().out
+    assert f"== {USER} (LTSR" in out and "HPG  C" in out and "== a@vidu.vn (LTSR" not in out
 
 
 # ------------------------------------------------------------------ API
