@@ -12,7 +12,7 @@ import {
   FEEDBACK_CATEGORIES, FEEDBACK_CONTACT_MAX, FEEDBACK_MAX, FEEDBACK_MIN, FEEDBACK_RATINGS, type FeedbackCategory,
 } from "@/lib/feedback";
 import { fmtInt } from "@/lib/format";
-import { isBarePage } from "@/lib/market";
+import { isAdminPage, isBarePage } from "@/lib/market";
 import { SUPPORT_OPEN_EVENT, setSupportHidden } from "@/lib/support";
 import { PipMascot } from "./PipMascot";
 
@@ -84,7 +84,7 @@ export function SupportWidget() {
     return () => clearTimeout(t);
   }, [sent]);
 
-  if (isBarePage(pathname)) return null;
+  if (isBarePage(pathname) || isAdminPage(pathname)) return null;   // admin đọc góp ý, không gửi
 
   const current = FEEDBACK_CATEGORIES.find((c) => c.id === category) ?? FEEDBACK_CATEGORIES[0];
   const length = message.trim().length;

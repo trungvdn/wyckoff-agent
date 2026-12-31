@@ -1488,10 +1488,12 @@ body:has([data-support-docked]) .support-fab { display: none; }
 body:has([data-frame="settings"]) {
   background: var(--color-set-page);
 }
+[data-frame="admin"] #content,
 [data-frame="settings"] #content {
   max-width: none;
   padding: 0;
 }
+[data-frame="admin"] > footer,
 [data-frame="settings"] > footer {
   display: none;
 }

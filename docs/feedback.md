@@ -36,7 +36,7 @@ Trả `{id, created_at}`. Chưa đăng nhập: 401. Phiên chơi thử (#88) g�
 
 ## Lưu trữ
 
-Bảng `feedback` (`wyckoff/feedback.py`, khu migration `feedback`): `id`, `user_key`, `category`, `message`, `rating`, `contact`, `page`, `client` (User-Agent và cỡ cửa sổ), `created_at` (giờ Việt Nam), và từ beta kín `status`, `answered_at`, `overdue_notified_at` (bước 2–4). Dòng chỉ được thêm; chỉ ba cột sau được cập nhật. Nội dung và email là dữ liệu riêng của người gửi: admin đọc ở thẻ Góp ý của `/quan-tri` ([admin.md](admin.md)), `psql` hoặc `FeedbackStore.recent()`.
+Bảng `feedback` (`wyckoff/feedback.py`, khu migration `feedback`): `id`, `user_key`, `category`, `message`, `rating`, `contact`, `page`, `client` (User-Agent và cỡ cửa sổ), `created_at` (giờ Việt Nam), và từ beta kín `status`, `answered_at`, `overdue_notified_at` (bước 2–4). Dòng chỉ được thêm; chỉ ba cột sau được cập nhật. Nội dung và email là dữ liệu riêng của người gửi: admin đọc ở trang Góp ý `/quan-tri/gop-y` ([admin.md](admin.md)), `psql` hoặc `FeedbackStore.recent()`.
 
 ```sql
 SELECT id, created_at, category, rating, page, left(message, 80) FROM feedback ORDER BY id DESC LIMIT 20;
@@ -70,7 +70,7 @@ Dùng cho beta kín ([launch-roadmap.md](launch-roadmap.md) mục 1.3): mọi g�
 | `fixed` | Đã sửa |
 | `wontfix` | Không sửa (kèm trả lời người gửi) |
 
-- Đổi trạng thái ở thẻ Góp ý của `/quan-tri` (`POST /api/admin/feedback/{id}/status`, [admin.md](admin.md#api)), ghi vào nhật ký quản trị. Lần đầu rời `new` ghi `answered_at`, đó là mốc phản hồi; mở lại về `new` thì xóa mốc.
+- Đổi trạng thái ở trang Góp ý `/quan-tri/gop-y` (`POST /api/admin/feedback/{id}/status`, [admin.md](admin.md#api)), ghi vào nhật ký quản trị. Lần đầu rời `new` ghi `answered_at`, đó là mốc phản hồi; mở lại về `new` thì xóa mốc.
 - Quá hạn: `new` và gửi quá 24 giờ. Thẻ Góp ý hiện số quá hạn, viền đỏ từng góp ý.
 - Báo tự động: `scripts/feedback_overdue.py` gom góp ý quá hạn chưa báo, gửi một tin tới webhook admin (mã, loại, trang; không nội dung, email hay tên đăng nhập), rồi ghi `overdue_notified_at` để mỗi góp ý chỉ báo một lần. `--dry-run` chỉ in. Chưa đặt webhook thì không gửi và không ghi dấu.
 - Lịch trên VM: `deploy/wyckoff-feedback.timer` (mỗi giờ 07:05–22:05 giờ Việt Nam) chạy `deploy/wyckoff-feedback.service` trong container `api`.

@@ -232,6 +232,16 @@ export const isSettingsPage = (pathname: string) =>
   [ACCOUNT_HREF, BILLING_HREF].some((h) => pathname === h || pathname.startsWith(`${h}/`));
 /** Trang quản trị (#42): chỉ admin thấy mục này trên menu, API trả 403 với người khác. */
 export const ADMIN_HREF = "/quan-tri";
+export const ADMIN_LOG_HREF = "/quan-tri/nhat-ky";
+export const ADMIN_USERS_HREF = "/quan-tri/nguoi-dung";
+export const ADMIN_INVITES_HREF = "/quan-tri/ma-moi";
+export const ADMIN_FEEDBACK_HREF = "/quan-tri/gop-y";
+export const ADMIN_REVENUE_HREF = "/quan-tri/doanh-thu";
+export const ADMIN_AGENT_HREF = "/quan-tri/chi-phi-agent";
+export const ADMIN_PAPER_HREF = "/quan-tri/dau-tu-gia-lap";
+export const ADMIN_CONTESTS_HREF = "/quan-tri/giai-dau";
+/** Khung quản trị (AdminShell) có menu trái riêng: ẩn thanh menu, chân trang, nút Hỗ trợ của ứng dụng. */
+export const isAdminPage = (pathname: string) => pathname === ADMIN_HREF || pathname.startsWith(`${ADMIN_HREF}/`);
 /** Điều khoản, quyền riêng tư, miễn trừ (#40): xem được khi chưa đăng nhập. */
 export const LEGAL_PAGES = [
   { slug: "dieu-khoan", href: "/dieu-khoan", label: "Điều khoản sử dụng" },

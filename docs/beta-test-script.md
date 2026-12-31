@@ -23,7 +23,7 @@ Cuối cùng cho biết: bước nào làm bạn muốn bỏ cuộc, và điều
 **Giới hạn.** `paper_fill` chỉ ghi khi lệnh đóng có khớp, nên lệnh hết hạn không tính, và nó cho biết có kết quả khớp chứ chưa chắc người thử đã mở xem. `alert_received` chỉ ghi khi `send_alerts.py` gửi được (tài khoản chưa có kênh nhận thì không có). Cả hai không chứa mã, giá, khối lượng.
 
 **Mỗi ngày trong tuần beta.**
-1. Đọc thẻ Góp ý ở `/quan-tri`, trả lời trong 24 giờ ([feedback.md](feedback.md)).
+1. Đọc trang Góp ý `/quan-tri/gop-y`, trả lời trong 24 giờ ([feedback.md](feedback.md)).
 2. Chạy `python scripts/paper_verify.py --days 1` trên VM sau phiên, ghi lệch (nếu có) vào [paper-trading.md](paper-trading.md#đối-chiếu-độ-đúng).
 3. Xem phễu, nhắn người đang kẹt.
 

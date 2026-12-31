@@ -44,7 +44,7 @@ Mục tiêu: 20+ người, ít nhất một giải chạy hết vòng đời kh�
 
 Giải tháng tạo tự động ngày 20 hằng tháng (timer `wyckoff-contest-create`). Dùng giải tháng 12/2026 cho nhóm beta, cần trước khi kết thúc giải:
 
-1. Admin đặt lịch lễ ở `/quan-tri`, Duyệt giải, mục Lễ trao giải (chỉ đặt được sau khi giải kết thúc, giờ lễ cách lúc đặt ít nhất 30 phút).
+1. Admin đặt lịch lễ ở `/quan-tri/giai-dau`, mục Lễ trao giải (chỉ đặt được sau khi giải kết thúc, giờ lễ cách lúc đặt ít nhất 30 phút).
 2. Duyệt lời phát biểu của 3 hạng đầu, chọn nhạc, chạy `python scripts/contest.py narrate --code 2026-12 --tts azure` (cần `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`).
 3. Trao thưởng ở bảng phiên cuối (cộng gói, đánh dấu `granted_at`, email): với giải thử nội bộ, chỉ trao thưởng cho tài khoản thử hoặc nhóm nội bộ.
 4. Mời nhóm beta xem lễ, bấm Nhắc tôi; kiểm tra email, Telegram nhắc lễ 60 phút trước (`wyckoff-contest-remind.timer`).

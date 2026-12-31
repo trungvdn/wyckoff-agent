@@ -8,7 +8,7 @@ Danh sách ngắn để làm mỗi ngày trong lúc beta kín. Tiêu đề viế
 
 | # | Việc | Chi tiết |
 |---|---|---|
-| 1 | Trả lời góp ý mới | Thẻ Góp ý ở `/quan-tri`, trả lời trong 24 giờ. [feedback.md](https://github.com/trungvdn/wyckoff-agent/blob/main/docs/feedback.md) |
+| 1 | Trả lời góp ý mới | Trang Góp ý `/quan-tri/gop-y`, trả lời trong 24 giờ. [feedback.md](https://github.com/trungvdn/wyckoff-agent/blob/main/docs/feedback.md) |
 | 2 | Job đêm chạy đúng chưa | Quét, cảnh báo, sao lưu, đồng bộ giá. [monitoring.md](https://github.com/trungvdn/wyckoff-agent/blob/main/docs/monitoring.md#job-chạy-đúng-giờ) |
 | 3 | Cảnh báo hệ thống và chi phí | Telegram của đội, trần LLM ngày. [monitoring.md](https://github.com/trungvdn/wyckoff-agent/blob/main/docs/monitoring.md#chi-phí), [llm-usage.md](https://github.com/trungvdn/wyckoff-agent/blob/main/docs/llm-usage.md) |
 | 4 | Giá cập nhật tới phiên trước | Ngày có phiên. [data-source.md](https://github.com/trungvdn/wyckoff-agent/blob/main/docs/data-source.md) |

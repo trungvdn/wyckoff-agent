@@ -82,7 +82,7 @@ Cơ cấu Top 5 áp dụng từ 27/11/2026 (thể lệ phiên bản 2; trước 
 
 - Sau phiên cuối, giải ở trạng thái Chờ duyệt. Admin xem danh sách người thắng ở trang quản trị (#42), bấm Trao thưởng (cần `{confirm: true}`, ghi `admin_log`); người thắng nhận email.
 
-**Đã làm (bước 7a, 24/11/2026):** `wyckoff/contest_awards.py` (`ContestAwards`), thẻ Giải đấu ở `/quan-tri` (`web/components/admin/ContestsAdmin.tsx`).
+**Đã làm (bước 7a, 24/11/2026):** `wyckoff/contest_awards.py` (`ContestAwards`), trang Giải đấu của khung Quản trị `/quan-tri/giai-dau` (`web/components/admin/ContestsPage.tsx`).
 
 - `scripts/contest.py close` ghi người thắng vào `contest_prizes`. Thẻ Giải đấu liệt kê mọi giải; bấm Duyệt mở bảng phiên cuối: 20 dòng đầu và người thắng ở dưới (hạng, biệt danh, tài khoản đăng nhập, ROI, sụt giảm, phiên có lệnh, giải hoặc lý do không nhận giải). Có tài khoản đăng nhập nên chỉ admin xem.
 - Tên giải "Hạng 1", "Hạng 2"... đếm trong số người nhận giải hạng, nên có thể khác hạng trên bảng khi người đứng trên không đủ điều kiện.
@@ -322,7 +322,7 @@ Xong ngày 24/11/2026 (bước 7c). Lõi ở `wyckoff/ceremonies.py` (`CeremonyS
 
 **Lịch lễ (admin):**
 
-- Hộp Duyệt giải ở `/quan-tri` có mục Lễ trao giải (`web/components/admin/CeremonyAdmin.tsx`): giờ lễ (giờ Việt Nam), bảng màu (Tím – hồng, Đỏ – vàng, Xanh công nghệ), chữ chính trên màn LED (mặc định "ĐÊM VINH DANH", tối đa 30 ký tự), dòng phụ (mặc định tên giải, tối đa 80). Đặt, đổi, hủy lịch và Công bố bảng đều qua hộp xác nhận, gửi `{confirm: true}`, ghi `admin_log`.
+- Trang `/quan-tri/giai-dau` có mục Lễ trao giải (`web/components/admin/CeremonyAdmin.tsx`): giờ lễ (giờ Việt Nam), bảng màu (Tím – hồng, Đỏ – vàng, Xanh công nghệ), chữ chính trên màn LED (mặc định "ĐÊM VINH DANH", tối đa 30 ký tự), dòng phụ (mặc định tên giải, tối đa 80). Đặt, đổi, hủy lịch và Công bố bảng đều qua hộp xác nhận, gửi `{confirm: true}`, ghi `admin_log`.
 - Chỉ đặt sau khi giải kết thúc; giờ lễ sau lúc đặt ít nhất 30 phút, trong 60 ngày tới. Lễ dài bằng kịch bản (tối đa 10 phút, [Hội trường](#hội-trường)). Lễ đã bắt đầu thì không đổi, không hủy được. Hủy rồi đặt lại thì người đã bấm Nhắc tôi vẫn được nhắc.
 - Bảng `contest_ceremonies` (một lễ mỗi giải: giờ, bảng màu, chữ, `canceled_at`). Trạng thái tính theo giờ: Sắp diễn ra, Đang diễn ra, Đã kết thúc, Đã hủy.
 

@@ -93,8 +93,8 @@ export const fmtTimes = (x: Num) => (x == null ? "—" : `${P2.format(x)} lần`
 /** Số tiền tròn triệu cho chữ lớn: 100000000 -> "100 triệu" (trang Bắt đầu, #88). */
 export const fmtMillionWords = (vnd: Num) => (vnd == null ? "—" : `${P0.format(Math.round(vnd / 1e6))} triệu`);
 
-/** Chi phí LLM (USD, #41): dưới 1 USD lấy 4 chữ số thập phân để không thành 0,00. 0.0123 -> "0,0123 USD". */
-export const fmtUsd = (x: Num) => (x == null ? "—" : `${(Math.abs(x) < 1 ? P4 : P2).format(x)} USD`);
+/** Chi phí LLM (USD, #41): dưới 1 USD lấy 4 chữ số thập phân để không thành 0,00. 0.0123 -> "0,0123 USD", 0 -> "0 USD". */
+export const fmtUsd = (x: Num) => (x == null ? "—" : x === 0 ? "0 USD" : `${(Math.abs(x) < 1 ? P4 : P2).format(x)} USD`);
 
 // Đầu tư giả lập theo .claude/rules/money.md (bảng điện): giá dấu chấm thập phân, tiền đủ đồng, lãi lỗ kèm %.
 const BOARD = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
