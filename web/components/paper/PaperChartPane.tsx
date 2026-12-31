@@ -14,6 +14,7 @@ import { getPaperChart } from "@/lib/api";
 import { fmtBoardPrice, fmtPct2, fmtRate } from "@/lib/format";
 import type { PaperChartData, RealtimeBar, SymbolItem } from "@/lib/types";
 import { useFlash } from "@/lib/useFlash";
+import { quoteState } from "@/lib/livePrice";
 import { useRealtime } from "@/lib/useRealtime";
 import type { QuickPanel } from "@/lib/quick";
 import { idleQueue } from "@/lib/whenIdle";
@@ -21,6 +22,7 @@ import { LoadError } from "./LoadError";
 import { usePaperTrial } from "./PaperHeader";
 import { QuickAnalysis, QuickButtons } from "./quick/QuickAnalysis";
 import type { DraftStore } from "./orderDraft";
+import type { QuoteStore } from "./shownQuote";
 
 /** Giữ chỗ đúng thanh công cụ 36px và vùng nến của PaperChart nên biểu đồ hiện ra không đẩy gì. */
 function ChartSkeleton() {
@@ -113,7 +115,7 @@ function ChartHead({ symbol, chart, rt, dim, marginAllowed, onSelect, badge }: {
 /** Khóa cache biểu đồ theo (tài khoản, mã); "" là tập luyện. */
 const keyOf = (account: string | null, symbol: string) => `${account ?? ""}|${symbol}`;
 
-export const PaperChartPane = memo(function PaperChartPane({ symbol, account, held, switching, refresh, active, live, draft, marginAllowed, tabs, leading, hiddenOnPhone, onSelect }: {
+export const PaperChartPane = memo(function PaperChartPane({ symbol, account, held, switching, refresh, active, live, draft, quote, marginAllowed, tabs, leading, hiddenOnPhone, onSelect }: {
   symbol: string;
   account: string | null;
   /** Mã đang giữ của tài khoản đang xem, nối bằng dấu phẩy (chuỗi để `memo` so được): tải trước biểu đồ lúc rảnh */
@@ -128,6 +130,8 @@ export const PaperChartPane = memo(function PaperChartPane({ symbol, account, he
   live: boolean;
   /** Lệnh đang soạn ở phiếu, để vẽ đường kéo giá */
   draft: DraftStore;
+  /** Nơi báo giá trực tiếp đang hiện cho cột mã */
+  quote: QuoteStore;
   marginAllowed: boolean;
   /** Hàng chuyển Biểu đồ / Bước giá / Danh mục của điện thoại, ngay dưới đầu khung */
   tabs?: React.ReactNode;
@@ -190,6 +194,12 @@ export const PaperChartPane = memo(function PaperChartPane({ symbol, account, he
   const [shown, setShown] = useState<{ chart: PaperChartData | null; rt: RealtimeBar | null }>({ chart: null, rt: null });
   if (ready && (shown.chart !== chart || shown.rt !== liveBar)) setShown({ chart, rt: liveBar });
   const pane = ready ? { chart, rt: liveBar } : shown.chart ? shown : { chart, rt: null };
+  // Báo cho cột mã đúng số đang hiện ở đầu khung (cả lúc giữ khung cũ khi đổi mã)
+  const headQuote = !chartError && realtime.on ? pane.rt?.quote ?? null : null;
+  const quoteSymbol = pane.chart?.symbol ?? null;
+  useEffect(() => {
+    quote.set(headQuote && quoteSymbol ? { symbol: quoteSymbol, price: headQuote.price, pct: headQuote.change_pct, state: quoteState(headQuote) } : null);
+  }, [quote, headQuote, quoteSymbol]);
   const headSymbol = chartError ? symbol : pane.chart?.symbol ?? symbol;
   // Số realtime đang hiện là của mã đang chọn mà lần hỏi gần nhất lỗi hoặc quá lâu chưa có số mới
   const rtStale = ready && realtime.stale;

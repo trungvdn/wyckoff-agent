@@ -1,6 +1,7 @@
 """Đầu tư giả lập (#85) trên tài khoản thử: trang cũ chuyển hướng, đặt lệnh mua DEMO rồi hủy, quy tắc bán ở form Bán."""
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -454,3 +455,41 @@ def test_lich_su_xem_lai_thuong_vu_va_luu_ghi_chu(page: Page, server_env: dict[s
         expect(page.get_by_role("table", name="Sổ cái tiền theo ngày")).to_contain_text("Vốn ban đầu")
     finally:
         store.reset(datetime.now(TZ))              # test khác dùng tài khoản mới, chưa có lệnh
+
+
+def test_cot_ma_theo_gia_trong_phien(page: Page, web_url: str, api_url: str) -> None:
+    """Cột mã trang Đặt lệnh: mã đang xem cùng số với đầu biểu đồ, mã khác theo giá trong phiên chung, mã thiếu giữ số Bảng giá."""
+    def send(r, data) -> None:
+        r.fulfill(status=200, content_type="application/json", body=json.dumps(data))
+
+    def row(s: str, price: float, pct: float) -> dict:
+        return {"symbol": s, "name": s, "exchange": "HOSE", "session": "2026-12-30", "stale": False, "price": price, "change_pct": pct,
+                "volume": 1000, "price_state": "down", "live": False}
+
+    def chart(r) -> None:
+        got = r.fetch(url=api_url + r.request.url[len(web_url):].replace("VCB", "DEMO")).json()
+        send(r, {**got, "symbol": "VCB"})
+
+    asked: list[str] = []
+    page.route(re.compile(r"/api/paper/board\?"), lambda r: send(r, {
+        "group": "vn30", "session_day": "2026-12-30", "counts": {"held": 0}, "as_of": "2026-12-31T10:00:00+07:00",
+        "rows": [row("VCB", 44.35, -0.34), row("ACB", 18.95, -0.26), row("ABC", 8.6, -1.15)]}))
+    page.route(re.compile(r"/api/realtime$"), lambda r: send(r, {"enabled": True, "market_open": True}))
+    page.route(re.compile(r"/api/realtime/market/stocks"), lambda r: (asked.append(r.request.url), send(r, {
+        "status": "live", "session_day": "2026-12-31", "updated": "2026-12-31T10:00:00+07:00", "loaded": 2, "total": 2,
+        "stocks": {"VCB": [45.5, 2.59, "up"], "ACB": [19.0, 0.26, "up"]}, "distribution": None})))
+    page.route(re.compile(r"/api/realtime/VCB\?"), lambda r: send(r, {
+        "status": "live", "updated": "2026-12-31T10:00:00+07:00", "note": None,
+        "bar": {"t": "2026-12-31", "o": 44.35, "h": 45.75, "l": 44.35, "c": 45.75, "v": 4200000},
+        "quote": {"price": 45.75, "ref": 44.35, "ceiling": 47.45, "floor": 41.25, "change": 1.4, "change_pct": 3.16, "qty": 200,
+                  "side": "buy", "volume": 4200000, "value": None, "updated": "2026-12-31T10:00:00+07:00"}}))
+    page.route(re.compile(r"/api/paper/chart.*VCB"), chart)
+    page.set_viewport_size({"width": 1600, "height": 900})
+    page.goto("/dau-tu-gia-lap?ma=VCB")
+    side = page.get_by_role("region", name="Danh mục", exact=True)
+    line = lambda s: side.get_by_role("button", name=re.compile(f"^{s}"))   # noqa: E731
+    expect(page.get_by_role("group", name="Giá VCB")).to_contain_text("45.75")
+    expect(line("VCB")).to_contain_text("45.75+3,16%")
+    expect(line("ACB")).to_contain_text("19.00+0,26%")
+    expect(line("ABC")).to_contain_text("8.60-1,15%")
+    assert asked[-1].endswith("?ds=vn30"), asked

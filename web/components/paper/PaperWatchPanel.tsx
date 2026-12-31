@@ -3,18 +3,22 @@
 // Cột mã bên trái trang Đặt lệnh: ô tìm mã, ô chọn nhóm (VN30, VN100, Theo dõi, Nắm giữ, các danh mục tự tạo ở Bảng giá; mỗi
 // nhóm một màu nhận diện, token `list-*`), rồi danh sách mã: khối lượng, nét giá 30 phiên, giá và % thay đổi lấy từ
 // /api/paper/board (cùng số với Bảng giá, màu theo `price_state` của API) và /api/paper/sparks. Bấm một mã thì đổi biểu đồ,
-// bước giá, phiếu lệnh. Tự tải lại 30 giây một lần khi trang đang hiện. Cột chỉ có từ 1360px nên màn hẹp hơn không gọi API; tab
+// bước giá, phiếu lệnh. Trong phiên, giá và % của mã đang xem lấy đúng số ở đầu biểu đồ, mã khác lấy giá trong phiên chung 5 giây
+// một lần (`liveBoardRow`). Khối lượng và số của Bảng giá tự tải lại 30 giây một lần khi trang đang hiện. Cột chỉ có từ 1360px nên màn hẹp hơn không gọi API; tab
 // Đặt lệnh đang ẩn (`active` false) thì tạm dừng, quay lại mà số chưa quá 30 giây thì dùng tiếp.
 import { Check, ChevronDown, ChevronUp, Star } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useLiveStocks } from "@/components/market/useLiveStocks";
 import { cx } from "@/components/ui/Card";
 import { SymbolSearch } from "@/components/search/SymbolSearch";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getPaperBoard, getPaperLists, getPaperSparks, getWatchedSymbols } from "@/lib/api";
 import { fmtBoardPrice, fmtBoardVolume, fmtInt, fmtPct2 } from "@/lib/format";
+import { liveBoardRow } from "@/lib/livePrice";
 import type { PaperBoardRow } from "@/lib/types";
 import { PRICE_STATE_CLS } from "./labels";
 import { LoadError } from "./LoadError";
+import type { QuoteStore } from "./shownQuote";
 
 const REFRESH_MS = 30_000;
 
@@ -45,6 +49,13 @@ function loadRows(key: string, account: string | null, signal: AbortSignal): Pro
       .then(([b, w]) => { const s = new Set(w.symbols); return b.rows.filter((r) => s.has(r.symbol)); });
   }
   return getPaperBoard("list", account, signal, key.slice(5)).then((b) => b.rows);
+}
+
+/** Id của nhóm ở `/api/realtime/market/stocks?ds=` (wyckoff/watch_lists.py) để server hỏi dày các mã của nhóm; VN100 không có id. */
+function feedList(key: string | null): string | undefined {
+  if (key === "held") return "paper";
+  if (key?.startsWith("list:")) return `my-${key.slice(5)}`;
+  return key === "vn30" || key === "watch" ? key : undefined;
 }
 
 type SortKey = "symbol" | "price" | "change_pct" | "volume";
@@ -80,8 +91,8 @@ function subscribeWide(f: () => void) {
 }
 const wideSnapshot = () => window.matchMedia(WIDE).matches;
 
-export const PaperWatchPanel = memo(function PaperWatchPanel({ account, symbol, onPick, active = true }: {
-  account: string | null; symbol: string; onPick: (s: string) => void; active?: boolean;
+export const PaperWatchPanel = memo(function PaperWatchPanel({ account, symbol, onPick, quote, active = true }: {
+  account: string | null; symbol: string; onPick: (s: string) => void; quote: QuoteStore; active?: boolean;
 }) {
   const wide = useSyncExternalStore(subscribeWide, wideSnapshot, () => false);
   const [groups, setGroups] = useState<Group[]>(FIXED);
@@ -131,7 +142,11 @@ export const PaperWatchPanel = memo(function PaperWatchPanel({ account, symbol, 
   }, [menu]);
 
   const current = groups.find((g) => g.key === open) ?? null;
-  const shown = current && rows?.key === current.key ? rows.rows : null;
+  const loaded = current && rows?.key === current.key ? rows.rows : null;
+  const feed = useLiveStocks(live, feedList(open));
+  const prices = feed.stale ? null : feed.data;
+  const chartQuote = useSyncExternalStore(quote.subscribe, quote.get, () => null);
+  const shown = useMemo(() => loaded?.map((r) => liveBoardRow(r, chartQuote, prices)) ?? null, [loaded, chartQuote, prices]);
   // Sắp xếp ở trình duyệt, chỉ đổi thứ tự hiển thị; chưa chọn cột thì giữ thứ tự của API
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
   const sorted = useMemo(() => {
