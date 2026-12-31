@@ -68,7 +68,7 @@ cũ bên dưới nói "4 thẻ KPI", "hộp Xác nhận", "tab con Đặt lệnh
 | Vùng | Component | Nội dung |
 |---|---|---|
 | Dải tài khoản | `PaperAccountStrip` | Ô chọn tài khoản, nhãn Tiền ảo, Đặt lại vốn; Tài sản ròng, Lãi lỗ trong phiên, Sức mua, Đang phong tỏa, Giá trị cổ phiếu, Vay Margin, dồn về bên phải (màn hẹp ẩn bớt từ phải) |
-| Cột mã | `PaperWatchPanel` | Từ 1360px, ẩn hiện bằng nút ở biểu đồ: nhóm mã, tìm mã, sắp xếp, đường giá 30 phiên (`/api/paper/sparks`) |
+| Cột mã | `PaperWatchPanel` | Từ 1360px, ẩn hiện bằng nút ở biểu đồ: nhóm mã, tìm mã, sắp xếp, đường giá 30 phiên (`/api/paper/sparks`). Trong phiên, giá và % ([giá trực tiếp](#giá-trong-phiên-ở-cột-mã)) |
 | Biểu đồ | `PaperChartPane`, `PaperChart` | Giá, khung thời gian, EMA 20 và 50, Trần / TC / Sàn, đường lệnh kéo được; nút Thông tin, Cơ bản, Wyckoff mở popup ([Phân tích nhanh](#phân-tích-nhanh)) |
 | Bước giá | `DepthColumn` (`PaperDepth.tsx`) | 3 mức giá, dư mua bán, lệnh khớp theo thời gian hoặc mức giá; bấm giá để điền vào phiếu |
 | Phiếu lệnh | `PaperTicket` | Mục [Phiếu lệnh và bước xem lại](#phiếu-lệnh-và-bước-xem-lại) |
@@ -80,6 +80,16 @@ cũ bên dưới nói "4 thẻ KPI", "hộp Xác nhận", "tab con Đặt lệnh
 - **Hàng tab chung và lời mời mở tài khoản thật** không có ở trang này để dành chỗ. Chơi thử vẫn có hàng chơi thử; trang đo vị trí
   bắt đầu (`--desk-top`) để vẫn vừa màn hình.
 - **Lệnh vừa khớp** báo ở góc dưới trái, kèm nút đặt quy tắc bán khi mã chưa có quy tắc.
+
+### Giá trong phiên ở cột mã
+
+Từ 31/12/2026, với tài khoản xem được realtime, giá, % và màu ở cột mã theo giá trực tiếp (`web/lib/livePrice.ts::liveBoardRow`):
+
+- Mã đang xem lấy đúng số ở đầu biểu đồ (`shownQuote.ts`, 3 giây một lần).
+- Mã khác lấy từ `/api/realtime/market/stocks` 5 giây một lần, gửi kèm nhóm đang mở để server hỏi dày các mã đó
+  ([broker-dnse.md](broker-dnse.md#giá-trong-phiên-của-mọi-mã-hose)). Mã ngoài VN30 có thể chậm 20 đến 120 giây.
+- Mã UPCOM, tài khoản không xem được realtime, lúc mất kết nối: giữ số của `/api/paper/board`. Khối lượng luôn theo đường này,
+  30 giây một lần; mã không được nghe trực tiếp thì là khối lượng của phiên trước.
 
 ### Phiếu lệnh và bước xem lại
 

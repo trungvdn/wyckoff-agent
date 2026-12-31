@@ -25,6 +25,7 @@ import { PaperRuleDialog, preloadPaperDialogs } from "./lazyDialogs";
 import { createDraftStore } from "./orderDraft";
 import { PaperTicket, type TicketAccount } from "./PaperTicket";
 import { PaperWatchPanel } from "./PaperWatchPanel";
+import { createQuoteStore } from "./shownQuote";
 import { useLiveFills } from "./useLiveFills";
 
 const DEFAULT_SYMBOL = "HPG";
@@ -131,6 +132,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
   const phone = useSyncExternalStore(subscribePhone, phoneSnapshot, () => false);
   const trial = usePaperTrial();
   const [draft] = useState(createDraftStore);
+  const [quote] = useState(createQuoteStore);
   const [watch, setWatch] = useState(true);
   const [tray, setTray] = useState<DockTab>("positions");
   const [traySize, setTraySize] = useState<DockSize>("mid");
@@ -348,10 +350,10 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
           </div>
           {/* z-10: gợi ý mã rộng hơn cột, xổ đè sang biểu đồ */}
           <div className={cx(pane, "relative z-10 hidden", watch && "min-[1360px]:block")} style={{ gridArea: "watch" }}>
-            <PaperWatchPanel account={account} symbol={symbol} onPick={setSymbol} active={active && watch} />
+            <PaperWatchPanel account={account} symbol={symbol} onPick={setSymbol} active={active && watch} quote={quote} />
           </div>
           <div className={pane} style={{ gridArea: "chart" }} inert={sheetOpen}>
-            <PaperChartPane symbol={symbol} account={account} held={held} switching={switching} refresh={tick} active={active} live={!closed && depthStatus.enabled} draft={draft}
+            <PaperChartPane symbol={symbol} account={account} held={held} switching={switching} refresh={tick} active={active} live={!closed && depthStatus.enabled} draft={draft} quote={quote}
               marginAllowed={d.margin.allowed} tabs={phoneTabs} leading={watchToggle} hiddenOnPhone={phoneTab !== "chart"} onSelect={setSymbol} />
           </div>
           <div className={cx(pane, phoneTab !== "depth" && "max-wide:hidden")} style={{ gridArea: "depth" }} inert={sheetOpen}>
