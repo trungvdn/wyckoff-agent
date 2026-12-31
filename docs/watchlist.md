@@ -88,12 +88,21 @@ Cột trái trang Phương pháp Wyckoff (`web/components/wyckoff-pro/ProWatchli
 - Trình duyệt nhớ danh sách đã chọn (`localStorage`, chỉ id). Chưa chọn thì mở VN30; máy chủ chưa có lượt quét nào thì mở Theo dõi.
 - Mã code: `wyckoff/watch_lists.py` (`ListItems`, `list_groups`, `list_view`), `web/lib/watchlistCache.ts`; test `tests/test_watch_lists.py`.
 
+### Giá trong phiên
+
+Trong giờ giao dịch, khi tài khoản xem được realtime và nút Trực tiếp bật (31/12/2026), giá và % ở cột trái theo giá trực tiếp như thanh mã:
+
+- Mã đang xem dùng chung một nguồn với thanh mã (`useRealtime`, 3 giây một lần) nên hai chỗ luôn cùng số.
+- Mã khác lấy từ `GET /api/realtime/market/stocks?ds=<id danh sách>` (5 giây một lần, chỉ khi cột đang hiện). Server xếp mã của danh sách đang mở vào nhóm hỏi dày (20 giây) mà không tăng tổng số lần gọi DNSE ([broker-dnse.md](broker-dnse.md#giá-trong-phiên-của-mọi-mã-hose)).
+- Mã UPCOM, mã chưa có giá trực tiếp giữ giá đóng cửa, chân danh sách có ghi. Ngoài phiên, tắt Trực tiếp hoặc tài khoản không xem được realtime thì mọi mã là giá đóng cửa.
+- Pha, giai đoạn, sự kiện vẫn theo phiên đã đóng.
+
 ### Bố cục cột trái
 
 - Hàng tiêu đề: **Watchlist** và số mã; dưới là ô chọn danh sách.
 - Ô **Tìm cổ phiếu**: lọc trong danh sách, thêm nhóm "Mã khác" cho mã ngoài danh sách; Enter mở mã khớp đầu tiên.
 - Lọc theo pha: chỉ hiện những pha đang có trong danh sách; hơn 3 pha thì nút chỉ ghi chữ cái để vừa một dòng.
-- Mỗi dòng: mã, nhãn pha (hoặc trạng thái), giá và % ngày. Mã đang mở có viền trái và nền nhạt, được cuộn vào khung nhìn. Mã `Cấu trúc vô hiệu` mờ đi và xếp cuối, các mã khác giữ thứ tự server trả.
+- Mỗi dòng: mã, nhãn pha (hoặc trạng thái), giá và % ngày ([trong phiên là giá trực tiếp](#giá-trong-phiên)). Mã đang mở có viền trái và nền nhạt, được cuộn vào khung nhìn. Mã `Cấu trúc vô hiệu` mờ đi và xếp cuối, các mã khác giữ thứ tự server trả.
 - Nút **Quét tín hiệu** ở đáy cột mở hộp Scanner.
 
 Trường thêm vào mỗi dòng của `/api/watchlist` và `/api/watchlist/lists/{id}`, cùng cách tính với trang Lọc cổ phiếu (`wyckoff/scanner.py::recent_events`):

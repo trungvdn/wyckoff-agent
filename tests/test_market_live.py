@@ -57,6 +57,25 @@ def test_khung_gio_khop_lenh():
     assert last_mark(at(9, 20)) is None and last_mark(at(12, 0)) == at(11, 31) and last_mark(at(15, 30)) == at(14, 46)
 
 
+def test_ma_trong_danh_sach_dang_mo_chiem_cho_hoi_day():
+    """Mã nhỏ người dùng đang mở được hỏi trước và mỗi 20 giây; tổng số mã hỏi dày vẫn là 50."""
+    mono = [0.0]
+    b, _, rest, now = board(FIRST_BATCH + 56, mono)
+    rest.price = {s: 20.1 for s in b.symbols}
+    last = b.symbols[-1]
+    b.touch(b.closes, [last, "KHONGCO"])
+    assert b.due()[0] == last and list(b.symbols)[-1] == last and set(b.focus) == {last}
+    while b.step():
+        pass
+    now[0], asked = T0 + timedelta(seconds=BIG_EVERY + 1), len(rest.calls)
+    while b.step():
+        pass
+    assert {x.split()[1] for x in rest.calls[asked:]} == {last, *b.symbols[:49]}
+    mono[0] = 1000.0
+    b.touch(b.closes)
+    assert b.focus == {}
+
+
 def test_lenh_khop_hom_truoc_thi_bo():
     row = {"boardId": "G1", "symbol": "HPG", "matchPrice": 19.2, "avgPrice": 19.2, "time": "2026-12-23 09:59:01.648"}
     got = parse_latest({"trades": [row]}, T0)
@@ -165,6 +184,17 @@ def test_route_tai_khoan_chua_kich_hoat_bi_chan(tmp_path, db_url):
         conn.execute("UPDATE accounts SET activated_at = NULL WHERE login = ?", ("lan@vidu.vn",))
     r = c.get("/api/realtime/market/stocks")
     assert r.status_code == 403 and r.json()["code"] == "realtime_members_only" and rest.calls == []
+
+
+def test_route_uu_tien_ma_cua_danh_sach_dang_mo(tmp_path, db_url, monkeypatch):
+    c, _, _, _, _ = demo_client(tmp_path, db_url)
+    got: list[tuple[str, ...]] = []
+    monkeypatch.setattr(c.app.state.market_live, "touch", lambda closes, focus=(): got.append(tuple(focus)))
+    base = {"session_day": "2000-01-03", "stocks": []}
+    monkeypatch.setattr("wyckoff.market_breadth.breadth_view", lambda *a, **k: base)
+    for q in ("?ds=vn30", "?ds=my-999", ""):
+        assert c.get("/api/realtime/market/stocks" + q).status_code == 200
+    assert "HPG" in got[0] and got[1:] == [(), ()]
 
 
 def test_route_ngoai_phien_thi_off(tmp_path, db_url):

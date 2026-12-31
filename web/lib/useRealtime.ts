@@ -50,6 +50,8 @@ export interface Realtime {
   /** Tài khoản và máy chủ cho phép: mới hiện nút Trực tiếp */
   enabled: boolean;
   on: boolean;
+  /** Đang trong giờ có giá trực tiếp và người dùng bật Trực tiếp; không đổi khi chuyển mã. Watchlist dùng để cùng nguồn với thanh mã */
+  session: boolean;
   toggle: () => void;
   /** Kết quả gần nhất khi đang bật; null khi tắt hoặc chưa có */
   data: RealtimeBar | null;
@@ -81,7 +83,6 @@ export function useRealtime(symbol: string, tf: Timeframe, { always = false, pau
 
   // Trạng thái: 403 (không phải admin, chưa bật) coi như tắt và không hỏi lại
   useEffect(() => {
-    if (!allowed) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
@@ -101,7 +102,7 @@ export function useRealtime(symbol: string, tf: Timeframe, { always = false, pau
       alive = false;
       clearTimeout(timer);
     };
-  }, [allowed]);
+  }, []);
 
   const polling = allowed && enabled && on && open && visible && !paused;
   useEffect(() => {
@@ -141,5 +142,5 @@ export function useRealtime(symbol: string, tf: Timeframe, { always = false, pau
   const pending = polling && result?.key !== key && failedKey !== key;
   // Ngoài lúc đang hỏi (tab ẩn, hết phiên) thì không coi là mất kết nối
   const stale = polling && data != null && staleKey === key;
-  return { enabled: enabled && allowed, on, toggle, data, pending, stale };
+  return { enabled: enabled && allowed, on, session: enabled && on && open, toggle, data, pending, stale };
 }

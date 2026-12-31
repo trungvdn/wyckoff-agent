@@ -300,6 +300,38 @@ def test_watchlist_trong_loi_va_khong_khop(page: Page) -> None:
     expect(side.get_by_role("button", name="Thử lại")).to_be_visible()
 
 
+def test_watchlist_theo_gia_trong_phien(page: Page) -> None:
+    """Trong phiên: mã có giá trực tiếp hiện giá, % trong phiên, mã thiếu giữ giá đóng cửa; tắt Trực tiếp thì về giá đóng cửa. Dòng của
+    mã đang xem cùng số với thanh mã: web/lib/livePrice.test.mjs (mã DEMO không có giá trực tiếp)."""
+    def row(s: str, price: float, pct: float) -> dict:
+        return {"symbol": s, "as_of": "2026-12-30", "error": None, "price": price, "day_pct": pct, "stage": None, "phase": "Pha E",
+                "last_event": None, "locked": False, "changes": []}
+
+    asked: list[str] = []
+
+    def stocks(route: Route) -> None:
+        asked.append(route.request.url)
+        _json(route, {"status": "live", "session_day": "2026-12-31", "updated": "2026-12-31T09:39:50+07:00", "loaded": 1, "total": 1,
+                      "stocks": {"PC1": [16.2, 1.57, "up"]}, "distribution": None})
+
+    page.route(re.compile(r"/api/realtime$"), lambda r: _json(r, {"enabled": True, "market_open": True}))
+    page.route("**/api/realtime/market/stocks*", stocks)
+    page.route(re.compile(r"/api/watchlist$"), lambda r: _json(r, {
+        "rows": [row("PC1", 15.95, -1.85), row("ABC", 8.6, -1.15)], "count": 2, "as_of": "2026-12-30"}))
+    _open(page, 1440, 900)
+    side = page.get_by_role("complementary", name="Danh sách mã")
+    side.get_by_label("Chọn danh sách").select_option(label="Theo dõi")
+    line = lambda s: side.get_by_role("link", name=re.compile(f"^{s}"))   # noqa: E731
+    expect(line("PC1")).to_contain_text("16,20+1,57%")
+    expect(line("ABC")).to_contain_text("8,60-1,15%")
+    expect(side.get_by_text("Giá trong phiên lúc 09:39:50.")).to_be_visible()
+    assert asked[-1].endswith("?ds=watch"), asked
+    page.evaluate("localStorage.setItem('wyckoff_realtime', '0')")
+    page.reload()
+    expect(line("PC1")).to_contain_text("15,95-1,85%")
+    expect(side.get_by_text("Giá đóng cửa, mới nhất 30/12/2026.")).to_be_visible()
+
+
 def test_ai_phan_biet_nguon_cho_loi_va_het_luot(page: Page) -> None:
     text = "Bản diễn giải thử của AI."
     llm = {"source": "llm", "model": "x", "summary": text, "phase_assessment": "", "context_assessment": "", "market_assessment": "",

@@ -344,9 +344,9 @@ export function getMarketSession(signal?: AbortSignal) {
   return request<MarketSession>(`${base()}/api/market/session`, { cache: "no-store", signal });
 }
 
-/** Giá trong phiên của mọi mã HOSE; 403 khi tài khoản không xem được realtime. */
-export function getMarketLiveStocks(signal?: AbortSignal) {
-  return request<MarketLiveStocks>(`${base()}/api/realtime/market/stocks`, { cache: "no-store", signal });
+/** Giá trong phiên của mọi mã HOSE; 403 khi tài khoản không xem được realtime. `list`: danh sách đang mở, server hỏi dày hơn. */
+export function getMarketLiveStocks(signal?: AbortSignal, list?: string) {
+  return request<MarketLiveStocks>(`${base()}/api/realtime/market/stocks${list ? `?ds=${encodeURIComponent(list)}` : ""}`, { cache: "no-store", signal });
 }
 
 export function getMarketStructure(signal?: AbortSignal) {

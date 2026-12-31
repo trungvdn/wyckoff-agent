@@ -3,15 +3,18 @@
 // Cột trái: ô chọn danh sách (Theo dõi, VN30, Nắm giữ, danh mục tự tạo, ngành), ô tìm, lọc theo pha, bảng mã (mockup Wyckoff Pro V4).
 // Theo dõi lấy từ `/api/watchlist` (#43), danh sách khác từ lượt quét mới nhất (`/api/watchlist/lists/{id}`). Ô tìm lọc danh sách
 // và mở được mọi mã khác. Nằm ở khung layout nên bộ lọc, vị trí cuộn giữ khi đổi mã. Chỉ hiện số do server tính.
+// Trong phiên, giá và % lấy từ giá trực tiếp như thanh mã (docs/watchlist.md#giá-trong-phiên); pha vẫn theo phiên đã đóng.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLiveStocks } from "@/components/market/useLiveStocks";
 import { loadSymbols } from "@/components/search/SymbolSearch";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/Card";
 import { useWatched } from "@/components/watchlist/WatchButton";
 import { getListGroups } from "@/lib/api";
-import { fmtDate, fmtDateShort, fmtInt, fmtPct2, fmtPrice } from "@/lib/format";
+import { fmtDate, fmtDateShort, fmtInt, fmtPct2, fmtPrice, fmtTime } from "@/lib/format";
+import { livePrice, type LivePrice, type LiveSource } from "@/lib/livePrice";
 import { PAPER_BOARD_HREF, PAPER_HREF, PORTFOLIO_HREF, WATCHLIST_HREF, symbolHref } from "@/lib/market";
 import type { ListGroup, ListItem, SymbolItem, Timeframe } from "@/lib/types";
 import { loadList, rememberSource, useListCache, useSelectedSource } from "@/lib/watchlistCache";
@@ -57,13 +60,14 @@ function hint(r: ListItem): string {
   return [r.symbol, r.locked ? "pha hiện khi mã nằm trong số mã bạn được xem hôm nay" : r.stage, r.locked ? null : r.phase, event, r.as_of ? `khung ngày, phiên ${fmtDate(r.as_of)}` : null].filter(Boolean).join(" · ");
 }
 
-function Row({ r, current, tf, onOpen }: { r: ListItem; current: boolean; tf: Timeframe; onOpen?: () => void }) {
+function Row({ r, live, current, tf, onOpen }: { r: ListItem; live: LivePrice | null; current: boolean; tf: Timeframe; onOpen?: () => void }) {
   const ok = isOk(r) ? r : null;
+  const now = live ?? (ok && { price: ok.price, pct: ok.day_pct });
   return (
     <li>
-      <Link href={symbolHref(r.symbol, tf)} scroll={false} onClick={onOpen} aria-current={current ? "page" : undefined} title={hint(r)} data-faded={!ok || (r.phase === "Cấu trúc vô hiệu" && !current)} className={css.stock}>
+      <Link href={symbolHref(r.symbol, tf)} scroll={false} onClick={onOpen} aria-current={current ? "page" : undefined} title={live ? `${hint(r)} · giá trong phiên` : hint(r)} data-faded={!ok || (r.phase === "Cấu trúc vô hiệu" && !current)} className={css.stock}>
         <span className={css.code}><b>{r.symbol}</b><span className={cx(css.badge, phaseTone(r))}>{sub(r)}</span></span>
-        <span><b>{ok ? fmtPrice(ok.price) : "—"}</b><small className={ok ? signTone(ok.day_pct) : "text-muted"}>{ok ? fmtPct2(ok.day_pct) : ""}</small></span>
+        <span><b>{fmtPrice(now?.price)}</b><small className={now ? signTone(now.pct) : "text-muted"}>{now ? fmtPct2(now.pct) : ""}</small></span>
       </Link>
     </li>
   );
@@ -90,8 +94,8 @@ function Empty({ source }: { source: string }) {
   return <>Danh sách này chưa có mã nào.</>;
 }
 
-export function ProWatchlist({ symbol, tf, asOf, onScan, onOpen, className }: {
-  symbol: string; tf: Timeframe; asOf: string | null; onScan: () => void;
+export function ProWatchlist({ symbol, tf, asOf, live, onScan, onOpen, className }: {
+  symbol: string; tf: Timeframe; asOf: string | null; live: LiveSource; onScan: () => void;
   /** Bấm một mã (hộp Watchlist ở màn hẹp đóng lại) */
   onOpen?: () => void;
   className?: string;
@@ -114,6 +118,19 @@ export function ProWatchlist({ symbol, tf, asOf, onScan, onOpen, className }: {
   const [phase, setPhase] = useState<Phase | null>(null);
   const [query, setQuery] = useState("");
   const [symbols, setSymbols] = useState<SymbolItem[]>([]);
+
+  // Cột ẩn (màn hẹp ở phần khác, người dùng thu cột) thì không hỏi giá
+  const asideRef = useRef<HTMLElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (!asideRef.current) return;
+    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting));
+    io.observe(asideRef.current);
+    return () => io.disconnect();
+  }, []);
+  const feed = useLiveStocks(live.session && seen, source);
+  const board = live.session ? feed.data : null;
+  const priceOf = (r: ListItem) => livePrice(r, live, board);
 
   const settled = list.data !== null || list.error !== null;
   useEffect(() => {
@@ -162,10 +179,11 @@ export function ProWatchlist({ symbol, tf, asOf, onScan, onOpen, className }: {
   }
 
   const mine = items.find((r) => r.symbol === symbol && isOk(r));
+  const anyLive = items.some((r) => priceOf(r) !== null);
   const mismatch = tf !== "1D" ? "Pha và giá ở đây theo khung ngày." : asOf && mine?.as_of && mine.as_of !== asOf ? `${symbol} ở đây tới phiên ${fmtDateShort(mine.as_of)}, biểu đồ tới ${fmtDateShort(asOf)}.` : null;
 
   return (
-    <aside aria-label="Danh sách mã" className={cx(css.panel, className)}>
+    <aside ref={asideRef} aria-label="Danh sách mã" className={cx(css.panel, className)}>
       <div className={css.heading}>
         <ProIcon name="star" className={css.gold} />
         <b>Watchlist</b>
@@ -198,7 +216,7 @@ export function ProWatchlist({ symbol, tf, asOf, onScan, onOpen, className }: {
           ))
         ) : (
           <>
-            {rows.map((r) => <Row key={r.symbol} r={r} current={r.symbol === symbol} tf={tf} onOpen={onOpen} />)}
+            {rows.map((r) => <Row key={r.symbol} r={r} live={priceOf(r)} current={r.symbol === symbol} tf={tf} onOpen={onOpen} />)}
             {!rows.length && !others.length && (
               <li className={cx(css.listNote, css.emptyList)}>
                 {items.length ? (
@@ -222,7 +240,13 @@ export function ProWatchlist({ symbol, tf, asOf, onScan, onOpen, className }: {
             ))}
             {items.length > 0 && !q && (
               <li className={css.listNote}>
-                {source === WATCH ? <>Giá đóng cửa, mới nhất {fmtDate(list.data.as_of)}. <Link href={WATCHLIST_HREF} className="text-pro hover:text-fg">Quản lý</Link></>
+                {anyLive && (
+                  <span className="mb-1 block">
+                    {feed.stale ? <span role="status" className="text-notice-warn">Mất kết nối giá trực tiếp, đang thử lại.</span> : `Giá trong phiên${board?.updated ? ` lúc ${fmtTime(board.updated)}` : ""}.`}
+                    {items.some((r) => isOk(r) && !priceOf(r)) && " Mã chưa có giá trực tiếp giữ giá đóng cửa."}
+                  </span>
+                )}
+                {source === WATCH ? <>{anyLive ? "Pha theo phiên" : "Giá đóng cửa, mới nhất"} {fmtDate(list.data.as_of)}. <Link href={WATCHLIST_HREF} className="text-pro hover:text-fg">Quản lý</Link></>
                   : list.data.as_of ? `Pha theo lượt quét ${fmtDate(list.data.as_of)}.` : "Chưa có lượt quét nào nên chưa có pha."}
                 {mismatch && <span className="mt-1 block">{mismatch}</span>}
                 {list.staleError && <span role="status" className="mt-1 block text-notice-warn">Chưa làm mới được. <button type="button" onClick={list.retry} className="underline">Thử lại</button></span>}
