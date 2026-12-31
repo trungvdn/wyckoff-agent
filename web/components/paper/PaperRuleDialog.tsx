@@ -66,7 +66,7 @@ export function PaperRuleDialog({ symbol, rule = null, catalog: given, quantity 
   }
   if (!catalog) return null;
   return createPortal(
-    <div onSubmit={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+    <div data-touch-fields="" onSubmit={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
       <RuleDialog
         symbols={[symbol]}
         symbol={symbol}

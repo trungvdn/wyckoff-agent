@@ -1175,6 +1175,17 @@ Mỗi tiến trình api có sổ `LiveMatcher` riêng, nên hai tiến trình c�
 
 - **Giai đoạn 3:** Redis Streams giữa bộ thu dữ liệu và bộ khớp khi API chạy nhiều tiến trình; dịch vụ WebSocket riêng. Kafka không cần ở quy mô này. Từ 25/12/2026 nằm trong dòng #81 của roadmap.
 
+## Điện thoại và iPad
+
+Rà lại sáu tab ngày 31/12/2026 ở khổ 360 tới 1366px, màn cảm ứng. Quy tắc giữ khi sửa tiếp:
+
+- **Ô nhập đủ 16px trên màn cảm ứng:** nhỏ hơn thì Safari iPhone, iPad tự phóng to trang khi chạm. Đặt một chỗ ở `globals.css` theo `[data-touch-fields]` (`PaperFrame`, hộp quy tắc bán, ngăn chi tiết); hộp mới gắn qua `createPortal` thì thêm thuộc tính này.
+- **Nút thao tác và lãi lỗ không nằm ngoài tầm nhìn:** bảng Chờ khớp, Đã khớp hôm nay ở Đặt lệnh thành thẻ trên điện thoại; Lịch sử ẩn cột Lý do mua dưới 1280px để cột Lãi lỗ luôn hiện (lý do vẫn có ở ngăn chi tiết), Lệnh đã khớp dưới 1024px và Sổ cái tiền dưới 768px là thẻ.
+- **Thẻ chỉ số:** nhãn Chưa cập nhật, Phiên trước, Đóng cửa ở góc biểu đồ, không ở hàng số mã tăng giảm.
+- **Lịch lãi lỗ từng phiên:** mỗi khung đúng 8 tuần (điện thoại) hoặc 14 tuần, cuộn dừng ở đầu cột nên không mất dấu của số.
+
+Test `tests_ui/test_paper_touch_ui.py`.
+
 ## Các bước
 
 | Bước | Nội dung |

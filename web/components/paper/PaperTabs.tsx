@@ -82,5 +82,5 @@ export function PaperTabs() {
 export function PaperFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const full = pathname === PAPER_BOARD_HREF || pathname === PAPER_HREF;
-  return <div className={cx("flex w-full min-w-0 flex-col gap-4", !full && "mx-auto max-w-[1320px]")}>{children}</div>;
+  return <div data-touch-fields="" className={cx("flex w-full min-w-0 flex-col gap-4", !full && "mx-auto max-w-[1320px]")}>{children}</div>;
 }

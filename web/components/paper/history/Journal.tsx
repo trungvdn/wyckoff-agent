@@ -94,13 +94,13 @@ function Trades({ rows, span, hover, onHover, onOpen }: {
   return (
     <>
       <div className={cx(T_WRAP, "max-md:hidden")}>
-        <table className={cx(T_TABLE, "min-w-[980px]")}>
+        <table className={cx(T_TABLE, "min-w-[640px] xl:min-w-[980px]")}>
           <caption className="sr-only">Thương vụ, bấm một dòng để xem chi tiết</caption>
           <thead>
             <tr className={T_HEAD}>
               <th className={TH}>Mã</th><th className={TH}>Mua</th><th className={TH}>Bán</th><th className={TH_NUM}>Giữ</th><th className={TH_NUM}>Khối lượng</th>
               <th className={cx(TH, "pl-6")} title="Vạch giữa là giá vốn, dải xám là khoảng giá đóng cửa đã đi qua, chấm là lúc bán (rỗng: đang giữ), mũi tên là vượt thang đo">Hành trình giá so với giá vốn</th>
-              <th className={TH}>Lý do mua</th><th className={TH_NUM}><span className="inline-flex items-center gap-1">Lãi lỗ <Term k="realized" /></span></th>
+              <th className={cx(TH, "max-xl:hidden")}>Lý do mua</th><th className={TH_NUM}><span className="inline-flex items-center gap-1">Lãi lỗ <Term k="realized" /></span></th>
             </tr>
           </thead>
           <tbody>
@@ -114,7 +114,7 @@ function Trades({ rows, span, hover, onHover, onOpen }: {
                 <td className={cx(TD, "text-right whitespace-nowrap tabular-nums")}>{fmtInt(t.held)} phiên</td>
                 <td className={TD_NUM}>{fmtInt(t.quantity)}</td>
                 <td className={cx(TD, "pl-6")}><PathStrip t={t} span={span} /></td>
-                <td className={cx(TD, t.reason === "Không ghi" && "text-muted")}>{t.reason}{t.note && <span className="block text-xs text-muted">Có ghi chú</span>}</td>
+                <td className={cx(TD, "max-xl:hidden", t.reason === "Không ghi" && "text-muted")}>{t.reason}{t.note && <span className="block text-xs text-muted">Có ghi chú</span>}</td>
                 <td className={cx(TD, "text-right whitespace-nowrap")}><Outcome t={t} /></td>
               </tr>
             ))}
@@ -157,7 +157,7 @@ function Leg({ price, day, note }: { price: number | null; day: string; note?: s
 function Fills({ rows }: { rows: PaperFill[] }) {
   return (
     <>
-    <ul className="m-0 flex list-none flex-col divide-y divide-line p-0 md:hidden">
+    <ul className="m-0 flex list-none flex-col divide-y divide-line p-0 lg:hidden">
       {rows.map((f) => (
         <li key={f.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-3 text-sm">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><SideBadge side={f.side} /><span className="font-mono font-semibold">{f.symbol}</span>
@@ -168,7 +168,7 @@ function Fills({ rows }: { rows: PaperFill[] }) {
         </li>
       ))}
     </ul>
-    <div className={cx(T_WRAP, "max-md:hidden")}>
+    <div className={cx(T_WRAP, "max-lg:hidden")}>
       <table className={cx(T_TABLE, "min-w-[860px]")}>
         <caption className="sr-only">Lệnh đã khớp</caption>
         <thead>

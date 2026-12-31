@@ -51,7 +51,8 @@ function Calendar({ rows }: { rows: PaperAssetDay[] }) {
     }
     return { weeks: [...w].sort(), cells: m, max: Math.max(0.01, ...rows.map((r) => Math.abs(r.change_pct ?? 0))) };
   }, [rows]);
-  // Kỳ dài thì cuộn ngang, mở ở tuần mới nhất
+  // Kỳ dài thì cuộn ngang, mở ở tuần mới nhất. Bề rộng cột chia đúng 8 tuần (điện thoại), 14 tuần một khung và cuộn dừng
+  // ở đầu cột: không cắt giữa ô làm mất dấu của số
   useEffect(() => { const el = scroller.current; if (el) el.scrollLeft = el.scrollWidth; }, [weeks]);
   const shown = pick && rows.includes(pick) ? pick : rows[0];
   const pad = Math.max(0, 6 - weeks.length);
@@ -62,13 +63,13 @@ function Calendar({ rows }: { rows: PaperAssetDay[] }) {
           <span />
           {WEEKDAYS.map((x) => <span key={x} className="self-center">{x}</span>)}
         </div>
-        <div ref={scroller} className="min-w-0 flex-1 overflow-x-auto">
+        <div ref={scroller} className="min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto">
           <div role="img" aria-label={`Lịch lãi lỗ ${fmtInt(rows.length)} phiên, chọn cách xem Bảng để đọc từng phiên`}
-            className="grid auto-cols-[minmax(32px,1fr)] grid-flow-col grid-rows-[1.125rem_repeat(5,auto)] gap-[3px] sm:auto-cols-[minmax(38px,1fr)]">
+            className="grid auto-cols-[minmax(calc((100%-21px)/8),1fr)] grid-flow-col grid-rows-[1.125rem_repeat(5,auto)] gap-[3px] sm:auto-cols-[minmax(calc((100%-39px)/14),1fr)]">
             {weeks.map((w, i) => {
               const month = w.slice(5, 7);
               return [
-                <span key={w} className="w-0 text-xs whitespace-nowrap text-muted">{i === 0 || weeks[i - 1].slice(5, 7) !== month ? `Th${Number(month)}` : ""}</span>,
+                <span key={w} className="w-full snap-start overflow-visible text-xs whitespace-nowrap text-muted">{i === 0 || weeks[i - 1].slice(5, 7) !== month ? `Th${Number(month)}` : ""}</span>,
                 ...WEEKDAYS.map((_, k) => {
                   const r = cells.get(`${w}${k}`);
                   if (!r) return <span key={w + k} className="h-9 rounded bg-sunken sm:h-12" />;

@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
-  ArrowLeftRight, CandlestickChart, ChevronRight, CircleHelp, Gamepad2, GraduationCap, PlayCircle, Receipt, Rocket, Wallet, X,
+  ArrowLeftRight, BookOpen, CandlestickChart, ChevronRight, CircleHelp, Gamepad2, GraduationCap, PlayCircle, Receipt, Rocket, Wallet, X,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -474,9 +474,9 @@ export function PaperGuideButton() {
         aria-haspopup="dialog"
         title="Hướng dẫn"
         // Nằm ở thanh công cụ Bảng giá, cạnh ô tìm mã; dưới md chỉ hiện icon
-        className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1"
+        className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:w-10 max-md:justify-center max-md:px-0 max-sm:h-10"
       >
-        <CircleHelp aria-hidden="true" className="size-4" />
+        <BookOpen aria-hidden="true" className="size-4" />
         <span className="max-md:sr-only">Hướng dẫn</span>
       </button>
       {open === "guide" && (

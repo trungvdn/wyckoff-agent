@@ -183,6 +183,8 @@ function IndexCard({ card, bucket, active, onPick, mode, onMode, candles, dailyF
     ? `${card.id}${prev ? ` phiên trước ${fmtDate(card.points_day)}` : ""} ${fmtPrice(card.current_index)} điểm, ${fmtSignedDec2(card.change)} (${fmtPct2(card.change_pct)}) so với tham chiếu ${fmtPrice(card.ref_index)}`
     : atRef ? `${card.id}: chưa có điểm trong phiên, tham chiếu ${fmtPrice(card.ref_index)} điểm`
       : `${card.id}: chưa có dữ liệu trong phiên`;
+  // Nhãn chữ (Chưa cập nhật, Phiên trước, Đóng cửa) nằm góc biểu đồ: đặt ở hàng dưới thì đẩy nút Phút, Ngày sang thẻ bên cạnh
+  const liveDot = !card.stale && !card.previous_session && card.session_status === "live";
   const counted = card.breadth_session != null;   // chưa có số mã tăng giảm (luồng mới có nến phút): hiện "—", không hiện 0
   const span = { advances: b.advances - b.ceilings, declines: b.declines - b.floors };   // số tăng, giảm đã gồm trần, sàn
   return (
@@ -214,13 +216,14 @@ function IndexCard({ card, bucket, active, onPick, mode, onMode, candles, dailyF
           ? (lastDay ? `${card.id} ${candles?.length ?? 0} phiên gần nhất, đến ${fmtDate(lastDay.date)}: đóng cửa ${fmtPrice(lastDay.close)}` : `${card.id}: chưa có dữ liệu ngày`)
           : desc} className="relative h-16 min-w-0 flex-1 overflow-hidden">
           {mode === "day" ? <DayChart candles={candles} failed={dailyFailed} /> : <Chart card={card} bucket={bucket} />}
+          {!liveDot && <span className="absolute top-0 right-0 flex rounded bg-surface/85 leading-4"><Status card={card} /></span>}
         </div>
       </div>
       <div className="flex h-5 items-center gap-2 font-mono text-xs whitespace-nowrap tabular-nums"
         title={card.source === "realtime" && card.breadth_session
           ? "Số mã tăng, đứng, giảm trong phiên (DNSE)" : `Đếm trên giá cuối phiên${card.breadth_session ? ` ${fmtDate(card.breadth_session)}` : ""} các mã của bảng`}>
         <span className="text-pos" title={counted ? `${fmtInt(b.advances)} mã tăng, trong đó ${fmtInt(b.ceilings)} mã trần` : "Chưa có số mã tăng"}><span aria-hidden="true">▲</span><span className="sr-only">Tăng </span>{counted ? fmtInt(b.advances) : "—"}</span>
-        <span aria-hidden="true" className="flex h-1 min-w-8 flex-1 gap-px overflow-hidden rounded-full bg-line">
+        <span aria-hidden="true" className="flex h-1 min-w-6 flex-1 gap-px overflow-hidden rounded-full bg-line">
           {([["bg-ceiling", b.ceilings], ["bg-pos", span.advances], ["bg-ref", b.unchanged], ["bg-neg", span.declines], ["bg-floor", b.floors]] as const)
             .map(([cls, n]) => n > 0 && <span key={cls} className={cls} style={{ flexGrow: n, flexBasis: 0 }} />)}
         </span>
@@ -229,11 +232,11 @@ function IndexCard({ card, bucket, active, onPick, mode, onMode, candles, dailyF
         <span className="text-fg-2" title={`${card.value_estimated ? "Giá trị ước tính: tổng giá đóng cửa × khối lượng các mã trong rổ" : "Tổng giá trị giao dịch trong phiên (khớp lệnh và thỏa thuận, DNSE)"}${card.total_volume == null ? "" : `. Khối lượng ${fmtCompactShares(card.total_volume)}${NBSP}CP`}`}>
           {card.total_value == null ? "—" : `${card.value_estimated ? `≈${NBSP}` : ""}${fmtCompactVnd(Math.round(card.total_value / 1e9) * 1e9, true)}`}
         </span>
-        <Status card={card} />
+        {liveDot && <Status card={card} />}
         <span role="group" aria-label={`Khung biểu đồ ${card.id}`} className="flex shrink-0 rounded border border-line font-sans leading-4">
           {(["minute", "day"] as const).map((m) => (
             <button key={m} type="button" aria-pressed={mode === m} onClick={() => onMode(m)} title={m === "minute" ? "Biểu đồ trong phiên" : "Nến ngày 60 phiên"}
-              className={cx("relative cursor-pointer px-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] max-sm:px-3 max-sm:before:-inset-y-3 focus-visible:outline-2 focus-visible:outline-pos", mode === m ? "bg-raised font-semibold text-fg" : "text-muted hover:text-fg")}>
+              className={cx("relative cursor-pointer px-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] max-sm:px-2 max-sm:before:-inset-y-3 focus-visible:outline-2 focus-visible:outline-pos", mode === m ? "bg-raised font-semibold text-fg" : "text-muted hover:text-fg")}>
               {m === "minute" ? "Phút" : "Ngày"}
             </button>
           ))}

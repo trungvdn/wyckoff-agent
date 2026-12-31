@@ -1582,3 +1582,9 @@ body:has([data-frame="settings"]) {
   --color-muted: #A8B8CA;
   --color-faint: #94A9BE;
 }
+
+/* Safari trên iPhone, iPad tự phóng to trang khi chạm vào ô nhập có chữ dưới 16px và không thu lại. Áp cho Đầu tư giả lập
+   (PaperFrame, cả hộp thoại bên trong), chỉ với màn cảm ứng. */
+@media (pointer: coarse) {
+  [data-touch-fields] :is(input:not([type="checkbox"], [type="radio"], [type="range"], .text-lg), select, textarea) { font-size: 16px; }
+}
