@@ -66,6 +66,18 @@ class RangeConfig:
     negation_min_vol_ratio: float = 1.5   # phiên phủ định: volume >= 1,5 x TB20 ...
     negation_close_pos: float = 0.7       # ... close ở 70% trên của biên độ phiên (thoát lên: 30% dưới)
     max_lookback: int = 250
+    # Gộp range sau cú thoát thất bại (31/12/2026, v3: bật): range mới mở ngay sau một range vừa thoát mà giá đã trở lại range cũ
+    # thì là cùng một cấu trúc; biên lấy lại từ đầu range cũ (docs/stage-definitions.md#gộp-range-sau-cú-thoát-thất-bại)
+    merge_failed_exit: bool = False          # False = tắt: range mới chỉ tính từ sau cú thoát như cũ
+    merge_max_gap: int = 20                  # range mới bắt đầu cách phiên cuối của range cũ tối đa 20 phiên
+    merge_min_inside: float = 0.5            # >= 50% số close của `min_bars` phiên cuối tới phiên xác nhận nằm trong biên range cũ
+    merge_max_height_atr: float = 8.0        # range gộp cao tối đa 8 ATR (ATR lớn hơn giữa lúc xác nhận range cũ và phiên t)
+    # Neo range vào nhịp phản ứng tự động (31/12/2026, v3: bật): biên gồm cả đáy (đỉnh) của xu hướng trước, nơi mở ra phản ứng tới
+    # biên đối diện (docs/stage-definitions.md#neo-range-vào-nhịp-phản-ứng-tự-động)
+    anchor_reaction: bool = False            # False = tắt: biên chỉ lấy từ cửa sổ swing như cũ
+    anchor_max_bars: int = 30                # đáy (đỉnh) neo cách swing đầu của cửa sổ tối đa 30 phiên
+    anchor_trend_bars: int = 60              # và là close thấp nhất (cao nhất) của 60 phiên tới nó
+    anchor_max_height_atr: float = 8.0       # range sau khi neo cao tối đa 8 ATR tại phiên xác nhận
     # Bối cảnh range: lợi suất `context_lookback` phiên trước phiên bắt đầu range
     context_lookback: int = 120
     after_decline_max_return: float = -0.15  # <= -15% -> "sau nhịp giảm"
@@ -371,6 +383,17 @@ class RevisionConfig:
                                           # range đang hoạt động chưa phân định bên vẫn có pha A, B (v3: true)
     phase_c_max_bars: int = 0             # pha C hết hạn sau N phiên từ Spring / Test / UT / UTAD gần nhất mà chưa có D: về pha B;
                                           # 0 = không hết hạn (v3: 60, bằng lifecycle.watch_bars)
+    phase_b_first_reaction: bool = False  # True: pha B từ phiên xác nhận nhịp thử lại đầu tiên sau phản ứng tự động (v3: true);
+                                          # False: từ phiên xác nhận range hoặc ST như cũ
+    phase_c_approach: bool = False        # True: pha C từ swing cuối trước nhịp giá đi vào phép thử biên; phép thử còn tiềm năng cũng
+                                          # mở pha C, ghi "chờ xác nhận" (v3: true); False: từ phiên phép thử đã xác nhận như cũ
+    phase_c_last_test: bool = False       # True: không có Spring / UT thì pha C là nhịp thử cuối trước pha D (đáy cao hơn ở nửa dưới range
+                                          # với tích lũy, đỉnh thấp hơn ở nửa trên với phân phối; v3: true)
+    phase_d_swing_break: bool = False     # True: range đã thoát mà chưa có pha D trước pha E: D từ close đầu tiên phá swing cuối cùng trong range
+    phase_e_first_break: bool = False     # True: pha E từ close ngoài biên đầu tiên mà các nhịp hồi sau đó chỉ kiểm tra lại biên, không
+                                          # đợi phiên xác nhận thoát (v3: true)
+    break_retest_max: float = 0.0         # nhịp hồi sau cú phá biên được đi lại vào range tối đa phần này của chiều cao range: SOW chờ
+                                          # tiếp thay vì bị bác bỏ, cũng là ngưỡng của phase_e_first_break (0 = như cũ; v3: 0,25)
     phase_d_fades: bool = False           # True: `acc_demand_bars` close liên tiếp ở nửa đối diện của range thì bỏ mốc pha D trước đó (v3: true)
     psy_events: bool = False              # True: nhận diện PSY (Preliminary Supply), đối xứng với PS trước BC (v3: true)
     psy_min_rise: float = 0.20            # PSY, bối cảnh tăng: close cao hơn close thấp nhất 60 phiên từ 20% (BC: 30%); ngưỡng khác theo ps_*

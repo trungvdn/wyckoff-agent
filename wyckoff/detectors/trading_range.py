@@ -32,6 +32,14 @@ Duyệt từng phiên t:
   sâu ở phiên sau, nếu phiên sau không phủ định nó. Phủ định cú thoát xuống: phiên sau có volume >= `negation_min_vol_ratio` x TB20,
   close_pos >= `negation_close_pos`, close > open, và close >= open phiên thoát (hoặc khóa trần); đối xứng với thoát lên. Bị phủ
   định thì cú thoát sâu tính như thoát nông (chờ lấy lại range như trên). Quyết định tại phiên sau, chỉ dùng dữ liệu đến đó.
+- Gộp range sau cú thoát thất bại (`merge_failed_exit`): range mới tìm được tại t bắt đầu không quá `merge_max_gap` phiên sau range
+  vừa thoát, và từ `merge_min_inside` số close của `min_bars` phiên gần t nằm trong biên range cũ thì hai range là một cấu trúc. Range xác nhận tại t
+  lấy support là close thấp nhất, resistance là vùng High được chạm lại (`_cluster_top`) kể từ đầu range cũ; đầu range lùi về
+  phiên sớm nhất mà mọi close từ đó còn trong biên. Range cũ giữ nguyên trong nhật ký (đã thoát), không sửa quá khứ.
+- Neo vào nhịp phản ứng tự động (`anchor_reaction`): ngay trước cửa sổ có swing low là close thấp nhất `anchor_trend_bars` phiên và
+  thấp hơn support thì support dời về đó (đáy của nhịp giảm, nơi bắt đầu phản ứng tự động); sau nhịp tăng thì đối xứng với
+  resistance. Chiều cao mới không quá `anchor_max_height_atr` ATR_t. Đầu range lùi như khi gộp, không trước phiên xác nhận thoát
+  của range cũ.
 - Neo SC–AR (`anchors`): tại phiên AR xác nhận, nếu chưa có range và chiều cao <= max_height_atr * ATR_t thì mở range
   theo đáy SC và đỉnh AR, ưu tiên trước cách dựng từ swing.
 """
@@ -132,6 +140,53 @@ def _try_form_range(
     return None
 
 
+def _merge_with_previous(
+    prev: TradingRange, floor_idx: int, t: int, s_idx: int, high: np.ndarray, close: np.ndarray, atr_t: float, cfg: RangeConfig,
+) -> tuple[int, float, float] | None:
+    """Biên gộp của range vừa thoát `prev` với range mới [s_idx, t]; None khi giá chưa trở lại range cũ. Chỉ đọc các phiên <= t.
+    `floor_idx`: phiên sớm nhất được lùi tới (ngay sau range trước `prev`)."""
+    if s_idx - prev.end_idx > cfg.merge_max_gap or t - prev.start_idx > cfg.max_lookback:
+        return None
+    # Xét các phiên gần t: điều cần biết là giá đã trở lại range cũ chưa, không phải nó đã ở ngoài bao lâu
+    new = close[max(s_idx, t - cfg.min_bars):t + 1]
+    if ((new >= prev.support) & (new <= prev.resistance)).mean() < cfg.merge_min_inside:
+        return None
+    seg = close[prev.start_idx:t + 1]
+    support = float(seg.min())
+    resistance = _cluster_top(high[prev.start_idx:t + 1], seg, cfg.touch_tolerance_atr * atr_t, cfg.cluster_min_gap)
+    if resistance - support > cfg.merge_max_height_atr * max(atr_t, prev.atr_at_confirm):
+        return None
+    return _extend_back(prev.start_idx, max(floor_idx, t - cfg.max_lookback), close, support, resistance), support, resistance
+
+
+def _extend_back(start: int, floor_idx: int, close: np.ndarray, support: float, resistance: float) -> int:
+    """Lùi đầu range về phiên sớm nhất (không trước `floor_idx`) mà mọi close từ đó còn trong biên."""
+    while start - 1 >= floor_idx and support <= close[start - 1] <= resistance:
+        start -= 1
+    return start
+
+
+def _anchor_to_reaction(
+    found: tuple[int, float, float], floor_idx: int, t: int, swings: list[Swing], high: np.ndarray, close: np.ndarray, atr_t: float,
+    cfg: RangeConfig,
+) -> tuple[int, float, float]:
+    """Dời một biên về đáy (đỉnh) của xu hướng trước, nơi mở ra nhịp phản ứng tự động. `swings`: đã xác nhận tới t.
+    Không có điểm neo hợp lệ thì trả nguyên `found`."""
+    s_idx, support, resistance = found
+    for s in sorted((x for x in swings if s_idx - cfg.anchor_max_bars <= x.idx < s_idx), key=lambda x: -x.idx):
+        past = close[max(0, s.idx - cfg.anchor_trend_bars):s.idx + 1]
+        if s.kind == "low" and close[s.idx] < support and close[s.idx] <= past.min():
+            lo, hi = float(close[s.idx:t + 1].min()), max(resistance, float(high[s.idx:t + 1].max()))
+        elif s.kind == "high" and close[s.idx] > resistance and close[s.idx] >= past.max():
+            lo, hi = min(support, float(close[s.idx:t + 1].min())), float(high[s.idx:t + 1].max())
+        else:
+            continue
+        if hi - lo > cfg.anchor_max_height_atr * atr_t:
+            return found
+        return _extend_back(s.idx, max(floor_idx, t - cfg.max_lookback), close, lo, hi), lo, hi
+    return found
+
+
 def classify_context(close: np.ndarray, start_idx: int, cfg: RangeConfig) -> tuple[str, float | None]:
     """Bối cảnh range theo lợi suất `context_lookback` phiên trước phiên bắt đầu (chỉ dùng dữ liệu quá khứ)."""
     if start_idx < cfg.context_lookback:
@@ -157,7 +212,7 @@ def detect_trading_ranges(
     atr = df["atr"].to_numpy(dtype=float)
     volume = df["volume"].to_numpy(dtype=float) if cfg.contraction_lookback > 0 else None
     structural = cfg.boundary in _BAR_BOUNDARIES
-    high = df["high"].to_numpy(dtype=float) if structural else None
+    high = df["high"].to_numpy(dtype=float) if structural or cfg.merge_failed_exit or cfg.anchor_reaction else None
     low = df["low"].to_numpy(dtype=float) if structural else None
 
     negation = cfg.deep_exit_negation and cfg.shallow_exit_wait > 0
@@ -219,6 +274,13 @@ def detect_trading_ranges(
             found = _try_form_range(t, avail, close, atr[t], cfg, atr, volume, high, low)
             if found:
                 s_idx, support, resistance = found
+                if cfg.merge_failed_exit and ranges:
+                    floor_idx = ranges[-2].end_idx + 1 if len(ranges) > 1 else 0
+                    merged = _merge_with_previous(ranges[-1], floor_idx, t, s_idx, high, close, atr[t], cfg)
+                    s_idx, support, resistance = merged or found
+                if cfg.anchor_reaction and (s_idx, support, resistance) == found:
+                    floor_idx = (ranges[-1].end_confirmed_idx or 0) if ranges else 0
+                    s_idx, support, resistance = _anchor_to_reaction(found, floor_idx, t, avail, high, close, atr[t], cfg)
                 context, prior_return = classify_context(close, s_idx, cfg)
                 active = TradingRange(
                     range_id=len(ranges), start_idx=s_idx, start_date=dates[s_idx],

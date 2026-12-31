@@ -19,7 +19,8 @@ from wyckoff.web.viewmodel import TR_UNDECIDED, build_view
 
 V3 = load_config("config/v3.yaml")
 NEW_KEYS = {"acc_breakdown_rejects": False, "redistribution": False, "phase_alignment": False, "phase_c_max_bars": 0,
-            "phase_d_fades": False, "psy_events": False}
+            "phase_d_fades": False, "psy_events": False, "phase_b_first_reaction": False, "phase_c_approach": False,
+            "phase_c_last_test": False, "phase_d_swing_break": False, "phase_e_first_break": False, "break_retest_max": 0.0}
 OLD = replace(V3, revision=replace(V3.revision, **NEW_KEYS))
 
 
