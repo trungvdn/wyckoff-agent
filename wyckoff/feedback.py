@@ -197,12 +197,11 @@ def notice_text(item: Feedback) -> str:
 
 
 class WebhookNotifier:
-    """Gửi tin báo admin tới một webhook (Telegram Bot API hoặc Discord, Slack...). `label` là tên ghi trong log."""
+    """Gửi tin báo góp ý tới một webhook (Telegram Bot API hoặc Discord, Slack...)."""
 
-    def __init__(self, url: str, timeout: float = 10, label: str = "góp ý") -> None:
+    def __init__(self, url: str, timeout: float = 10) -> None:
         self.url = url
         self.timeout = timeout
-        self.label = label
 
     def payload(self, text: str) -> dict[str, str]:
         host = urllib.parse.urlsplit(self.url).hostname or ""
@@ -217,15 +216,15 @@ class WebhookNotifier:
             with urllib.request.urlopen(req, timeout=self.timeout):
                 pass
         except urllib.error.HTTPError as exc:      # URL chứa token: không ghi URL vào log
-            logger.warning("Webhook %s trả lỗi %s", self.label, exc.code)
+            logger.warning("Webhook góp ý trả lỗi %s", exc.code)
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-            logger.warning("Không gửi được webhook %s: %s", self.label, type(exc).__name__)
+            logger.warning("Không gửi được webhook góp ý: %s", type(exc).__name__)
 
 
-def make_notifier(url: str, *, env: str = "WYCKOFF_FEEDBACK_WEBHOOK_URL", label: str = "góp ý") -> WebhookNotifier | None:
+def make_notifier(url: str) -> WebhookNotifier | None:
     url = url.strip()
     if not url:
         return None
     if urllib.parse.urlsplit(url).scheme != "https":
-        raise ValueError(f"{env} phải là địa chỉ https.")
-    return WebhookNotifier(url, label=label)
+        raise ValueError("WYCKOFF_FEEDBACK_WEBHOOK_URL phải là địa chỉ https.")
+    return WebhookNotifier(url)

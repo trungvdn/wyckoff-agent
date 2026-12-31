@@ -2,8 +2,6 @@
 đầu, mỗi tài khoản một tin, ở mọi đường đăng ký. Notifier giả, không gọi mạng."""
 from __future__ import annotations
 
-import logging
-import urllib.error
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -15,14 +13,14 @@ from tests.test_feedback import FakeNotifier
 from tests.test_google_login import google, make_google
 from tests.test_google_login import person as g_person
 from tests.test_trial import site, start
-from wyckoff.signup_notice import make_signup_notifier, signup_text
+from wyckoff.signup_notice import signup_text
 
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
 EMAIL = "lan@vidu.vn"
 
 
 def hook_of(c) -> FakeNotifier:
-    c.app.state.signup_notifier = hook = FakeNotifier()
+    c.app.state.feedback_notifier = hook = FakeNotifier()
     return hook
 
 
@@ -123,17 +121,3 @@ def test_tu_choi_thu_ghi_trong_tin(tmp_path, db_url):
     signup(c, EMAIL, "")
     activate(c, mailer)
     assert len(hook.sent) == 1 and "Cách đăng ký: email · từ chơi thử\n" in hook.sent[0]
-
-
-def test_url_sai_va_loi_gui_khong_lo_token(monkeypatch, caplog):
-    assert make_signup_notifier(" ") is None
-    with pytest.raises(ValueError, match="WYCKOFF_SIGNUP_WEBHOOK_URL"):
-        make_signup_notifier("http://example.com/hook")
-
-    def fail(*a, **kw):
-        raise urllib.error.URLError("mất mạng")
-
-    monkeypatch.setattr("urllib.request.urlopen", fail)
-    with caplog.at_level(logging.WARNING):
-        make_signup_notifier("https://api.telegram.org/bot1:bi-mat/sendMessage?chat_id=5").send(f"Email: {EMAIL}")
-    assert "đăng ký" in caplog.text and "bi-mat" not in caplog.text and EMAIL not in caplog.text

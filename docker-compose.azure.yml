@@ -91,7 +91,7 @@ services:
       - {source: wyckoff_google_client_secret, target: WYCKOFF_GOOGLE_CLIENT_SECRET}
       - {source: wyckoff_facebook_app_secret, target: WYCKOFF_FACEBOOK_APP_SECRET}
       - {source: telegram_bot_token, target: TELEGRAM_BOT_TOKEN}
-      - {source: wyckoff_signup_webhook_url, target: WYCKOFF_SIGNUP_WEBHOOK_URL}
+      - {source: wyckoff_feedback_webhook_url, target: WYCKOFF_FEEDBACK_WEBHOOK_URL}
       - {source: wyckoff_data_key, target: WYCKOFF_DATA_KEY}
       - {source: wyckoff_data_key_old, target: WYCKOFF_DATA_KEY_OLD}
       - {source: wyckoff_payos_api_key, target: WYCKOFF_PAYOS_API_KEY}
@@ -163,8 +163,8 @@ secrets:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_FACEBOOK_APP_SECRET
   telegram_bot_token:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/TELEGRAM_BOT_TOKEN
-  wyckoff_signup_webhook_url:
-    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_SIGNUP_WEBHOOK_URL
+  wyckoff_feedback_webhook_url:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_FEEDBACK_WEBHOOK_URL
   wyckoff_data_key:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_DATA_KEY
   wyckoff_data_key_old:

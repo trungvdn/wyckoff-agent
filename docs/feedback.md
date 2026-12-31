@@ -50,12 +50,14 @@ SELECT id, created_at, category, rating, page, left(message, 80) FROM feedback O
 - Thiết lập Telegram:
   1. Tạo bot với `@BotFather` (`/newbot`), lấy token. Tạo nhóm riêng của đội (không phải nhóm người thử), thêm bot vào nhóm và gửi một tin bất kỳ.
   2. Lấy `chat_id`: mở `https://api.telegram.org/bot<token>/getUpdates`, tìm `"chat":{"id":...}` (nhóm có số âm, ví dụ `-100...`).
-  3. Ghép thành URL ở trên, ghi vào `WYCKOFF_FEEDBACK_WEBHOOK_URL` trong `.env` (máy này) hoặc Key Vault (VM, `wyckoff-feedback-webhook-url` nếu theo cách đặt tên của các khóa khác), rồi khởi động lại container `api`.
+  3. Ghép thành URL ở trên, ghi vào `WYCKOFF_FEEDBACK_WEBHOOK_URL` trong `.env` (máy này) hoặc Key Vault (VM, `wyckoff-feedback-webhook-url`, [deploy.md](deploy.md#khóa-trong-key-vault)). Trên VM chạy `sudo systemctl restart wyckoff-secrets`, rồi `docker compose -f docker-compose.azure.yml restart api`.
   4. Thử: gửi một góp ý từ nút Pip, nhóm nhận tin `[Paper2Pro] Góp ý #id ...`. Hoặc `python scripts/feedback_overdue.py --dry-run` chỉ in, không gửi.
   - URL chứa token: không dán vào chat, log hay commit. Nên dùng bot khác với bot cảnh báo cho người dùng (`TELEGRAM_BOT_TOKEN`) để đổi, thu hồi riêng.
 - Discord, Slack hay dịch vụ khác nhận webhook: gửi `{"content": ..., "text": ...}`.
 
-Tin báo gồm số góp ý, loại, điểm, trang, nguồn (tài khoản hay chơi thử) và tối đa 600 ký tự nội dung. Không có email, tên đăng nhập hay User-Agent: tra theo số `#id` trong database. Webhook chạy sau khi đã trả phản hồi; lỗi chỉ ghi log (không kèm URL vì URL chứa token), góp ý vẫn được lưu.
+Kênh này cũng nhận tin người dùng mới đã xác minh email, **có email của họ** ([accounts.md](accounts.md#báo-admin-khi-có-người-dùng-mới)): chỉ để người quản trị trong nhóm.
+
+Tin góp ý gồm số góp ý, loại, điểm, trang, nguồn (tài khoản hay chơi thử) và tối đa 600 ký tự nội dung. Không có email, tên đăng nhập hay User-Agent: tra theo số `#id` trong database. Webhook chạy sau khi đã trả phản hồi; lỗi chỉ ghi log (không kèm URL vì URL chứa token), góp ý vẫn được lưu.
 
 ## Trạng thái và hạn phản hồi
 

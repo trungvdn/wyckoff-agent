@@ -1,20 +1,13 @@
 """Tin báo admin khi có người dùng mới (docs/accounts.md#báo-admin-khi-có-người-dùng-mới).
 
 Chỉ báo khi email được chứng minh lần đầu (`Account.just_verified`); người đăng ký dở không báo. Tin có email và thời điểm
-đăng ký, gửi tới webhook riêng `WYCKOFF_SIGNUP_WEBHOOK_URL` (tách khỏi kênh góp ý vì có dữ liệu cá nhân); không có mật khẩu,
-mã mời hay dữ liệu danh mục. Log không ghi nội dung tin.
+đăng ký, gửi chung kênh báo admin của góp ý (`WYCKOFF_FEEDBACK_WEBHOOK_URL`); không có mật khẩu, mã mời hay dữ liệu danh mục.
 """
 from __future__ import annotations
 
 from datetime import datetime, tzinfo
 
-from wyckoff.feedback import WebhookNotifier, make_notifier
-
 STATUS_LABELS = {"active": "đang hoạt động", "awaiting_invite": "chờ nhập mã mời"}
-
-
-def make_signup_notifier(url: str) -> WebhookNotifier | None:
-    return make_notifier(url, env="WYCKOFF_SIGNUP_WEBHOOK_URL", label="đăng ký")
 
 
 def signup_text(email: str, created: str, status: str, tz: tzinfo, *, method: str, from_trial: bool) -> str:

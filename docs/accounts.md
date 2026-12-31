@@ -347,7 +347,7 @@ mã mời có sẵn mã (`WYK-XXXX-XXXX là mã mời kích hoạt tài khoản 
 
 ## Báo admin khi có người dùng mới
 
-Đặt `WYCKOFF_SIGNUP_WEBHOOK_URL` thì admin nhận một tin Telegram mỗi khi có người dùng mới **đã xác minh email**. Bỏ trống thì không gửi. Mã ở `wyckoff/signup_notice.py`, `announce_signup` trong `wyckoff/web/app.py`.
+Đặt `WYCKOFF_FEEDBACK_WEBHOOK_URL` (chung kênh với [góp ý](feedback.md#báo-cho-admin)) thì admin nhận một tin Telegram mỗi khi có người dùng mới **đã xác minh email**. Bỏ trống thì không gửi. Mã ở `wyckoff/signup_notice.py`, `announce_signup` trong `wyckoff/web/app.py`.
 
 ```
 [Paper2Pro] Người dùng mới đăng ký
@@ -360,16 +360,9 @@ Trạng thái: đã xác minh email, chờ nhập mã mời
 - **Khi nào báo:** lần đầu email được chứng minh, mỗi tài khoản một lần: nhập đúng mã mời gửi tới email, bấm link xác minh, mở link đặt lại mật khẩu, hoặc đăng ký, đăng nhập bằng Google. Người đăng ký dở, chưa xác minh email thì không báo. Đăng ký bằng Google được Google xác minh ngay nên báo cả khi chưa nhập mã mời.
 - **Thời gian** trong tin là lúc đăng ký, không phải lúc xác minh. Hệ thống không thu thập họ tên nên tin chỉ có email.
 - Gửi ở nền sau khi đã trả phản hồi. Lỗi gửi không ảnh hưởng đăng ký, không thử lại, chỉ ghi log (không có email hay URL).
-- Tin có email của người dùng nên trỏ tới **chat riêng của admin**, không dùng nhóm góp ý. Việc gửi này được nêu ở mục 3 Chính sách quyền riêng tư (từ phiên bản 5).
+- Mọi người trong kênh góp ý đều thấy email của người dùng mới: chỉ để người quản trị trong nhóm đó. Việc gửi này được nêu ở mục 3 Chính sách quyền riêng tư (từ phiên bản 5).
 
-**Bật:** ghép URL `https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat>` theo cách ở [feedback.md](feedback.md#báo-cho-admin) (chat riêng: nhắn cho bot một tin rồi lấy `chat_id`). Trên máy này ghi vào `.env`. Trên VM Azure đặt vào Key Vault với tên `wyckoff-signup-webhook-url` ([deploy.md](deploy.md#khóa-trong-key-vault)), rồi trên VM:
-
-```bash
-sudo systemctl restart wyckoff-secrets
-docker compose -f docker-compose.azure.yml restart api
-```
-
-URL chứa token của bot: không dán vào chat, log hay commit.
+**Bật:** đặt webhook theo [feedback.md](feedback.md#báo-cho-admin); đã nhận được tin góp ý thì không cần làm gì thêm.
 
 ## Đăng nhập bằng Google
 

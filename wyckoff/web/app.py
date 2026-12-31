@@ -92,7 +92,7 @@ from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
 from wyckoff.paper.lists import ListStore
 from wyckoff.feedback import FeedbackStore, make_notifier as make_feedback_notifier
-from wyckoff.signup_notice import make_signup_notifier, signup_text
+from wyckoff.signup_notice import signup_text
 from wyckoff.journey import JourneyStore
 from wyckoff.notifications import NotificationStore
 from wyckoff.watch_lists import ListItems, list_groups, list_view
@@ -837,12 +837,10 @@ def create_app(settings: Settings | None = None,
             return None
         return trials.get(request.cookies.get(TRIAL_COOKIE))
 
-    # Báo admin khi có người dùng mới (docs/accounts.md#báo-admin-khi-có-người-dùng-mới); test thay notifier giả
-    app.state.signup_notifier = make_signup_notifier(settings.signup_webhook_url)
-
     def announce_signup(tasks: BackgroundTasks, account: Account, request: Request) -> None:
-        """Gọi ngay sau bước chứng minh email, trước khi nhận dữ liệu chơi thử. Gửi ở nền, lỗi không ảnh hưởng đăng ký."""
-        hook = app.state.signup_notifier
+        """Báo admin có người dùng mới, chung kênh với góp ý (docs/accounts.md#báo-admin-khi-có-người-dùng-mới). Gọi ngay sau
+        bước chứng minh email, trước khi nhận dữ liệu chơi thử. Gửi ở nền, lỗi không ảnh hưởng đăng ký."""
+        hook = app.state.feedback_notifier
         if hook is None or not account.just_verified:
             return
         method = next((label for provider, label in ((google_oauth.PROVIDER, "Google"), (facebook_oauth.PROVIDER, "Facebook"))
