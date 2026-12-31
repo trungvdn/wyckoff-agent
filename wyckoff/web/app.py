@@ -3332,9 +3332,10 @@ def create_app(settings: Settings | None = None,
     app.state.market_live = market_live
 
     @app.get("/api/realtime/market/stocks")
-    async def realtime_market_stocks(request: Request) -> dict[str, Any]:
+    async def realtime_market_stocks(request: Request, ds: str | None = None) -> dict[str, Any]:
         """Giá trong phiên của mọi mã HOSE cho mốc 1 phiên của trang Thị trường (wyckoff/market_live.py): cùng quyền với nến
-        realtime, chỉ hỏi DNSE khi có người xem. `off`: ngoài phiên, hoặc số cuối phiên của hôm nay đã có trong cache/."""
+        realtime, chỉ hỏi DNSE khi có người xem. `ds`: id danh sách đang mở ở cột trái trang Phương pháp Wyckoff, mã của
+        danh sách đó được hỏi dày hơn. `off`: ngoài phiên, hoặc số cuối phiên của hôm nay đã có trong cache/."""
         user = realtime_admin(request)
         if not realtime_ready():
             raise CodedError(403, "Máy chủ này chưa bật dữ liệu realtime.", "realtime_disabled")
@@ -3347,7 +3348,8 @@ def create_app(settings: Settings | None = None,
                 or base["session_day"] >= today.isoformat()):
             return off
         rows = sorted((x for x in base["stocks"] if x["ex"] == "HOSE" and x["cap"]), key=lambda x: -x["cap"])
-        market_live.touch({x["s"]: x["c"] for x in rows})
+        focus = (await asyncio.to_thread(lambda: symbol_lists().symbols(ds)) if ds else None) or ()
+        market_live.touch({x["s"]: x["c"] for x in rows}, focus)
         hub = realtime_hub()
         if in_session(now):
             hub.touch_index()

@@ -3,7 +3,8 @@ docs/broker-dnse.md#giá-trong-phiên-của-mọi-mã-hose).
 
 DNSE cho mỗi khóa tối đa 200 kênh WebSocket (đo ngày 23/12/2026: `MAX_CHANNELS_EXCEEDED`), không đủ cho hơn 300 mã HOSE,
 nên ghép hai nguồn: mã mà `RealtimeHub` đang nghe `tick_extra` (rổ VN30 của Bảng giá, mã có người mở) lấy thẳng lệnh khớp
-mới nhất trong RAM; các mã còn lại hỏi `GET /price/{mã}/trades/latest` xoay vòng, mã vốn hóa lớn hỏi dày hơn.
+mới nhất trong RAM; các mã còn lại hỏi `GET /price/{mã}/trades/latest` xoay vòng, mã vốn hóa lớn hỏi dày hơn. Mã trong danh
+sách người dùng đang mở ở cột trái trang Phương pháp Wyckoff (`focus`) chiếm chỗ hỏi dày trước, tổng số lần gọi không tăng.
 
 Giá tham chiếu bắt đầu từ đóng cửa phiên trước trong `cache/`, rồi thay dần bằng `secdef` (đúng cả ngày không hưởng quyền).
 `secdef` có hạn mức riêng rất thấp, dùng chung với Bước giá (cùng ngày đo: 429 sau vài trăm lần gọi), nên chỉ hỏi một mã mỗi
@@ -18,7 +19,7 @@ import asyncio
 import logging
 import time as _time
 import urllib.parse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -33,7 +34,7 @@ logger = logging.getLogger(__name__)
 LEASE_SECONDS = 45
 # Khung giờ có khớp lệnh trên HOSE: từ lúc có giá mở cửa ATO; mốc cuối trễ một phút để nhận lệnh khớp cuối và giá ATC
 WINDOWS = ((time(9, 14), time(11, 31)), (time(13, 0), time(14, 46)))
-BIG = 50                    # số mã vốn hóa lớn nhất (ngoài mã đang nghe trực tiếp) được hỏi dày hơn
+BIG = 50                    # số mã (ngoài mã đang nghe trực tiếp) được hỏi dày hơn: mã người dùng đang mở, rồi vốn hóa lớn nhất
 BIG_EVERY, SMALL_EVERY = 20.0, 120.0   # giây; khoảng 4,5 lần gọi mỗi giây, dưới 70.000 mỗi phiên (hạn mức 100.000)
 BATCH, FIRST_BATCH = 5, 24  # số mã mỗi giây: lúc chạy đều, lúc mới mở trang (chưa có giá nào)
 WORKERS = 8
@@ -91,6 +92,7 @@ class LiveBoard:
         self._hub, self._clock, self._mono = hub, clock, monotonic
         self.symbols: tuple[str, ...] = ()
         self.until = 0.0
+        self.focus: dict[str, float] = {}       # mã trong danh sách đang có người mở -> hạn giữ
         self.day: date | None = None
         self.info: dict[str, Info] = {}         # tham chiếu hôm nay đã xác nhận bằng `secdef`
         self.closes: dict[str, float] = {}      # đóng cửa phiên trước, dùng tới khi có `info`
@@ -100,10 +102,13 @@ class LiveBoard:
         self._task: asyncio.Task[None] | None = None
 
     # ------------------------------------------------------------------ người xem
-    def touch(self, closes: Mapping[str, float]) -> None:
-        """Gia hạn việc cập nhật. `closes`: mã -> đóng cửa phiên trước, đã xếp theo vốn hóa giảm dần."""
+    def touch(self, closes: Mapping[str, float], focus: Iterable[str] = ()) -> None:
+        """Gia hạn việc cập nhật. `closes`: mã -> đóng cửa phiên trước, đã xếp theo vốn hóa giảm dần. `focus`: mã của danh
+        sách đang mở, được hỏi trước và hỏi dày."""
         self.symbols, self.closes = tuple(closes), dict(closes)
-        self.until = self._mono() + LEASE_SECONDS
+        mono = self._mono()
+        self.until = mono + LEASE_SECONDS
+        self.focus = {s: t for s, t in self.focus.items() if t > mono} | {s: self.until for s in focus if s in self.closes}
         self._roll()
 
     def _roll(self) -> None:
@@ -121,14 +126,15 @@ class LiveBoard:
         return trade.price, trade.updated
 
     def due(self) -> list[str]:
-        """Mã cần hỏi, quá hạn lâu nhất trước; chưa hỏi lần nào thì theo thứ tự vốn hóa."""
+        """Mã cần hỏi, quá hạn lâu nhất trước; chưa hỏi lần nào thì mã đang có người mở, rồi theo thứ tự vốn hóa."""
         now, mark = self._clock(), last_mark(self._clock())
         running = matching(now)
         if not running and mark is None:
             return []                       # trước giờ mở cửa
         first, again = [], []
         rank = 0
-        for s in self.symbols:
+        focus = self.focus      # `touch` thay cả dict, không sửa tại chỗ: đọc một lần vì hàm này chạy ở luồng khác
+        for s in sorted(self.symbols, key=lambda x: x not in focus):
             seen = self.last.get(s)
             streamed = self._stream(s) is not None
             every = BIG_EVERY if rank < BIG else SMALL_EVERY

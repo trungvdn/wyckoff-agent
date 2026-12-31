@@ -2,6 +2,7 @@
 
 // Giá trong phiên của mọi mã HOSE cho mốc 1 phiên (`/api/realtime/market/stocks`): hỏi 5 giây một lần khi phần Cổ phiếu đang
 // nằm trong màn hình và tab đang mở. Tài khoản không có quyền realtime, máy chủ chưa bật: dừng hỏi, giữ số phiên đã đóng.
+// Cột trái trang Phương pháp Wyckoff cũng dùng, gửi kèm id danh sách đang mở (`list`) để server hỏi dày các mã đó.
 // Ngoài phiên: hỏi lại sau 2 phút để tự chuyển khi thị trường mở cửa.
 import { useEffect, useState } from "react";
 import { ApiError, getMarketLiveStocks } from "@/lib/api";
@@ -14,7 +15,7 @@ const RETRY_MS = 15_000;
 /** `moved`: mã vừa đổi giá so với lần trước (1 lên, -1 xuống); `round` đổi mỗi lần nhận số mới. */
 export type LiveStocks = { data: MarketLiveStocks | null; moved: Record<string, 1 | -1>; round: number; stale: boolean };
 
-export function useLiveStocks(active: boolean): LiveStocks {
+export function useLiveStocks(active: boolean, list?: string): LiveStocks {
   const [state, setState] = useState<LiveStocks>({ data: null, moved: {}, round: 0, stale: false });
   useEffect(() => {
     if (!active) return;
@@ -24,7 +25,7 @@ export function useLiveStocks(active: boolean): LiveStocks {
     async function load() {
       if (document.visibilityState !== "visible") { next(EVERY_MS); return; }
       try {
-        const d = await getMarketLiveStocks(ac.signal);
+        const d = await getMarketLiveStocks(ac.signal, list);
         setState((s) => {
           const moved: LiveStocks["moved"] = {};
           if (s.data?.session_day === d.session_day) {
@@ -45,6 +46,6 @@ export function useLiveStocks(active: boolean): LiveStocks {
     }
     void load();
     return () => { ac.abort(); window.clearTimeout(timer); };
-  }, [active]);
+  }, [active, list]);
   return state;
 }

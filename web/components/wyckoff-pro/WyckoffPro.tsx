@@ -21,7 +21,7 @@ import { fmtDate, readyText } from "@/lib/format";
 import { LEGAL_PAGES, PATTERN_PARAM, PLAN_PARAM } from "@/lib/market";
 import { useColumns, useRoom } from "@/lib/proLayout";
 import type { Analysis, LtsrPattern, ProScenario, SymbolItem, Timeframe } from "@/lib/types";
-import { useRealtime } from "@/lib/useRealtime";
+import { useRealtime, type Realtime } from "@/lib/useRealtime";
 import {
   dataStatus, drawKey, parseDrawings, parseRules, placeLive, readStore, ruleHit, rulesKey, shownQuote, storageOwner, writeStore, type Drawing, type PriceRule,
 } from "@/lib/wyckoffPro";
@@ -63,6 +63,9 @@ export function WyckoffPro({ data, pending, loading, symbol, tf, asOf, wrap, chi
   wrap: (body: ReactNode) => ReactNode;
   children: ReactNode;
 }) {
+  // Một nguồn giá trực tiếp cho cả thanh mã, biểu đồ và dòng của mã đó ở Watchlist; chưa có phân tích thì không hỏi (DEMO)
+  const rt = useRealtime(data?.symbol ?? "DEMO", data?.timeframe ?? tf);
+  const live = { session: rt.session, symbol: data?.symbol ?? null, bar: rt.data };
   const [scan, setScan] = useState(false);
   const [list, setList] = useState(false);
   const [view, setView] = useState<View>("chart");
@@ -89,9 +92,9 @@ export function WyckoffPro({ data, pending, loading, symbol, tf, asOf, wrap, chi
   return (
     <div ref={pageRef} className={css.page} data-state={state} data-view={view} data-list={cols.shown.list ? undefined : "off"} data-analysis={cols.shown.analysis ? undefined : "off"}>
       <div className={css.slot}>{children}</div>
-      {data ? wrap(<ProBody data={data} pending={pending} compact={width > 0 && width < PHONE_PX} stacked={width > 0 && width < STACK_PX} columns={columns} onScan={openScan} onChart={showChart} />) : loading ? <ProSkeleton /> : null}
+      {data ? wrap(<ProBody data={data} rt={rt} pending={pending} compact={width > 0 && width < PHONE_PX} stacked={width > 0 && width < STACK_PX} columns={columns} onScan={openScan} onChart={showChart} />) : loading ? <ProSkeleton /> : null}
       {/* Đứng sau trong thứ tự Tab: không phải đi qua cả danh sách mã mới tới thanh nút và biểu đồ. Chỗ trên màn do `grid-area` đặt */}
-      <ProWatchlist symbol={symbol} tf={tf} asOf={asOf} onScan={openScan} onOpen={showChart} className={css.side} />
+      <ProWatchlist symbol={symbol} tf={tf} asOf={asOf} live={live} onScan={openScan} onOpen={showChart} className={css.side} />
       {state !== "error" && (
         <div role="group" aria-label="Phần đang xem" className={css.views}>
           {VIEWS.map((v) => <button key={v.id} type="button" data-view-id={v.id} aria-pressed={view === v.id} onClick={() => setView(v.id)}><ProIcon name={v.icon} size={20} />{v.label}</button>)}
@@ -100,20 +103,19 @@ export function WyckoffPro({ data, pending, loading, symbol, tf, asOf, wrap, chi
       {scan && <ScannerDialog onClose={() => setScan(false)} />}
       {list && (
         <ProDialog title="Chọn mã" onClose={() => setList(false)}>
-          <ProWatchlist symbol={symbol} tf={tf} asOf={asOf} onScan={openScan} onOpen={() => setList(false)} className={css.listInDialog} />
+          <ProWatchlist symbol={symbol} tf={tf} asOf={asOf} live={live} onScan={openScan} onOpen={() => setList(false)} className={css.listInDialog} />
         </ProDialog>
       )}
     </div>
   );
 }
 
-function ProBody({ data: d, pending, compact, stacked, columns, onScan, onChart }: {
-  data: Analysis; pending: boolean; compact: boolean; stacked: boolean; columns: Columns; onScan: () => void;
+function ProBody({ data: d, rt, pending, compact, stacked, columns, onScan, onChart }: {
+  data: Analysis; rt: Realtime; pending: boolean; compact: boolean; stacked: boolean; columns: Columns; onScan: () => void;
   /** Đưa màn hẹp về phần Biểu đồ */
   onChart: () => void;
 }) {
   const params = useSearchParams(), phien = params.get("phien");
-  const rt = useRealtime(d.symbol, d.timeframe);
   const live = useMemo(() => placeLive(d, rt.data), [d, rt.data]);
   const quote = shownQuote(d, rt.data, live);
   const [dialog, setDialog] = useState<Dialog | null>(null);

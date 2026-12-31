@@ -440,7 +440,7 @@ diện giữ phiên đã đóng.
   còn chặn ít nhất vài phút sau đó. Bước giá cũng dùng đường này.
 
 Vì vậy giá ghép từ hai nguồn: mã hub đang nghe `tick_extra` (rổ VN30 của Bảng giá) lấy thẳng lệnh khớp trong RAM; các mã
-còn lại hỏi `trades/latest` xoay vòng, 50 mã vốn hóa lớn nhất mỗi 20 giây, mã khác mỗi 120 giây (dưới 70.000 lần mỗi
+còn lại hỏi `trades/latest` xoay vòng, 50 mã mỗi 20 giây (mã của danh sách đang mở ở cột trái trang Phương pháp Wyckoff, gửi bằng `?ds=<id>`, rồi vốn hóa lớn nhất), mã khác mỗi 120 giây (dưới 70.000 lần mỗi
 phiên). Chỉ chạy khi có người đang xem (gia hạn 45 giây mỗi lần gọi), trong giờ khớp lệnh; nghỉ trưa và sau 14:46 mỗi mã
 hỏi thêm một lần để chốt. Tham chiếu ban đầu là đóng cửa phiên trước trong `cache/`, rồi xác nhận dần bằng `secdef` một mã
 mỗi 4 giây, mã lệch nhiều nhất trước; lỗi thì nghỉ 15 phút. Trước khi được xác nhận, mã ở ngày không hưởng quyền có thể
