@@ -922,12 +922,23 @@ Cả hai tắt khi người dùng bật giảm chuyển động (`MotionConfig r
 
 - **Bảng xếp hạng theo từng trò chơi:** tab Bảng xếp hạng có danh sách loại bảng (Bảng Vàng tuần và 6 trò), bấm vào thì mở một bảng. `GET /api/games/boards/{trò}` (`ArcadeStore.game_board`): top 20, kèm dòng của người xem và hạng thật nếu ngoài top; xếp theo điểm cao nhất của từng người (`game_plays.score`, hòa thì nhiều ván hơn), Dự Đoán Phiên Mai theo số phiếu đúng; danh sách và số người chơi ở `game_boards` của `/api/games/lobby`. Điểm của trò chạy ở trình duyệt là tự báo.
 
+### Người chơi máy
+
+Bảng còn ít người thì server thêm người chơi máy để bảng không trống (`wyckoff/arcade_machines.py`, duyệt ngày 31/12/2026). Người xem luôn biết đó là máy:
+
+- Mười tên cố định (`NAMES`), luôn có nhãn **Máy** cạnh tên (`MachineTag.tsx`) và một câu giải thích dưới bảng. Không đặt tên giống người thật, không bỏ nhãn.
+- Không phải tài khoản: dòng máy chỉ sinh lúc trả API (`machine: true`, `rank: null`), không ghi database, không tính vào số người chơi, trang quản trị, giải đấu hay thưởng.
+- Người thật luôn đứng trước và có hạng riêng dù ít điểm hơn. Bảng Vàng tuần có từ 5 người thật, bảng từng trò có từ 10 người thật thì không còn dòng máy.
+- Điểm là mốc đặt sẵn (`WEEK_SEEDS`, `SCORES`), tất định theo tuần, bảng và tên; Bảng Vàng tăng dần từ thứ Hai tới Chủ Nhật. Không có cấp, chuỗi ngày, số ván.
+- Mặc định bật; `WYCKOFF_ARCADE_MACHINES=0` tắt.
+
 | File | Vai trò |
 |---|---|
 | `wyckoff/arcade.py` | Ví Hạt Mầm và Giọt Sương, cấp bậc, chuỗi ngày, lượt chơi có trần, nhiệm vụ, cửa hàng, kính lúp, Bảng Vàng, bảng `game_plays`, `game_quest_claims`, `game_items`, `game_equips`, `game_goals`, `game_dew`; `grant_dew` |
+| `wyckoff/arcade_machines.py` | Người chơi máy lấp chỗ trống ở bảng xếp hạng, luôn có nhãn Máy |
 | `wyckoff/web/arcade_routes.py` | Route `/api/games/wallet`, `lobby`, `plays`, `quests`, `store`, `items`, `soon` |
 | `scripts/game_waitlist.py` | Số người chờ theo trò, báo trò ra mắt cho người bấm Nhắc tôi |
 | `web/lib/games/arcade.ts` | Kiểu dữ liệu, kho ví `useSeedWallet`, `reportPlay` |
-| `web/components/games/arcade/` | `ArcadeLobby`, `GameSubNav`, `FieldHero`, `field/` (cảnh three.js: `terrain.ts` hình ruộng và chỗ từng cây, `flora.ts` cây mốc, `scene.ts` dựng và vẽ, `props.ts` món trang trí, `RiceField.tsx` nhãn mốc và ảnh dự phòng), `FieldArea` (khung ruộng và mục Trang trí ruộng), `art/` (tranh trò chơi, món quà, huy hiệu), `games.ts`, `WeeklyTop`, `QuestsCard`, `CoinFlight`, `GameShowcase`, `LockedDeck`, `GiftStore`, `GiftCard`, `GiftDialog`, `GiftPreview`, `DewPips`, `DewEarn`, `giftInfo.ts`, `InventoryTab`, `AvatarFrame`, `BoardsTab`, `SeedReceipt`, `BackToLobby`, `levels.tsx`, `DewIcon`, `SeedWalletRow` |
+| `web/components/games/arcade/` | `ArcadeLobby`, `GameSubNav`, `FieldHero`, `field/` (cảnh three.js: `terrain.ts` hình ruộng và chỗ từng cây, `flora.ts` cây mốc, `scene.ts` dựng và vẽ, `props.ts` món trang trí, `RiceField.tsx` nhãn mốc và ảnh dự phòng), `FieldArea` (khung ruộng và mục Trang trí ruộng), `art/` (tranh trò chơi, món quà, huy hiệu), `games.ts`, `WeeklyTop`, `QuestsCard`, `CoinFlight`, `GameShowcase`, `LockedDeck`, `GiftStore`, `GiftCard`, `GiftDialog`, `GiftPreview`, `DewPips`, `DewEarn`, `giftInfo.ts`, `InventoryTab`, `AvatarFrame`, `BoardsTab`, `MachineTag`, `SeedReceipt`, `BackToLobby`, `levels.tsx`, `DewIcon`, `SeedWalletRow` |
 | `tests/test_arcade.py` | Cấp bậc, chuỗi ngày, quà khởi nghiệp, lượt chơi trùng, trần mỗi ngày, nhiệm vụ, cửa hàng, kính lúp, huy hiệu, Bảng Vàng, API; Giọt Sương (chỉ Thử thách, Thám Tử không có, chấm lại Đấu Trường, trần ngày, quà chuyển đổi) |
 | `tests_ui/test_arcade_ui.py` | Sảnh chơi: ruộng ở ba cỡ màn hình và hai bộ màu, tưới, nhận thưởng, bộ lọc, máy không có WebGL, API lỗi; Đổi quà: mục tiêu, xem thử, đổi, trang bị, sổ giọt, lỗi từ server |

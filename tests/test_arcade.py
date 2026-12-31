@@ -482,6 +482,7 @@ def test_api(tmp_path, db_url):
     c.post("/api/games/plays", json={"game": "governor", "ref": "g", "score": 20, "seeds": 0})
     board = c.get("/api/games/boards/governor").json()
     assert board["players"] == 1 and board["rows"][0]["me"] and board["rows"][0]["best"] == 20
+    assert [r["machine"] for r in board["rows"]] == [False] + [True] * 9                 # mặc định bật người chơi máy
     assert c.get("/api/games/boards/khong-co").status_code == 422
     assert c.get("/api/games/wallet").json()["balance"] == 50 + 20 + 15
     assert c.post("/api/games/soon/doc-vi-dong-tien/remind", json={"on": True}).json()["reminders"] == ["doc-vi-dong-tien"]
@@ -602,3 +603,35 @@ def test_api_giot_suong(tmp_path, db_url):
     bought = c.post("/api/games/store/buy", json={"item": "magnifier", "confirm": True}).json()["wallet"]
     assert bought["dew"] == 1 and bought["items"]["magnifier"] == 5 and bought["balance"] == before
     assert c.post("/api/games/store/buy", json={"item": "founder_badge", "confirm": True}).status_code == 409
+
+
+def test_nguoi_choi_may_lap_cho_trong(db):
+    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]                 # thứ Hai
+    s = _store(db, now, machines=True)
+    monday = s.lobby("an")["board"]["rows"]
+    assert len(monday) == ar.WEEK_SIZE and all(r["machine"] and r["rank"] is None and not r["me"] for r in monday)
+    assert min(r["seeds"] for r in monday) > 0 and s.lobby("an")["board"]["rows"] == monday     # gọi lại không đổi
+    now[0] = datetime(2026, 12, 13, 10, 0, tzinfo=TZ)
+    assert s.lobby("an")["board"]["rows"][0]["seeds"] > monday[0]["seeds"]
+    # người thật có hạng riêng và đứng trước mọi dòng máy dù ít điểm hơn
+    s.report("an", "governor", "g", score=1, won=False, seeds=1, detail={})
+    rows = s.lobby("an")["board"]["rows"]
+    assert rows[0]["me"] and rows[0]["rank"] == 1 and [r["machine"] for r in rows] == [False] + [True] * 4
+    b = s.game_board("an", "governor")
+    assert b["players"] == 1 and len(b["rows"]) == 10 and b["rows"][0]["me"] and len({r["name"] for r in b["rows"][1:]}) == 9
+    for i in range(9):                                             # đủ người thật thì máy rút hết
+        s.report(f"u{i}", "governor", "g", score=5, won=False, seeds=5, detail={})
+    assert not any(r["machine"] for r in s.lobby("an")["board"]["rows"] + s.game_board("an", "governor")["rows"])
+
+
+def test_nguoi_choi_may_khong_ghi_database(db):
+    s = _store(db, [datetime(2026, 12, 9, 10, 0, tzinfo=TZ)], machines=True)
+    lobby = s.lobby("an")
+    assert all(g["players"] == 0 for g in lobby["game_boards"])
+    for g, _, _ in ar.BOARD_GAMES:
+        rows = s.game_board("an", g)["rows"]
+        assert len(rows) == 10 and [r["best"] for r in rows] == sorted((r["best"] for r in rows), reverse=True)
+        assert rows[0]["best"] <= ar.PLAY_MAX.get(g, 100) or g == "replay"
+    with db.connect() as c:
+        users = {r[0] for t in ("game_seeds", "game_plays") for r in c.execute(f"SELECT DISTINCT user_key FROM {t}").fetchall()}
+    assert users == {"an"}

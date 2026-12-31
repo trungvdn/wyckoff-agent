@@ -174,6 +174,9 @@ class Settings:
     realtime_trial: bool = field(default_factory=lambda: _auth_env("WYCKOFF_REALTIME_TRIAL").strip() == "1")
     # Dự Đoán Phiên Mai (#103, docs/games.md#dự-đoán-phiên-mai): số liệu mẫu và nút giả lập trả thưởng, chỉ máy phát triển
     pulse_dev: bool = field(default_factory=lambda: _auth_env("WYCKOFF_PULSE_DEV").strip() == "1")
+    # Người chơi máy có nhãn "Máy" lấp chỗ trống ở bảng xếp hạng Sảnh Gieo Hạt (#103, docs/games.md#người-chơi-máy):
+    # mặc định bật, WYCKOFF_ARCADE_MACHINES=0 tắt
+    arcade_machines: bool = field(default_factory=lambda: _auth_env("WYCKOFF_ARCADE_MACHINES").strip() != "0")
     # Giấy chứng nhận (#104, docs/certificates.md#xem-trước): nút [Test] Mở khóa toàn bộ và thi thử cho admin, chỉ máy
     # phát triển; không cấp chứng nhận thật
     cert_dev: bool = field(default_factory=lambda: _auth_env("WYCKOFF_CERT_DEV").strip() == "1")

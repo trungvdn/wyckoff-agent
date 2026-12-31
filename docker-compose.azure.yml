@@ -37,6 +37,7 @@ services:
       WYCKOFF_SIGNUP: ${WYCKOFF_SIGNUP:-invite}
       # Chơi thử Đầu tư giả lập không cần đăng ký (#88, docs/trial.md), mặc định tắt
       WYCKOFF_TRIAL: ${WYCKOFF_TRIAL:-}
+      WYCKOFF_ARCADE_MACHINES: ${WYCKOFF_ARCADE_MACHINES:-}
       # Trang "Sắp ra mắt" (Lọc cổ phiếu, Toàn cảnh Wyckoff, Thử nắm giữ, Cổ tức hay tiết kiệm, Danh mục, Hôm nay): trống là
       # chỉ admin thấy, 0 mở cho người dùng (docs/deploy.md#mở-các-trang-công-cụ)
       WYCKOFF_SOON_PAGES: ${WYCKOFF_SOON_PAGES:-}
