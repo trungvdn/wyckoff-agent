@@ -34,7 +34,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: {
   }, [open]);
   if (!mounted || !open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex justify-end">
+    <div data-touch-fields="" className="fixed inset-0 z-[60] flex justify-end">
       <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-black/55 transition-opacity duration-150 starting:opacity-0" />
       <div ref={panel} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined} tabIndex={-1}
         className={cx("relative flex h-full w-full max-w-[440px] flex-col border-l border-line bg-surface text-sm text-fg shadow-2xl outline-none",
@@ -45,7 +45,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: {
             {subtitle && <div className="text-xs text-muted">{subtitle}</div>}
           </div>
           <button type="button" aria-label="Đóng" onClick={onClose}
-            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-raised hover:text-fg">
+            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted max-sm:size-10 hover:bg-raised hover:text-fg">
             <X aria-hidden="true" className="size-4" />
           </button>
         </div>

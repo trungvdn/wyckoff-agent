@@ -40,7 +40,7 @@ export function NotificationBell({ variant, settings = true, tip }: {
   // Nút vuông: góc trên phải. Dock thu gọn: mép trái ở giữa chuông, số dài giãn sang phải, không che chuông.
   // Vòng sáng lan ra 3 lần khi có tin chưa đọc (không lặp mãi để khỏi rối mắt; tắt khi người dùng giảm chuyển động)
   const badge = (pos: string) => unread > 0 && (
-    <span aria-hidden="true" className={cx("absolute grid", pos)}>
+    <span aria-hidden="true" className={cx("absolute grid w-max", pos)}>
       <span className="absolute inset-0 rounded-full bg-neg/70 motion-safe:animate-ping motion-safe:[animation-iteration-count:3] motion-reduce:hidden" />
       <span className="relative grid h-3.5 min-w-3.5 place-items-center rounded-full bg-neg px-1 font-mono text-[10px] leading-none font-semibold text-on-neg tabular-nums ring-2 ring-nav-teal">
         {badgeText(unread)}

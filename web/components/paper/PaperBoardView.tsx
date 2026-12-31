@@ -346,7 +346,7 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
             )}
             <div className="ml-auto flex items-center gap-2 max-sm:w-full [&>button]:shrink-0">
               <div data-board-search="" className="min-w-0 max-sm:flex-1">
-                <SearchInput label="Tìm mã hoặc tên công ty" placeholder={phone ? "Tìm mã, tên công ty" : "Tìm mã, công ty (phím /)"} value={query} onChange={setQuery} className="sm:w-56" />
+                <SearchInput label="Tìm mã hoặc tên công ty" placeholder={phone ? "Tìm mã, tên công ty" : "Tìm mã, công ty (phím /)"} value={query} onChange={setQuery} className="sm:w-56 sm:pointer-coarse:w-64" />
               </div>
               {/* Hướng dẫn Đầu tư giả lập chỉ ở Bảng giá (05/12/2026); lần đầu vào tự mở (PaperGuide) */}
               <PaperGuideButton />
@@ -414,7 +414,7 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
               {live ? <><span className="tabular-nums">{fmtInt(base.length - old)} mã trực tiếp</span>{old > 0 && <span className="truncate text-sev-warn tabular-nums">· {fmtInt(old)} mã còn giá phiên trước</span>}</>
                 : <span className="tabular-nums">{d.session_day ? `Cuối phiên ${fmtDate(d.session_day)}` : "Chưa có giá"} · {fmtInt(rows.length)} mã</span>}
             </span>
-            <span className="hidden items-center gap-3 @min-[760px]:flex" aria-label="Phím tắt">
+            <span className="hidden items-center gap-3 @min-[760px]:flex pointer-coarse:hidden" aria-label="Phím tắt">
               <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> chọn mã</span><span><Kbd>Enter</Kbd> đặt lệnh</span><span><Kbd>M</Kbd> mua</span><span><Kbd>B</Kbd> bán</span>
             </span>
           </div>

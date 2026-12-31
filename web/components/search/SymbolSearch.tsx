@@ -97,7 +97,7 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
         onChange={(e) => { setQuery(e.target.value); setActive(0); setOpen(true); }}
         onKeyDown={onKey}
         className={cx("w-full rounded-lg border border-line-strong bg-sunken pr-3 text-fg outline-none placeholder:text-faint focus:border-muted",
-          wide ? "h-12 pl-10 text-base focus:border-pos focus:ring-2 focus:ring-pos/15" : compact ? "h-8 pl-8 text-xs" : "h-10 pl-9 text-sm")}
+          wide ? "h-12 pl-10 text-base focus:border-pos focus:ring-2 focus:ring-pos/15" : compact ? "h-8 pl-8 text-xs max-sm:pl-7 max-sm:pr-1" : "h-10 pl-9 text-sm")}
       />
       <svg aria-hidden="true" viewBox="0 0 20 20" className={cx("pointer-events-none absolute -translate-y-1/2 text-muted", wide ? "top-6" : "top-1/2", compact ? "left-2.5 h-3.5 w-3.5" : "left-3 h-4 w-4")}>
         <circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" strokeWidth="2" />

@@ -44,13 +44,13 @@ export function FillDetail({ o }: { o: PaperOrder }) {
 }
 
 /** Trạng thái lệnh dạng pill nền mờ; lệnh có phần khớp thì pill là nút mở phí, thuế từng lần khớp. Lý do ghi nhỏ bên dưới. */
-function StatusPill({ o, open, onToggle }: { o: PaperOrder; open: boolean; onToggle: () => void }) {
+function StatusPill({ o, open, onToggle, detailId }: { o: PaperOrder; open: boolean; onToggle: () => void; detailId: string }) {
   const { label, note, tone } = statusParts(o);
   const pill = cx("inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", STATUS_PILL[tone]);
   return (
     <>
       {o.filled > 0 ? (
-        <button type="button" aria-expanded={open} aria-controls={`paper-fill-${o.id}`} onClick={onToggle}
+        <button type="button" aria-expanded={open} aria-controls={detailId} onClick={onToggle}
           className={cx(pill, "cursor-pointer hover:brightness-125")}>
           {label} <span aria-hidden="true" className="opacity-70">{open ? "▴" : "▾"}</span>
           <span className="sr-only">, xem phí và thuế</span>
@@ -118,6 +118,24 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
     if (err) setCancelError(err);
     else setConfirmAll(false);
   }
+  const cancelAllButton = (cls: string) => onCancelAll && cancelable.length >= 2 && (
+    <button type="button" onClick={() => { setCancelError(null); setConfirmAll(true); }}
+      className={cx("cursor-pointer rounded-md border border-neg-dim bg-transparent font-medium whitespace-nowrap text-neg hover:bg-neg-soft", cls)}>
+      Hủy tất cả
+    </button>
+  );
+  const actions = (o: PaperOrder, cls: string) => o.status === "pending" && !o.canceled_at && (
+    <span className="inline-flex gap-1 max-sm:gap-2">
+      {o.kind === "LO" && (
+        <button type="button" disabled={busy === o.id} onClick={() => setEditing(o)}
+          className={cx("cursor-pointer rounded-md border border-line bg-raised font-medium text-fg hover:enabled:bg-sunken disabled:cursor-not-allowed disabled:opacity-50", cls)}
+          aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</button>
+      )}
+      <button type="button" disabled={busy === o.id} onClick={() => { setCancelError(null); setConfirming(o); }}
+        className={cx("cursor-pointer rounded-md border border-neg-dim bg-neg-soft font-medium text-neg hover:enabled:brightness-125 disabled:cursor-not-allowed disabled:opacity-50", cls)}
+        aria-label={`${cancelLabel} ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>{cancelLabel}</button>
+    </span>
+  );
   if (orders.length === 0) return <p className="m-0 text-sm text-muted">{emptyText}</p>;
   return (
     <div className="relative overflow-x-auto">
@@ -134,7 +152,41 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
         <ModifyOrderDialog order={editing} account={account} onClose={() => setEditing(null)}
           onDone={() => { setEditing(null); onModified(); }} />
       )}
-      <table className="w-full min-w-[640px] border-collapse text-sm">
+      {/* Điện thoại: mỗi lệnh một thẻ, nút Sửa, Hủy luôn trong tầm nhìn (bảng 640px đẩy chúng ra ngoài màn hình) */}
+      <div className="sm:hidden">
+        {onCancelAll && cancelable.length >= 2 && <div className="flex justify-end pb-2">{cancelAllButton("h-10 px-3 text-[13px]")}</div>}
+        <ul className="m-0 flex list-none flex-col divide-y divide-line border-t border-line p-0">
+          {orders.map((o) => (
+            <li key={o.id} className="flex flex-col gap-2.5 py-3 text-sm">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  {onPick ? <button type="button" className="relative cursor-pointer font-semibold text-fg before:absolute before:-inset-2 before:content-[''] hover:text-pos" onClick={() => onPick(o.symbol)}>{o.symbol}</button>
+                    : <span className="font-semibold">{o.symbol}</span>}{" "}
+                  <span className={o.side === "buy" ? "text-pos" : "text-neg"}>{SIDE[o.side]} {o.kind}</span>
+                  <span className="block text-xs text-muted tabular-nums" title={`Phiên áp dụng ${fmtDate(o.session_date)}`}>
+                    {fmtTime(o.placed_at)} {fmtDate(o.placed_at)}{o.tag_label && ` · ${o.tag_label}`}
+                  </span>
+                </div>
+                <div className="shrink-0 text-right"><StatusPill o={o} open={open === o.id} onToggle={() => toggle(o)} detailId={`paper-fill-card-${o.id}`} /></div>
+              </div>
+              <dl className="m-0 grid grid-cols-3 gap-3 font-mono tabular-nums">
+                <div>
+                  <dt className="font-sans text-xs text-muted">Giá đặt</dt>
+                  <dd className="m-0" title={limitNote(o)}>{orderPriceText(o)}{isConverted(o) && <span className="block font-sans text-xs text-muted">chờ như LO</span>}</dd>
+                </div>
+                {showMarket && <div className="text-right"><dt className="font-sans text-xs text-muted">Thị giá</dt><dd className="m-0"><MarketPrice o={o} /></dd></div>}
+                <div className="col-start-3 text-right">
+                  <dt className="font-sans text-xs text-muted">KL / khớp</dt>
+                  <dd className="m-0 whitespace-nowrap">{fmtInt(o.quantity)} / {fmtInt(o.done)}<PriorNote o={o} /><MatchedBar o={o} className="mt-1.5 ml-auto w-20 bg-line" /></dd>
+                </div>
+              </dl>
+              {open === o.id && o.filled > 0 && <div id={`paper-fill-card-${o.id}`} className="rounded-md bg-sunken px-3 py-2"><FillDetail o={o} /></div>}
+              {o.status === "pending" && !o.canceled_at && <div className="flex justify-end">{actions(o, "h-10 px-4 text-[13px]")}</div>}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <table className="w-full min-w-[640px] border-collapse text-sm max-sm:hidden">
         <thead>
           <tr className="text-left text-xs text-muted">
             <th className="py-2 pr-3 font-medium">Mã</th>
@@ -146,12 +198,7 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
             <th className="py-2 pr-3 font-medium">Trạng thái</th>
             <th className="py-2 text-right font-medium">
               <span className="sr-only">Thao tác</span>
-              {onCancelAll && cancelable.length >= 2 && (
-                <button type="button" onClick={() => { setCancelError(null); setConfirmAll(true); }}
-                  className="cursor-pointer rounded-md border border-neg-dim bg-transparent px-2.5 py-1 text-xs font-medium whitespace-nowrap text-neg hover:bg-neg-soft">
-                  Hủy tất cả
-                </button>
-              )}
+              {cancelAllButton("px-2.5 py-1 text-xs")}
             </th>
           </tr>
         </thead>
@@ -182,20 +229,9 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
                 <span className="block text-[13px] text-fg">{fmtTime(o.placed_at)}</span>
                 <span className="block text-xs text-muted">{fmtDate(o.placed_at)}</span>
               </td>
-              <td className="py-2 pr-3"><StatusPill o={o} open={open === o.id} onToggle={() => toggle(o)} /></td>
+              <td className="py-2 pr-3"><StatusPill o={o} open={open === o.id} onToggle={() => toggle(o)} detailId={`paper-fill-${o.id}`} /></td>
               <td className="py-2 text-right whitespace-nowrap">
-                {o.status === "pending" && !o.canceled_at && (
-                  <span className="inline-flex gap-1">
-                    {o.kind === "LO" && (
-                      <button type="button" disabled={busy === o.id} onClick={() => setEditing(o)}
-                        className="h-9 cursor-pointer rounded-md border border-line bg-raised px-3 text-xs font-medium text-fg hover:enabled:bg-sunken disabled:cursor-not-allowed disabled:opacity-50"
-                        aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</button>
-                    )}
-                    <button type="button" disabled={busy === o.id} onClick={() => { setCancelError(null); setConfirming(o); }}
-                      className="h-9 cursor-pointer rounded-md border border-neg-dim bg-neg-soft px-3 text-xs font-medium text-neg hover:enabled:brightness-125 disabled:cursor-not-allowed disabled:opacity-50"
-                      aria-label={`${cancelLabel} ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>{cancelLabel}</button>
-                  </span>
-                )}
+                {actions(o, "h-9 px-3 text-xs")}
               </td>
             </tr>
             {open === o.id && o.filled > 0 && (

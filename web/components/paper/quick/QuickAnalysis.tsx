@@ -32,11 +32,11 @@ const CACHE_MS = 10 * 60_000;   // trang mở qua giờ đóng cửa thì lần 
 
 export function QuickButtons({ open, onToggle }: { open: QuickPanel | null; onToggle: (kind: QuickPanel) => void }) {
   return (
-    <div role="group" aria-label="Thông tin và phân tích nhanh" className="flex flex-none gap-1.5 pr-2.5 pl-2">
+    <div role="group" aria-label="Thông tin và phân tích nhanh" className="flex flex-none gap-1.5 pr-2.5 pl-2 max-[23.75rem]:gap-1 max-[23.75rem]:px-1.5">
       {KINDS.map(({ kind, short, action, Icon }) => (
         <button key={kind} type="button" data-quick={kind} aria-haspopup="dialog" aria-expanded={open === kind} aria-label={action} title={action}
           onClick={() => onToggle(kind)}
-          className={cx("flex h-7 cursor-pointer items-center gap-1.5 rounded-[7px] border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors max-sm:h-9 max-sm:px-2",
+          className={cx("flex h-7 cursor-pointer items-center gap-1.5 rounded-[7px] border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors max-sm:h-9 max-sm:px-2 max-[23.75rem]:px-1.5",
             open === kind ? "border-fg bg-fg text-surface" : "border-line-strong text-fg hover:bg-raised")}>
           {/* Khung biểu đồ hẹp: bỏ biểu tượng, nhường chỗ cho khoảng thời gian và các nút EMA, Trần / TC / Sàn */}
           <Icon aria-hidden="true" className="hidden size-3.5 @min-[680px]/tools:block" />
