@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Iterator
 
 import pytest
@@ -545,3 +547,37 @@ def test_doi_qua_loi_va_tui_trong(browser, web_url, api_url, free_state, gift_us
         page.get_by_role("tab", name="Túi đồ").click()
         page.get_by_role("button", name="Xem quà").click()
         expect(page).to_have_url(re.compile("muc=doi-qua"))
+
+
+def _shot(page: Page, name: str) -> None:
+    """Chụp màn hình khi đặt `WYCKOFF_UI_SHOTS=<thư mục>`."""
+    if out := os.environ.get("WYCKOFF_UI_SHOTS"):
+        page.wait_for_timeout(500)
+        page.screenshot(path=str(Path(out) / f"{name}.png"), full_page=True)
+
+
+@SIZES
+def test_nguoi_choi_may_co_nhan(browser, web_url, api_url, free_state, size, scheme):
+    """Người chơi máy luôn có nhãn Máy, không hạng, không tính vào số người chơi (docs/games.md#người-chơi-máy)."""
+    def one_person(data):
+        rows = data["board"]["rows"]
+        me = {**rows[-1], "rank": 1, "machine": False, "me": True, "name": "Biệt danh rất dài của người chơi thật", "seeds": 5, "title": "Hạt Giống Mới Gieo"}
+        data["board"]["rows"] = [me, *[r for r in rows if r["machine"]][:4]]
+    with _lobby(browser, web_url, api_url, free_state, size, scheme, edit=one_person) as page:
+        week = page.locator("section[aria-labelledby=arcade-week]")
+        expect(week.get_by_text("Máy", exact=True)).to_have_count(4)
+        expect(week.locator("li").first).to_contain_text("(bạn)")
+        week.scroll_into_view_if_needed()
+        _shot(page, f"may-sanh-{size[0]}")
+        _no_overflow(page)
+        page.get_by_role("button", name="Xem mọi bảng").click()
+        boards = page.locator("section[aria-labelledby=arcade-boards]")
+        expect(boards.get_by_text("Máy", exact=True)).to_have_count(4)
+        expect(boards.get_by_role("button", name=re.compile("Bảng Vàng Gieo Hạt tuần này"))).to_contain_text("1 người chơi")
+        _shot(page, f"may-bang-{size[0]}")
+        boards.get_by_role("button", name=re.compile("Cân Định Giá")).click()
+        expect(boards.get_by_role("heading", name="Cân Định Giá")).to_be_visible()
+        expect(boards.get_by_text("Máy", exact=True)).to_have_count(10)
+        expect(boards.get_by_text("Hạng 1")).to_have_count(0)
+        _shot(page, f"may-tro-{size[0]}")
+        _no_overflow(page)

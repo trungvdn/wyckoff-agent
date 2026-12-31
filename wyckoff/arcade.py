@@ -39,7 +39,8 @@ Hai chỉ số của mục Trò chơi, tách bạch như XP và Gems:
 - **Nhắc tôi** (`SOON_GAMES`, bảng `game_waitlist`): người chơi bấm Nhắc tôi ở thẻ trò sắp ra mắt; khi trò ra mắt,
   `scripts/game_waitlist.py launch` gọi `notify_launch` ghi một tin chuông cho mỗi người đăng ký (một lần, `notified_at`).
 - **Bảng Vàng tuần**: tổng Hạt Mầm nhận từ thứ Hai (không tính quà khởi nghiệp, đổi quà), tên là biệt danh của mục
-  Giải đấu, chưa có biệt danh thì "Nhà đầu tư"; không lộ email, tên đăng nhập.
+  Giải đấu, chưa có biệt danh thì "Nhà đầu tư"; không lộ email, tên đăng nhập. Còn chỗ trống thì thêm người chơi máy có
+  nhãn "Máy", không hạng, không ghi database (`wyckoff/arcade_machines.py`, `machines=True`).
 """
 from __future__ import annotations
 
@@ -49,7 +50,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Callable
 
-from wyckoff import pulse
+from wyckoff import arcade_machines, pulse
 from wyckoff.db import Database, sql_step
 
 WELCOME_SEEDS = 50
@@ -167,6 +168,7 @@ SOON_GAMES = {
 }
 EXCLUDED_FROM_BOARD = ("welcome", "store", "water", "double")
 BOARD_SIZE = 20
+WEEK_SIZE = 5               # số dòng của Bảng Vàng tuần
 BOARD_GAMES = (
     # (trò, tên, đơn vị của số xếp hạng)
     ("replay", "Bắt Nhịp Sóng Wyckoff", "m"),
@@ -364,13 +366,14 @@ class ArcadeStore:
     def __init__(self, db: Database, now: Callable[[], datetime], *,
                  names: Callable[[list[str]], dict[str, str]] | None = None,
                  duel_bank: Any = None, duel_rules: Callable[[], Any] | None = None,
-                 replay_bank: Any = None) -> None:
+                 replay_bank: Any = None, machines: bool = False) -> None:
         self.db = db
         self.now = now
         self.names = names or (lambda users: {})
         self.duel_bank = duel_bank          # DuelBank, để chấm lại trận Đấu Trường khi cấp Giọt Sương
         self.duel_rules = duel_rules        # () -> DuelRules
         self.replay_bank = replay_bank      # ReplayBank, để chấm lại lượt Bắt Nhịp Sóng
+        self.machines = machines            # người chơi máy lấp chỗ trống ở bảng xếp hạng
 
     def _conn(self) -> Any:
         ensure(self.db)
@@ -810,16 +813,18 @@ class ArcadeStore:
         monday = today - timedelta(days=today.weekday())
         marks = ", ".join("?" * len(EXCLUDED_FROM_BOARD))
         rows = c.execute(f"SELECT user_key, SUM(amount) AS s FROM game_seeds WHERE amount > 0 AND created >= ? "
-                         f"AND source NOT IN ({marks}) GROUP BY user_key ORDER BY s DESC, MIN(created) LIMIT 5",
+                         f"AND source NOT IN ({marks}) GROUP BY user_key ORDER BY s DESC, MIN(created) LIMIT {WEEK_SIZE}",
                          (monday.isoformat(), *EXCLUDED_FROM_BOARD)).fetchall()
         users = [r[0] for r in rows]
         names = self.names(users)
         days = self._activity_days(c, users, today - timedelta(days=400))
         totals = {u: self._balance(c, u)[1] for u in users}
         frames = self._worn(c, "frame", users)
-        out = [{"rank": i + 1, "name": names.get(u, "Nhà đầu tư"), "me": u == user, "seeds": int(s),
+        out = [{"rank": i + 1, "name": names.get(u, "Nhà đầu tư"), "me": u == user, "machine": False, "seeds": int(s),
                 "level": level_of(totals[u])["level"], "title": level_of(totals[u])["title"],
                 "streak": streak_of(days[u], today), "frame": frames.get(u)} for i, (u, s) in enumerate(rows)]
+        if self.machines:
+            out += arcade_machines.week_rows(monday, today, WEEK_SIZE - len(out))
         return {"from": monday.isoformat(), "rows": out}
 
     # -------------------------------------------------------------- bảng theo từng trò chơi
@@ -861,9 +866,11 @@ class ArcadeStore:
         for u, best, plays, wins in keep:
             lv = level_of(totals[u])
             out.append({"rank": rows.index(next(r for r in rows if r[0] == u)) + 1, "name": names.get(u, "Nhà đầu tư"),
-                        "me": u == user, "best": float(best), "plays": int(plays), "wins": int(wins or 0),
+                        "me": u == user, "machine": False, "best": float(best), "plays": int(plays), "wins": int(wins or 0),
                         "level": lv["level"], "title": lv["title"], "streak": streak_of(days[u], today),
                         "frame": frames.get(u)})
+        if self.machines:
+            out += arcade_machines.game_rows(game, today - timedelta(days=today.weekday()), len(arcade_machines.NAMES) - len(out))
         return {"game": game, "name": meta[1], "unit": meta[2], "players": len(rows), "rows": out}
 
     # -------------------------------------------------------------- nhắc khi trò ra mắt

@@ -21,6 +21,7 @@ import type { BoardRow, GameBoard, GameBoardInfo, GameId } from "@/lib/games/arc
 import { COMPASS_GAME_HREF, COMPOSITE_GAME_HREF, CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF, ORDER_GAME_HREF } from "@/lib/market";
 import { AvatarFrame } from "./AvatarFrame";
 import { LevelEmblem } from "./LevelEmblem";
+import { MachineTag } from "./MachineTag";
 
 const WEEKLY = "tuan";
 type BoardId = typeof WEEKLY | GameId;
@@ -44,7 +45,7 @@ const WEEKLY_UI = { icon: Crown, color: "var(--color-medal-gold)", href: PULSE_G
 const MEDAL = ["var(--color-medal-gold)", "var(--color-medal-silver)", "var(--color-medal-bronze)"];
 
 /** Một dòng đã chuẩn hóa: bảng tuần và bảng từng trò dùng chung giao diện. `plays` null khi bảng không có cột Số ván. */
-type Row = { rank: number; name: string; me: boolean; level: number; title: string; streak: number; plays: number | null; value: number; frame: string | null };
+type Row = { rank: number | null; machine: boolean; name: string; me: boolean; level: number; title: string; streak: number; plays: number | null; value: number; frame: string | null };
 type View = {
   id: BoardId; name: string; icon: LucideIcon; color: string; href: string; players: number; rows: Row[] | null; error: boolean;
   valueHead: string; fmt: (v: number) => string; unitWord: string; note: string;
@@ -68,8 +69,8 @@ export function BoardsTab({ rows, from, games }: { rows: BoardRow[]; from: strin
 
   const views = useMemo<View[]>(() => {
     const weekly: View = {
-      id: WEEKLY, name: "Bảng Vàng Gieo Hạt tuần này", ...WEEKLY_UI, players: rows.length, error: false,
-      rows: rows.map((r) => ({ rank: r.rank, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: null, value: r.seeds, frame: r.frame })),
+      id: WEEKLY, name: "Bảng Vàng Gieo Hạt tuần này", ...WEEKLY_UI, players: rows.filter((r) => !r.machine).length, error: false,
+      rows: rows.map((r) => ({ rank: r.rank, machine: r.machine, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: null, value: r.seeds, frame: r.frame })),
       valueHead: "Hạt tuần", fmt: fmtInt, unitWord: "Hạt",
       note: "Không tính quà khởi nghiệp và hạt từ tưới cây.",
     };
@@ -78,7 +79,7 @@ export function BoardsTab({ rows, from, games }: { rows: BoardRow[]; from: strin
       const percent = g.unit === "%";
       return {
         id: g.game, name: g.name, ...GAME_UI[g.game], players: b && b !== "error" ? b.players : g.players, error: b === "error",
-        rows: b && b !== "error" ? b.rows.map((r) => ({ rank: r.rank, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: r.plays, value: r.best, frame: r.frame })) : null,
+        rows: b && b !== "error" ? b.rows.map((r) => ({ rank: r.rank, machine: r.machine, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: r.machine ? null : r.plays, value: r.best, frame: r.frame })) : null,
         valueHead: percent ? "Lợi nhuận cao nhất" : g.unit === "điểm" ? "Điểm cao nhất" : g.unit === "m" ? "Quãng đường xa nhất" : "Phiếu đúng",
         fmt: percent ? fmtPct2 : fmtInt, unitWord: percent ? "điểm lợi nhuận" : g.unit === "điểm" || g.unit === "m" ? g.unit : "phiếu",
         note: "Kết quả của các trò chạy ở trình duyệt do người chơi tự báo.",
@@ -224,7 +225,7 @@ function Arena({ v, from }: { v: View; from: string }) {
           <YourBar me={me} rows={rows} v={v} />
         </>
       )}
-      <p className="m-0 text-xs text-muted">Tên hiển thị là biệt danh ở mục Giải đấu. {v.note}</p>
+      <p className="m-0 text-xs text-muted">Tên hiển thị là biệt danh ở mục Giải đấu. {v.note}{rows?.some((r) => r.machine) && " Dòng có nhãn Máy là điểm mốc do hệ thống đặt sẵn, không tính hạng và số người chơi."}</p>
     </div>
   );
 }
@@ -240,7 +241,8 @@ function Podium({ rows, v }: { rows: Row[]; v: View }) {
 }
 
 function PodiumCard({ place, row, v }: { place: number; row: Row | null; v: View }) {
-  const medal = MEDAL[place];
+  const machine = row?.machine ?? false;
+  const medal = machine ? "var(--color-line-strong)" : MEDAL[place];      // máy không có huy chương
   const first = place === 0;
   const pad = first ? "pt-5 pb-5" : place === 1 ? "pt-4 pb-4 sm:mt-6" : "pt-3 pb-3 sm:mt-10";
   if (!row) {
@@ -258,15 +260,16 @@ function PodiumCard({ place, row, v }: { place: number; row: Row | null; v: View
         background: `linear-gradient(180deg, color-mix(in srgb, ${medal} ${first ? 18 : 11}%, var(--color-game-elev-1)), var(--color-game-elev-1))`,
         boxShadow: `inset 0 0 0 ${first ? 1.5 : 1}px color-mix(in srgb, ${medal} ${first ? 80 : 55}%, transparent), 0 16px 32px -22px ${medal}`,
       }}>
-      {first && <Crown className="size-6" style={{ color: medal }} aria-label="Hạng 1" />}
-      {!first && <span className="font-mono text-sm font-bold tabular-nums" style={{ color: medal }}>#{place + 1}</span>}
+      {first && !machine && <Crown className="size-6" style={{ color: medal }} aria-label="Hạng 1" />}
+      {machine && <MachineTag />}
+      {!first && !machine && <span className="font-mono text-sm font-bold tabular-nums" style={{ color: medal }}>#{place + 1}</span>}
       <Avatar level={row.level} size={first ? "size-14 sm:size-16" : "size-11 sm:size-12"} ring={medal} frame={row.frame} />
       <p className="m-0 w-full truncate text-sm font-bold text-fg">{row.name}{row.me && <span className="ml-1 rounded-full bg-pos/15 px-1.5 text-[10px] font-semibold text-pos">Bạn</span>}</p>
-      <p className="m-0 w-full truncate text-[11px] text-muted">Cấp {row.level} · {row.title}</p>
-      <span className="inline-flex items-center gap-1 font-mono text-xs text-fg-2 tabular-nums">
+      <p className="m-0 w-full truncate text-[11px] text-muted">{machine ? "Không tính hạng" : `Cấp ${row.level} · ${row.title}`}</p>
+      <span className={cx("inline-flex items-center gap-1 font-mono text-xs text-fg-2 tabular-nums", machine && "invisible")}>
         <Flame className={cx("size-3.5", row.streak > 0 ? "text-medal-gold" : "text-faint")} aria-hidden />{fmtInt(row.streak)}
       </span>
-      <p className={cx("m-0 font-mono font-bold tabular-nums", first ? "text-2xl sm:text-3xl" : "text-lg sm:text-xl")} style={{ color: medal }}>{v.fmt(row.value)}</p>
+      <p className={cx("m-0 font-mono font-bold tabular-nums", first ? "text-2xl sm:text-3xl" : "text-lg sm:text-xl")} style={{ color: machine ? "var(--color-fg-2)" : medal }}>{v.fmt(row.value)}</p>
       <p className="m-0 text-[11px] text-muted">{v.valueHead}</p>
     </motion.li>
   );
@@ -289,14 +292,19 @@ function RankList({ rows, v }: { rows: Row[]; v: View }) {
         {rows.map((r, i) => (
           <motion.li key={`${r.rank}-${r.name}`} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(i, 8) * 0.025, duration: 0.2 }}
             className={cx(cols, "my-0.5 rounded-lg border-b border-line/60 px-1 py-2.5 last:border-b-0", r.me && "border-transparent bg-game-elev-2 shadow-[0_0_0_1.5px_var(--color-pos),0_0_22px_-8px_var(--color-pos)]")}>
-            <span className="w-8 shrink-0 text-center font-mono text-sm font-bold text-fg-2 tabular-nums">{fmtInt(r.rank)}</span>
+            <span className="w-8 shrink-0 text-center font-mono text-sm font-bold text-fg-2 tabular-nums">{r.rank == null ? "–" : fmtInt(r.rank)}</span>
             <Avatar level={r.level} size="size-10" frame={r.frame} />
             <div className="min-w-0 flex-1">
-              <p className="m-0 truncate text-sm font-semibold text-fg">{r.name}{r.me && <span className="ml-1.5 rounded-full bg-pos/15 px-1.5 text-[11px] font-normal text-pos">Bạn</span>}</p>
-              <p className="m-0 truncate text-xs text-muted">Cấp {r.level} · {r.title}</p>
+              <p className="m-0 flex items-center gap-1.5 text-sm font-semibold text-fg">
+                <span className="truncate">{r.name}</span>
+                {r.me && <span className="shrink-0 rounded-full bg-pos/15 px-1.5 text-[11px] font-normal text-pos">Bạn</span>}
+              </p>
+              {r.machine
+                ? <p className="m-0 mt-0.5 flex"><MachineTag /></p>
+                : <p className="m-0 truncate text-xs text-muted">Cấp {r.level} · {r.title}</p>}
             </div>
             <span className="hidden w-16 shrink-0 items-center justify-end gap-1 font-mono text-sm text-fg-2 tabular-nums sm:inline-flex">
-              <Flame className={cx("size-3.5", r.streak > 0 ? "text-medal-gold" : "text-faint")} aria-hidden />{fmtInt(r.streak)}
+              {r.machine ? "—" : <><Flame className={cx("size-3.5", r.streak > 0 ? "text-medal-gold" : "text-faint")} aria-hidden />{fmtInt(r.streak)}</>}
             </span>
             {hasPlays && <span className="hidden w-14 shrink-0 text-right font-mono text-sm text-fg-2 tabular-nums sm:block">{r.plays == null ? "—" : fmtInt(r.plays)}</span>}
             <span className="w-24 shrink-0 text-right font-mono text-sm font-bold text-pos tabular-nums">{v.fmt(r.value)}</span>
@@ -312,15 +320,16 @@ function YourBar({ me, rows, v }: { me: Row | null; rows: Row[]; v: View }) {
   let hint: string;
   if (!me) {
     hint = v.id === WEEKLY ? "Chơi một ván để có tên trên Bảng Vàng tuần này." : "Chơi một ván để có hạng ở bảng này.";
-  } else if (me.rank === 1) {
+  } else if (me.rank == null || me.rank === 1) {
     hint = "Bạn đang dẫn đầu bảng này.";
   } else {
-    const above = rows.find((r) => r.rank === me.rank - 1);
-    if (!above) hint = `Bạn đứng hạng ${fmtInt(me.rank)}.`;
+    const rank = me.rank;
+    const above = rows.find((r) => r.rank === rank - 1);
+    if (!above) hint = `Bạn đứng hạng ${fmtInt(rank)}.`;
     else {
       const gap = above.value - me.value;
       const amount = v.unitWord.startsWith("điểm lợi") ? fmtPct2(gap).replace(/^\+/, "") : `${fmtInt(gap + 1)} ${v.unitWord}`;
-      hint = `Còn thiếu ${amount} để vượt hạng ${fmtInt(me.rank - 1)}.`;
+      hint = `Còn thiếu ${amount} để vượt hạng ${fmtInt(rank - 1)}.`;
     }
   }
   return (
@@ -328,7 +337,7 @@ function YourBar({ me, rows, v }: { me: Row | null; rows: Row[]; v: View }) {
       <Trophy className="size-5 shrink-0 text-pos" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="m-0 truncate text-sm font-semibold text-fg">
-          Vị trí của bạn{me && <> · <span className="font-mono tabular-nums">#{fmtInt(me.rank)}</span></>}
+          Vị trí của bạn{me && <> · <span className="font-mono tabular-nums">#{fmtInt(me.rank ?? 1)}</span></>}
         </p>
         <p className="m-0 truncate text-xs text-muted">{hint}</p>
       </div>

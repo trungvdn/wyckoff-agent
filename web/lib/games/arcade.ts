@@ -40,11 +40,12 @@ export type StoreItem = {
 /** Sổ Giọt Sương, mới nhất trước: `left` là số còn lại sau dòng đó; `count` là tổng số dòng (`rows` có thể ít hơn) */
 export type DewBook = { count: number; rows: { day: string; text: string; amount: number; left: number }[] };
 /** `frame`: khung ảnh đại diện đang trang bị (mã món), null khi không có */
-export type BoardRow = { rank: number; name: string; me: boolean; seeds: number; level: number; title: string; streak: number; frame: string | null };
+/** `machine`: người chơi máy lấp chỗ trống, không có hạng (`rank` null), luôn hiện nhãn "Máy" */
+export type BoardRow = { rank: number | null; machine: boolean; name: string; me: boolean; seeds: number; level: number; title: string; streak: number; frame: string | null };
 
 /** Một dòng của danh sách loại bảng theo trò chơi (`unit`: "điểm", "%" hoặc "phiếu đúng"). */
 export type GameBoardInfo = { game: GameId; name: string; unit: string; players: number };
-export type GameBoardRow = { rank: number; name: string; me: boolean; best: number; plays: number; wins: number; level: number; title: string; streak: number; frame: string | null };
+export type GameBoardRow = { rank: number | null; machine: boolean; name: string; me: boolean; best: number; plays: number; wins: number; level: number; title: string; streak: number; frame: string | null };
 export type GameBoard = { game: GameId; name: string; unit: string; players: number; rows: GameBoardRow[] };
 
 /** Rương Quà hôm nay: mở được (`ready`) khi đã nhận thưởng mọi nhiệm vụ, nhận một lần mỗi ngày */
