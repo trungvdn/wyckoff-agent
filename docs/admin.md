@@ -5,22 +5,25 @@ Roadmap #42. Trang `/quan-tri` cho admin: xem người dùng, gói, hạn dùng,
 ## Ai vào được
 
 - Admin trong `.env` (`WYCKOFF_AUTH_USER`), tài khoản có `role = admin`, hoặc máy chủ chưa bật đăng nhập (chạy trên `127.0.0.1`).
-- Người khác: API trả 403 `{detail, code: "admin_required"}`, trang hiện "Trang này chỉ dành cho admin". Menu trái chỉ hiện mục Quản trị cho admin (biểu tượng khiên; trên màn hình hẹp chỉ có biểu tượng, cạnh nút Đăng xuất).
+- Người khác: API trả 403 `{detail, code: "admin_required"}`, trang hiện "Trang này chỉ dành cho admin". Mục Quản trị trong bảng tài khoản ở thanh trên cùng chỉ hiện cho admin.
 
 ## Trang
 
-| Khối | Nội dung |
-|---|---|
-| Tổng quan | Bốn ô: số tài khoản (đang dùng, chưa xác minh, bị khóa); số người có gói còn hạn (sắp hết hạn trong 3 ngày); doanh thu tháng này so với tháng trước, kèm tiền thử của cổng giả lập; chi phí Agent tháng này và hôm nay (USD) |
-| Yêu cầu mã mời | Yêu cầu chờ duyệt (xin sớm nhất trước) và 10 yêu cầu đã xử lý gần nhất: email, thời điểm xin, trạng thái, ai xử lý. Nút Duyệt, Từ chối (#59, [accounts.md](accounts.md#mã-mời-qua-email)) |
-| Góp ý | Góp ý từ nút Pip (#99): chưa phản hồi lên đầu, mỗi góp ý có mã `#id`, loại, điểm, trang, nguồn (tài khoản hay chơi thử), email liên hệ, trạng thái. Lọc Chưa phản hồi hoặc Tất cả gần đây (40 góp ý). Nút Đã nhận, Đã sửa, Không sửa, Mở lại; góp ý `new` quá 24 giờ viền đỏ, nhãn Quá hạn ([feedback.md](feedback.md#trạng-thái-và-hạn-phản-hồi)) |
-| Người dùng | Bảng: tài khoản, trạng thái, ngày đăng ký, lần đăng nhập gần nhất, gói, hạn dùng, đã trả, lượt hỏi Agent hôm nay và tháng này, chi phí LLM 30 ngày. Tìm theo email, lọc theo trạng thái tài khoản hoặc gói. Nút Chi tiết mở hộp chi tiết |
-| Chi tiết người dùng | Gói hiện tại, hạn mức hỏi Agent còn lại, chi phí 30 ngày; bảng kỳ hạn (nguồn Thanh toán hay Cộng tay) và bảng đơn; các thao tác bên dưới |
-| Doanh thu | Theo tháng (12 tháng gần nhất) và theo gói: doanh thu, số đơn, cột "Thử" cho đơn qua cổng giả lập |
-| Lượt dùng và chi phí Agent | 30 ngày gần nhất theo ngày và theo model: lượt hỏi, lần diễn giải, lần gọi API, token, chi phí (cùng số với `scripts/llm_usage.py`) |
-| Nhật ký quản trị | 50 thao tác gần nhất: thời điểm, admin, thao tác, tài khoản, chi tiết |
-| Giải đấu | Mọi giải (#86): thời gian, trạng thái, số người, số người thắng đã cộng gói. Nút Duyệt mở bảng phiên cuối, xem lệnh, loại, trao thưởng ([contests.md](contests.md#giải-thưởng-giai-đoạn-a)), đặt lịch lễ trao giải, công bố bảng xếp hạng đang đóng băng ([contests.md](contests.md#lịch-lễ)) |
-| Đầu tư giả lập | 8 tuần gần nhất (#85, [paper-trading.md](paper-trading.md#đo-lường)): người mới, kích hoạt, hoạt động 30 ngày, quay lại sau 7 và 30 ngày, phiên chơi thử và số thành tài khoản (#88, [trial.md](trial.md#đo-lường)); tỷ lệ kích hoạt chung. Chỉ số đếm, không danh sách người dùng |
+Từ 31/12/2026 khu quản trị có khung riêng (`web/components/admin/AdminShell.tsx`): menu trái chia bốn nhóm thay thanh điều hướng của ứng dụng, cuối menu là Về ứng dụng (quay lại trang đang xem trước đó). Màn hẹp hơn 820px menu thành hàng ngang cuộn được. Đầu trang có tên mục, nhãn cổng giả lập, nút đổi Sáng / Tối (lưu như ở Cài đặt) và ô tìm tài khoản theo email (gõ thì mở trang Người dùng; từ khóa không vào đường dẫn). Số trên nền vàng ở menu là số việc chờ.
+
+| Trang | Đường dẫn | Nội dung |
+|---|---|---|
+| Tổng quan | `/quan-tri` | Bốn số: tài khoản, gói còn hạn, doanh thu tháng này (so với tháng trước, hoặc tiền thử khi dùng cổng giả lập), chi phí Agent tháng này. Bấm số nào thì biểu đồ bên dưới đổi theo: tài khoản mới 30 ngày, gói hết hạn 30 ngày tới, doanh thu 12 tháng, chi phí 30 ngày. Cần xử lý: 5 việc gấp nhất (góp ý quá hạn, giải chờ duyệt, yêu cầu mã mời xin sớm nhất trước, góp ý còn hạn). Thao tác gần đây: 5 dòng nhật ký mới nhất |
+| Nhật ký | `/quan-tri/nhat-ky` | 50 thao tác gần nhất: thời điểm, admin, nhóm, thao tác; lọc theo nhóm Gói, Tài khoản, Mã mời, Góp ý, Giải đấu |
+| Người dùng | `/quan-tri/nguoi-dung` | Bảng 10 dòng mỗi trang: tài khoản và ngày đăng ký, trạng thái, gói, hạn dùng, đã trả, lượt hỏi Agent tháng này, chi phí 30 ngày. Lọc Đang dùng, Sắp hết hạn, Chờ mã mời, Chưa xác minh, Bị khóa. Bấm một dòng mở ngăn chi tiết: gói, tiền đã trả và tiền thử, lần đăng nhập gần nhất, hạn mức hỏi Agent, kỳ hạn (nguồn Thanh toán, Cộng tay, Khách mời hay Giải đấu), đơn, nút Gia hạn (xem trước hạn mới) và Khóa / Mở khóa |
+| Mã mời | `/quan-tri/ma-moi` | Số tài khoản đã kích hoạt trên trần `WYCKOFF_INVITE_CAP`; yêu cầu chờ duyệt (xin sớm nhất trước) và 10 yêu cầu đã xử lý gần nhất; nút Duyệt, Từ chối (#59, [accounts.md](accounts.md#mã-mời-qua-email)) |
+| Góp ý | `/quan-tri/gop-y` | Góp ý từ nút Pip (#99): danh sách bên trái, nội dung bên phải. Chưa phản hồi thì ghi còn hoặc quá bao nhiêu giờ so với hạn 24 giờ. Lọc Chưa phản hồi hoặc Tất cả gần đây (40 góp ý). Nút Đã nhận, Đã sửa, Không sửa, Mở lại ([feedback.md](feedback.md#trạng-thái-và-hạn-phản-hồi)) |
+| Doanh thu | `/quan-tri/doanh-thu` | Tháng này, tháng trước, 12 tháng, gói còn hạn; biểu đồ 12 tháng; bảng theo tháng và theo gói, cột Thử cho đơn qua cổng giả lập |
+| Chi phí Agent | `/quan-tri/chi-phi-agent` | Chi phí tháng này, hôm nay, 30 ngày và lượt hỏi tháng này; biểu đồ 30 ngày; bảng theo model (lần gọi, token, chi phí, số lượt chưa có giá) và 5 tài khoản tốn nhất. Số từng ngày theo lượt hỏi, diễn giải, token xem bằng `scripts/llm_usage.py` |
+| Đầu tư giả lập | `/quan-tri/dau-tu-gia-lap` | 8 tuần gần nhất (#85, [paper-trading.md](paper-trading.md#đo-lường)): người mới, kích hoạt, hoạt động 30 ngày, quay lại sau 7 và 30 ngày, phiên chơi thử và số thành tài khoản (#88, [trial.md](trial.md#đo-lường)). Chỉ số đếm, không danh sách người dùng |
+| Giải đấu | `/quan-tri/giai-dau` | Mọi giải (#86), chọn một giải (mặc định giải chờ duyệt) để xem bảng phiên cuối, xem lệnh của một người, loại, trao thưởng ([contests.md](contests.md#giải-thưởng-giai-đoạn-a)), đặt lịch lễ trao giải, duyệt lời phát biểu, công bố bảng xếp hạng đang đóng băng ([contests.md](contests.md#lịch-lễ)) |
+
+Số liệu tải một lần cho cả khung; đổi mục hoặc xong một thao tác thì tải lại phía sau.
 
 Số và ngày theo kiểu Việt Nam; chi phí USD hiện 4 chữ số thập phân khi nhỏ hơn 1.
 

@@ -2396,7 +2396,7 @@ export interface InviteRequest {
 
 export type FeedbackStatus = "new" | "ack" | "fixed" | "wontfix";
 
-/** Một góp ý ở thẻ Góp ý của /quan-tri (beta kín); `overdue`: chưa phản hồi quá `sla_hours`. */
+/** Một góp ý ở trang Góp ý /quan-tri/gop-y (beta kín); `overdue`: chưa phản hồi quá `sla_hours`. */
 export interface AdminFeedback {
   id: number;
   category: "question" | "idea" | "bug";

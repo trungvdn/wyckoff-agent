@@ -1,21 +1,20 @@
 "use client";
 
-// Lịch lễ trao giải và công bố bảng xếp hạng ở hộp thoại giải đấu của trang quản trị (#86 bước 7c,
+// Lịch lễ trao giải và công bố bảng xếp hạng ở trang Giải đấu của khung Quản trị (#86 bước 7c,
 // docs/contests.md#lịch-lễ). Đặt, đổi, hủy lịch, công bố bảng, duyệt lời phát biểu của 3 hạng đầu đều cần bấm xác nhận
 // rồi gửi `{confirm: true}`. Nhạc nền, nhạc lên nhận giải chọn trong các file có ở thư mục nhạc của lễ trên server.
 import { useState } from "react";
-import { Button } from "@/components/ui/Button";
-import { cx } from "@/components/ui/Card";
-import { ApiError, cancelCeremony, revealContestBoard, reviewCeremonySpeech, scheduleCeremony } from "@/lib/api";
+import { cancelCeremony, revealContestBoard, reviewCeremonySpeech, scheduleCeremony } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtInt, fmtMinSec, fmtWhen } from "@/lib/format";
 import type { AdminContestReview, CeremonyPalette } from "@/lib/types";
+import { Btn, Dot, errText, INPUT, Panel, type Tone } from "./ui";
 
-const errText = (err: unknown) => (err instanceof ApiError ? err.message : "Có lỗi, thử lại sau.");
-const input = "h-11 rounded-lg border border-line-strong bg-sunken px-3 outline-none focus:border-pos";
 
 type Pending = "schedule" | "cancel" | "reveal" | { login: string; nickname: string; status: "approved" | "hidden" };
 
-const SPEECH_STATUS: Record<string, string> = { pending: "Chờ duyệt", approved: "Đã duyệt", hidden: "Đã ẩn" };
+const SPEECH_STATUS: Record<string, { label: string; tone: Tone }> = {
+  pending: { label: "Chờ duyệt", tone: "wait" }, approved: { label: "Đã duyệt", tone: "ok" }, hidden: { label: "Đã ẩn", tone: "off" },
+};
 
 export function CeremonyAdmin({ data, onData }: { data: AdminContestReview; onData: (d: AdminContestReview) => void }) {
   const cer = data.ceremony;
@@ -73,11 +72,8 @@ export function CeremonyAdmin({ data, onData }: { data: AdminContestReview; onDa
   const musicOptions = (current: string) => [...new Set([...(current ? [current] : []), ...data.music_files])];
 
   return (
-    <section aria-labelledby={`cer-${data.code}`} className="flex flex-col gap-3 border-t border-line pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={`cer-${data.code}`} className="m-0 text-base font-semibold">Lễ trao giải</h3>
-        {cer && <span className="text-xs text-muted">{cer.status_label} · {fmtWhen(cer.starts_at)} · sẽ nhắc {fmtInt(cer.rsvp_count)} người, đã nhắc {fmtInt(cer.reminded)}</span>}
-      </div>
+    <Panel title="Lễ trao giải" note={cer && `${cer.status_label}, ${fmtWhen(cer.starts_at)}. Sẽ nhắc ${fmtInt(cer.rsvp_count)} người, đã nhắc ${fmtInt(cer.reminded)}`}>
+      <div className="flex flex-col gap-3.5 px-5 pb-5 max-[820px]:px-4">
       <p className="m-0 text-muted">
         {data.board_revealed_at
           ? `Bảng xếp hạng đã công bố lúc ${fmtDateTime(data.board_revealed_at)}.`
@@ -91,32 +87,32 @@ export function CeremonyAdmin({ data, onData }: { data: AdminContestReview; onDa
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">Giờ lễ (giờ Việt Nam, kịch bản dài {cer ? fmtMinSec(cer.duration_s) : "tới 10 phút"}, tối đa 10 phút)</span>
-            <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className={input} />
+            <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className={INPUT} />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">Bảng màu hội trường</span>
-            <select value={palette} onChange={(e) => setPalette(e.target.value as CeremonyPalette)} className={input}>
+            <select value={palette} onChange={(e) => setPalette(e.target.value as CeremonyPalette)} className={INPUT}>
               {data.palettes.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">Chữ chính trên màn LED</span>
-            <input value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} className={input} />
+            <input value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} className={INPUT} />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">Dòng phụ</span>
-            <input value={subtitle} maxLength={80} onChange={(e) => setSubtitle(e.target.value)} className={input} />
+            <input value={subtitle} maxLength={80} onChange={(e) => setSubtitle(e.target.value)} className={INPUT} />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">Nhạc nền buổi lễ</span>
-            <select value={musicBg} onChange={(e) => setMusicBg(e.target.value)} className={input}>
+            <select value={musicBg} onChange={(e) => setMusicBg(e.target.value)} className={INPUT}>
               <option value="">Không có nhạc nền</option>
               {musicOptions(musicBg).map((f) => <option key={f} value={f}>{f}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">Nhạc khi lên nhận giải</span>
-            <select value={musicAward} onChange={(e) => setMusicAward(e.target.value)} className={input}>
+            <select value={musicAward} onChange={(e) => setMusicAward(e.target.value)} className={INPUT}>
               <option value="">Tiếng kèn có sẵn</option>
               {musicOptions(musicAward).map((f) => <option key={f} value={f}>{f}</option>)}
             </select>
@@ -130,21 +126,21 @@ export function CeremonyAdmin({ data, onData }: { data: AdminContestReview; onDa
       ) : null}
       {ended && data.speeches.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h4 className="m-0 text-sm font-semibold">Lời phát biểu của 3 hạng đầu</h4>
+          <h3 className="m-0 text-[13px] font-semibold">Lời phát biểu của 3 hạng đầu</h3>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {data.speeches.map((s) => (
               <li key={s.login} className="flex flex-col gap-1.5 rounded-lg border border-line p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                   <span><b className="font-semibold text-fg">{s.nickname ?? s.login}</b> · {s.label ?? "—"} · {s.login}</span>
-                  <span className={cx(s.status === "approved" ? "text-pos" : s.status === "hidden" ? "text-neg" : "text-event")}>
-                    {SPEECH_STATUS[s.status] ?? s.status} · sửa {fmtDateTime(s.updated)}
+                  <span className="inline-flex flex-wrap items-center gap-x-2">
+                    <Dot tone={SPEECH_STATUS[s.status]?.tone ?? "off"}>{SPEECH_STATUS[s.status]?.label ?? s.status}</Dot> sửa {fmtDateTime(s.updated)}
                   </span>
                 </div>
                 <p className="m-0 text-sm break-words">“{s.text}”</p>
                 {editable && (
                   <div className="flex justify-end gap-2">
-                    {s.status !== "hidden" && <Button variant="ghost" disabled={busy} onClick={() => setPending({ login: s.login, nickname: s.nickname ?? s.login, status: "hidden" })}>Ẩn</Button>}
-                    {s.status !== "approved" && <Button disabled={busy} onClick={() => setPending({ login: s.login, nickname: s.nickname ?? s.login, status: "approved" })}>Duyệt</Button>}
+                    {s.status !== "hidden" && <Btn disabled={busy} onClick={() => setPending({ login: s.login, nickname: s.nickname ?? s.login, status: "hidden" })}>Ẩn</Btn>}
+                    {s.status !== "approved" && <Btn kind="primary" disabled={busy} onClick={() => setPending({ login: s.login, nickname: s.nickname ?? s.login, status: "approved" })}>Duyệt</Btn>}
                   </div>
                 )}
               </li>
@@ -153,25 +149,26 @@ export function CeremonyAdmin({ data, onData }: { data: AdminContestReview; onDa
         </div>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        {cer?.status === "scheduled" && <Button variant="ghost" disabled={busy} onClick={() => setPending("cancel")}>Hủy lễ</Button>}
-        {ended && !data.board_revealed_at && <Button variant="ghost" disabled={busy} onClick={() => setPending("reveal")}>Công bố bảng</Button>}
+        {cer?.status === "scheduled" && <Btn disabled={busy} onClick={() => setPending("cancel")}>Hủy lễ</Btn>}
+        {ended && !data.board_revealed_at && <Btn disabled={busy} onClick={() => setPending("reveal")}>Công bố bảng</Btn>}
         {ended && editable && (
-          <Button disabled={busy || startsAt.length < 16 || !title.trim()} onClick={() => { setNotice(null); setError(null); setPending("schedule"); }}>
+          <Btn kind="primary" disabled={busy || startsAt.length < 16 || !title.trim()} onClick={() => { setNotice(null); setError(null); setPending("schedule"); }}>
             {cer && cer.status === "scheduled" ? "Lưu lịch mới" : "Đặt lịch lễ"}
-          </Button>
+          </Btn>
         )}
       </div>
       {confirmText && (
         <div role="alertdialog" aria-label="Xác nhận lịch lễ" className="flex flex-col gap-2.5 rounded-lg border border-event-dim bg-event-soft p-3">
           <p className="m-0">{confirmText}</p>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" disabled={busy} onClick={() => setPending(null)}>Quay lại</Button>
-            <Button disabled={busy} onClick={() => void run()}>{busy ? "Đang lưu…" : "Xác nhận"}</Button>
+            <Btn disabled={busy} onClick={() => setPending(null)}>Quay lại</Btn>
+            <Btn kind="primary" disabled={busy} onClick={() => void run()}>{busy ? "Đang lưu…" : "Xác nhận"}</Btn>
           </div>
         </div>
       )}
-      {notice && <p role="status" className={cx("m-0 font-semibold text-pos")}>{notice}</p>}
+      {notice && <p role="status" className="m-0 font-medium text-pos">{notice}</p>}
       {error && <p role="alert" className="m-0 text-neg">{error}</p>}
-    </section>
+      </div>
+    </Panel>
   );
 }

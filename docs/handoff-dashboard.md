@@ -20,7 +20,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Trang Hôm nay (trang chủ `/`) | `app/(hom-nay)/page.tsx`, `components/today/*`, `lib/today.ts` | Server gọi `/api/today`; client tự làm mới |
 | Trang văn bản pháp lý (`/dieu-khoan`, `/quyen-rieng-tu`, `/mien-tru`) và trang đồng ý `/dong-y` | `app/dieu-khoan/` ..., `app/dong-y/`, `components/legal/*` | Server + client (form đồng ý) |
 | Trang Gói dịch vụ và phiếu thu | `app/goi-dang-ky/`, `components/billing/*` | Server + client (thanh toán) |
-| Trang quản trị `/quan-tri` (chỉ admin) | `app/quan-tri/`, `components/admin/AdminView.tsx` | Server + client (lọc, hộp chi tiết, thao tác) |
+| Trang quản trị `/quan-tri` (chỉ admin) | `app/quan-tri/`, `components/admin/` | Server + client (lọc, hộp chi tiết, thao tác) |
 | Trang mã: kiểm tra mã, URL chuẩn, gọi API | `app/co-phieu/[symbol]/page.tsx` | Server, động |
 | Phân tích cơ bản: tab Tổng quan (`components/fundamental/FundamentalOverview.tsx`: thanh mã, câu chuyện 12 tháng cạnh ba hình chung trục quý (`TrendPanels.tsx`), tách ROE, lợi nhuận so với tiền thật, dấu hiệu cần đọc kỹ, định giá và giao dịch; `/api/stocks/{mã}/summary` và `brief` của `/api/stocks/{mã}/financials`), bốn tab báo cáo tài chính (`components/fundamental/reports/`, hình 3D ở `reports/three/`, [financials.md](financials.md#bốn-tab-báo-cáo)), tab Định giá ngược (`ImpliedGrowthPanel.tsx`) và Luận điểm của bạn (`ThesisPanel.tsx`) ([financials.md](financials.md#trang)); không tính vào số mã xem phân tích mỗi ngày. Nhãn bài học ở góc mỗi thẻ mở bài khóa Cơ bản trong ngăn bên (`?bai=`, `components/fundamental/LessonDrawer.tsx`); mở từ bài học thì `?hinh=` cuộn tới thẻ và viền sáng, `?tu-bai=` hiện thanh quay lại bài; bài khóa Cơ bản có thẻ "Thực hành trên mã thật" (`components/course/PracticeCard.tsx`) ([financials.md](financials.md#nối-với-khóa-học)). Hàng tab Phân tích cơ bản / Phương pháp Wyckoff ở `Header` (`StockTabs`), đổi mã ở trang này thì ở lại mục con | `app/co-phieu/[symbol]/co-ban/page.tsx`, `components/dashboard/FundamentalView.tsx` | Server kiểm tra mã; client tải số liệu |
 | Khóa học: danh sách khóa, mục lục, bài học (slide, bài đọc, sơ đồ Wyckoff) | `app/khoa-hoc/page.tsx`, `app/khoa-hoc/[course]/page.tsx`, `app/khoa-hoc/[course]/[lesson]/page.tsx`, `app/khoa-hoc/[course]/bai-tap/**`, `components/course/*`, `lib/course.ts` | Server; `CourseCatalog`, `CourseOverview`, `LessonView`, `LessonLink`, `ExerciseView`, `QuizView` là Client |
@@ -752,15 +752,15 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 
 ## Trang quản trị
 
-Đường dẫn `/quan-tri` (roadmap #42), chỉ admin; người khác thấy "Trang này chỉ dành cho admin". Mã nguồn `app/quan-tri/`, `components/admin/AdminView.tsx`. Nội dung, thao tác và API ở [admin.md](admin.md). Trang tự có hàng tiêu đề nên `Header` trả `null`.
+Đường dẫn `/quan-tri/*` (roadmap #42), chỉ admin; người khác thấy "Trang này chỉ dành cho admin". Mã nguồn `app/quan-tri/`, `components/admin/`. Nội dung 9 trang, thao tác và API ở [admin.md](admin.md).
 
-| Khối / trạng thái | Hành vi |
+| Phần | Hành vi |
 |---|---|
-| Tổng quan | Bốn ô: tài khoản, có gói còn hạn, doanh thu tháng này (so với tháng trước, kèm tiền thử), chi phí Agent tháng này và hôm nay |
-| Người dùng | Ô tìm theo email và ô chọn bộ lọc; bảng cuộn ngang trên màn hình hẹp; nhãn trạng thái Đang dùng, Chưa xác minh, Bị khóa; nút Chi tiết |
-| Hộp chi tiết | Gói, hạn mức hỏi Agent, chi phí 30 ngày, bảng kỳ hạn và đơn. Gia hạn (chọn gói, số ngày tùy chọn), Khóa / Mở khóa (ẩn với chính mình và admin). Bấm thao tác thì hiện dòng xác nhận ngay trong hộp; xong hiện thông báo, tải lại chi tiết và trang |
-| Doanh thu, Lượt dùng, Nhật ký | Bảng theo tháng và theo gói (cột Thử cho cổng giả lập); bảng 30 ngày theo ngày và theo model; 50 thao tác gần nhất |
-| Menu trái | Mục Quản trị (biểu tượng khiên) chỉ hiện cho admin: màn hình rộng nằm trên ô hạn dùng, màn hình hẹp chỉ có biểu tượng cạnh nút Đăng xuất |
+| Khung (`AdminShell.tsx`) | `data-frame="admin"`: ẩn thanh điều hướng, chân trang và nút Hỗ trợ của ứng dụng. Menu trái 236px dính khi cuộn, dưới 820px là hàng ngang cuộn được. Nội dung rộng tối đa 1440px, thẻ bo 12px, nút cao 36px (44px dưới 820px) |
+| Dữ liệu | Layout `app/quan-tri/(khung)/layout.tsx` gọi `/api/admin`, `/api/admin/contests` một lần, trang con đọc qua `useAdmin`; phép tính ở `lib/admin.ts` |
+| Màu | Mục, dòng, cột đang chọn `attn`; nút chính `pos`; việc chờ `event`; lỗi, quá hạn `neg`. Trạng thái là chấm màu kèm chữ |
+| Xác nhận | `ConfirmDialog` cho duyệt, từ chối, khóa, loại (cần lý do), trao thưởng; lỗi hiện trong hộp để bấm lại. Gia hạn xác nhận ngay trong ngăn chi tiết sau khi xem trước hạn mới |
+| Đang tải, trống, lỗi | `loading.tsx` giữ đúng khung; ngăn chi tiết, bảng phiên cuối và lệnh có `Skeleton`, lỗi có nút Thử lại; danh sách trống có câu nói rõ |
 
 ## Lọc cổ phiếu
 

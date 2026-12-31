@@ -182,7 +182,7 @@ def overdue_text(items: list[Feedback]) -> str:
         lines.append(f"#{it.id} · {CATEGORIES.get(it.category, it.category)} · {it.page or '—'}")
     if len(items) > 15:
         lines.append(f"… và {len(items) - 15} góp ý khác")
-    lines.append("Mở /quan-tri, thẻ Góp ý, để trả lời và đổi trạng thái.")
+    lines.append("Mở /quan-tri/gop-y để trả lời và đổi trạng thái.")
     return "\n".join(lines)
 
 
