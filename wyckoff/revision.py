@@ -276,6 +276,7 @@ class RevisionResult:
     labels: dict[str, str] = field(default_factory=dict)   # event_id -> tên hiển thị
     range_verdicts: dict[int, RangeVerdict] = field(default_factory=dict)
     distribution_verdicts: dict[int, RangeVerdict] = field(default_factory=dict)
+    breaks: dict[int, int] = field(default_factory=dict)   # range_id -> phiên phá biên, sớm hơn phiên xác nhận thoát (`phase_e_first_break`)
 
     def primary_of(self, range_id: int | None) -> tuple[RangeVerdict | None, bool]:
         """Cấu trúc đại diện của range (Accumulation, Re-accumulation hoặc Distribution) và cờ đã phân định."""
@@ -1569,6 +1570,7 @@ def _signs_of_weakness(df: pd.DataFrame, ranges: list[TradingRange], swings: lis
             if known and sup - _EPS <= c[i] < known[-1].price - _EPS:
                 found.append((i, float(known[-1].price), "internal", "wide_spread"))
         prev: dict[str, tuple[int, int | None]] = {}       # phạm vi -> (phiên, phiên hết hiệu lực hoặc None)
+        waited: dict[str, int] = {}                        # phạm vi -> phiên xác nhận của SOW chờ qua nhịp hồi kiểm tra support
         for i, level, scope, form in found:
             details: dict[str, Any] = {
                 "sow_definition": "candidate_confirmed", "scope": scope, "form": form, "level": round(level, 4),
@@ -1577,21 +1579,31 @@ def _signs_of_weakness(df: pd.DataFrame, ranges: list[TradingRange], swings: lis
             }
             pending = StatusChange(EventStatus.CANDIDATE, i, dates[i], "nến giảm mạnh thủng " + ("đáy swing trong range" if scope == "internal" else "support") + ", chờ follow-through")
             p = prev.get(scope)
-            if p is not None and (p[1] is None or p[1] > i) and i - p[0] < rc.sow_merge_bars:
+            if p is not None and (p[1] is None or p[1] > i) and i - max(p[0], waited.get(scope, 0)) < rc.sow_merge_bars:
                 others.append(_candidate(df, EventType.SOW, i, rng.range_id, details, [
                     pending, StatusChange(EventStatus.REVISED, i, dates[i], f"gộp vào SOW {vn_ts(dates[p[0]])}")]))
                 continue
             conf: int | None = None
             how = ""
             ended: tuple[int, str] | None = None
-            for j in range(i + 1, min(i + n, last) + 1):
+            # `break_retest_max`: hồi nông về trên support chưa phủ định breakdown (LPSY), chờ tiếp tới khi close dưới low phiên SOW
+            allow = level + rc.break_retest_max * (res - sup) if scope == "breakdown" else level
+            retested = False
+            for j in range(i + 1, last + 1):
+                if j > i + n and not (retested and j <= i + rc.sow_watch_bars):
+                    break
+                if c[j] > level + _EPS and c[j] <= allow + _EPS:
+                    retested = True
+                    continue
                 if c[j] > level + _EPS:
-                    ended = j, f"close {vn_num(c[j])} lấy lại mức đã thủng {vn_num(level)} trong {n} phiên"
+                    ended = j, f"close {vn_num(c[j])} lấy lại mức đã thủng {vn_num(level)}" + (" quá sâu vào range" if retested else f" trong {n} phiên")
                     break
                 if c[j] < lo[i] - _EPS:
-                    conf, how = j, "close dưới low phiên SOW"
+                    conf, how = j, "close dưới low phiên SOW" + (f" sau nhịp hồi kiểm tra support {vn_num(level)}" if retested else "")
                     break
-            if conf is None and ended is None and i + n <= last:
+            if conf is None and ended is None and retested and i + rc.sow_watch_bars <= last:
+                ended = i + rc.sow_watch_bars, f"sau {rc.sow_watch_bars} phiên không close dưới low phiên SOW"
+            if conf is None and ended is None and not retested and i + n <= last:
                 conf, how = i + n, f"giữ dưới mức đã thủng {n} phiên"
             if conf is None:
                 hist = [pending] + ([StatusChange(EventStatus.INVALIDATED, ended[0], dates[ended[0]], ended[1])] if ended else [])
@@ -1608,6 +1620,8 @@ def _signs_of_weakness(df: pd.DataFrame, ranges: list[TradingRange], swings: lis
                                          + ("mất cấu trúc" if scope == "internal" else "breakdown thất bại")))
             confirmed.append(replace(_make_event(df, EventType.SOW, i, conf, rng.range_id, details), history=tuple(hist)))
             prev[scope] = (i, gone)
+            if retested:
+                waited[scope] = conf
     return sorted(confirmed, key=lambda e: e.idx), sorted(others, key=lambda e: e.idx)
 
 
@@ -1652,10 +1666,11 @@ def _same_bar_conflicts(
     return out, hit
 
 
-def _sow_sc_conflicts(df: pd.DataFrame, sows: list[Event], scs: list[Event]) -> tuple[list[Event], set[int]]:
+def _sow_sc_conflicts(df: pd.DataFrame, sows: list[Event], scs: list[Event], standing_only: bool = False) -> tuple[list[Event], set[int]]:
     """SOW cùng phiên với SC đã xác nhận: cùng một nến không thể vừa là cung kiểm soát vừa là cung cạn kiệt. Khi SC xác nhận
-    (giá phản ứng tăng), cách đọc SOW bị bác bỏ tại phiên đó. Trả về (SOW, phiên bị bác bỏ)."""
-    return _same_bar_conflicts(df, sows, scs, lambda sc: f"SC {vn_ts(sc.date)} đã xác nhận cùng phiên: cao trào bán, cung cạn kiệt, không phải SOW")
+    (giá phản ứng tăng), cách đọc SOW bị bác bỏ tại phiên đó. Trả về (SOW, phiên bị bác bỏ).
+    `standing_only`: SC về sau bị bác bỏ thì không còn loại SOW, cách đọc cung kiểm soát được khôi phục."""
+    return _same_bar_conflicts(df, sows, [s for s in scs if not standing_only or s.invalidated is None], lambda sc: f"SC {vn_ts(sc.date)} đã xác nhận cùng phiên: cao trào bán, cung cạn kiệt, không phải SOW")
 
 
 def _sc_in_range_springs(df: pd.DataFrame, ranges: list[TradingRange], scs: list[Event], cfg: Config) -> list[Event]:
@@ -3151,6 +3166,114 @@ def _side_lost_idx(close: np.ndarray, lo: int, hi: int, mid: float, bars: int, b
     return found
 
 
+PHASE_C_WAITING = "chờ xác nhận"      # đuôi lý do của pha C mở bởi phép thử còn tiềm năng; view model đọc để ghi tiêu đề
+
+
+def _phase_b_start(swings: list[Swing], a0: int, rng: TradingRange, after_decline: bool, cfg: Config) -> int:
+    """Mốc pha B. `phase_b_first_reaction`: hành động dừng xu hướng xong khi có phản ứng tự động rồi nhịp thử lại đầu tiên (sau nhịp
+    giảm: swing high rồi swing low; sau nhịp tăng: ngược lại), tính tại phiên swing thứ hai được xác nhận; không muộn hơn phiên
+    xác nhận range."""
+    if not cfg.revision.phase_b_first_reaction:
+        return rng.confirmed_idx
+    first, second = ("high", "low") if after_decline else ("low", "high")
+    reaction = next((s.idx for s in swings if s.kind == first and s.idx > a0 - (a0 == rng.start_idx)), None)
+    if reaction is None:
+        return rng.confirmed_idx
+    retest = next((s.confirmed_idx for s in swings if s.kind == second and s.idx > reaction), rng.confirmed_idx)
+    return min(retest, rng.confirmed_idx)
+
+
+def _phase_c_start(swings: list[Swing], c0: int, b0: int, low_side: bool, cfg: Config) -> int:
+    """Mốc pha C. `phase_c_approach`: từ swing cuối trước phép thử `c0`, nơi bắt đầu nhịp giá đi vào biên (thử hỗ trợ: swing high;
+    thử kháng cự: swing low), sau mốc pha B."""
+    if not cfg.revision.phase_c_approach:
+        return c0
+    return max((s.idx for s in swings if s.kind == ("high" if low_side else "low") and b0 < s.idx < c0), default=c0)
+
+
+def _last_test(swings: list[Swing], b0: int, d0: int | None, rng: TradingRange, low_side: bool, cfg: Config) -> tuple[int, int] | None:
+    """Pha C không có Spring / UT (`phase_c_last_test`): (đầu nhịp, phiên thử) của nhịp thử cuối trước pha D. Phân phối: nhịp hồi lên
+    đỉnh thấp hơn đỉnh trước, còn ở nửa trên range (cầu thử lần cuối và thất bại); tích lũy đối xứng (đáy cao hơn ở nửa dưới)."""
+    if not cfg.revision.phase_c_last_test or d0 is None:
+        return None
+    kind, other = ("low", "high") if low_side else ("high", "low")
+    ends = [s for s in swings if s.kind == kind and rng.start_idx <= s.idx < d0]
+    if len(ends) < 2:
+        return None
+    mid, tip, before = (rng.support + rng.resistance) / 2, ends[-1], ends[-2]
+    held = before.price < tip.price <= mid if low_side else before.price > tip.price >= mid
+    leg = max((s.idx for s in swings if s.kind == other and before.idx < s.idx < tip.idx), default=None)
+    return (leg, tip.idx) if held and leg is not None and leg > b0 else None
+
+
+def _shakeout(df: pd.DataFrame, rng: TradingRange, low_side: bool, cfg: Config) -> int | None:
+    """Cú rũ biên gần nhất của range đang hoạt động (`phase_c_last_test`) mà chưa đạt định nghĩa Spring / UT, ví dụ chưa thủng đáy cũ của
+    range: giá xuyên biên quá `spring.min_penetration_atr` ATR, rồi close trở lại trong range và vượt high (dưới low) của phiên close xa
+    biên nhất. Trả về phiên cực trị; chỉ mở pha C, không tạo sự kiện. Còn đang ở ngoài biên hoặc chưa có phản ứng: None."""
+    if not cfg.revision.phase_c_last_test or rng.end_confirmed_idx is not None:
+        return None
+    sign = 1.0 if low_side else -1.0
+    edge = sign * (rng.support if low_side else rng.resistance)
+    c = sign * df["close"].to_numpy(dtype=float)
+    far, near = (df[k].to_numpy(dtype=float) * sign for k in (("low", "high") if low_side else ("high", "low")))
+    gap = cfg.spring.min_penetration_atr * df["atr"].to_numpy(dtype=float)
+    first = rng.confirmed_idx + 1
+    out = [t for t in range(first, len(c)) if far[t] < edge - gap[t] - _EPS]
+    if not out or c[-1] < edge - _EPS:
+        return None
+    a = b = out[-1]
+    while a - 1 >= first and b - a < cfg.revision.spring_window and any(far[t] < edge - gap[t] - _EPS for t in range(max(first, a - 3), a)):
+        a -= 1
+    worst = a + int(np.argmin(c[a:b + 1]))
+    if not bool((c[worst + 1:] > near[worst] + _EPS).any()):
+        return None
+    return a + int(np.argmin(far[a:b + 1]))
+
+
+def _first_break(close: np.ndarray, rng: TradingRange, cfg: Config) -> int | None:
+    """Phiên đầu tiên của cú phá biên dẫn tới lần thoát đã xác nhận (`phase_e_first_break`): close ngoài biên, và mọi close từ đó tới
+    phiên xác nhận thoát chỉ đi lại vào range tối đa `break_retest_max` chiều cao range. Chưa thoát: None."""
+    x = rng.end_confirmed_idx
+    if x is None or not cfg.revision.phase_e_first_break:
+        return x
+    depth = cfg.revision.break_retest_max * rng.height
+    first = x
+    for t in range(x - 1, rng.confirmed_idx, -1):
+        c = close[t]
+        if (c > rng.support + depth + _EPS) if rng.exit_direction == "down" else (c < rng.resistance - depth - _EPS):
+            break
+        if (c < rng.support - _EPS) if rng.exit_direction == "down" else (c > rng.resistance + _EPS):
+            first = t
+    return first
+
+
+def _swing_break(close: np.ndarray, swings: list[Swing], b0: int, d0: int | None, e0: int | None, low_side: bool, cfg: Config) -> int | None:
+    """Mốc pha D (`phase_d_swing_break`). Range đã thoát mà chưa có SOW / SOS hay phe nào chiếm ưu thế trước pha E: D từ close đầu
+    tiên phá swing cuối cùng của pha B, C (`low_side`: đáy, thoát xuống; ngược lại là đỉnh, thoát lên). Phá cùng phiên với biên thì
+    không có đoạn D. Đã có pha D trước pha E, hoặc chưa thoát: giữ `d0`."""
+    if not cfg.revision.phase_d_swing_break or e0 is None or (d0 is not None and d0 < e0):
+        return d0
+    sign = 1.0 if low_side else -1.0
+    piv = max((s for s in swings if s.kind == ("low" if low_side else "high") and b0 < s.idx < e0), key=lambda s: s.idx, default=None)
+    if piv is None:
+        return d0
+    return next((t for t in range(piv.idx + 1, e0) if sign * close[t] < sign * piv.price - _EPS), d0)
+
+
+def _early_breaks(df: pd.DataFrame, ranges: list[TradingRange], primary: dict[int, RangeVerdict | None], cfg: Config) -> dict[int, int]:
+    """Range có pha E bắt đầu trước phiên cuối của khung: khung và dải giai đoạn trên biểu đồ kết thúc ở cú phá biên."""
+    close = df["close"].to_numpy(dtype=float)
+    out = {}
+    for r in ranges:
+        v = primary.get(r.range_id)
+        if v is None or v.status != CONFIRMED or r.exit_direction != ("down" if v.is_distribution else "up"):
+            continue
+        b = _first_break(close, r, cfg)
+        if b is not None and b <= r.end_idx:
+            out[r.range_id] = b
+    return out
+
+
 def _phase_c_expiry(tests: list[int], d0: int | None, end: int, cfg: Config) -> list[tuple[str, int, str]]:
     """Mốc quay về pha B khi phép thử gần nhất đã quá `phase_c_max_bars` phiên mà chưa có pha D."""
     n = cfg.revision.phase_c_max_bars
@@ -3163,6 +3286,7 @@ def _phase_c_expiry(tests: list[int], d0: int | None, end: int, cfg: Config) -> 
 def _distribution_phases(
     df: pd.DataFrame, series: pd.DataFrame, ranges: list[TradingRange], primary: dict[int, RangeVerdict], events: list[Event], dist_events: list[Event],
     assessments: dict[str, tuple[Verdict, ...]], cfg: Config, hyps: list[TrendHypothesis] | None = None,
+    swings: list[Swing] | None = None, pending: list[Event] | None = None,
 ) -> pd.DataFrame:
     """Vẽ pha A đến E cho range có cấu trúc đại diện là Distribution. A: BC nếu có, không thì đầu range; B: TR xác nhận;
     C: UT / UTAD; D: SOW hoặc khi cung bắt đầu chiếm ưu thế; E: breakdown đã xác nhận. Không sự kiện nào bắt buộc."""
@@ -3189,27 +3313,35 @@ def _distribution_phases(
         own = [e for e in list(events) + list(dist_events) if e.range_id == rid and alive(e)]
         bcs = [e for e in dist_events if e.kind == EventType.BC and alive(e) and rng.start_idx - cfg.ar.window <= e.idx <= rng.confirmed_idx]
         a0 = bcs[-1].idx if bcs else rng.start_idx
-        b0 = rng.confirmed_idx
+        b0 = _phase_b_start(swings or [], a0, rng, v.is_redistribution, cfg)
         x = rng.end_confirmed_idx
         lost = -1
         if cfg.revision.phase_d_fades:
-            lost = _side_lost_idx(close, b0, last if x is None else rng.end_idx, (rng.support + rng.resistance) / 2, cfg.revision.acc_demand_bars, below=False)
+            lost = _side_lost_idx(close, rng.confirmed_idx, last if x is None else rng.end_idx, (rng.support + rng.resistance) / 2, cfg.revision.acc_demand_bars, below=False)
         sow = [e.idx for e in own if e.kind == EventType.SOW and e.idx > lost]
         d_list = sow + ([v.demand_idx] if v.demand_idx is not None and v.demand_idx > lost else [])
-        d0 = min(d_list, default=None)
-        tests = [e.idx for e in own if e.kind in (EventType.UT, EventType.UTAD) and (d0 is None or e.idx < d0)]
-        c0 = min(tests, default=None)
         conf = next((h.idx for h in v.history if h.status == CONFIRMED), None)
+        e0 = _first_break(close, rng, cfg) if conf is not None and rng.exit_direction == "down" else None
+        d0 = _swing_break(close, swings or [], b0, min(d_list, default=None), e0, True, cfg)
+        tests = [e.idx for e in own if e.kind in (EventType.UT, EventType.UTAD) and (d0 is None or e.idx < d0)]
+        waiting = "" if tests else f", {PHASE_C_WAITING}"
+        tests += [e.idx for e in pending or [] if e.range_id == rid and e.kind in (EventType.UT, EventType.UTAD) and d0 is None]
+        shaken = _shakeout(df, rng, False, cfg) if not tests and d0 is None else None
+        if shaken is not None:
+            tests, waiting = [shaken], ", xuyên kháng cự rồi quay lại range, chưa đạt định nghĩa UT"
+        c0 = min(tests, default=None)
         next_range = next((q for q in range_conf if q > rng.confirmed_idx), last + 1)
-        e0 = x if conf is not None and rng.exit_direction == "down" else None
+        last_test = None if tests else _last_test(swings or [], b0, d0, rng, False, cfg)
         end = e0 - 1 if e0 is not None else (rng.end_idx if x is not None and rid not in returned else min(next_range - 1, last))
         marks = [("A", a0, "Stopping Action: " + (f"BC {vn_ts(bcs[-1].date)}" if bcs else "tạm dừng Markdown, hình thành TR" if v.is_redistribution else "dừng xu hướng tăng, hình thành TR")),
                  ("B", b0, f"Building Cause: {'tái phân phối' if v.is_redistribution else 'phân phối'} trong Trading Range")]
         marks += _phase_c_expiry(tests, d0, end, cfg)
         if c0 is not None:
-            marks.append(("C", c0, f"Testing Demand: kiểm tra cầu {vn_ts(dates[c0])}"))
+            marks.append(("C", _phase_c_start(swings or [], c0, b0, False, cfg), f"Testing Demand: kiểm tra cầu {vn_ts(dates[c0])}{waiting}"))
+        elif last_test is not None:
+            marks.append(("C", last_test[0], f"Testing Demand: nhịp hồi tạo đỉnh thấp hơn {vn_ts(dates[last_test[1]])}, cầu thất bại"))
         if d0 is not None:
-            marks.append(("D", d0, "Supply Dominance: " + (f"SOW {vn_ts(dates[d0])}" if d0 in sow else f"cung bắt đầu chiếm ưu thế {vn_ts(dates[d0])}")))
+            marks.append(("D", d0, "Supply Dominance: " + (f"SOW {vn_ts(dates[d0])}" if d0 in sow else f"close dưới đáy gần nhất trong range {vn_ts(dates[d0])}" if d0 not in d_list else f"cung bắt đầu chiếm ưu thế {vn_ts(dates[d0])}")))
         marks = sorted(marks, key=lambda m: m[1])
         for i, (name, begin, why) in enumerate(marks):
             stop = (marks[i + 1][1] - 1) if i + 1 < len(marks) else end
@@ -3219,9 +3351,9 @@ def _distribution_phases(
                     struct[t] = -1
                 range_col[t] = rid
         if e0 is not None:
-            why = f"{'Markdown Resumption' if v.is_redistribution else 'Markdown'}: giá thoát khỏi TR#{rid} {vn_ts(dates[e0])}"
+            why = f"{'Markdown Resumption' if v.is_redistribution else 'Markdown'}: giá thoát khỏi TR#{rid} {vn_ts(dates[e0])}" + (f", xác nhận {vn_ts(dates[x])}" if e0 < x else "")
             t = e0
-            while t <= last and t < next_range and (pd.isna(phase[t]) or phase[t] in (PHASE_POTENTIAL, "invalid")):
+            while t <= last and t < next_range and (t < x or pd.isna(phase[t]) or phase[t] in (PHASE_POTENTIAL, "invalid")):
                 phase[t], reason[t] = "E", why
                 if np.isnan(struct[t]):
                     struct[t] = -1
@@ -3234,6 +3366,7 @@ def _distribution_phases(
 def _accumulation_phases(
     df: pd.DataFrame, series: pd.DataFrame, ranges: list[TradingRange], verdicts: dict[int, RangeVerdict], hyps: list[TrendHypothesis],
     events: list[Event], scs: list[Event], assessments: dict[str, tuple[Verdict, ...]], cfg: Config,
+    swings: list[Swing] | None = None, pending: list[Event] | None = None,
 ) -> pd.DataFrame:
     """Pha A đến E là pha của Accumulation và Re-accumulation (docs/stage-definitions.md): chỉ các range này mới có pha.
     Không sự kiện nào bắt buộc: A dừng xu hướng giảm (SC nếu có, không thì đầu range); B từ khi TR xác nhận hoặc có ST;
@@ -3266,17 +3399,24 @@ def _accumulation_phases(
         near_sc = [] if v.is_reaccumulation else [s for s in scs if rng.start_idx - cfg.ar.window <= s.idx <= rng.confirmed_idx and s.invalidated is None]
         a0 = near_sc[-1].idx if near_sc else rng.start_idx
         st = [e.idx for e in events if e.kind == EventType.ST and e.details.get("sc_date") in {f"{s.date:%Y-%m-%d}" for s in near_sc} and confirmed_now(e)]
-        b0 = min(st + [rng.confirmed_idx])
+        b0 = min(st + [_phase_b_start(swings or [], a0, rng, not v.is_reaccumulation, cfg)])
         x = rng.end_confirmed_idx
         lost = -1
         if cfg.revision.phase_d_fades and v.status != CONFIRMED:
             lost = _side_lost_idx(close, rng.confirmed_idx, last if x is None else rng.end_idx, (rng.support + rng.resistance) / 2, cfg.revision.acc_demand_bars, below=True)
         sos = [e.idx for e in own if e.kind == EventType.SOS and e.idx > lost]
-        d0 = min(sos + ([v.demand_idx] if v.demand_idx is not None and v.demand_idx > lost else []), default=None)
+        e0 = _first_break(close, rng, cfg) if rng.exit_direction == "up" else next((t for t in range(rng.confirmed_idx, last + 1) if log_phase[t] == "E" and range_col[t] == rid), None)
+        d_list = sos + ([v.demand_idx] if v.demand_idx is not None and v.demand_idx > lost else [])
+        d0 = _swing_break(close, swings or [], b0, min(d_list, default=None), e0 if rng.exit_direction == "up" else None, False, cfg)
         tests = [e.idx for e in own if e.kind in (EventType.SPRING, EventType.TEST) and (d0 is None or e.idx < d0)]
+        waiting = "" if tests else f", {PHASE_C_WAITING}"
+        tests += [e.idx for e in pending or [] if e.range_id == rid and e.kind == EventType.SPRING and d0 is None]
+        shaken = _shakeout(df, rng, True, cfg) if not tests and d0 is None else None
+        if shaken is not None:
+            tests, waiting = [shaken], ", xuyên hỗ trợ rồi quay lại range, chưa đạt định nghĩa Spring"
         c0 = min(tests, default=None)
         next_range = next((q for q in range_conf if q > rng.confirmed_idx), last + 1)
-        e0 = x if rng.exit_direction == "up" else next((t for t in range(rng.confirmed_idx, last + 1) if log_phase[t] == "E" and range_col[t] == rid), None)
+        last_test = None if tests else _last_test(swings or [], b0, d0, rng, True, cfg)
         if e0 is not None:
             end = e0 - 1
         elif rng.exit_direction == "down" and c0 is None and not (hyp_by_range.get(rid) is not None and hyp_by_range[rid].status == REJECTED):
@@ -3287,9 +3427,11 @@ def _accumulation_phases(
                  ("B", b0, "Building Cause: hấp thụ cung, xây dựng nền giá")]
         marks += _phase_c_expiry(tests, d0, end, cfg)
         if c0 is not None:
-            marks.append(("C", c0, f"Testing Supply: kiểm tra cung {vn_ts(dates[c0])}"))
+            marks.append(("C", _phase_c_start(swings or [], c0, b0, True, cfg), f"Testing Supply: kiểm tra cung {vn_ts(dates[c0])}{waiting}"))
+        elif last_test is not None:
+            marks.append(("C", last_test[0], f"Testing Supply: nhịp giảm tạo đáy cao hơn {vn_ts(dates[last_test[1]])}, cung cạn"))
         if d0 is not None:
-            marks.append(("D", d0, ("Demand Dominance: SOS " if d0 in sos else "Demand Dominance: cầu bắt đầu kiểm soát ") + vn_ts(dates[d0])))
+            marks.append(("D", d0, ("Demand Dominance: SOS " if d0 in sos else "Demand Dominance: close trên đỉnh gần nhất trong range " if d0 not in d_list else "Demand Dominance: cầu bắt đầu kiểm soát ") + vn_ts(dates[d0])))
         marks = sorted(marks, key=lambda m: m[1])
         for i, (name, begin, why) in enumerate(marks):
             stop = (marks[i + 1][1] - 1) if i + 1 < len(marks) else end
@@ -3299,9 +3441,9 @@ def _accumulation_phases(
                     struct[t] = -1
                 range_col[t] = rid
         if e0 is not None:
-            why = f"{'Markup Resumption' if v.is_reaccumulation else 'Markup'}: giá thoát khỏi TR#{rid} {vn_ts(dates[e0])}"
+            why = f"{'Markup Resumption' if v.is_reaccumulation else 'Markup'}: giá thoát khỏi TR#{rid} {vn_ts(dates[e0])}" + (f", xác nhận {vn_ts(dates[x])}" if x is not None and e0 < x else "")
             t = e0
-            while t <= last and (t == e0 or log_phase[t] == "E" or pd.isna(log_phase[t])) and t < next_range:
+            while t <= last and (t == e0 or (x is not None and t < x) or log_phase[t] == "E" or pd.isna(log_phase[t])) and t < next_range:
                 phase[t], reason[t] = "E", why
                 if np.isnan(struct[t]):
                     struct[t] = -1
@@ -3314,6 +3456,7 @@ def _accumulation_phases(
 def _align_phases(
     df: pd.DataFrame, series: pd.DataFrame, ranges: list[TradingRange], hyps: list[TrendHypothesis], primary: dict[int, RangeVerdict | None],
     undecided: set[int], events: list[Event], assessments: dict[str, tuple[Verdict, ...]], cfg: Config,
+    swings: list[Swing] | None = None, pending: list[Event] | None = None,
 ) -> pd.DataFrame:
     """Bước cuối (`phase_alignment`): pha khớp với giai đoạn, không để hai lớp nói ngược nhau.
 
@@ -3323,7 +3466,7 @@ def _align_phases(
     - Range đang hoạt động mà chưa có cấu trúc nào còn hiệu lực, hoặc hai phía còn ngang nhau (`undecided`): A, B trung tính, C trong `phase_c_max_bars` phiên sau phép thử
       biên đã xác nhận (Spring, Test, UT, UTAD); close ngoài biên thì "potential".
     - Các close liên tiếp tới phiên cuối vượt biên quá `ranges.exit_atr` ATR: "potential", chờ chấp nhận hay bác bỏ; vượt về cùng phía
-      cấu trúc thì pha D, E giữ nguyên."""
+      cấu trúc thì pha D, E giữ nguyên. Pha C có phép thử cùng biên còn tiềm năng (`pending`) cũng giữ: giá đang ở trong phép thử."""
     out = series.copy()
     phase, reason = out["phase"].to_numpy(dtype=object), out["reason"].to_numpy(dtype=object)
     range_col = out["range_id"].to_numpy(dtype=float)
@@ -3340,6 +3483,9 @@ def _align_phases(
         v = None if np.isnan(range_col[t]) else primary.get(int(range_col[t]))
         return v if v is not None and v.status != REJECTED else None
 
+    # Đoạn hình thành range đã sang pha B (`phase_b_first_reaction`) được giữ như pha A
+    formed = {r.range_id: r.confirmed_idx for r in ranges} if cfg.revision.phase_b_first_reaction else {}
+
     for h in hyps:
         if h.status == REJECTED:
             continue
@@ -3349,6 +3495,8 @@ def _align_phases(
         for t in range(h.start_idx, h.end_idx + 1):
             v = owner(t)
             if phase[t] == "A" and (down or not np.isnan(range_col[t])):
+                continue
+            if phase[t] in ("B", "C", "D") and v is not None and t < formed.get(v.range_id, 0):
                 continue
             # Cấu trúc cùng phía còn hiệu lực giữ pha của nó; trong Markdown chỉ giữ E
             if v is not None and v.is_distribution == down and phase[t] in PHASE_LETTERS and (not down or phase[t] == "E"):
@@ -3366,14 +3514,15 @@ def _align_phases(
         for e in sorted((e for e in events if e.range_id == rng.range_id and e.kind in (EventType.SPRING, EventType.TEST, EventType.UT, EventType.UTAD)
                          and _final(assessments.get(e.event_id, (Verdict(REJECTED, 0, e.date),))) == CONFIRMED), key=lambda e: e.idx):
             tests.update(dict.fromkeys(range(e.idx, e.idx + (cfg.revision.phase_c_max_bars or len(df)) + 1), e.idx))
+        b0 = _phase_b_start(swings or [], rng.start_idx, rng, (rng.prior_return or 0) <= 0, cfg)
         for t in range(rng.start_idx, len(df)):
             if phase[t] in PHASE_LETTERS and not (contested and t >= rng.confirmed_idx):
                 continue
-            if t < rng.confirmed_idx:
+            if t < b0:
                 phase[t], reason[t] = "A", "Stopping Action: dừng xu hướng trước, hình thành TR"
-            elif close[t] < rng.support - _EPS:
+            elif t >= rng.confirmed_idx and close[t] < rng.support - _EPS:
                 phase[t], reason[t] = PHASE_POTENTIAL, under
-            elif close[t] > rng.resistance + _EPS:
+            elif t >= rng.confirmed_idx and close[t] > rng.resistance + _EPS:
                 phase[t], reason[t] = PHASE_POTENTIAL, over
             elif t in tests:
                 phase[t], reason[t] = "C", f"Testing: kiểm tra biên range {vn_ts(dates[tests[t]])}, cung cầu chưa phân định"
@@ -3385,9 +3534,11 @@ def _align_phases(
         gap = cfg.ranges.exit_atr * atr
         up, down = close > rng.resistance + gap + _EPS, close < rng.support - gap - _EPS
         away, ahead = (up, down) if v.is_distribution else (down, up)
+        kinds = (EventType.UT, EventType.UTAD) if v.is_distribution else (EventType.SPRING,)
+        testing = any(e.range_id == rng.range_id and e.kind in kinds for e in pending or [])
         t = len(df) - 1
         # Cùng phía cấu trúc: pha D (SOS, SOW) và E đã có bằng chứng phá biên nên giữ; A, B, C thì cú phá biên còn chờ xác nhận
-        while t >= rng.confirmed_idx and (away[t] or (ahead[t] and phase[t] not in ("D", "E"))):
+        while t >= rng.confirmed_idx and ((away[t] and not (testing and phase[t] == "C")) or (ahead[t] and phase[t] not in ("D", "E"))):
             phase[t], reason[t] = PHASE_POTENTIAL, over if up[t] else under
             t -= 1
     return done()
@@ -3475,8 +3626,8 @@ def build_revision(
         scs_raw = _sc_in_range_springs(df, ranges, scs_raw, cfg)
     sow_vs_sc: set[int] = set()
     if cfg.revision.sow_sc_conflict:
-        sows_raw, sow_vs_sc = _sow_sc_conflicts(df, sows_raw, scs_raw)
-        sow_others, hit = _sow_sc_conflicts(df, sow_others, scs_raw)
+        sows_raw, sow_vs_sc = _sow_sc_conflicts(df, sows_raw, scs_raw, cfg.revision.break_retest_max > 0)
+        sow_others, hit = _sow_sc_conflicts(df, sow_others, scs_raw, cfg.revision.break_retest_max > 0)
         sow_vs_sc |= hit
     # SOW nội bộ (thủng đáy swing trong range) chỉ là nền cho LPSY và sự kiện hiển thị, như SOS nội bộ;
     # nhãn Distribution, pha D phân phối và xu hướng Markdown chỉ dùng SOW thủng support. SOW trùng phiên SC không làm nền LPSY.
@@ -3562,13 +3713,19 @@ def build_revision(
     series = _revise_phases(phases, hyps, [e for e in springs if e.details.get("exit_date")], scs, assessments)
     # Range có đại diện là Distribution thì không vẽ pha Accumulation / Re-accumulation
     non_dist = {rid: v for rid, v in primary.items() if v is not None and not v.is_distribution}
-    series = _accumulation_phases(df, series, ranges, non_dist, hyps, new_view + sc_children, scs, assessments, cfg)
+    # Phép thử biên của range đang hoạt động, chưa xác nhận cũng chưa bị bác bỏ: mở pha C chờ xác nhận
+    active = {r.range_id for r in ranges if r.end_confirmed_idx is None}
+    pending = [e for e in cands + up_others if cfg.revision.phase_c_approach and e.range_id in active
+               and e.kind in (EventType.SPRING, EventType.UT, EventType.UTAD) and e.event_id in assessments
+               and _final(assessments[e.event_id]) == POTENTIAL]
+    series = _accumulation_phases(df, series, ranges, non_dist, hyps, new_view + sc_children, scs, assessments, cfg, swings, pending)
     series = _distribution_phases(df, series, ranges, primary, new_view, dist_view, assessments, cfg,
-                                  hyps if cfg.revision.phase_alignment else None)
+                                  hyps if cfg.revision.phase_alignment else None, swings, pending)
     if cfg.revision.phase_alignment:
         series = _align_phases(df, series, ranges, hyps, primary, {r.range_id for r in ranges if _contested(verdicts.get(r.range_id), dist_verdicts.get(r.range_id))},
-                               new_view, assessments, cfg)
+                               new_view, assessments, cfg, swings, pending)
     return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + psys + bcs + ars + sts + ups + sows + lpsys, candidates=cands + sos_others + sc_others + ps_others + bc_others + ar_others + st_others + up_others + weak_others, assessments=assessments,
                           phase_series=series, phase_segments=_segments(series),
                           labels={e.event_id: f"{_event_name(e)} {vn_ts(e.date)}" for e in everything},
-                          range_verdicts=verdicts, distribution_verdicts=dist_verdicts)
+                          range_verdicts=verdicts, distribution_verdicts=dist_verdicts,
+                          breaks=_early_breaks(df, ranges, primary, cfg))

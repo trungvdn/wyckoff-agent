@@ -1288,6 +1288,7 @@ Ngưỡng nến và dạng chuỗi khóa sàn trong `DistributionConfig` (các t
 | Dạng chuỗi khóa sàn | Chỉ với breakdown: phiên khóa sàn đầu tiên đạt 2 phiên khóa sàn trong 3 phiên, close dưới support − 0,2 ATR; không xét volume, biên độ |
 | Xác nhận | Trong 3 phiên: close dưới low của phiên ứng viên, hoặc đủ 3 phiên không có close trên mức đã thủng |
 | Bác bỏ ứng viên | Trong 3 phiên có close trên mức đã thủng |
+| Chờ qua nhịp hồi (breakdown, 31/12/2026, chỉ dashboard) | Với `break_retest_max` (0,25): close lấy lại mức đã thủng nhưng đi vào range không quá 25% chiều cao thì chưa bác bỏ; xác nhận khi close dưới low phiên SOW trong 60 phiên. Ngày xác nhận là phiên đó, không lùi ngày. Ví dụ GEL: SOW 26/11/2026 xác nhận 24/12 |
 | Bác bỏ sau xác nhận | Trong 60 phiên: close trên giữa range (breakdown); close trên resistance (nội bộ) |
 | Gộp | Phiên đạt ngưỡng trong 10 phiên sau một SOW cùng phạm vi của range, khi SOW đó chưa bị bác bỏ, thì gộp vào SOW đó |
 

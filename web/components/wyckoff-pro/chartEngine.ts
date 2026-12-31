@@ -9,6 +9,7 @@ import { timeToIso } from "@/components/dashboard/chartTime";
 import { fmtDate, fmtDec1, fmtPct2, fmtPrice, fmtVolume } from "@/lib/format";
 import type { Lane, LaneShare } from "@/lib/proLayout";
 import type { Analysis, LtsrLevel, LtsrPattern, ProScenario } from "@/lib/types";
+import { boxRange, structurePhases } from "@/lib/structurePhases";
 import { barIndexOf, isPhase, PATTERN_COLOR, patternMarks, phaseColor, toneOf, VOLUME_MARK_COLOR, type Drawing, type DrawKind, type DrawPoint, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
 import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LaneFrame, LevelBands, type EventMark, type LabelsSpec, NotesLayer, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeMarks, VolumeTitle } from "./chartLayers";
 
@@ -285,7 +286,7 @@ export function applyLayers(c: ProChartHandle, d: Analysis, layers: ProLayers, s
   c.layers = layers;
   const { color, fontFamily, narrow } = paletteOf(c);
   c.ribbon.set(!layers.phase ? null : {
-    segments: d.phase_segments.map((g) => {
+    segments: structurePhases(d).map((g) => {
       const known = isPhase(g.phase);
       const short = known ? g.phase : g.phase === "potential" ? "?" : "×";
       return {
@@ -296,7 +297,7 @@ export function applyLayers(c: ProChartHandle, d: Analysis, layers: ProLayers, s
     font: `600 ${narrow ? 11 : 12}px ${fontFamily}`,
     bg: color("surface"),
   });
-  const rng = d.ranges.find((r) => r.current) ?? null;
+  const rng = boxRange(d.ranges);
   c.zone.set(!layers.range || !rng ? null : { i0: rng.i0, i1: rng.i1, support: rng.support, resistance: rng.resistance, fill: color("pro-blue"), shade, top: color("pro-blue"), bottom: color("pro-support") });
   c.axis.patch({ range: !layers.range || !rng ? [] : [{ price: rng.resistance, rank: 2, color: color("pro-blue") }, { price: rng.support, rank: 2, color: color("pro-support") }] });
   const tones = { climax: color("pro"), neutral: color("pro-blue"), demand: color("pos"), supply: color("neg") };
@@ -407,7 +408,7 @@ export function homeBars(c: ProChartHandle, d: Analysis): number {
   const n = d.bars.length;
   const narrow = c.width < NARROW_PX;
   const want = d.timeframe === "1W" ? 80 : 124;
-  const rng = d.ranges.find((r) => r.current);
+  const rng = boxRange(d.ranges);
   const full = rng ? Math.max(want, n - rng.i0 + 8) : want;
   return Math.min(n, narrow ? Math.min(full, 110, Math.max(60, Math.round(c.width / 4))) : Math.min(full, 220));
 }

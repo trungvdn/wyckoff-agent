@@ -155,6 +155,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 
 - Thứ tự focus trang Phương pháp Wyckoff: thanh mã và năm nút → công cụ biểu đồ → biểu đồ (`tabindex=0`) → hai thẻ kịch bản → cột phân tích → Watchlist (đứng sau trong DOM để không phải đi qua cả danh sách mã, chỗ trên màn do `grid-area` đặt). Hộp thoại là `<dialog>`: Esc, nút ×, bấm ra ngoài đều đóng và trả focus về nút đã mở.
 - Biểu đồ: `role=img` với `aria-label` tóm tắt (mã, số nến, pha, hỗ trợ / kháng cự, hướng dẫn phím). Danh sách sự kiện và thẻ kịch bản là bản văn bản tương đương.
+- Dải pha trên biểu đồ chỉ vẽ pha của cấu trúc đang có khung vùng giá (`ranges[].drawn`: range của cấu trúc hiện tại, hoặc range mà pha cuối thuộc về khi giá vừa thoát và chưa có cấu trúc mới) (`web/lib/structurePhases.ts`), từ pha A tới phiên cuối; không có khung thì vẽ mọi đoạn. `phase_segments` của API vẫn đủ lịch sử.
 - Dải pha A–E ở cột phân tích đánh dấu ô hiện tại bằng `aria-current="step"`; bộ lọc, lớp biểu đồ, thẻ kịch bản dùng `aria-pressed`.
 - Khung chat `aria-live="polite"`: câu trả lời mới được đọc; pill trạng thái `role=status`; lỗi biểu đồ `role=alert`.
 - Ô nhập có `<label>` (ẩn trực quan cho ô câu hỏi); nút icon có `aria-label`.

@@ -152,6 +152,7 @@ class AnalysisResult:
                 labels=self.revision.labels,
                 range_verdicts=self.revision.range_verdicts,
                 distribution_verdicts=self.revision.distribution_verdicts,
+                breaks=self.revision.breaks,
             ),
         )
 

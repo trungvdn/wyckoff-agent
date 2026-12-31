@@ -203,6 +203,7 @@ export interface RangeBox {
   i1: number;
   active: boolean;
   current: boolean;
+  drawn?: boolean; // khung vẽ trên biểu đồ: cấu trúc hiện tại, hoặc range vừa thoát khi chưa có cấu trúc mới
   context: string;
 }
 

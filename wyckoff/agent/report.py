@@ -6,7 +6,7 @@ from datetime import date
 from typing import Any
 
 from wyckoff.agent.payload import current_phase_of, stage_conclusion
-from wyckoff.revision import DISTRIBUTION_TYPES
+from wyckoff.revision import DISTRIBUTION_TYPES, PHASE_C_WAITING
 
 DISCLAIMER = "Công cụ hỗ trợ phân tích, không phải lời khuyên đầu tư."
 
@@ -139,7 +139,8 @@ def template_explanation(payload: dict[str, Any]) -> dict[str, Any]:
         rng = f" trong TR#{cp['range_id']} (vùng {vn(cp['support'])} – {vn(cp['resistance'])})" if cp["range_id"] is not None else ""
         tail = "Mức bằng chứng là độ đầy đủ của các điều kiện, không phải xác suất." if conclusion else f"Mức tin cậy theo quy tắc: {conf['level']}."
         texts = DIST_PHASE_TEXT if is_dist else PHASE_TEXT
-        summary = (f"{sym} đang ở pha {ph} – {texts.get(ph, '')}{rng}, từ {vn_date(phase_since)}. "
+        what = "giai đoạn kiểm tra biên range, phép thử chưa xác nhận" if ph == "C" and str(phase_reason).endswith(PHASE_C_WAITING) else texts.get(ph, '')
+        summary = (f"{sym} đang ở pha {ph} – {what}{rng}, từ {vn_date(phase_since)}. "
                    f"Lý do: {vn_dates_in(phase_reason)}. {tail}")
     summary = f"{stage_text(cs, rv)} {summary}"
     ev_line = "; ".join(f"{e['kind']} {vn_date(e['date'])} (volume {vn(e['vol_ratio'])}x TB20, biên độ "

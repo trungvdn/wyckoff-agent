@@ -167,6 +167,51 @@ Lệnh: `python scripts/range_boundary_compare.py --cache-dir output/h8/cache --
 - **Bật trong `config/v3.yaml` từ 16/11/2026** (`boundary: close_support`) vì không số đo nào kém đi và biên khớp cách đọc biểu đồ (râu dưới bị từ chối không nới hỗ trợ). `Config()`, backtest và test giữ `boundary: pivot`.
 - **Ảnh hưởng tới các lớp sau trên dữ liệu thật** (sự kiện xác nhận từ 2018): SOS giảm 11,5%, LPS giảm 11,9%, Spring giảm 9,0%, Test giảm 7,2%, UTAD tăng 9,1%; phía phân phối SOW giảm 8,2%, LPSY giảm 7,8%. SC, AR, ST, PS, BC không đổi vì không dựa vào range. Pha giống nhau ở 71,2% số phiên, giai đoạn giống nhau ở 86,6% số phiên.
 
+### Gộp range sau cú thoát thất bại
+
+Từ 31/12/2026, `ranges.merge_failed_exit` (bật trong `config/v3.yaml`, mặc định tắt). Giá rời range rồi trở lại thì đó vẫn là một cấu trúc; trước đây range mới chỉ tính từ sau cú thoát nên mất phần đầu của Trading Range.
+
+Range mới tìm được tại phiên `t` được gộp với range vừa thoát khi đủ các điều kiện, chỉ dùng dữ liệu tới `t`:
+
+- Bắt đầu cách phiên cuối của range cũ tối đa 20 phiên (`merge_max_gap`).
+- Từ 50% số close của 20 phiên gần `t` nằm trong biên range cũ (`merge_min_inside`, `min_bars`): xét việc giá đã trở lại, không xét nó đã ở ngoài bao lâu.
+- Range gộp cao tối đa 8 ATR (`merge_max_height_atr`; ATR lớn hơn giữa lúc xác nhận range cũ và phiên `t`), dài tối đa `max_lookback` phiên.
+
+Biên của range gộp, tính từ đầu range cũ tới `t`: support là close thấp nhất; resistance là High cao nhất được chạm lại (cách tính của `cluster`), không có thì là close cao nhất, nên một râu đơn lẻ không nới biên. Đầu range lùi về phiên sớm nhất mà mọi close từ đó còn trong biên. Cú thoát của range cũ giữ nguyên trong nhật ký (`result.ranges`, `result.phases`), không sửa quá khứ; biên mới chỉ có hiệu lực từ `t`.
+
+Ví dụ VRE: range 05/08/2026 (23,95–27,95) thoát xuống ngày 13/10/2026, giá trở lại từ 21/10. Trước đây range mới là 14/10 (22,40–25,50); nay tại 11/11/2026 range gộp từ 29/07/2026, biên 22,40–27,00. Ví dụ HDG: range 27/07/2026 (15,50–17,20) thoát xuống 06/10, giá trở lại từ 06/11; tại 30/11 gộp thành một range từ 20/07, biên 14,50–17,50. Cú rũ 24–25/12 (low 14,20) không thủng đáy cũ 14,15 của range nên không phải Spring, chỉ mở pha C.
+
+Số đo mô tả trên `output/h8/cache` (31/12/2026), chưa phải kiểm định và không cho thấy lợi thế:
+
+| Dữ liệu | Range khi tắt | Range khi bật | Trong đó range gộp | Chiều cao range gộp (ATR lúc xác nhận, trung vị) | Close quay lại range gộp trong 30 phiên sau khi thoát |
+|---|---|---|---|---|---|
+| Thật | 7.489 | 7.318 | 585 | 7,1 | 47,8% |
+| Xáo khối 20 phiên | 8.026 | 7.881 | 616 | 6,6 | 45,0% |
+| Xáo từng ngày, seed 1 | 7.968 | 7.824 | 604 | 6,6 | 49,5% |
+| Xáo từng ngày, seed 2 | 8.014 | 7.849 | 669 | 6,5 | 51,0% |
+
+### Neo range vào nhịp phản ứng tự động
+
+Từ 31/12/2026, `ranges.anchor_reaction` (bật trong `config/v3.yaml`, mặc định tắt). Trading Range của Wyckoff nằm giữa đáy kết thúc nhịp giảm và đỉnh phản ứng tự động (AR), kể cả khi đáy đó không đủ volume để gọi là SC. Trước đây chiều cao tối đa 6 ATR loại đáy này khỏi cửa sổ, nên hỗ trợ bị đặt ở đáy dao động về sau và cú thoát được xác nhận quá sớm.
+
+Khi range được xác nhận tại `t` (chưa gộp với range cũ), support dời về swing low ngay trước cửa sổ nếu, chỉ dùng dữ liệu tới `t`:
+
+- Swing đó cách swing đầu của cửa sổ tối đa 30 phiên (`anchor_max_bars`) và là close thấp nhất 60 phiên (`anchor_trend_bars`).
+- Range sau khi dời cao tối đa 8 ATR tại `t` (`anchor_max_height_atr`).
+
+Sau nhịp tăng thì đối xứng: resistance dời về đỉnh. Đầu range lùi về phiên sớm nhất mà mọi close từ đó còn trong biên, không trước phiên xác nhận thoát của range cũ.
+
+Ví dụ GEL: range xác nhận 18/09/2026 trước đây là 25,60–32,05 từ 11/08, thoát xuống 20/11, rồi mở range riêng 21,30–24,45. Nay là 22,75–32,05 từ 14/07 (đáy close 27/07), đoạn tháng 12 thuộc pha E. Đáy 27/07 có volume 0,53 lần TB20 nên không được gắn nhãn SC.
+
+Số đo mô tả trên `output/h8/cache` (31/12/2026), chưa phải kiểm định và không cho thấy lợi thế; ngưỡng 8 ATR chưa được đo với giá trị khác:
+
+| Dữ liệu | Range khi tắt | Range khi bật | Trong đó có neo | Chiều cao range neo (ATR, trung vị) | Close quay lại range trong 30 phiên sau thoát: neo / còn lại |
+|---|---|---|---|---|---|
+| Thật | 7.318 | 7.164 | 842 | 6,9 | 45,8% / 48,2% |
+| Xáo khối 20 phiên | 7.881 | 7.667 | 901 | 6,8 | 45,2% / 48,5% |
+| Xáo từng ngày, seed 1 | 7.824 | 7.636 | 1.043 | 6,7 | 50,6% / 51,9% |
+| Xáo từng ngày, seed 2 | 7.849 | 7.685 | 960 | 6,7 | 51,6% / 52,2% |
+
 ### Biên kháng cự theo cụm (đo 22/12/2026, không bật)
 
 `boundary: cluster`: support như `close_support`, resistance là vùng High cao nhất được chạm từ 2 lần cách nhau ít nhất `cluster_min_gap` phiên, nên râu đơn lẻ không nới kháng cự. Tiêu chí đặt trước khi chạy: chỉ bật nếu trên dữ liệu thật tỷ lệ SOS mất mốc và tỷ lệ quay lại biên cũ đều không cao hơn biên lai.
@@ -311,10 +356,12 @@ Pha A đến E là pha của Accumulation, nên chỉ range đang ở mức Cand
 | Pha | Bắt đầu từ |
 |---|---|
 | A | SC đã xác nhận gần đầu range; không có SC thì đầu range |
-| B | Phiên xác nhận TR, hoặc ST nếu sớm hơn |
-| C | Spring hoặc Test sớm nhất trước pha D. Không có thì không có pha C |
-| D | SOS, hoặc khi cầu bắt đầu kiểm soát: 5 phiên liên tiếp cầu chiếm ưu thế, close ở nửa trên range, đáy swing gần nhất cao hơn đáy trước. Close thủng support thì bỏ mốc này và xét lại |
-| E | Giá thoát khỏi TR: range thoát lên, hoặc 3 phiên close trên ngưỡng thoát sau SOS reclaim |
+| B | Phiên xác nhận nhịp thử lại đầu tiên sau phản ứng tự động (sau nhịp giảm: swing high rồi swing low của close; sau nhịp tăng: ngược lại), ST hoặc phiên xác nhận TR nếu sớm hơn |
+| C | Swing cuối trước nhịp giá đi vào Spring hoặc Test sớm nhất trước pha D (thử hỗ trợ: swing high; UT, UTAD: swing low). Spring, UT, UTAD còn tiềm năng của range đang hoạt động cũng mở pha C, ghi "chờ xác nhận"; bị bác bỏ thì bỏ pha C. Không có phép thử (`phase_c_last_test`): nhịp thử cuối trước pha D, tích lũy là đáy cao hơn ở nửa dưới range, phân phối là đỉnh thấp hơn ở nửa trên; với range đang hoạt động chưa có pha D là cú rũ biên gần nhất đã quay lại range và có phản ứng (`_shakeout`), dù chưa đạt định nghĩa Spring / UT; không có nữa thì không có pha C |
+| D | SOS, hoặc khi cầu bắt đầu kiểm soát: 5 phiên liên tiếp cầu chiếm ưu thế, close ở nửa trên range, đáy swing gần nhất cao hơn đáy trước. Close thủng support thì bỏ mốc này và xét lại. Với `phase_d_swing_break`: range đã thoát mà chưa có mốc nào trước pha E thì D từ close đầu tiên phá swing cuối cùng của pha B, C (thoát xuống: đáy; thoát lên: đỉnh); phá cùng phiên với biên thì không có D. Ví dụ GEX 2026: close 21,20 ngày 16/11 dưới đáy 21,50 (03/11), pha E từ 18/11 |
+| E | Giá thoát khỏi TR: range thoát lên, hoặc 3 phiên close trên ngưỡng thoát sau SOS reclaim. Với `phase_e_first_break`: tính từ close ngoài biên đầu tiên mà các close sau đó tới phiên xác nhận thoát chỉ đi lại vào range tối đa 25% chiều cao (`break_retest_max`); khung range trên biểu đồ cũng kết thúc ở đó |
+
+Mốc B và C theo cách trên từ 31/12/2026 (`revision.phase_b_first_reaction`, `revision.phase_c_approach`, bật trong `config/v3.yaml`); trước đó B bắt đầu ở phiên xác nhận TR hoặc ST, C ở phiên có phép thử đã xác nhận. Đây là cách vẽ hồi cứu: hai mốc đều được đặt sau khi đã thấy dữ liệu về sau. Ví dụ VRE: SC 22/07/2026, phản ứng lên đỉnh close 05/08, nhịp thử lại 14/08 xác nhận 21/08 nên pha B từ 21/08; Spring 22/12 còn tiềm năng, nhịp giảm vào Spring bắt đầu từ 02/12 nên pha C từ 02/12, chờ xác nhận.
 
 Nhật ký tại từng thời điểm (`result.phases`), điểm tin cậy và mức xác nhận, vô hiệu trên dashboard vẫn theo máy trạng thái cũ.
 

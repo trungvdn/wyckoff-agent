@@ -12,7 +12,7 @@ from wyckoff.phases import Structure
 from wyckoff.phases_distribution import DistStructure
 from wyckoff.pipeline import AnalysisResult
 from wyckoff.pnf import cause_effect_target, cause_effect_target_down
-from wyckoff.revision import CONFIRMED, DEVELOPING, DISTRIBUTION_TYPES, PHASE_POTENTIAL, POTENTIAL, REJECTED, structure_title
+from wyckoff.revision import CONFIRMED, DEVELOPING, DISTRIBUTION_TYPES, PHASE_C_WAITING, PHASE_LETTERS, PHASE_POTENTIAL, POTENTIAL, REJECTED, structure_title
 from wyckoff.web.diagnosis import TR_UNDECIDED, build_diagnosis
 from wyckoff.web.vsa import volume_notes
 from wyckoff.web.scenarios import build_scenarios
@@ -167,6 +167,13 @@ def stage_segments(result: AnalysisResult) -> list[dict[str, Any]]:
             out = _overlay_segment(out, {"kind": f"{name}_developing", "label": f"{short}?", "i0": i0, "i1": i1})
         elif v.status == POTENTIAL and decided:
             out = _overlay_segment(out, {"kind": f"{name}_potential", "label": f"{short}?", "i0": i0, "i1": i1})
+    # Cú phá biên đến trước phiên xác nhận thoát: từ đó tới phiên xác nhận là xu hướng theo sau, không còn là range
+    by_id = {r.range_id: r for r in result.ranges}
+    for rid, b in result.revision.breaks.items():
+        x = by_id[rid].end_confirmed_idx
+        trend = next((s for s in out if s["i0"] <= x <= s["i1"] and s["kind"].startswith(("up", "down"))), None) if x is not None else None
+        if trend is not None and rid != reopened:
+            out = _overlay_segment(out, {"kind": trend["kind"], "label": trend["label"], "i0": b, "i1": x - 1})
     # Các đoạn liền nhau cùng nhãn gộp làm một
     merged: list[dict[str, Any]] = []
     for s in out:
@@ -175,6 +182,20 @@ def stage_segments(result: AnalysisResult) -> list[dict[str, Any]]:
         else:
             merged.append(s)
     return merged
+
+
+def _phase_bands(segments: list[Any]) -> list[dict[str, Any]]:
+    """Dải pha trên biểu đồ. Hai đoạn liền nhau cùng pha, cùng range là một dải: range gộp sau cú thoát thất bại
+    (`ranges.merge_failed_exit`) đi qua hai cấu trúc của nhật ký nên pha A bị cắt làm hai."""
+    out: list[dict[str, Any]] = []
+    prev = None
+    for g in segments:
+        if prev is not None and (g.phase, g.range_id) == (prev.phase, prev.range_id) and g.range_id is not None and g.start_idx == prev.end_idx + 1:
+            out[-1]["i1"] = g.end_idx
+        else:
+            out.append({"phase": g.phase, "i0": g.start_idx, "i1": g.end_idx})
+        prev = g
+    return out
 
 
 def range_outcome(rv: Any, r: Any) -> dict[str, Any]:
@@ -370,10 +391,13 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
                          for e in d.events if e.kind not in (EventType.BC_FAILED, EventType.AR_D, EventType.ST_D, EventType.UT, EventType.UTAD, EventType.SOW, EventType.LPSY) and (e.kind.value, e.idx) not in seen]
     # Range đã thoát nhưng vẫn là cấu trúc hiện tại: khung kéo đến phiên cuối
     reopened = result.reopened_range_id()
+    # Khung vẽ trên biểu đồ: range của cấu trúc hiện tại; chưa có (ví dụ vừa có SC mới sau khi thoát) thì range mà pha cuối thuộc về
+    last_band = rv.phase_segments[-1] if rv.phase_segments else None
+    drawn_rid = cur_rid if cur_rid is not None else last_band.range_id if last_band is not None and last_band.phase in PHASE_LETTERS else None
     ranges = [
         {"id": r.range_id, "support": _f(r.support), "resistance": _f(r.resistance),
-         "i0": r.start_idx, "i1": len(df) - 1 if r.range_id == reopened else r.end_idx, "active": r.end_confirmed_idx is None,
-         "current": r.range_id == cur_rid, "context": r.context, **range_outcome(rv, r)}
+         "i0": r.start_idx, "i1": len(df) - 1 if r.range_id == reopened else rv.breaks.get(r.range_id, r.end_idx), "active": r.end_confirmed_idx is None,
+         "current": r.range_id == cur_rid, "drawn": r.range_id == drawn_rid, "context": r.context, **range_outcome(rv, r)}
         for r in result.ranges
     ]
     cp = payload["current_phase"]
@@ -429,6 +453,8 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     phase_info = phase_view(revision["phase"]["phase"])
     if aligned and revision["phase"]["phase"] == PHASE_POTENTIAL:
         phase_info["title"] = potential_title(stage, close, cp["resistance"])
+    if revision["phase"]["phase"] == "C" and revision["phase"]["reason"].endswith(PHASE_C_WAITING):
+        phase_info["title"] = f"{phase_info['title']}, {PHASE_C_WAITING}"
     if aligned and stage["view"] == "range" and stage["primary"] == "distribution":
         # Pha phía cung trên mọi khối theo lớp đánh giá lại, cùng nguồn với dải pha trên biểu đồ
         stage["distribution_phase"] = {**phase_info, "since": revision["phase"]["since"], "reason": revision["phase"]["reason"],
@@ -451,7 +477,7 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
         "view_from": default_view_start(result, tf, s),
         "chart_events": chart_events,
         "ranges": ranges,
-        "phase_segments": [{"phase": g.phase, "i0": g.start_idx, "i1": g.end_idx} for g in rv.phase_segments],
+        "phase_segments": _phase_bands(rv.phase_segments),
         "stage_segments": stage_segments(result),
         "revision_changes": revision["changes"],
         "stage": stage,
