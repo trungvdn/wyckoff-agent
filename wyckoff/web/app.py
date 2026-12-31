@@ -92,6 +92,7 @@ from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
 from wyckoff.paper.lists import ListStore
 from wyckoff.feedback import FeedbackStore, make_notifier as make_feedback_notifier
+from wyckoff.signup_notice import make_signup_notifier, signup_text
 from wyckoff.journey import JourneyStore
 from wyckoff.notifications import NotificationStore
 from wyckoff.watch_lists import ListItems, list_groups, list_view
@@ -835,6 +836,21 @@ def create_app(settings: Settings | None = None,
         if not (auth.enabled and settings.trial_enabled):
             return None
         return trials.get(request.cookies.get(TRIAL_COOKIE))
+
+    # Báo admin khi có người dùng mới (docs/accounts.md#báo-admin-khi-có-người-dùng-mới); test thay notifier giả
+    app.state.signup_notifier = make_signup_notifier(settings.signup_webhook_url)
+
+    def announce_signup(tasks: BackgroundTasks, account: Account, request: Request) -> None:
+        """Gọi ngay sau bước chứng minh email, trước khi nhận dữ liệu chơi thử. Gửi ở nền, lỗi không ảnh hưởng đăng ký."""
+        hook = app.state.signup_notifier
+        if hook is None or not account.just_verified:
+            return
+        method = next((label for provider, label in ((google_oauth.PROVIDER, "Google"), (facebook_oauth.PROVIDER, "Facebook"))
+                       if auth.identity(account, provider) is not None), "email")
+        from_trial = trials.pending_for(account.login) is not None or trial_of(request) is not None
+        tasks.add_task(hook.send, signup_text(account.email or account.login, account.created, account.status, tz,
+                                              method=method, from_trial=from_trial))
+
     app.state.consents = consents
     app.state.gateway = gateway
     mailer: Mailer = mailer_override or make_mailer(settings.smtp_host, settings.smtp_port, settings.smtp_user,
@@ -1326,7 +1342,7 @@ def create_app(settings: Settings | None = None,
         return {"sent": outcome == "sent", "full": outcome == "full"}
 
     @app.post(ACTIVATE_PATH)
-    def activate(body: ActivateBody, request: Request, response: Response) -> dict[str, Any]:
+    def activate(body: ActivateBody, request: Request, response: Response, tasks: BackgroundTasks) -> dict[str, Any]:
         """Nhập mã mời: đúng thì tài khoản vào nhóm thử nghiệm (#98) và đăng nhập luôn."""
         require_accounts()
         throttle(f"activate-ip:{client_ip(request)}", 30, 900)
@@ -1366,6 +1382,7 @@ def create_app(settings: Settings | None = None,
         auth.consume_token(token, "activate")
         if not proven:   # mã gửi tới email vừa chứng minh email
             telemetry.track_event("email_verified", account.login, method="code")
+            announce_signup(tasks, account, request)
         telemetry.track_event("account_activated", account.login)
         clear_activate_cookie(response)
         grant_guest(account)
@@ -1558,6 +1575,7 @@ def create_app(settings: Settings | None = None,
         if account is None:
             raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
         telemetry.track_event("email_verified", account.login, method="email")
+        announce_signup(tasks, account, request)
         if account.awaiting_invite:   # #98: email đã xác minh, gửi mã mời; dữ liệu chơi thử nhận lúc kích hoạt
             return start_activation(response, tasks, account)
         grant_guest(account)
@@ -1607,6 +1625,7 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, str(exc)) from None
         if account is None:
             raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
+        announce_signup(tasks, account, request)   # link đặt lại cũng xác minh email
         if account.awaiting_invite:   # #98: mật khẩu mới đã lưu, còn bước nhập mã mời
             return start_activation(response, tasks, account)
         grant_guest(account)   # mở link đặt lại cũng kích hoạt tài khoản chưa xác minh
@@ -1696,20 +1715,21 @@ def create_app(settings: Settings | None = None,
         return response
 
     @app.get(f"{GOOGLE_PATH}/callback")
-    def google_callback(request: Request, code: str = Query("", max_length=2000), state: str = Query("", max_length=200),
-                        error: str = Query("", max_length=200)) -> RedirectResponse:
+    def google_callback(request: Request, tasks: BackgroundTasks, code: str = Query("", max_length=2000),
+                        state: str = Query("", max_length=200), error: str = Query("", max_length=200)) -> RedirectResponse:
         client = google_client()
         throttle(f"google-ip:{client_ip(request)}", 30, 300)
         flow = read_flow(request.cookies.get(GOOGLE_COOKIE))
         if flow is None:   # cookie hết hạn, mở callback trực tiếp, hoặc trình duyệt khác: bắt đầu lại
             response = google_back("login", "/", "het-han")
         else:
-            response = google_finish(request, client, flow, code, state, error)
+            response = google_finish(request, tasks, client, flow, code, state, error)
+        response.background = tasks
         google_cookie(response, GOOGLE_COOKIE, None)
         return response
 
-    def google_finish(request: Request, client: google_oauth.GoogleClient, flow: dict[str, str], code: str, state: str,
-                      error: str) -> RedirectResponse:
+    def google_finish(request: Request, tasks: BackgroundTasks, client: google_oauth.GoogleClient, flow: dict[str, str],
+                      code: str, state: str, error: str) -> RedirectResponse:
         intent, nxt = flow["intent"], flow["next"]
         if error:
             return google_back(intent, nxt, "huy")
@@ -1765,10 +1785,9 @@ def create_app(settings: Settings | None = None,
             return response
         if account.status == "locked":
             return google_back(intent, nxt, "khoa")
+        announce_signup(tasks, account, request)
         if account.awaiting_invite:   # #98: chưa nhập mã mời: gửi mã tới email Google, sang trang Kích hoạt
             response = RedirectResponse(ACTIVATE_HREF, status_code=302)
-            tasks = BackgroundTasks()
-            response.background = tasks
             start_activation(response, tasks, account)
             return response
         grant_guest(account)   # tài khoản mã mời chưa xác minh vừa được kích hoạt qua Google
@@ -1815,6 +1834,7 @@ def create_app(settings: Settings | None = None,
         # Google đã xác minh email: tính luôn bước xác minh của phễu
         telemetry.track_event("signup", account.login, method="google", from_trial=trial_of(request) is not None)
         telemetry.track_event("email_verified", account.login, method="google")
+        announce_signup(tasks, account, request)
         consents.accept(account.login, body.versions)
         if body.share:
             shares.signed_up(body.share)

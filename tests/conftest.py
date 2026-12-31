@@ -19,6 +19,8 @@ os.environ["WYCKOFF_DATABASE_URL"] = ""
 os.environ["WYCKOFF_TRIAL"] = os.environ["WYCKOFF_TRIAL_PER_IP"] = os.environ["WYCKOFF_TRIAL_PER_DAY"] = ""
 # Đăng nhập bằng Google (#34) tắt trong test dù .env có khóa: test_google_login.py thay bằng client giả
 os.environ["WYCKOFF_GOOGLE_CLIENT_ID"] = os.environ["WYCKOFF_GOOGLE_CLIENT_SECRET"] = ""
+# Không gửi tin thật tới webhook của admin đặt trong .env
+os.environ["WYCKOFF_SIGNUP_WEBHOOK_URL"] = os.environ["WYCKOFF_FEEDBACK_WEBHOOK_URL"] = ""
 os.environ["WYCKOFF_FACEBOOK_APP_ID"] = os.environ["WYCKOFF_FACEBOOK_APP_SECRET"] = ""
 # Không đọc khóa từ /run/secrets của máy (#21): test cần file khóa tự trỏ WYCKOFF_SECRETS_DIR vào tmp_path
 os.environ["WYCKOFF_SECRETS_DIR"] = str(Path(__file__).resolve().parent / "_khong_co_thu_muc_khoa")

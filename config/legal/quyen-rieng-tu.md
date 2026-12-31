@@ -1,7 +1,7 @@
 ---
 title: Chính sách quyền riêng tư
-version: 4
-updated: 2026-12-30
+version: 5
+updated: 2026-12-31
 ---
 Chính sách này giải thích Dịch vụ Mamola thu thập dữ liệu cá nhân nào, dùng để làm gì và bạn có những quyền gì, theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
 
@@ -15,7 +15,7 @@ Dịch vụ đang ở giai đoạn dùng thử (Beta). Thông tin đơn vị v�
 
 | Nhóm | Dữ liệu | Mục đích |
 |---|---|---|
-| Tài khoản | Email hoặc tên đăng nhập; mật khẩu (chỉ lưu bản băm, không lưu mật khẩu gốc); nếu đăng nhập bằng Google thì email do Google xác nhận; mã mời đã dùng; thiết lập xác thực hai lớp (bản mã hóa) | Đăng ký, đăng nhập, bảo vệ tài khoản |
+| Tài khoản | Email hoặc tên đăng nhập; mật khẩu (chỉ lưu bản băm, không lưu mật khẩu gốc); nếu đăng nhập bằng Google thì email do Google xác nhận; mã mời đã dùng; thiết lập xác thực hai lớp (bản mã hóa) | Đăng ký, đăng nhập, bảo vệ tài khoản; báo cho chúng tôi khi có người dùng mới (mục 3) |
 | Phiên đăng nhập | Mã phiên (chỉ lưu bản băm), thời điểm tạo và hết hạn | Giữ trạng thái đăng nhập |
 | Chơi thử | Tên bạn tự đặt, mã phiên và địa chỉ IP (chỉ lưu bản băm), thời điểm | Cho dùng thử trong ngày, hạn chế lạm dụng; phiên không được nhận lại sau 7 ngày thì bị xóa |
 | Đầu tư giả lập | Lệnh, lệnh khớp, vị thế, số dư và sổ cái bằng tiền ảo, quy tắc bán, danh mục tự tạo ở bảng giá, lý do vào lệnh bạn ghi | Vận hành tài khoản giả lập, tính lãi lỗ ảo, hiển thị tài sản và lịch sử |
@@ -40,7 +40,7 @@ Dữ liệu hiển thị công khai với người dùng khác chỉ gồm biệ
 1. **Nhà cung cấp máy chủ và hạ tầng điện toán đám mây:** dữ liệu được lưu trên máy chủ do chúng tôi thuê của nhà cung cấp dịch vụ đám mây uy tín. Nhật ký kỹ thuật và thống kê sử dụng được gửi tới dịch vụ giám sát của chính nhà cung cấp này (Microsoft Azure), không kèm địa chỉ IP, tên, email hay tên đăng nhập của bạn. Máy chủ có thể đặt ngoài lãnh thổ Việt Nam; việc này được thực hiện theo quy định tại Nghị định 13/2023/NĐ-CP.
 2. **Nhà cung cấp mô hình AI (như Anthropic, Google; Hoa Kỳ):** khi bạn dùng tính năng có AI, nhà cung cấp nhận câu hỏi của bạn cùng số liệu công khai cần để trả lời. **Dữ liệu lệnh, tài sản và danh mục của bạn không được gửi.** Đây là việc chuyển dữ liệu ra nước ngoài, được thực hiện theo quy định tại Nghị định 13/2023/NĐ-CP.
 3. **Google:** chỉ khi bạn chọn đăng nhập bằng Google.
-4. **Telegram:** chỉ khi bạn liên kết Telegram và bật cảnh báo. Tin nhắn gồm mã cổ phiếu và trạng thái quy tắc, không có số lượng hay giá vốn.
+4. **Telegram:** (a) khi bạn liên kết Telegram và bật cảnh báo: tin nhắn gồm mã cổ phiếu và trạng thái quy tắc, không có số lượng hay giá vốn; (b) khi bạn đăng ký và đã xác minh email: chúng tôi nhận một tin báo nội bộ qua Telegram gồm email, thời điểm đăng ký, cách đăng ký (kể cả việc bạn đến từ chơi thử) và trạng thái tài khoản, để theo dõi và hỗ trợ người dùng mới. Máy chủ của Telegram đặt ngoài lãnh thổ Việt Nam; việc chuyển dữ liệu này được thực hiện theo quy định tại Nghị định 13/2023/NĐ-CP.
 5. **Nhà cung cấp dịch vụ gửi email:** chỉ khi bạn bật nhận cảnh báo qua email; ngoài ra email xác minh, mã mời, đặt lại mật khẩu, nhắc lễ trao giải cũng đi qua nhà cung cấp này.
 6. **Đối tác chứng khoán và mạng liên kết:** khi bạn bấm liên kết mở tài khoản, trình duyệt của bạn chuyển sang trang của đối tác; chúng tôi chỉ gửi kèm mã ngẫu nhiên không chứa thông tin cá nhân. Thông tin bạn khai tại trang đối tác do đối tác thu thập và xử lý theo chính sách của họ, không thuộc Chính sách này. Chúng tôi có thể nhận hoa hồng khi bạn mở tài khoản.
 7. **Cơ quan nhà nước có thẩm quyền:** khi pháp luật yêu cầu.

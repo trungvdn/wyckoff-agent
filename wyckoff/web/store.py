@@ -121,6 +121,9 @@ class Settings:
     # Hỗ trợ và góp ý (docs/feedback.md): webhook báo admin khi có góp ý mới (Telegram Bot API sendMessage kèm chat_id,
     # hoặc Discord, Slack); để trống thì chỉ lưu vào database. URL chứa token nên đọc như khóa (Key Vault trên VM)
     feedback_webhook_url: str = field(default_factory=lambda: _auth_env("WYCKOFF_FEEDBACK_WEBHOOK_URL").strip(), repr=False)
+    # Báo admin khi người dùng mới xác minh email (docs/accounts.md#báo-admin-khi-có-người-dùng-mới): cùng dạng URL, tin có
+    # email người dùng nên trỏ tới chat riêng của admin; để trống thì không gửi
+    signup_webhook_url: str = field(default_factory=lambda: _auth_env("WYCKOFF_SIGNUP_WEBHOOK_URL").strip(), repr=False)
     # Đăng nhập bằng Google (#34, docs/accounts.md#đăng-nhập-bằng-google): OAuth client loại Web application, địa chỉ
     # callback <WYCKOFF_PUBLIC_URL>/api/auth/google/callback. Thiếu một trong hai thì ẩn nút. Trên VM lấy từ Key Vault
     google_client_id: str = field(default_factory=lambda: _auth_env("WYCKOFF_GOOGLE_CLIENT_ID").strip())

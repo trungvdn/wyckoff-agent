@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable, Mapping
 
 MASK = "***"
 MIN_SECRET_LEN = 8
-SECRET_NAME = re.compile(r"KEY|TOKEN|PASSWORD|SECRET")
+SECRET_NAME = re.compile(r"KEY|TOKEN|PASSWORD|SECRET|WEBHOOK_URL")
 
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(\b[a-z][a-z0-9+.-]*://[^:/@\s]+:)[^@\s/]+@", re.IGNORECASE), rf"\1{MASK}@"),
