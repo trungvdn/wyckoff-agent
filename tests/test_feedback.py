@@ -61,6 +61,7 @@ def test_gui_gop_y_khi_da_dang_nhap(tmp_path, db_url):
     c.app.state.feedback_notifier = hook
     assert c.post("/api/feedback", json=body()).status_code == 401          # chưa đăng nhập
     new_user(c, mailer, "lan@example.com")
+    assert len(hook.sent) == 1 and "Người dùng mới" in hook.sent.pop()       # chung kênh với tin người dùng mới
     assert c.post("/api/feedback", json=body(confirm=False)).status_code == 422
     assert c.post("/api/feedback", json=body(category="khac")).status_code == 422
     assert c.post("/api/feedback", json=body(message="ok")).status_code == 422

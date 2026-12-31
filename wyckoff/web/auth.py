@@ -13,7 +13,7 @@ import hmac
 import re
 import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -235,6 +235,8 @@ class Account:
     created: str
     mfa_enabled_at: str | None = None   # #78: đã bật xác thực hai lớp
     activated_at: str | None = None     # #98: đã kích hoạt bằng mã mời (nhóm thử nghiệm, được xem realtime)
+    # Chính lời gọi trả về đối tượng này vừa chứng minh email lần đầu (không lưu database): route báo admin có người mới
+    just_verified: bool = field(default=False, compare=False)
 
     @property
     def active(self) -> bool:
@@ -685,6 +687,13 @@ class Auth:
         with self._conn() as c:
             return self._activated(c)
 
+    @staticmethod
+    def _mark_verified(before: Account, after: Account | None) -> Account | None:
+        """Gắn `just_verified` khi email chuyển từ chưa sang đã chứng minh, để mỗi tài khoản chỉ được báo một lần."""
+        if after is None or before.verified_at is not None or after.verified_at is None:
+            return after
+        return replace(after, just_verified=True)
+
     def _after_verify(self, c: Conn, account: Account, awaiting: bool) -> None:
         """Email vừa được chứng minh (link xác minh, đặt lại mật khẩu, Google). Tài khoản `pending` thành `active`; ở chế
         độ mã mời (`awaiting`) mà chưa dùng mã nào thì thành `awaiting_invite`, chờ nhập mã (#98). Đã dùng mã lúc đăng ký
@@ -750,7 +759,7 @@ class Auth:
             c.execute("UPDATE accounts SET status = 'active', activated_at = ?, invite_code = ?, "
                       "verified_at = COALESCE(verified_at, ?) WHERE id = ?", (now, normalize_invite(code), now, fresh.id))
             c.execute("UPDATE invites SET used = used + 1 WHERE code = ?", (normalize_invite(code),))
-            done = self._account(c, "id", fresh.id)
+            done = self._mark_verified(fresh, self._account(c, "id", fresh.id))
             if done is not None:
                 an.activated(c, done.login, datetime.fromtimestamp(self._now(), timezone.utc))
         assert done is not None
@@ -919,7 +928,7 @@ class Auth:
             c.execute("UPDATE auth_tokens SET used_at = ? WHERE token_hash = ?", (self._now(), self._digest(token)))
             self._after_verify(c, account, awaiting)
             self._bind_verified_identity(c, account, token)
-            return self._account(c, "id", account.id)
+            return self._mark_verified(account, self._account(c, "id", account.id))
 
     def _bind_verified_identity(self, c: Conn, account: Account, token: str) -> None:
         """Link xác minh do `start_identity_signup` gửi: email đã được chứng minh nên gắn danh tính Facebook đi kèm. Chỉ
@@ -990,7 +999,7 @@ class Auth:
             c.execute("UPDATE accounts SET password_hash = ? WHERE id = ?", (password_hash, account.id))
             self._after_verify(c, account, awaiting)
             c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
-            return self._account(c, "id", account.id)
+            return self._mark_verified(account, self._account(c, "id", account.id))
 
     # Đăng nhập bằng Google (#34 phần 2, docs/accounts.md#đăng-nhập-bằng-google) ------------------
 
@@ -1047,7 +1056,7 @@ class Auth:
             elif account.verified_at is None:
                 self._after_verify(c, account, awaiting)
             self._insert_identity(c, account.id, provider, subject, email)
-            return self._account(c, "id", account.id)
+            return self._mark_verified(account, self._account(c, "id", account.id))
 
     def link_identity(self, account: Account, provider: str, subject: str, email: str) -> None:
         """Gắn Google vào tài khoản đang đăng nhập (trang Tài khoản). Email Google có thể khác email tài khoản."""
@@ -1157,4 +1166,4 @@ class Auth:
         self._insert_identity(c, aid, provider, subject, email)
         account = self._account(c, "id", aid)
         assert account is not None
-        return account
+        return replace(account, just_verified=verified)
