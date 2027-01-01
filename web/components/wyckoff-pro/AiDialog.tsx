@@ -9,7 +9,8 @@ import { cx } from "@/components/ui/Card";
 import { ASK_HISTORY_TURNS } from "@/lib/askHistory";
 import { fmtDate, fmtInt, fmtPct2, fmtPrice, fmtRatio, fmtShares } from "@/lib/format";
 import type { Analysis, ProScenario } from "@/lib/types";
-import { signTone, weekOpen } from "@/lib/wyckoffPro";
+import { dayTone } from "@/lib/dayTone";
+import { weekOpen } from "@/lib/wyckoffPro";
 import { CheckList } from "./CheckList";
 import { clickedBackdrop, CloseButton, useSeenArea } from "./ProDialog";
 import { ProIcon } from "./ProIcon";
@@ -93,7 +94,7 @@ export function AiDialog({ data: d, exchange, open, onClose, onDraw, onFrames }:
                 </p>
               )}
               {shown === "phase" && <div className={css.grid3}>
-                <div className={css.mini}><span className={css.small}>Đóng cửa</span><strong className={signTone(p.quote.change)}>{fmtPrice(p.quote.price)}</strong><span className={css.small}>{fmtPct2(p.quote.pct)} so với {p.unit} trước</span></div>
+                <div className={css.mini}><span className={css.small}>Đóng cửa</span><strong className={dayTone(p.quote.change, p.quote.state)}>{fmtPrice(p.quote.price)}</strong><span className={css.small}><span className={dayTone(p.quote.pct, p.quote.state)}>{fmtPct2(p.quote.pct)}</span> so với {p.unit} trước</span></div>
                 <div className={css.mini}><span className={css.small}>Vùng giao dịch</span><strong>{p.range ? `${fmtPrice(p.range.support)} – ${fmtPrice(p.range.resistance)}` : "—"}</strong><span className={css.small}>{p.place_label}</span></div>
                 <div className={css.mini}><span className={css.small}>Khối lượng / {p.avg_label}</span><strong className={css.gold}>{weekOpen(d) ? "Chờ hết tuần" : p.quote.vol_ratio == null ? "—" : `${fmtRatio(p.quote.vol_ratio)}×`}</strong><span className={css.small}>{fmtShares(p.quote.volume)}</span></div>
               </div>}

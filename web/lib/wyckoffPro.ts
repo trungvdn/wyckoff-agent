@@ -3,6 +3,7 @@
 import { sameIsoWeek } from "@/components/dashboard/chartTime";
 import { getSession } from "./api";
 import { fmtDate, fmtTime } from "./format";
+import { quoteState } from "./livePrice";
 import type { Analysis, LtsrEvent, LtsrPattern, ProTone, RealtimeBar, RealtimeCandle, VolumeMarkKind } from "./types";
 
 export type Span = { from: number; to: number };
@@ -27,9 +28,6 @@ export function toneOf(kind: string): ProTone {
   const base = kind.replace(" nội bộ", "");
   return (Object.keys(TONES) as ProTone[]).find((t) => TONES[t].includes(base)) ?? "neutral";
 }
-
-/** Màu chữ theo dấu: tăng, giảm, đứng giá. */
-export const signTone = (x: number | null | undefined) => (x == null ? "text-muted" : x > 0 ? "text-pos" : x < 0 ? "text-neg" : "text-ref");
 
 /** Nến của một ngày: khớp đúng ngày, không thì nến cuối cùng trước ngày đó (khung tuần); -1 nếu ngoài dữ liệu. */
 export function barIndexOf(bars: { t: string }[], iso: string): number {
@@ -84,16 +82,16 @@ export function placeLive(d: Analysis, rt: RealtimeBar | null): Live | null {
 /** Nến tuần cuối chưa hết tuần (phiên cuối trước thứ Sáu): khối lượng còn thiếu phiên. */
 export const weekOpen = (d: Analysis) => d.timeframe === "1W" && new Date(`${d.as_of}T00:00:00Z`).getUTCDay() < 5;
 
-export interface ShownQuote { price: number; change: number | null; pct: number | null; high: number; low: number; volume: number; live: boolean }
+export interface ShownQuote { price: number; change: number | null; pct: number | null; high: number; low: number; volume: number; live: boolean; state: string | null }
 
 /** Số ở thanh mã: giá khớp trong phiên khi có, còn lại là phiên cuối đã phân tích. */
 export function shownQuote(d: Analysis, rt: RealtimeBar | null, live: Live | null): ShownQuote {
   const q = d.pro.quote;
   const now = rt?.status === "live" ? rt.quote : null;
-  if (!now) return { price: q.price, change: q.change, pct: q.pct, high: q.high, low: q.low, volume: q.volume, live: false };
+  if (!now) return { price: q.price, change: q.change, pct: q.pct, high: q.high, low: q.low, volume: q.volume, live: false, state: q.state ?? null };
   return {
     price: now.price, change: now.change, pct: now.change_pct, high: live?.bar.h ?? q.high, low: live?.bar.l ?? q.low,
-    volume: live?.bar.v ?? now.volume ?? q.volume, live: true,
+    volume: live?.bar.v ?? now.volume ?? q.volume, live: true, state: quoteState(now),
   };
 }
 
@@ -146,10 +144,6 @@ export function storageOwner(): Promise<string> {
 /** Điều kiện cảnh báo: đóng cửa dưới (`down`) hoặc trên (`up`) một mức giá, nghìn đồng */
 export interface PriceRule { side: "down" | "up"; price: number }
 
-export type DrawKind = "hline" | "slope" | "ruler";
-export interface DrawPoint { t: string; price: number }
-/** Nét vẽ neo theo ngày và giá nên còn đúng chỗ khi có phiên mới; đường ngang chỉ có một điểm. */
-export interface Drawing { kind: DrawKind; a: DrawPoint; b?: DrawPoint }
 
 export const rulesKey = (who: string, symbol: string) => `wyckoff:pro:${who}:rules:${symbol}`;
 export const drawKey = (who: string, symbol: string, tf: string) => `wyckoff:pro:${who}:draw:${symbol}:${tf}`;
@@ -184,11 +178,8 @@ function parseList<T>(raw: string | null, ok: (x: T) => boolean): T[] {
 }
 
 const isPrice = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x > 0;
-const isPoint = (p: DrawPoint | undefined) => !!p && typeof p.t === "string" && isPrice(p.price);
 
 export const parseRules = (raw: string | null) => parseList<PriceRule>(raw, (r) => (r.side === "down" || r.side === "up") && isPrice(r.price));
-export const parseDrawings = (raw: string | null) =>
-  parseList<Drawing>(raw, (d) => isPoint(d.a) && (d.kind === "hline" || ((d.kind === "slope" || d.kind === "ruler") && isPoint(d.b))));
 
 /** Giá đóng cửa đã thỏa điều kiện chưa. */
 export const ruleHit = (r: PriceRule, price: number) => (r.side === "down" ? price < r.price : price > r.price);

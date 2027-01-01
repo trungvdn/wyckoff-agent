@@ -10,6 +10,7 @@ import { Metric } from "@/components/paper/Metric";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getStockSummary } from "@/lib/api";
+import { dayTone } from "@/lib/dayTone";
 import {
   fmtCompactShares, fmtCompactVnd, fmtDate, fmtDateTime, fmtDec2, fmtInt, fmtMoney, fmtPct2, fmtPrice, fmtSignedDec2, fmtTy, fmtVolume, fmtWeight,
 } from "@/lib/format";
@@ -94,8 +95,8 @@ export function StockHeader({ symbol, summary: s, error, report, watch, aside }:
           : (
             <div role="group" aria-label={`Giá ${symbol}`} className={cx("tabular-nums transition-opacity duration-150", stale && "opacity-60")}>
               <span className="flex flex-wrap items-baseline gap-x-2.5 whitespace-nowrap">
-                <span className={cx("text-[26px] leading-8 font-semibold", tone(s.change))}>{fmtPrice(s.price)}</span>
-                <span className={cx("text-[15px] font-medium", tone(s.change))}>{fmtSignedDec2(s.change)} ({fmtPct2(s.change_pct)})</span>
+                <span className={cx("text-[26px] leading-8 font-semibold", dayTone(s.change, s.day_state))}>{fmtPrice(s.price)}</span>
+                <span className={cx("text-[15px] font-medium", dayTone(s.change, s.day_state))}>{fmtSignedDec2(s.change)} ({fmtPct2(s.change_pct)})</span>
               </span>
               <span className="block text-[13px] leading-5 text-muted">Đóng cửa {fmtDate(s.as_of)}{report && <> · Báo cáo {report}</>}</span>
             </div>

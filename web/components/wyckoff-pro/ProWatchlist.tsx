@@ -19,7 +19,8 @@ import { PAPER_BOARD_HREF, PAPER_HREF, PORTFOLIO_HREF, WATCHLIST_HREF, symbolHre
 import type { ListGroup, ListItem, SymbolItem, Timeframe } from "@/lib/types";
 import { loadList, rememberSource, useListCache, useSelectedSource } from "@/lib/watchlistCache";
 import { beginWorkspaceNav } from "@/lib/workspaceNav";
-import { isPhase, signTone, type Phase } from "@/lib/wyckoffPro";
+import { dayTone } from "@/lib/dayTone";
+import { isPhase, type Phase } from "@/lib/wyckoffPro";
 import { ProIcon } from "./ProIcon";
 import css from "./Pro.module.css";
 
@@ -62,12 +63,12 @@ function hint(r: ListItem): string {
 
 function Row({ r, live, current, tf, onOpen }: { r: ListItem; live: LivePrice | null; current: boolean; tf: Timeframe; onOpen?: () => void }) {
   const ok = isOk(r) ? r : null;
-  const now = live ?? (ok && { price: ok.price, pct: ok.day_pct });
+  const now = live ?? (ok && { price: ok.price, pct: ok.day_pct, state: ok.day_state });
   return (
     <li>
       <Link href={symbolHref(r.symbol, tf)} scroll={false} onClick={onOpen} aria-current={current ? "page" : undefined} title={live ? `${hint(r)} · giá trong phiên` : hint(r)} data-faded={!ok || (r.phase === "Cấu trúc vô hiệu" && !current)} className={css.stock}>
         <span className={css.code}><b>{r.symbol}</b><span className={cx(css.badge, phaseTone(r))}>{sub(r)}</span></span>
-        <span><b>{fmtPrice(now?.price)}</b><small className={now ? signTone(now.pct) : "text-muted"}>{now ? fmtPct2(now.pct) : ""}</small></span>
+        <span><b>{fmtPrice(now?.price)}</b><small className={now ? dayTone(now.pct, now.state) : "text-muted"}>{now ? fmtPct2(now.pct) : ""}</small></span>
       </Link>
     </li>
   );

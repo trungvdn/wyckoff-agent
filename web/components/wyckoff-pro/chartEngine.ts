@@ -6,11 +6,12 @@ import {
   type AutoscaleInfo, type CandlestickData, type HistogramData, type IChartApi, type ISeriesApi, type Time,
 } from "lightweight-charts";
 import { timeToIso } from "@/components/dashboard/chartTime";
-import { fmtDate, fmtDateShort, fmtDec1, fmtPct2, fmtPrice, fmtVolume } from "@/lib/format";
+import { fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPct2, fmtPrice, fmtVolume, fmtWeight } from "@/lib/format";
 import type { Lane, LaneShare } from "@/lib/proLayout";
 import type { Analysis, LtsrLevel, LtsrPattern, ProScenario } from "@/lib/types";
 import { boxRange, structurePhases } from "@/lib/structurePhases";
-import { barIndexOf, isPhase, PATTERN_COLOR, patternMarks, phaseColor, toneOf, VOLUME_MARK_COLOR, type Drawing, type DrawKind, type DrawPoint, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
+import type { Drawing, DrawKind, DrawPoint } from "@/lib/drawings";
+import { barIndexOf, isPhase, PATTERN_COLOR, patternMarks, phaseColor, toneOf, VOLUME_MARK_COLOR, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
 import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LaneFrame, LevelBands, type EventMark, type LabelsSpec, NotesLayer, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeMarks, VolumeTitle } from "./chartLayers";
 
 export const RIGHT_GAP = 3;          // số ô trống bên phải nến cuối khi không vẽ kịch bản
@@ -311,6 +312,7 @@ export function applyLayers(c: ProChartHandle, d: Analysis, layers: ProLayers, s
   const tones = { climax: color("pro"), neutral: color("pro-blue"), demand: color("pos"), supply: color("neg") };
   // Sự kiện đang liệt kê ở Bản đồ sự kiện hiện rõ và xếp chỗ trước, các lần trước đó mờ hơn
   const listed = new Set(d.pro.events.map((e) => `${e.kind}|${e.date}`));
+  c.drawings.top = layers.phase ? RIBBON_BOTTOM : 0;
   c.labels.patch({
     top: layers.phase ? RIBBON_BOTTOM : 4,
     exit: !layers.range || !rng || !exit ? null : {
@@ -380,17 +382,23 @@ export function setBands(c: ProChartHandle, main: ProScenario | null, other: Pro
   syncLabels(c);
 }
 
-/** Nét vẽ đã lưu và điểm đầu của nét đang vẽ. Nét có ngày trước dữ liệu đang hiện thì bỏ qua. */
-export function setDrawings(c: ProChartHandle, d: Analysis, items: Drawing[], pending: { kind: DrawKind; a: DrawPoint } | null): void {
+/** Nét vẽ đã lưu, điểm đầu của nét đang vẽ, khung Trading Range đang chọn. Nét có ngày trước dữ liệu đang hiện thì bỏ qua. */
+export function setDrawings(c: ProChartHandle, d: Analysis, items: Drawing[], pending: { kind: DrawKind; a: DrawPoint } | null, selected: Drawing | null): void {
   const { color, figures } = paletteOf(c);
   const at = (p: DrawPoint) => ({ i: barIndexOf(d.bars, p.t), price: p.price });
+  const spec = items.filter((x) => x.kind !== "text").map((x) => ({ kind: x.kind, a: at(x.a), b: x.b ? at(x.b) : null, on: x === selected, plain: x.plain })).filter((x) => x.kind === "hline" || (x.a.i >= 0 && x.b !== null && x.b.i >= 0));
   c.drawings.set({
-    items: items.map((x) => ({ kind: x.kind, a: at(x.a), b: x.b ? at(x.b) : null })).filter((x) => x.kind === "hline" || (x.a.i >= 0 && x.b !== null && x.b.i >= 0)),
+    items: spec,
     pending: pending && { kind: pending.kind, a: at(pending.a) },
-    line: color("pro-blue"), ruler: color("pro-ruler"), point: color("pro"), bg: color("pro-chip"), font: `600 12px ${figures}`, unit: d.pro.unit,
+    line: color("pro-blue"), ruler: color("pro-ruler"), point: color("pro"), bg: color("pro-chip"), surface: color("surface"), font: `600 12px ${figures}`, unit: d.pro.unit,
+  });
+  const ranges = spec.flatMap(({ kind, a, b, on, plain }) => {
+    if (kind !== "range" || !b || plain) return [];
+    const low = Math.min(a.price, b.price), high = Math.max(a.price, b.price), edges = `${fmtPrice(low)} – ${fmtPrice(high)}`;
+    return [{ from: a.i, to: b.i, low, high, on, texts: [`${edges} · ${fmtWeight((high / low - 1) * 100)} · ${fmtInt(b.i - a.i + 1)} ${d.pro.unit}`, edges] }];
   });
   const prices = items.filter((x) => x.kind === "hline").map((x) => x.a.price);
-  c.labels.patch({ lines: { prices, color: color("pro-blue") } });
+  c.labels.patch({ lines: { prices, color: color("pro-blue") }, ranges, rangeColor: color("pro") });
   c.axis.patch({ lines: prices.map((price) => ({ price, rank: 3, color: color("pro-blue") })) });
 }
 

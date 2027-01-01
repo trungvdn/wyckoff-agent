@@ -8,22 +8,26 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { cx } from "@/components/ui/Card";
 import type { Box } from "@/lib/chartLabels";
 import { noteIndex } from "@/lib/chartNotes";
+import { newDrawingId, textSpot, type Drawing, type DrawPoint } from "@/lib/drawings";
 import { fmtDate, fmtInt, fmtPctInt, fmtPrice, fmtVolume } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
 import type { Analysis, LtsrPattern, ProScenario } from "@/lib/types";
 import { type Lane, readLanes, saveLanes } from "@/lib/proLayout";
 import { useTheme } from "@/lib/useTheme";
-import { barIndexOf, type DataStatus, type Drawing, type DrawPoint, type LayerKey, type Live, patternMarks, type PatternMark, type ProLayers, VOLUME_MARK_COLOR } from "@/lib/wyckoffPro";
+import { barIndexOf, type DataStatus, type LayerKey, type Live, patternMarks, type PatternMark, type ProLayers, VOLUME_MARK_COLOR } from "@/lib/wyckoffPro";
 import {
   applyData, applyLanes, applyLayers, applyVolume, createProChart, exitText, forecastBars, homeBars, laneShareOf, resetPriceScale, resizeChart, resizeLane, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setLaneCursor, setNotes, setNow, setPattern, spanOf,
   watchCanvas, type ProChartHandle,
 } from "./chartEngine";
 import { ChartNotes, type PaintNotes } from "./ChartNotes";
+import { ChartTexts, TextTools, type PlaceTexts } from "./ChartTexts";
 import { RIBBON_BOTTOM } from "./chartLayers";
 import { createCursorStore, type CursorStore } from "./chartStore";
 import { DrawRail, toolLabel, type Tool } from "./DrawRail";
 import { NotesMenu } from "./NotesPanel";
 import { ProIcon, type ProIconName } from "./ProIcon";
+import { useRangeTool } from "./useRangeTool";
+import { useTexts } from "./useTexts";
 import css from "./Pro.module.css";
 import type { ChartNotes as Notes } from "./useChartNotes";
 
@@ -174,6 +178,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   const focusBtnRef = useRef<HTMLButtonElement>(null);
   const notesBtnRef = useRef<HTMLButtonElement>(null);
   const paintRef = useRef<PaintNotes>(null);
+  const placeTextsRef = useRef<PlaceTexts>(null);
+  const textToolsRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ProChartHandle | null>(null);
   const shownRef = useRef("");              // mã-khung đang vẽ
   const homeRef = useRef(true);             // đang ở khung nhìn ban đầu (chưa zoom, kéo)
@@ -213,6 +219,28 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   const latest = useRef({ d, live, lastIndex, scenarios, tool, start, phase: layers.phase });
   useEffect(() => { latest.current = { d, live, lastIndex, scenarios, tool, start, phase: layers.phase }; });
 
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const quietRef = useRef(0);          // ms: lần chạm vừa đặt góc cuối của khung không mở chú thích sự kiện
+  const { selected, clear: clearRange, remove: dropRange, toggleLabel, finish: finishRange, pickAt: pickRange, boxes: ranges, down: rangeDown, move: rangeMove, up: rangeUp, cancel: rangeCancel, leave: rangeLeave } = useRangeTool({
+    chart: chartRef, toolsRef, data: d, tool, start, drawings, onDrawings, top: layers.phase ? RIBBON_BOTTOM : 0, labelReach: TOUCH_REACH,
+    onBegin: (at) => setBegun({ page, at }), onDone: () => { setTool("cross"); setBegun(null); quietRef.current = performance.now() + 700; },
+  });
+  const texts = useTexts({ page, drawings, onDrawings, onPick: clearRange });
+  const textOn = texts.selected !== null, clearText = texts.clear;
+  const toChart = () => boxRef.current?.focus({ preventScroll: true });
+  function removeRange() {
+    dropRange();
+    boxRef.current?.focus({ preventScroll: true });
+  }
+
+  // Màn hình rộng: cạnh khung; màn hình hẹp: dòng dưới biểu đồ, vì cạnh khung không đủ chỗ
+  const rangeButtons = selected && (
+    <>
+      <button type="button" aria-pressed={!selected.plain} aria-label="Nhãn số liệu của khung" title={selected.plain ? "Hiện nhãn số liệu" : "Ẩn nhãn số liệu"} onClick={toggleLabel}><ProIcon name="label" size={16} /></button>
+      <button type="button" aria-label="Xóa khung Trading Range" title="Xóa khung" onClick={removeRange}><ProIcon name="trash" size={16} /></button>
+    </>
+  );
+
   function toggleLayer(k: LayerKey) {
     if (k === "pattern") onPattern(!patternOn);
     // Điện thoại: mỗi lúc một làn RSI hoặc MACD, không thì vùng nến quá thấp
@@ -222,6 +250,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   function pickTool(next: Tool) {
     setTool(next);
     setBegun(null);
+    clearRange();
+    texts.clear();
     pinnedRef.current = false;
     tips.set(null);
   }
@@ -236,10 +266,16 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
       notes.begin(at.t, { [d.timeframe]: { bars: i - k, ratio: at.price / d.bars[k].c } });
       return pickTool("cross");
     }
-    if (tool === "hline") onDrawings([...drawings, { kind: tool, a: at }]);
+    if (tool === "text") {
+      const spot = textSpot(i, n - 1);
+      pickTool("cross");
+      return texts.begin(at, spot.dx);
+    }
+    if (tool === "hline") onDrawings([...drawings, { id: newDrawingId(), kind: tool, a: at }]);
     else if (!start) setBegun({ page, at });
+    else if (tool === "range") finishRange(start, at);
     else if (start.t !== at.t || start.price !== at.price) {
-      onDrawings([...drawings, { kind: tool, a: start, b: at }]);
+      onDrawings([...drawings, { id: newDrawingId(), kind: tool, a: start, b: at }]);
       setBegun(null);
     }
   }
@@ -267,7 +303,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   }
   function onChartClick(p: MouseEventParams<Time>) {
     const c = chartRef.current;
-    if (!c || !p.point || tool !== "cross") return;
+    if (!c || !p.point || tool !== "cross" || performance.now() < quietRef.current) return;
     let mark = markOf(p);
     if (!mark && touchRef.current) {
       const onVolume = p.paneIndex === 1 && c.volume !== null;
@@ -337,13 +373,13 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
       if (param.sourceEvent) cursorRef.current = null;       // chuột, chạm giành lại con trỏ từ bàn phím
       else if (cursorRef.current !== null) return;
       const cur = latest.current;
-      if (!pinnedRef.current) tipRef.current(cur.tool === "cross" ? markOf(param) : null);
+      if (!pinnedRef.current) tipRef.current(cur.tool === "cross" && performance.now() >= quietRef.current ? markOf(param) : null);
       if (!param.point || param.logical === undefined) {
-        c.drawings.setPreview(null);
+        if (cur.tool !== "range") c.drawings.setPreview(null);
         return store.set(null);
       }
       const i = Math.round(param.logical);
-      if (cur.start) {
+      if (cur.start && cur.tool !== "range") {       // khung Trading Range bám nến, tự đặt ở useRangeTool
         const price = param.paneIndex === 0 ? c.candles.coordinateToPrice(param.point.y) : null;
         c.drawings.setPreview(price === null ? null : { i: Math.min(Math.max(i, 0), cur.d.bars.length - 1), price });
       }
@@ -436,12 +472,12 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     const c = chartRef.current;
     if (!c) return;
     c.labels.interactive = tool === "cross";
-    setDrawings(c, d, drawings, tool !== "cross" && tool !== "note" && start ? { kind: tool, a: start } : null);
-  }, [d, theme, drawings, tool, start]);
+    setDrawings(c, d, drawings, tool !== "cross" && tool !== "note" && start ? { kind: tool, a: start } : null, selected);
+  }, [d, theme, drawings, tool, start, selected]);
 
   useEffect(() => {
     const c = chartRef.current;
-    if (c) setNotes(c, (ctx, color) => paintRef.current?.(c, ctx, color));
+    if (c) setNotes(c, (ctx, color) => { paintRef.current?.(c, ctx, color); placeTextsRef.current?.(c); });
   }, [theme]);
   // Mở ô viết cho một phiên đang nằm ngoài khung nhìn: đưa nến đó vào
   const draftKey = notes.draft?.key;
@@ -524,6 +560,13 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
         if (shadeOpen) closeShade();
         else if (notesOpen) closeNotes();
         else if (tool !== "cross") { setTool("cross"); setBegun(null); }
+        else if (textOn) {
+          boxRef.current?.focus({ preventScroll: true });
+          clearText();
+        } else if (selected) {
+          if (document.activeElement?.closest("[data-range-tools]")) boxRef.current?.focus({ preventScroll: true });   // nút đang focus sắp mất
+          clearRange();
+        }
         else if (expanded) onExpanded(false);
       } else if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest?.("input, textarea, select, [contenteditable]")) {
         onExpanded(!expanded);
@@ -531,7 +574,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [expanded, onExpanded, shadeOpen, closeShade, notesOpen, closeNotes, tool, tips]);
+  }, [expanded, onExpanded, shadeOpen, closeShade, notesOpen, closeNotes, tool, tips, selected, clearRange, textOn, clearText]);
   // Tập trung: phần trang nằm dưới lớp phủ không cuộn, không nhận focus (`inert`); hộp thoại mở từ thẻ kịch bản thì vẫn dùng được
   useEffect(() => {
     if (!expanded) return;
@@ -599,6 +642,11 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
       // Vẽ bằng bàn phím: điểm nằm ở giá đóng cửa của nến đang chọn
       e.preventDefault();
       place(cur, d.bars[Math.min(cur, n - 1)].c);
+    } else if (e.key === "Enter") {
+      if (pickRange(Math.min(cur, n - 1))) e.preventDefault();
+    } else if ((e.key === "Delete" || e.key === "Backspace") && selected) {
+      e.preventDefault();
+      removeRange();
     }
   }
 
@@ -614,7 +662,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     `Biểu đồ nến ${d.symbol}, ${n} nến khung ${d.timeframe === "1W" ? "tuần" : "ngày"}`, d.pro.phase_title,
     rng ? `hỗ trợ ${fmtPrice(rng.support)}, kháng cự ${fmtPrice(rng.resistance)}` : null,
     d.pro.box_exit ? `${exitText(d.pro.box_exit.direction)} khỏi vùng giao dịch ngày ${fmtDate(d.pro.box_exit.date)}` : null,
-    "Phím mũi tên trái phải để xem từng nến, giữ Shift để nhảy tới sự kiện, phím cộng trừ để phóng to thu nhỏ, Enter để đặt điểm khi đang vẽ",
+    ranges.length ? `${fmtInt(ranges.length)} khung Trading Range bạn vẽ: ${ranges.map((b) => `${fmtPrice(b.low)} đến ${fmtPrice(b.high)}, từ ${fmtDate(d.bars[b.from].t)} tới ${fmtDate(d.bars[b.to].t)}`).join("; ")}` : null,
+    "Phím mũi tên trái phải để xem từng nến, giữ Shift để nhảy tới sự kiện, phím cộng trừ để phóng to thu nhỏ, Enter để đặt điểm khi đang vẽ hoặc chọn khung tại nến đó",
   ].filter(Boolean).join(". ");
 
   return (
@@ -677,11 +726,18 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
               </button>
             </span>
           </div>
-          <div className={css.chartbox} data-drawing={tool !== "cross" || undefined}>
+          <div className={css.chartbox} data-drawing={tool !== "cross" || undefined} data-hold={tool === "range" || selected !== null || undefined}>
             <div ref={boxRef} data-chart-box tabIndex={0} role="img" aria-label={label} onKeyDown={onKey} onBlur={clearCursor}
-              onPointerDown={(e) => { touchRef.current = e.pointerType === "touch"; pressRef.current = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; }} onPointerUp={onDrawEnd} onPointerCancel={() => { pressRef.current = null; }} />
+              onPointerDown={(e) => { touchRef.current = e.pointerType === "touch"; pressRef.current = !rangeDown(e) && e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; }} onPointerMove={rangeMove} onPointerUp={(e) => { if (!rangeUp(e)) onDrawEnd(e); }} onPointerCancel={() => { pressRef.current = null; rangeCancel(); }} onPointerLeave={rangeLeave} />
+            {selected && (
+              <div ref={toolsRef} role="group" aria-label="Khung Trading Range đang chọn" data-range-tools className={css.rangeTools}>{rangeButtons}</div>
+            )}
+            {texts.selected && (
+              <div ref={textToolsRef} role="group" aria-label="Chữ đang chọn" data-text-tools className={css.rangeTools}><TextTools key={texts.selected.id} texts={texts} onRemoved={toChart} /></div>
+            )}
             {(["rsi", "macd"] as const).map((k) => layers[k] && <LaneEdge key={k} lane={k} chart={chartRef} />)}
             <EventTip d={d} marks={marks} volumeOn={layers.volume} store={tips} />
+            <ChartTexts data={d} texts={texts} chart={chartRef} toolsRef={textToolsRef} paint={placeTextsRef} idle={tool === "cross"} top={layers.phase ? RIBBON_BOTTOM : 0} />
             <ChartNotes data={d} notes={notes} chart={chartRef} paint={paintRef} />
             {!atHome && (
               <button type="button" className={css.home} aria-label="Về khung nhìn ban đầu" title="Về khung nhìn ban đầu" onClick={goHome}>
@@ -706,8 +762,22 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
       <div ref={legendRef} className={css.legend}>
         {tool !== "cross" ? (
           <>
-            <span aria-live="polite" className="text-fg">{toolLabel(tool)} · {tool === "note" ? "Bấm vào nến muốn ghi" : tool === "hline" ? "Chọn mức giá" : start ? "Chọn điểm cuối" : "Chọn điểm đầu"}</span>
+            <span aria-live="polite" className="text-fg">{toolLabel(tool)} · {tool === "note" ? "Bấm vào nến muốn ghi" : tool === "text" ? "Bấm vào chỗ muốn viết" : tool === "hline" ? "Chọn mức giá" : tool === "range" ? (start ? "Chọn góc đối diện" : "Chọn một góc") : start ? "Chọn điểm cuối" : "Chọn điểm đầu"}</span>
             <button type="button" onClick={() => pickTool("cross")} className={css.link}>Xong</button>
+          </>
+        ) : texts.draft ? (
+          <span aria-live="polite" className="text-fg">Enter để xong, Shift+Enter xuống dòng, Esc để bỏ</span>
+        ) : texts.selected ? (
+          <>
+            <span aria-live="polite" className={cx("text-fg", css.wideOnly)}>Kéo chữ để di chuyển, bấm đúp để sửa</span>
+            <div role="group" aria-label="Chữ đang chọn" data-text-tools className={css.rangeToolsLow}><TextTools key={texts.selected.id} texts={texts} onRemoved={toChart} /></div>
+            <button type="button" data-text-tools onClick={() => { texts.clear(); toChart(); }} className={css.link}>Xong</button>
+          </>
+        ) : selected ? (
+          <>
+            <span aria-live="polite" className="text-fg"><span className={css.wideOnly}>Khung bạn vẽ · </span>Kéo cạnh hoặc góc để chỉnh</span>
+            <div role="group" aria-label="Khung Trading Range đang chọn" data-range-tools className={css.rangeToolsLow}>{rangeButtons}</div>
+            <button type="button" onClick={() => { clearRange(); boxRef.current?.focus({ preventScroll: true }); }} className={css.link}>Xong</button>
           </>
         ) : drawn ? (
           <>

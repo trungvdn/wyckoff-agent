@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { shortName } from "@/components/paper/board/boardModel";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { dayTone } from "@/lib/dayTone";
 import { fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPct, fmtPrice, fmtRatio, fmtVolume, fmtWeight } from "@/lib/format";
 import { patternHref, symbolHref } from "@/lib/market";
 import { FIELDS, type Sort, type SortKey } from "@/lib/screener";
@@ -16,14 +17,17 @@ import { STAGE_DOT } from "./stageDot";
 
 const NONE = <span className="text-faint">—</span>;
 export const tone = (x: number | null) => (x == null ? "text-faint" : x >= 0.05 ? "text-pos" : x <= -0.05 ? "text-neg" : "text-ref");
+/** Màu % trong phiên: trần, sàn theo bảng điện, còn lại như `tone` (dưới 0,05% coi là đứng giá vì hiện một chữ số). */
+export const sessionTone = (r: ScanRow) => (r.day_state === "ceiling" || r.day_state === "floor" ? dayTone(r.day_pct, r.day_state) : tone(r.day_pct));
 const Pct = ({ x }: { x: number | null }) => <span className={tone(x)}>{fmtPct(x)}</span>;
 
-/** % tô nền đậm dần theo độ lớn (tới `cap` là đậm nhất); chữ giữ màu thường để đọc được trên mọi nền. */
-function Heat({ x, cap }: { x: number | null; cap: number }) {
+/** % tô nền đậm dần theo độ lớn (tới `cap` là đậm nhất); chữ giữ màu thường để đọc được trên mọi nền. `hue`: phiên trần, sàn dùng
+ *  màu riêng của bảng điện. */
+function Heat({ x, cap, hue }: { x: number | null; cap: number; hue?: "ceiling" | "floor" | null }) {
   if (x == null) return NONE;
   const mix = Math.min(34, (Math.abs(x) / cap) * 34).toFixed(0);
   return (
-    <span className="inline-block min-w-[62px] rounded-[5px] px-1.5 py-1 text-right" style={{ background: `color-mix(in srgb, var(${x >= 0 ? "--color-pos" : "--color-neg"}) ${mix}%, transparent)` }}>
+    <span className="inline-block min-w-[62px] rounded-[5px] px-1.5 py-1 text-right" style={{ background: `color-mix(in srgb, var(--color-${hue ?? (x >= 0 ? "pos" : "neg")}) ${mix}%, transparent)` }}>
       {fmtPct(x)}
     </span>
   );
@@ -146,10 +150,10 @@ function PatternState({ r }: { r: ScanRow }) {
 
 type Col = { key: SortKey | null; label: string; right?: boolean; tip?: string; cell: (r: ScanRow, t: TextContext) => ReactNode };
 const pctCol = (key: "day_pct" | "ret20" | "ret60" | "sma_fast_pct" | "sma_slow_pct" | "rs20" | "rs60", label: string, cap: number, tip?: string): Col =>
-  ({ key, label, right: true, tip, cell: (r) => <Heat x={r[key]} cap={cap} /> });
+  ({ key, label, right: true, tip, cell: (r) => <Heat x={r[key]} cap={cap} hue={key === "day_pct" && (r.day_state === "ceiling" || r.day_state === "floor") ? r.day_state : null} /> });
 const RS_TIP = (n: number) => `Sức mạnh tương đối: thay đổi % trong ${n} phiên của đường giá mã chia VN-Index. Dương là mã đi mạnh hơn VN-Index.`;
 const PRICE: Col = { key: "close", label: "Giá", right: true, tip: "Giá đóng cửa đã điều chỉnh, nghìn đồng.", cell: (r) => fmtPrice(r.close) };
-const DAY: Col = { key: "day_pct", label: "Phiên", right: true, tip: "Thay đổi so với đóng cửa phiên trước.", cell: (r) => <Pct x={r.day_pct} /> };
+const DAY: Col = { key: "day_pct", label: "Phiên", right: true, tip: "Thay đổi so với đóng cửa phiên trước.", cell: (r) => <span className={sessionTone(r)}>{fmtPct(r.day_pct)}</span> };
 const CAP: Col = { key: "cap", label: "Vốn hóa, tỷ", right: true, tip: "Cổ phiếu lưu hành nhân giá đóng cửa. Hiện có cho phần lớn mã HOSE.", cell: (r) => (r.cap == null ? NONE : fmtInt(r.cap)) };
 
 export type ColumnSet = "overview" | "wyckoff" | "trend" | "liquidity" | "pattern";
@@ -333,7 +337,7 @@ export function ResultList({ rows, asOf, star, fresh, selected, onOpen }: OpenPr
               <span className="block truncate text-xs text-muted">{shortName(r.name) || "Chưa có tên công ty"}</span>
             </span>
             <Spark r={r} className="w-[84px]" />
-            <span className={cx("text-right", TWO)}><span className="text-sm">{fmtPrice(r.close)}</span><span className={cx("block text-xs", tone(r.day_pct))}>{fmtPct(r.day_pct)}</span></span>
+            <span className={cx("text-right", TWO)}><span className="text-sm">{fmtPrice(r.close)}</span><span className={cx("block text-xs", sessionTone(r))}>{fmtPct(r.day_pct)}</span></span>
             <span className="col-span-full flex items-center justify-between gap-2.5 text-[12.5px] text-muted">
               <span className="min-w-0"><StageName r={r} /></span>
               <span className="flex-none">GTGD {fmtDec1(r.value20)} tỷ</span>

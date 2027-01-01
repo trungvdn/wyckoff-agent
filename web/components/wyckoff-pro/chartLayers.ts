@@ -7,9 +7,10 @@ import type {
   PrimitivePaneViewZOrder, SeriesAttachedParameter, Time,
 } from "lightweight-charts";
 import { around, Board, dayMarks, priceTicks, stackTags, visibleMarks, zoneText, type Box } from "@/lib/chartLabels";
+import { removeSpot } from "@/lib/drawRange";
 import { fmtDateShort, fmtInt, fmtPct2, fmtPrice } from "@/lib/format";
 import type { VolumeMarkKind } from "@/lib/types";
-import type { DrawKind } from "@/lib/wyckoffPro";
+import type { DrawKind } from "@/lib/drawings";
 
 export const RIBBON_TOP = 7;
 export const RIBBON_H = 23;
@@ -249,25 +250,31 @@ export class PatternLines extends Layer<PatternSpec> {
 
 export interface DrawAt { i: number; price: number }
 export interface DrawingsSpec {
-  items: { kind: DrawKind; a: DrawAt; b: DrawAt | null }[];
+  /** `on`: khung đang chọn, có nút kéo ở bốn góc */
+  items: { kind: DrawKind; a: DrawAt; b: DrawAt | null; on: boolean }[];
   /** Nét đang vẽ dở: đã có điểm đầu */
   pending: { kind: DrawKind; a: DrawAt } | null;
   line: string;
   ruler: string;
   point: string;
   bg: string;
+  surface: string;
   font: string;
   /** "phiên" hoặc "tuần", cho nhãn của thước đo */
   unit: string;
 }
 
-/** Nét vẽ của người dùng: đường ngang, đường xu hướng, thước đo biến động. */
+/** Nét vẽ của người dùng: đường ngang, đường xu hướng, thước đo biến động, khung Trading Range (viền liền, khác viền nét đứt của vùng giá hệ thống). */
 export class DrawingLayer extends Layer<DrawingsSpec> {
   private preview: DrawAt | null = null;
+  /** Khung Trading Range không vẽ lên dải pha: mép dưới của dải khi đang hiện */
+  top = 0;
+  /** Gọi ở mỗi lần vẽ với khung đang chọn, để nút xóa đi theo */
+  private follow: ((rect: Box | null, size: { width: number; height: number }) => void) | null = null;
 
   constructor() {
     super();
-    this.views = [this.view("top", (ctx, size, x) => {
+    this.views = [this.view("top", (ctx, size, x, step) => {
       const s = this.spec!;
       const at = (p: DrawAt) => {
         const px = x(p.i), py = this.y(p.price);
@@ -299,7 +306,49 @@ export class DrawingLayer extends Layer<DrawingsSpec> {
         ctx.textAlign = "center";
         ctx.fillText(text, l + w / 2, t + LABEL_H / 2 + 0.5);
       };
+      const frame = (a: DrawAt, b: DrawAt, on: boolean, dash: number[]): Box | null => {
+        const p = at(a), q = at(b);
+        if (!p || !q) return null;
+        const r = { l: Math.min(p.x, q.x) - step / 2, r: Math.max(p.x, q.x) + step / 2, t: Math.min(p.y, q.y), b: Math.max(p.y, q.y) };
+        ctx.fillStyle = ctx.strokeStyle = s.point;
+        ctx.globalAlpha = 0.1;
+        ctx.fillRect(r.l, r.t, r.r - r.l, r.b - r.t);
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = on ? 2 : 1.5;
+        ctx.setLineDash(dash);
+        ctx.strokeRect(r.l, r.t, r.r - r.l, r.b - r.t);
+        ctx.setLineDash([]);
+        return r;
+      };
+      const clipped = <T>(draw: () => T): T => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, this.top, size.width, size.height - this.top);
+        ctx.clip();
+        const out = draw();
+        ctx.restore();
+        return out;
+      };
+      const handles = (r: Box) => {
+        ctx.lineWidth = 2;
+        for (const [cx, cy] of [[r.l, r.t], [r.r, r.t], [r.l, r.b], [r.r, r.b]]) {
+          dot({ x: cx, y: cy }, s.surface, 5);
+          ctx.strokeStyle = s.point;
+          ctx.stroke();
+        }
+      };
+      let chosen: Box | null = null;
       for (const d of s.items) {
+        if (d.kind === "range") {
+          const { a, b, on } = d;
+          const r = b && clipped(() => {
+            const at = frame(a, b, on, []);
+            if (at && on) handles(at);
+            return at;
+          });
+          if (on) chosen = r;
+          continue;
+        }
         if (d.kind !== "hline") {
           if (d.b) segment(d.kind, d.a, d.b, []);
           continue;
@@ -309,8 +358,11 @@ export class DrawingLayer extends Layer<DrawingsSpec> {
         ctx.lineWidth = 1.6;
         line(ctx, 0, y, size.width, y, s.line);
       }
+      this.follow?.(chosen, size);
       if (!s.pending) return;
-      if (this.preview) segment(s.pending.kind, s.pending.a, this.preview, [5, 4]);
+      const { a, kind } = s.pending, end = this.preview;
+      if (end && kind === "range") clipped(() => frame(a, end, true, [5, 4]));
+      else if (this.preview) segment(s.pending.kind, s.pending.a, this.preview, [5, 4]);
       const p = at(s.pending.a);
       if (p) dot(p, s.point, 4);
     })];
@@ -319,6 +371,10 @@ export class DrawingLayer extends Layer<DrawingsSpec> {
   set(spec: DrawingsSpec | null) {
     if (!spec?.pending) this.preview = null;
     super.set(spec);
+  }
+
+  onFollow(fn: ((rect: Box | null, size: { width: number; height: number }) => void) | null) {
+    this.follow = fn;
   }
 
   /** Điểm cuối tạm theo con trỏ khi đã chọn điểm đầu. */
@@ -622,6 +678,9 @@ export interface LabelsSpec {
   lines: { prices: number[]; color: string };
   /** Ngày thoát của khung vùng giá đã đóng; `texts` từ dài tới ngắn */
   exit: { i: number; support: number; resistance: number; texts: string[]; color: string } | null;
+  /** Khung Trading Range người dùng vẽ; `texts` từ dài tới ngắn */
+  ranges: { from: number; to: number; low: number; high: number; on: boolean; texts: string[] }[];
+  rangeColor: string;
   /** Mép trên cho nhãn: có dải pha thì nằm dưới dải */
   top: number;
   family: string;
@@ -641,10 +700,16 @@ const LEVEL_MIN_WIDTH = 330;  // vùng giá hẹp hơn thì mức xác nhận, b
 
 interface PlacedChip extends Box { e: EventMark; cx: number; from: { x: number; y: number }; up: boolean }
 
-/** Mọi nhãn trên vùng giá, xếp theo thứ tự quan trọng: ngày thoát của khung vùng giá, mức xác nhận và bác bỏ, sự kiện của cấu trúc hiện tại, tên đường minh họa, đường ngang
+/** Mọi nhãn trên vùng giá, xếp theo thứ tự quan trọng: ngày thoát của khung vùng giá, số của khung người dùng vẽ, mức xác nhận và bác bỏ, sự kiện của cấu trúc hiện tại, tên đường minh họa, đường ngang
  *  tự kẻ, sự kiện cũ. Nhãn tránh nến và tránh nhau; sự kiện hết chỗ thì còn chấm (vẫn mở được chú thích), nhãn khác hết chỗ thì bỏ vì
  *  thẻ trên trục giá đã ghi mức. Trỏ hoặc chạm vào nhãn sự kiện thì biểu đồ báo `event:<id>` (`hitTest`). */
 export class PaneLabels extends Layer<LabelsSpec> {
+  /** Cỡ thật của hàng nút cạnh khung đang chọn, nhãn chừa chỗ này; màn hình hẹp thì bằng 0 (nút ở dưới biểu đồ) */
+  private tools: (() => { w: number; h: number }) | null = null;
+  onTools(fn: (() => { w: number; h: number }) | null) {
+    this.tools = fn;
+  }
+
   /** Vị trí nhãn, chấm sự kiện ở lần vẽ gần nhất */
   hits: (Box & { id: number })[] = [];
   /** Tắt khi đang vẽ: bấm vào nhãn là đặt điểm, không mở chú thích */
@@ -672,6 +737,7 @@ export class PaneLabels extends Layer<LabelsSpec> {
       // Vùng giá thấp: sự kiện của cấu trúc hiện tại xếp trước, vì mức xác nhận, bác bỏ còn có thẻ trên trục
       const low = size.height < LOW_PANE;
       this.drawExit(ctx, board, s, x, at, step, size.width);
+      this.drawRanges(ctx, board, s, x, at, step, size);
       if (!low) this.drawLevels(ctx, board, s, at, cut, size);
       const chips = this.placeChips(ctx, board, s, main, x, at, size.width, step, false);
       if (low) this.drawLevels(ctx, board, s, at, cut, size);
@@ -695,15 +761,50 @@ export class PaneLabels extends Layer<LabelsSpec> {
       const outside = [top - LABEL_H - 4, top - LABEL_H - 24, bottom + 4, bottom + 24].flatMap((t) => around(edge - w / 2, board.area.l, max, 24).slice(0, 5).map((l) => ({ l, t })));
       const spot = board.place([...beside, ...outside].map(({ l, t }) => ({ l, r: l + w, t, b: t + LABEL_H })));
       if (!spot) continue;
-      ctx.fillStyle = s.surface;
-      box(ctx, spot.l, spot.t, w, LABEL_H, 4);
-      ctx.strokeStyle = s.border;
-      ctx.beginPath();
-      ctx.roundRect(spot.l + 0.5, spot.t + 0.5, w - 1, LABEL_H - 1, 4);
-      ctx.stroke();
-      ctx.fillStyle = e.color;
-      ctx.fillText(text, spot.l + w / 2, spot.t + LABEL_H / 2 + 0.5);
+      this.outlined(ctx, spot, text, s.surface, s.border, e.color);
       return;
+    }
+  }
+
+  private outlined(ctx: CanvasRenderingContext2D, at: Box, text: string, surface: string, border: string, ink: string) {
+    const w = at.r - at.l;
+    ctx.fillStyle = surface;
+    box(ctx, at.l, at.t, w, LABEL_H, 4);
+    ctx.strokeStyle = border;
+    ctx.beginPath();
+    ctx.roundRect(at.l + 0.5, at.t + 0.5, w - 1, LABEL_H - 1, 4);
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.fillText(text, at.l + w / 2, at.t + LABEL_H / 2 + 0.5);
+  }
+
+  /** Hai biên, chiều cao, số phiên của khung người dùng vẽ: dưới hoặc trên khung, từ mép trái; khung đang chọn, rồi khung mới nhất xếp trước. Khung đang chọn luôn có số: hết chỗ thì cho nằm trên nến, rồi trong khung. */
+  private drawRanges(ctx: CanvasRenderingContext2D, board: Board, s: LabelsSpec, x: (i: number) => number | null, at: (price: number) => number, step: number, size: { width: number; height: number }) {
+    ctx.font = `600 12px ${s.family}`;
+    ctx.textAlign = "center";
+    for (const g of s.ranges.toReversed().sort((p, q) => Number(q.on) - Number(p.on))) {
+      const a = x(g.from), b = x(g.to);
+      if (a === null || b === null || b < 0 || a > size.width) continue;
+      const top = at(g.high), bottom = at(g.low);
+      const tools = g.on ? this.tools?.() : null;
+      if (tools && tools.w > 0) {
+        const p = removeSpot({ l: a - step / 2, r: b + step / 2, t: top, b: bottom }, size, tools.w, tools.h, s.top);
+        board.add({ l: p.x, r: p.x + tools.w, t: p.y, b: p.y + tools.h });
+      }
+      for (const text of g.texts) {
+        const w = ctx.measureText(text).width + 14;
+        const ls = around(Math.max(a - step / 2, board.area.l), board.area.l, board.area.r - w, 24).slice(0, 7);
+        const spots = [bottom + 7, top - LABEL_H - 7, bottom + 29, top - LABEL_H - 29].flatMap((t) => ls.map((l) => ({ l, r: l + w, t, b: t + LABEL_H })));
+        let spot = board.place(spots);
+        if (!spot && g.on && text === g.texts.at(-1)) {
+          const l = Math.max(a - step / 2, board.area.l) + 8, t = Math.max(bottom - LABEL_H - 3, board.area.t);
+          spot = [...spots, { l, r: l + w, t, b: t + LABEL_H }].find((v) => board.free(v, null)) ?? null;
+          if (spot) board.add(spot);
+        }
+        if (!spot) continue;
+        this.outlined(ctx, spot, text, s.surface, s.rangeColor, s.rangeColor);
+        break;
+      }
     }
   }
 
@@ -852,7 +953,7 @@ export class PaneLabels extends Layer<LabelsSpec> {
   }
 }
 
-const BLANK_LABELS: LabelsSpec = { exit: null, bars: [], events: [], levels: [], forecast: null, lines: { prices: [], color: "" }, top: 4, family: "sans-serif", bg: "", surface: "", border: "" };
+const BLANK_LABELS: LabelsSpec = { exit: null, ranges: [], rangeColor: "", bars: [], events: [], levels: [], forecast: null, lines: { prices: [], color: "" }, top: 4, family: "sans-serif", bg: "", surface: "", border: "" };
 
 // Chữ trên hai trục
 

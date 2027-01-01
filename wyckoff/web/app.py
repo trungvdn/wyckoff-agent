@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from wyckoff.admin import AdminStore
 from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS, MAX_SYMBOLS, Turn, answer_question,
@@ -34,6 +34,7 @@ from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS
 from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
+from wyckoff.chart_drawings import PAGE_MAX as DRAW_PAGE_MAX, TEXT_MAX as DRAW_TEXT_MAX, USER_MAX as DRAW_USER_MAX, ChartDrawingStore, DrawingLimit
 from wyckoff.chart_notes import IMPORT_MAX as NOTE_IMPORT_MAX, NOTE_MAX, TEXT_MAX_CHARS as NOTE_TEXT_MAX, ChartNoteStore, NoteLimit
 from wyckoff.fmt import vn_num
 from wyckoff.cycle_map import index_view, overview, state_text
@@ -87,6 +88,7 @@ from wyckoff import facebook_oauth, google_oauth
 from wyckoff import mfa as mfa_lib
 from wyckoff.web.quick import fundamental_quick, wyckoff_quick
 from wyckoff.web.reading import build_reading, lock_reading
+from wyckoff.market_breadth import day_state
 from wyckoff.web.wyckoff_pro import DEFAULT_HORIZON, EVENT_HORIZONS, after_events, build_frames, build_pro
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
@@ -303,6 +305,8 @@ class NoteSpot(BaseModel):
     ratio: Finite = Field(ge=-1_000, le=1_000)
 
 
+DrawText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=DRAW_TEXT_MAX)]
+DrawId = Annotated[str, Field(pattern=r"^[A-Za-z0-9-]{6,40}$")]
 NoteText = Annotated[str, Field(max_length=NOTE_TEXT_MAX)]
 NoteSpots = dict[Literal["1D", "1W"], NoteSpot]
 
@@ -340,6 +344,52 @@ class ImportNotes(BaseModel):
     """Ghi chú bản cũ chỉ lưu ở trình duyệt, chuyển lên tài khoản."""
     model_config = ConfigDict(extra="forbid")
     notes: list[LocalNote] = Field(min_length=1, max_length=NOTE_IMPORT_MAX)
+
+
+class DrawRef(BaseModel):
+    """Giá đóng cửa của một phiên đã xong lúc vẽ, để nhận ra giá cũ bị điều chỉnh."""
+    model_config = ConfigDict(extra="forbid")
+    t: date
+    c: Finite = Field(gt=0, le=1_000_000)
+
+
+class DrawPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    t: date
+    price: Finite = Field(gt=0, le=1_000_000)
+    ref: DrawRef | None = None
+
+
+class DrawingItem(BaseModel):
+    """Một nét vẽ (wyckoff/chart_drawings.py); trình duyệt đặt `id`."""
+    model_config = ConfigDict(extra="forbid")
+    id: DrawId
+    kind: Literal["hline", "slope", "ruler", "range", "text"]
+    a: DrawPoint
+    b: DrawPoint | None = None
+    plain: Literal[True] | None = None      # khung Trading Range tắt nhãn số liệu
+    # Chữ trên biểu đồ: `a` là góc trên bên trái, `dx` là khoảng lệch khỏi nến tính bằng số nến; không có size, color là cỡ vừa, màu chữ thường
+    text: DrawText | None = None
+    dx: Finite | None = Field(default=None, ge=-500, le=500)
+    size: Literal["s", "m", "l"] | None = None
+    color: Literal["fg", "gold", "blue", "green", "red"] | None = None
+    box: Literal[True] | None = None
+
+    @model_validator(mode="after")
+    def _points(self) -> "DrawingItem":
+        if (self.b is None) != (self.kind in ("hline", "text")):
+            raise ValueError("Đường ngang và chữ có một điểm, nét khác có hai điểm.")
+        if (self.text is None) != (self.kind != "text"):
+            raise ValueError("Chỉ nét kiểu chữ có nội dung, và phải có nội dung.")
+        return self
+
+
+class DrawingChanges(BaseModel):
+    """Phần thay đổi của nét vẽ ở một mã, một khung thời gian."""
+    model_config = ConfigDict(extra="forbid")
+    tf: Literal["1D", "1W"]
+    put: list[DrawingItem] = Field(default_factory=list, max_length=DRAW_PAGE_MAX)
+    remove: list[DrawId] = Field(default_factory=list, max_length=4 * DRAW_PAGE_MAX)
 
 
 class ThesisCondition(BaseModel):
@@ -866,6 +916,7 @@ def create_app(settings: Settings | None = None,
 
     reading_plans = ReadingPlanStore(db, owner)   # Kế hoạch của bạn (#106, docs/wyckoff-reading.md)
     chart_notes = ChartNoteStore(db, owner)  # ghi chú trên biểu đồ Phương pháp Wyckoff (#113)
+    chart_drawings = ChartDrawingStore(db, owner)  # nét vẽ trên biểu đồ Phương pháp Wyckoff (#106)
     theses = ThesisStore(db, owner)          # luận điểm ở trang Phân tích cơ bản (#100, docs/financials.md)
     watchlists = WatchlistStore(db, owner)   # danh sách theo dõi (#43, docs/watchlist.md)
     paper_lists = ListStore(db, owner)       # danh mục tự tạo ở Bảng giá (#85)
@@ -2579,10 +2630,15 @@ def create_app(settings: Settings | None = None,
         view = store.get(_symbol(symbol), "1D").view
         return {"symbol": view["symbol"], "close": view["bars"][-1]["c"], "as_of": view["as_of"]}
 
+    def portfolio_with_states() -> dict[str, Any]:
+        """Danh mục của người đang đăng nhập, mỗi dòng kèm `day_state` (trần, sàn) để tô màu % trong phiên."""
+        view = store.portfolio(my_portfolio())
+        return {**view, "rows": [{**r, "day_state": day_state_of(r["symbol"], r.get("price"), r.get("day_pct"), r.get("as_of"))} for r in view["rows"]]}
+
     @app.get("/api/portfolio")
     def portfolio() -> dict[str, Any]:
         # `broker`: hiện nút Đồng bộ DNSE (tính năng `broker`, hiện chỉ admin)
-        return {**store.portfolio(my_portfolio()), "broker": access.allows(current_user(), "broker")}
+        return {**portfolio_with_states(), "broker": access.allows(current_user(), "broker")}
 
     @app.post("/api/portfolio", status_code=201)
     def add_holding(body: NewHolding) -> dict[str, Any]:
@@ -2753,6 +2809,11 @@ def create_app(settings: Settings | None = None,
         if sym is None:
             raise HTTPException(404, "Lệnh chốt không còn tồn tại.")
 
+    def day_state_of(symbol: str, price: float | None, pct: float | None, day: str | None) -> str | None:
+        """Trần, sàn, tăng, giảm của phiên `day` để giao diện tô màu như bảng điện (.claude/rules/money.md)."""
+        info = symbol_names.get(symbol)
+        return day_state(price, pct, "HOSE" if symbol == DEMO_SYMBOL else info.exchange_on(day) if info else None)
+
     # Danh sách theo dõi (#43): mọi hạng dùng được, số mã tối đa theo hạng (`watchlist_max`)
     @app.get("/api/watchlist")
     def watchlist() -> dict[str, Any]:
@@ -2763,6 +2824,7 @@ def create_app(settings: Settings | None = None,
         open_ = shown_symbols(user, [r["symbol"] for r in rows])
         if open_ is not None:
             rows = [r if r.get("error") or r["symbol"] in open_ else locked_watch_row(r) for r in rows]
+        rows = [{**r, "day_state": day_state_of(r["symbol"], r.get("price"), r.get("day_pct"), r.get("as_of"))} for r in rows]
         rows.sort(key=lambda r: not r["changes"])   # mã có thay đổi trong phiên lên trước, còn lại mới thêm trước
         return {"rows": rows, "count": len(rows), "limit": access.tier(user).watchlist_max,
                 "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None), "notices": notices}
@@ -2792,7 +2854,8 @@ def create_app(settings: Settings | None = None,
         symbols = symbol_lists().symbols(list_id)
         if symbols is None:
             raise HTTPException(404, "Danh sách không còn tồn tại.")
-        return list_view(scans.scan(symbols=symbols), shown_symbols(current_user(), symbols), symbols)
+        view = list_view(scans.scan(symbols=symbols), shown_symbols(current_user(), symbols), symbols)
+        return {**view, "rows": [{**r, "day_state": day_state_of(r["symbol"], r.get("price"), r.get("day_pct"), r["as_of"])} for r in view["rows"]]}
 
     @app.get("/api/watchlist/symbols")
     def watchlist_symbols() -> dict[str, Any]:
@@ -4049,7 +4112,8 @@ def create_app(settings: Settings | None = None,
             return {**base, "as_of": None, "rows": [], "failed": [], "universe": 0, "finished": None, "sectors": []}
         # Tên, sàn, ngành, vốn hóa, đường giá nhỏ ghép ở đây, không lưu trong lượt quét (wyckoff/scan_listing.py)
         sectors = load_sectors()
-        rows = describe_rows(({**r, "held": r["symbol"] in held_symbols} for r in data["rows"]), settings.cache_dir, symbol_names,
+        rows = describe_rows(({**r, "held": r["symbol"] in held_symbols, "day_state": day_state_of(r["symbol"], r.get("close"), r.get("day_pct"), r.get("as_of"))}
+                              for r in data["rows"]), settings.cache_dir, symbol_names,
                              sectors, fundamentals.load_cache(settings.cache_dir))
         return {**base, **{k: v for k, v in data.items() if k != "engine"}, "rows": rows, "sectors": sector_options(rows, sectors)}
 
@@ -4085,7 +4149,7 @@ def create_app(settings: Settings | None = None,
         mine = my_reading_plans().list()
         locked = not access.allows(user, "wyckoff_reading")   # hết hạn: giữ dữ liệu, chỉ báo số kế hoạch
         return {**overview(latest, prev, index, None if viewed is None else set(viewed),
-                           lambda s: symbol_names[s].name or None if s in symbol_names else None),
+                           lambda s: symbol_names[s].name or None if s in symbol_names else None, day_state_of),
                 "plans": {"locked": locked, "count": len(mine), "rows": [] if locked else [p.view() for p in mine]}}
 
     stage_history = StageHistoryStore(db)
@@ -4169,7 +4233,7 @@ def create_app(settings: Settings | None = None,
     def today_portfolio() -> dict[str, Any]:
         if not access.allows(current_user(), "portfolio"):
             raise CodedError(403, access.message("portfolio", None, plans), "plan_required")
-        return store.portfolio(my_portfolio())
+        return portfolio_with_states()
 
     def today_trend() -> dict[str, Any]:
         view = store.market(tail=closed_index_tail)
@@ -4887,7 +4951,11 @@ def create_app(settings: Settings | None = None,
         ltsr = entry.ltsr
         if ltsr is not None and s != DEMO_SYMBOL and not access.allows(current_user(), "wyckoff_reading"):
             ltsr = lock_ltsr(ltsr, access.message("wyckoff_reading", None, plans))
-        return {**entry.view, "pro": {**build_pro(entry.view), "box_exit": entry.box_exit}, "ltsr": ltsr, "momentum": entry.momentum, "volume_marks": entry.volume_marks}
+        pro = build_pro(entry.view)
+        q = pro["quote"]
+        # Biên độ chỉ áp cho một phiên: tuần giảm 7% không phải giá sàn
+        q["state"] = day_state_of(s, q["price"], q["pct"], q["date"]) if t == "1D" else None
+        return {**entry.view, "pro": {**pro, "box_exit": entry.box_exit}, "ltsr": ltsr, "momentum": entry.momentum, "volume_marks": entry.volume_marks}
 
     @app.get("/api/analysis/{symbol}/frames")
     def analysis_frames(symbol: str) -> dict[str, Any]:
@@ -4896,7 +4964,10 @@ def create_app(settings: Settings | None = None,
         require_demo([s])
         view = store.get(s, "1D").view
         claim_analysis([s])
-        return build_frames(view, paper_holidays)
+        out = build_frames(view, paper_holidays)
+        for f in out["frames"]:
+            f["state"] = day_state_of(s, f["bars"][-1]["c"], f["change"], f["to"]) if f["tf"] == "1D" else None
+        return out
 
     @app.get("/api/analysis/{symbol}/after-events")
     def analysis_after_events(symbol: str, kind: str | None = Query(None, max_length=12), sessions: int = Query(DEFAULT_HORIZON),
@@ -5059,6 +5130,28 @@ def create_app(settings: Settings | None = None,
         except NoteLimit:
             raise _notes_full() from None
 
+    # Nét vẽ trên biểu đồ (#106): dữ liệu riêng, mọi hạng gói; không tính là một lượt xem phân tích
+
+    @app.get("/api/analysis/{symbol}/drawings")
+    def list_chart_drawings(symbol: str, tf: Literal["1D", "1W"] = "1D") -> dict[str, Any]:
+        """Nét vẽ của mình ở một mã, một khung thời gian, theo thứ tự vẽ."""
+        s = _symbol(symbol)
+        return {"symbol": s, "timeframe": tf, "drawings": chart_drawings.for_user(current_user()).list(s, tf)}
+
+    @app.post("/api/analysis/{symbol}/drawings", status_code=204)
+    def save_chart_drawings(symbol: str, body: DrawingChanges) -> None:
+        """Thêm, sửa, xóa nét vẽ; gửi lại cùng nội dung không tạo trùng."""
+        now = datetime.now(ZoneInfo(cfg.data.timezone))
+        for item in body.put:
+            for day in [p.t for p in (item.a, item.b) if p]:
+                if not date(2000, 1, 1) <= day <= now.date():
+                    raise HTTPException(422, "Phiên của nét vẽ không được ở tương lai.")
+        try:
+            chart_drawings.for_user(current_user()).apply(_symbol(symbol), body.tf, [x.model_dump(mode="json", exclude_none=True) for x in body.put], body.remove, now)
+        except DrawingLimit as e:
+            raise HTTPException(409, f"Mỗi mã, mỗi khung thời gian lưu tối đa {DRAW_PAGE_MAX} nét vẽ. Xóa bớt nét cũ rồi vẽ lại." if e.page else
+                                f"Mỗi tài khoản lưu tối đa {vn_num(DRAW_USER_MAX, 0)} nét vẽ. Xóa bớt nét cũ rồi vẽ lại.") from None
+
     @app.post("/api/analysis/{symbol}/position-size")
     def analysis_position_size(symbol: str, body: PositionSizeBody) -> dict[str, Any]:
         """Khối lượng theo mức lỗ chịu được; chỉ tính, không lưu."""
@@ -5129,6 +5222,7 @@ def create_app(settings: Settings | None = None,
         price, prev = out.get("price"), out.get("prev_close")
         out["change"] = round(price - prev, 2) if price is not None and prev else None
         out["change_pct"] = round((price - prev) / prev * 100, 2) if price is not None and prev else None
+        out["day_state"] = day_state_of(sym, price, out["change_pct"], out.get("as_of"))
         bv = book_value(financial_store.report(sym))
         bvps = bv / shares if bv is not None and shares else None
         out["book_value_per_share"] = round(bvps) if bvps is not None else None

@@ -37,6 +37,7 @@ import yaml
 
 from wyckoff.data.cache import cache_path
 from wyckoff.fmt import vn_int, vn_num
+from wyckoff.indicators.ticks import round_to_tick
 from wyckoff.paper.rules import BANDS_PCT, price_band, to_vnd
 
 SECTORS_PATH = Path(__file__).resolve().parents[1] / "config" / "sectors.yaml"
@@ -178,6 +179,23 @@ def price_state(close: float, ref: float, exchange: str | None) -> str:
         if close <= floor + EPS:
             return "floor"
     return "up" if close > ref else "down"
+
+
+def day_state(close: float | None, day_pct: float | None, exchange: str | None) -> str | None:
+    """`price_state` cho dòng chỉ có giá và % trong phiên (Theo dõi, lượt quét): tính ngược giá tham chiếu từ % rồi đưa về bước giá
+    gần nhất, nên % làm tròn hai chữ số vẫn ra đúng giá trần, sàn. Thiếu số thì None.
+
+    >>> day_state(8.0, -6.98, "HOSE"), day_state(54.9, -6.95, "HOSE"), day_state(17.05, 6.9, "HOSE"), day_state(21.5, -1.83, "HOSE")
+    ('floor', 'floor', 'ceiling', 'down')
+    """
+    if close is None or day_pct is None or day_pct <= -100:
+        return None
+    if day_pct == 0 or exchange not in BANDS_PCT:
+        return "unchanged" if day_pct == 0 else "up" if day_pct > 0 else "down"
+    raw = close / (1 + day_pct / 100)
+    ref = min((round_to_tick(raw, exchange, m) for m in ("down", "up")), key=lambda x: abs(x - raw))
+    state = price_state(close, ref, exchange)
+    return state if state in ("ceiling", "floor") else "up" if day_pct > 0 else "down"
 
 
 def _weighted_change(cur: pd.Series, base: pd.Series, shares: pd.Series) -> float | None:

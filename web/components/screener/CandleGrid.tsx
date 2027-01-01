@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtDateShort, fmtPct, fmtPrice } from "@/lib/format";
 import type { ScanCandles, ScanRow } from "@/lib/types";
 import { CandlePaths, candleShape } from "./Candles";
-import { FreshTag, tone } from "./ResultsTable";
+import { FreshTag, sessionTone } from "./ResultsTable";
 import { STAGE_DOT } from "./stageDot";
 
 const W = 226, H = 92, BARS = 70;
@@ -47,7 +47,7 @@ export function CandleGrid({ rows, asOf, candles, failed, onRetry, fresh, select
                   {fresh.has(r.symbol) && <FreshTag />}
                   {r.as_of < asOf && <span className="text-2xs text-event max-sm:hidden">đến {fmtDateShort(r.as_of)}</span>}
                   <span className="ml-auto">{fmtPrice(r.close)}</span>
-                  <span className={tone(r.day_pct)}>{fmtPct(r.day_pct)}</span>
+                  <span className={sessionTone(r)}>{fmtPct(r.day_pct)}</span>
                 </span>
                 {c?.t.length ? <Mini c={c} /> : c || failed ? <span className="flex h-[92px] w-full items-center justify-center text-xs text-faint">{c ? "Chưa có nến" : "—"}</span> : <Skeleton className="h-[92px] w-full" />}
                 <span className="flex w-full min-w-0 items-center gap-[7px] text-xs text-muted">

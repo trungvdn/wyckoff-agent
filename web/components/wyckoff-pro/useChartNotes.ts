@@ -187,6 +187,6 @@ export function useChartNotes(symbol: string, narrow: boolean) {
   return {
     status: data?.symbol === symbol ? "ready" as const : failed?.key === key ? "error" as const : "loading" as const, error: failed?.text ?? null, reload,
     compact, list, draft, begin, revise, patchDraft, cancel: () => setDraft(null), save,
-    move, isCollapsed, collapse, collapseAll, remove, shown, setShown, front, setFront, message, dismiss,
+    say, move, isCollapsed, collapse, collapseAll, remove, shown, setShown, front, setFront, message, dismiss,
   };
 }

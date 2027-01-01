@@ -42,7 +42,7 @@ export const fmtVsBase = (ratio: Num, change: Num, base: string) =>
 /** Tỷ lệ và mức chênh từ hai số gốc (khối lượng cộng dồn ở tooltip biểu đồ): (263, 300) -> { ratio: 87.67, change: -12.33 }. */
 export const vsBase = (cur: Num, base: Num) =>
   cur == null || base == null || base <= 0 ? null : { ratio: (cur / base) * 100, change: (cur / base) * 100 - 100 };
-/** Tỷ trọng, không dấu +: 42.5 -> "42,50%" (cơ cấu tài sản, tab Tài sản của Đầu tư giả lập). */
+/** Tỷ trọng, không dấu +: 42.5 -> "42,50%" (cơ cấu tài sản ở Đầu tư giả lập, chiều cao khung Trading Range tự vẽ). */
 export const fmtWeight = (x: Num) => (x == null ? "—" : `${P2.format(x)}%`);
 
 /** Thời lượng ước tính từ số phút: dưới 60 phút ghi phút, từ 60 phút làm tròn tới nửa giờ.

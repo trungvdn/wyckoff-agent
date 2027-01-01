@@ -514,7 +514,7 @@ export interface ProFactor {
 }
 
 export interface WyckoffPro {
-  quote: { price: number; change: number; pct: number | null; high: number; low: number; volume: number; vol_ratio: number | null; vol_vs_avg_pct: number | null; date: string };
+  quote: { price: number; change: number; pct: number | null; high: number; low: number; volume: number; vol_ratio: number | null; vol_vs_avg_pct: number | null; date: string; state?: BreadthState | null };
   unit: string; // phiên, tuần
   avg_label: string; // TB20
   phase: "A" | "B" | "C" | "D" | "E" | null;
@@ -545,6 +545,8 @@ export interface ProFrame {
   label: string;
   bars: { t: string; end: string; o: number; h: number; l: number; c: number; v: number }[];
   change: number | null;
+  /** Trần, sàn của phiên cuối, chỉ ở khung ngày */
+  state?: BreadthState | null;
   low: number;
   high: number;
   volume: number;
@@ -1417,6 +1419,8 @@ export interface HoldingOk extends HoldingBase {
   price: number;
   prev_close: number;
   day_pct: number;
+  /** Trần, sàn, tăng, giảm của phiên để tô màu % (`lib/dayTone.ts`) */
+  day_state?: BreadthState | null;
   day_value: number;
   value: number;
   pl: number;
@@ -1461,6 +1465,8 @@ export interface WatchOk extends WatchBase {
   price: number;
   prev_close: number;
   day_pct: number;
+  /** Trần, sàn, tăng, giảm của phiên để tô màu % (`lib/dayTone.ts`) */
+  day_state?: BreadthState | null;
   /** `null` khi `locked`: mã chưa nằm trong số mã được xem phân tích hôm nay */
   stage: string | null;
   phase: string | null;
@@ -1491,6 +1497,8 @@ export interface ListItem {
   error: string | null;
   price?: number;
   day_pct?: number;
+  /** Trạng thái giá của phiên `as_of`, để tô màu trần, sàn */
+  day_state?: BreadthState | null;
   stage?: string | null;
   phase?: string | null;
   /** Sự kiện Wyckoff gần nhất trong 60 phiên (bỏ sự kiện bị bác bỏ); `ago` số phiên trước, 0 là phiên cuối. */
@@ -1821,6 +1829,7 @@ export interface ScanRow {
   as_of: string;
   close: number;
   day_pct: number | null;
+  day_state?: BreadthState | null;
   value20: number; // GTGD trung bình 20 phiên, tỷ đồng
   vol20: number;
   vol_ratio: number | null; // KL phiên cuối so với trung bình
@@ -3662,6 +3671,8 @@ export interface PaperChartData {
   ema: { period: number; values: (number | null)[] }[];
   avg_cost: number | null;
   quote: PaperQuote | null;
+  /** Trần, sàn, tăng, giảm của phiên cuối trong `bars` để tô màu % (`lib/dayTone.ts`) */
+  day_state?: BreadthState | null;
 }
 
 // ------------------------------------------------------------------ Giải đấu (#86, /api/contests*)
@@ -4298,6 +4309,8 @@ export interface StockSummary {
   /** Tab Tổng quan của Phân tích cơ bản: giá đóng cửa so với phiên trước (nghìn đồng, %), null khi mới có một nến */
   change: number | null;
   change_pct: number | null;
+  /** Trần, sàn, tăng, giảm của phiên để tô màu % (`lib/dayTone.ts`) */
+  day_state?: BreadthState | null;
   /** Vốn chủ công ty mẹ kỳ báo cáo gần nhất chia cổ phiếu lưu hành (đồng) và P/B; null khi chưa có báo cáo hoặc vốn chủ âm */
   book_value_per_share: number | null;
   pb: number | null;

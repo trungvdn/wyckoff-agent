@@ -42,6 +42,9 @@ paths:
 - % lãi lỗ do server tính bằng `ratio_pct` (`wyckoff/paper/rules.py`), giao diện không tự chia.
 - Màu giá thị trường theo trạng thái so với tham chiếu do API trả (`price_state`): xanh lá tăng, đỏ giảm, vàng `text-ref`
   đứng giá, tím `text-ceiling` trần, xanh lơ `text-floor` sàn (cả đường trần, sàn trên biểu đồ).
+  % thay đổi **trong phiên** của một mã không tô theo dấu, ở mọi trang: dùng `dayTone(pct, day_state)` (`web/lib/dayTone.ts`),
+  `day_state` do server gửi (`market_breadth.day_state`, trong API là `day_state_of`). `signTone` chỉ cho khoảng cách, lợi suất
+  nhiều phiên; lãi lỗ bằng tiền (vị thế, tài khoản) và chỉ số vẫn theo dấu.
 - Cột Đã chốt (lãi lỗ đã chốt từng mã) và thẻ Lãi lỗ đã chốt ở tab Lịch sử chỉ tô màu khi khác 0 (bằng 0 là màu chữ
   thường, người dùng chốt 27/11/2026); thẻ tổng lãi lỗ, lãi lỗ trong phiên bằng 0 vẫn màu vàng.
 

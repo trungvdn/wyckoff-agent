@@ -9,15 +9,15 @@ const src = (bar, session = true) => ({ session, symbol: "GEE", bar });
 const bar = (status, quote) => ({ status, bar: null, updated: null, note: null, quote });
 
 test("mã đang xem cùng số với thanh mã, không lấy giá chung", () => {
-  assert.deepEqual(livePrice(row("GEE"), src(bar("live", { price: 59.5, change_pct: 0.85 })), board), { price: 59.5, pct: 0.85 });
+  assert.deepEqual(livePrice(row("GEE"), src(bar("live", { price: 54.9, change_pct: -6.95, ref: 59, ceiling: 63.1, floor: 54.9 })), board), { price: 54.9, pct: -6.95, state: "floor" });
   // Thanh mã đang hiện giá đóng cửa (chờ khớp, giá điều chỉnh) thì dòng cũng vậy
   assert.equal(livePrice(row("GEE"), src(bar("waiting", null)), board), null);
   assert.equal(livePrice(row("GEE"), src(bar("held", { price: 59.5, change_pct: 0.85 })), board), null);
 });
 
 test("mã khác và mã vừa chuyển tới lấy giá trong phiên chung; thiếu thì null", () => {
-  assert.deepEqual(livePrice(row("PC1"), src(null), board), { price: 16.2, pct: 1.57 });
-  assert.deepEqual(livePrice(row("GEE"), src(null), board), { price: 58, pct: -1.69 });
+  assert.deepEqual(livePrice(row("PC1"), src(null), board), { price: 16.2, pct: 1.57, state: "up" });
+  assert.deepEqual(livePrice(row("GEE"), src(null), board), { price: 58, pct: -1.69, state: "down" });
   assert.equal(livePrice(row("ABC"), src(null), board), null);
   assert.equal(livePrice(row("PC1"), src(null), null), null);
 });

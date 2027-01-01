@@ -64,7 +64,7 @@ jobs:
   # Test giao diện (#67, docs/ui-tests.md): bản build của web/, API thật trên Postgres, tài khoản thử, Chromium
   ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30 # cả job đã mất khoảng 20 phút (478 test)
     services:
       postgres:
         image: postgres:17

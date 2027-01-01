@@ -12,7 +12,7 @@ import { cx } from "@/components/ui/Card";
 import { addWatch, getStockSummary, getWatchedSymbols } from "@/lib/api";
 import { fmtChange, fmtChangePct, fmtCompactVnd, fmtDateShort, fmtPrice, fmtRatio, fmtShares } from "@/lib/format";
 import { Skeleton } from "@/components/ui/Skeleton";
-import type { BreadthStock, MarketBreadth, PerfWindow, StockSummary } from "@/lib/types";
+import type { BreadthState, BreadthStock, MarketBreadth, PerfWindow, StockSummary } from "@/lib/types";
 import { DataTag, Spark, STATE_META, tone, type DataScope } from "./parts";
 
 type Ctx = { open: (symbol: string) => void };
@@ -173,7 +173,7 @@ function Drawer({ symbol, stock, sector, perf, sectorPerf, days, scope, onClose,
               <Stat label="Vốn hóa" value={fmtCompactVnd(s.cap)} />
               {s.ctb != null && <Stat label="Đóng góp VN-Index (ước tính)" value={`${fmtChange(s.ctb)} điểm`} tone={tone(s.ctb)} />}
             </dl>
-            <PerfTable stock={s.pf ?? null} sector={sectorPerf} sectorName={sector} perf={perf} />
+            <PerfTable state={s.st} stock={s.pf ?? null} sector={sectorPerf} sectorName={sector} perf={perf} />
             {!info ? (
               <div aria-hidden="true" className="flex flex-col gap-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-10 w-full" /></div>
             ) : info.data ? <More d={info.data} /> : null}
@@ -237,11 +237,11 @@ const PERF_ROWS: { k: PerfWindow; label: string }[] = [{ k: "1", label: "1 phiê
 
 /** Hiệu suất cùng kỳ: mã, ngành, VN-Index cùng ngày đầu, ngày cuối và cùng công thức (server tính trong `/api/market/breadth`,
  *  giá đã điều chỉnh). Thiếu số ở ô nào thì ô đó là "—". */
-function PerfTable({ stock, sector, sectorName, perf }: {
-  stock: Record<PerfWindow, number | null> | null; sector: Record<PerfWindow, number | null> | null; sectorName: string; perf: MarketBreadth["perf"] | null;
+function PerfTable({ state, stock, sector, sectorName, perf }: {
+  state: BreadthState; stock: Record<PerfWindow, number | null> | null; sector: Record<PerfWindow, number | null> | null; sectorName: string; perf: MarketBreadth["perf"] | null;
 }) {
   if (!perf || !stock) return null;
-  const cell = (v: number | null | undefined) => <td className={cx("py-1.5 pl-2 text-right font-medium", v == null ? "text-muted" : tone(v))}>{fmtChangePct(v ?? null)}</td>;
+  const cell = (v: number | null | undefined, cls?: string) => <td className={cx("py-1.5 pl-2 text-right font-medium", v == null ? "text-muted" : cls ?? tone(v))}>{fmtChangePct(v ?? null)}</td>;
   return (
     <div className="flex flex-col gap-1.5">
       <span className="flex justify-between text-xs text-muted"><span>Hiệu suất cùng kỳ</span><span className="tabular-nums">tới {fmtDateShort(perf.to)}</span></span>
@@ -260,7 +260,7 @@ function PerfTable({ stock, sector, sectorName, perf }: {
             return (
               <tr key={r.k} className="border-b border-line/60 last:border-b-0">
                 <th scope="row" className="py-1.5 text-left font-normal text-fg-2" title={w ? `Từ đóng cửa ${fmtDateShort(w.from)} tới đóng cửa ${fmtDateShort(perf.to)}` : undefined}>{r.label}</th>
-                {cell(stock[r.k])}{cell(sector?.[r.k])}{cell(perf.index[r.k])}
+                {cell(stock[r.k], r.k === "1" ? STATE_META[state].text : undefined)}{cell(sector?.[r.k])}{cell(perf.index[r.k])}
               </tr>
             );
           })}

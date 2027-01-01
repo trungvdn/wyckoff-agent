@@ -28,6 +28,7 @@ import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
 import { getFinancials } from "@/lib/api";
 import { FUNDAMENTAL_COURSE, rememberFundamentalSymbol } from "@/lib/course";
+import { dayTone } from "@/lib/dayTone";
 import { fmtPct2, fmtPrice } from "@/lib/format";
 import { DEMO_SYMBOL, STOCKS_HREF, fundamentalHref, lessonHref } from "@/lib/market";
 import { WORKSPACE_FONT_CLASS } from "@/lib/workspaceFont";
@@ -121,8 +122,6 @@ function usePinned(bar: React.RefObject<HTMLDivElement | null>) {
   return { ref, pinned };
 }
 
-const priceTone = (x: number | null | undefined) => (x == null || x === 0 ? "text-ref" : x > 0 ? "text-pos" : "text-neg");
-
 /** Mã, giá và % biến động thu gọn ở đầu thanh tab ghim; trượt ra khi thẻ danh tính khuất, ẩn ở màn hẹp (hàng tab đã chật). */
 function PinnedQuote({ summary: s, shown }: { summary: StockSummary | null; shown: boolean }) {
   return (
@@ -132,8 +131,8 @@ function PinnedQuote({ summary: s, shown }: { summary: StockSummary | null; show
       {s && (
         <span className="flex items-baseline gap-2 pr-5 font-mono text-sm whitespace-nowrap tabular-nums">
           <span className="font-semibold text-fg">{s.symbol}</span>
-          <span className={cx("font-semibold", priceTone(s.change))}>{fmtPrice(s.price)}</span>
-          <span className={cx("text-xs", priceTone(s.change))}>{fmtPct2(s.change_pct)}</span>
+          <span className={cx("font-semibold", dayTone(s.change, s.day_state))}>{fmtPrice(s.price)}</span>
+          <span className={cx("text-xs", dayTone(s.change, s.day_state))}>{fmtPct2(s.change_pct)}</span>
         </span>
       )}
     </div>

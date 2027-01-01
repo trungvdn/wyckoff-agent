@@ -48,6 +48,12 @@ def test_dem_theo_vung_va_thanh_khoan():
     assert [r["symbol"] for r in d["rows"]] == ["CCC", "AAA", "DDD", "BBB"] and d["rows"][0]["name"] == "Công ty CCC"
 
 
+def test_kem_trang_thai_tran_san_de_to_mau():
+    cur, prev = scan([row("AAA")]), scan([row("AAA", phase="B")], "2026-12-21")
+    d = overview(cur, prev, None, None, lambda s: None, lambda *x: "floor" if x == ("AAA", 10.0, 1.0, "2026-12-22") else None)
+    assert d["rows"][0]["day_state"] == d["changes"]["rows"][0]["day_state"] == "floor"
+
+
 def test_doi_trang_thai_chi_khi_cung_bo_quy_tac():
     prev = scan([row("AAA", phase="B"), row("BBB"), row("CCC", "Markup", "E"), row("OLD", phase="B")], "2026-12-21")
     cur = scan([row("AAA"), row("BBB"), row("CCC", "Distribution", "B", value=90.0), row("NEW"), row("OLD", as_of="2026-12-18")])

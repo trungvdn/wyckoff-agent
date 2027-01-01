@@ -5,11 +5,12 @@
 // Nút Mua, Bán (chỉ tài khoản đã bật đặt lệnh DNSE) ở chỗ riêng cạnh giá.
 import { TradeButtons } from "@/components/portfolio/TradeButtons";
 import { cx } from "@/components/ui/Card";
-import { WatchToggle } from "@/components/watchlist/WatchButton";
+import { StarButton, WatchNotice, useWatched } from "@/components/watchlist/WatchButton";
 import { fmtDate, fmtInt, fmtPct2, fmtPrice, fmtShares, fmtSignedDec2 } from "@/lib/format";
 import type { Analysis, SymbolItem } from "@/lib/types";
 import { useFlash } from "@/lib/useFlash";
-import { signTone, weekOpen, type ShownQuote } from "@/lib/wyckoffPro";
+import { dayTone } from "@/lib/dayTone";
+import { weekOpen, type ShownQuote } from "@/lib/wyckoffPro";
 import { ProIcon, type ProIconName } from "./ProIcon";
 import css from "./Pro.module.css";
 
@@ -19,8 +20,9 @@ export function QuoteBar({ data: d, info, quote: q, alerts, onFrames, onBacktest
   alerts: { saved: number; hit: number };
   onFrames: () => void; onBacktest: () => void; onScan: () => void; onNote: () => void; onAlert: () => void;
 }) {
+  const watch = useWatched();
   const flash = useFlash(q.price);
-  const tone = signTone(q.change);
+  const tone = dayTone(q.change, q.state);
   const name = info?.alias || info?.name || (d.symbol === "DEMO" ? "Mã mẫu, dữ liệu tổng hợp" : "");
   const tools: [ProIconName, string, string, () => void][] = [
     ["layers", "Đa khung", "So sánh ngày, tuần, tháng", onFrames], ["history", "Backtest", "Giá sau sự kiện trong quá khứ", onBacktest],
@@ -37,10 +39,12 @@ export function QuoteBar({ data: d, info, quote: q, alerts, onFrames, onBacktest
           <div className={css.row}>
             <h1>{d.symbol}</h1>
             {info?.exchange && <span className={css.badge}>{info.exchange}</span>}
+            <StarButton symbol={d.symbol} compact watched={watch.symbols?.has(d.symbol) ?? false} disabled={!watch.symbols || watch.busy === d.symbol}
+              onClick={() => void watch.toggle(d.symbol)} className={cx(css.star, "size-10")} />
           </div>
           <span title={info?.name ?? undefined} className={css.company}>{name || "\u00a0"}</span>
+          <WatchNotice notice={watch.notice} onClose={watch.clearNotice} className={css.watchNotice} />
         </div>
-        <WatchToggle symbol={d.symbol} compact className="size-10" />
       </div>
       <span aria-hidden="true" className={css.divider} />
       <div>

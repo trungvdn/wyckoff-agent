@@ -252,7 +252,8 @@ def symbol_rows(*, paper: list[dict[str, Any]], holdings: list[dict[str, Any]], 
             row.update(price=b["price"], change_pct=b["change_pct"], state=price_state(b["price"], b["ref"], b["floor"], b["ceiling"]))
         elif h and not h.get("error"):
             row.update(price=h["price"], change_pct=h["day_pct"],
-                       state="up" if h["day_pct"] > 0 else "down" if h["day_pct"] < 0 else "ref")
+                       state=h["day_state"] if h.get("day_state") in ("ceiling", "floor")
+                       else "up" if h["day_pct"] > 0 else "down" if h["day_pct"] < 0 else "ref")
         if p:
             row["positions"].append({"source": "paper", "pnl_vnd": p["unrealized_vnd"], "pnl_pct": p["unrealized_pct"],
                                      "rule": _rule_state(p["exit"], p["rule_count"])})

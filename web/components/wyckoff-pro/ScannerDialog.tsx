@@ -12,7 +12,8 @@ import { ApiError, getScan } from "@/lib/api";
 import { fmtDate, fmtDateShort, fmtInt, fmtPct2, fmtPrice, fmtRatio } from "@/lib/format";
 import { SCREENER_HREF, symbolHref } from "@/lib/market";
 import type { ScanData, ScanRow } from "@/lib/types";
-import { PHASES, isPhase, signTone } from "@/lib/wyckoffPro";
+import { dayTone } from "@/lib/dayTone";
+import { PHASES, isPhase } from "@/lib/wyckoffPro";
 import { ProDialog } from "./ProDialog";
 import { ProIcon } from "./ProIcon";
 import css from "./Pro.module.css";
@@ -88,7 +89,7 @@ export function ScannerDialog({ onClose }: { onClose: () => void }) {
                           <Link href={symbolHref(r.symbol, "1D")} scroll={false} onClick={onClose} className="hover:text-pro">{r.symbol}</Link>
                         </td>
                         <td>{fmtPrice(r.close)}</td>
-                        <td className={signTone(r.day_pct)}>{fmtPct2(r.day_pct)}</td>
+                        <td className={dayTone(r.day_pct, r.day_state)}>{fmtPct2(r.day_pct)}</td>
                         <td title={r.phase_title}>{isPhase(r.phase) ? r.phase : "—"}</td>
                         <td>{e ? `${e.kind}${e.status === "confirmed" ? "" : "?"} · ${fmtDateShort(e.date)}` : "—"}</td>
                         <td>{r.vol_ratio == null ? "—" : `${fmtRatio(r.vol_ratio)}×`}</td>

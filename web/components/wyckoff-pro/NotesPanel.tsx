@@ -114,12 +114,12 @@ function Toast({ message, onClose }: { message: NoteMessage; onClose: () => void
     return () => clearTimeout(timer);
   }, [onClose]);
   /** Dòng báo sắp biến mất: đưa bàn phím về biểu đồ. */
-  const leave = (go: () => void) => () => { document.querySelector<HTMLElement>("[data-chart-box]")?.focus({ preventScroll: true }); go(); };
+  const leave = (go: () => void) => () => { document.querySelector<HTMLElement>("[data-chart-box]")?.focus({ preventScroll: true }); onClose(); go(); };
   return (
-    <div ref={ref} role="group" aria-label="Thông báo ghi chú" className={css.noteToast}>
+    <div ref={ref} role="group" aria-label="Thông báo ghi chú và nét vẽ" className={css.noteToast}>
       <span>{message.text}</span>
       {message.action && <button ref={actionRef} type="button" onClick={leave(message.action.run)} className={css.link}>{message.action.label}</button>}
-      <button type="button" aria-label="Đóng thông báo" onClick={leave(onClose)}><ProIcon name="close" size={14} /></button>
+      <button type="button" aria-label="Đóng thông báo" onClick={leave(() => {})}><ProIcon name="close" size={14} /></button>
     </div>
   );
 }

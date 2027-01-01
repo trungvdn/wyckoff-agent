@@ -67,7 +67,7 @@ API `GET /api/stocks/{mã}/financials?period=quarter|year` (8 quý hoặc 5 năm
 | Luận điểm của bạn (`luan-diem`) | Ghi chú và điều kiện riêng của từng tài khoản ([dưới đây](#luận-điểm-của-bạn)) | |
 
 Thanh mã: mã, giá đóng cửa, thời điểm số liệu, vốn hóa, P/E, P/B, EPS và các nút. Thiếu chỗ thì cả nhóm xuống hàng, không cắt
-số. P/B ở `/api/stocks/{mã}/summary`: giá đóng cửa chia giá trị sổ sách mỗi cổ phiếu (`book_value`: vốn chủ của cổ đông công ty
+số. Màu giá ở đầu trang theo `day_state` của `/api/stocks/{mã}/summary` (trần, sàn như bảng điện). P/B ở cùng route: giá đóng cửa chia giá trị sổ sách mỗi cổ phiếu (`book_value`: vốn chủ của cổ đông công ty
 mẹ ở kỳ cân đối gần nhất, quý hoặc năm, chia cổ phiếu lưu hành); vốn chủ âm hay chưa có báo cáo thì không tính. Khối `overview` của
 `financial_view` (12 tháng so với 12 tháng trước, `spark` 8 kỳ) còn dùng cho popup Phân tích nhanh, Thực hành và luận điểm.
 

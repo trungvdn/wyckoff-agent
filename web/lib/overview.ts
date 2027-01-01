@@ -1,5 +1,6 @@
 // Toàn cảnh Wyckoff (docs/wyckoff-overview.md): kiểu dữ liệu của `/api/wyckoff/overview` (wyckoff/cycle_map.py)
 import type { MyReadingPlan } from "./readingPlan";
+import type { BreadthState } from "./types";
 
 export interface ScopeCount { liquid: number; all: number }
 export type Scope = keyof ScopeCount;
@@ -10,10 +11,10 @@ export interface OverviewRow {
   symbol: string; name: string | null; zone: string; stage: string; as_of: string;
   /** Mã không có phiên mới ở lượt quét này */
   stale: boolean;
-  close: number; day_pct: number | null; value20: number; rs60: number | null; confirm_pct: number | null; invalidate_pct: number | null;
+  close: number; day_pct: number | null; day_state?: BreadthState | null; value20: number; rs60: number | null; confirm_pct: number | null; invalidate_pct: number | null;
 }
 
-export interface StateChange { symbol: string; from: string; to: string; zone: string; day_pct: number | null; value20: number }
+export interface StateChange { symbol: string; from: string; to: string; zone: string; day_pct: number | null; day_state?: BreadthState | null; value20: number }
 
 export interface WyckoffOverview {
   /** null: chưa có lượt quét nào */

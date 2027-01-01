@@ -1,6 +1,8 @@
 """Nắm giữ và hộp thoại chốt (#12, #61, #63, #66) trên tài khoản thử có gói (scripts/seed_demo.py)."""
 from __future__ import annotations
 
+import re
+
 from playwright.sync_api import Page, expect
 
 
@@ -76,3 +78,34 @@ def test_chot_toan_bo_ma_roi_nam_giu(page: Page) -> None:
     expect(page.get_by_role("tab", name="Đang giữ 0")).to_be_visible()
     page.get_by_role("tab", name="Đã chốt 1").click()
     expect(page.get_by_role("tabpanel", name="Đã chốt")).to_contain_text("DEMO")
+
+
+def test_phan_tram_phien_san_tran_theo_mau_bang_dien(page: Page, api_url: str, web_url: str) -> None:
+    """Giá sàn xanh lơ, giá trần tím ở Nắm giữ, Theo dõi và Phân tích cơ bản, không theo dấu của % (.claude/rules/money.md)."""
+    def rows_as(pct: float, state: str):   # hai trang danh mục lấy số ở máy chủ Next: sửa trong phần dữ liệu trang gửi về khi chuyển trang
+        def handle(route) -> None:
+            if "rsc" not in route.request.headers:
+                return route.fallback()
+            res = route.fetch()
+            body = re.sub(r'"day_pct":[-\d.]+(?!,"rules_total"|[\d.])', f'"day_pct":{pct}', res.text())   # bỏ số tổng của cả danh mục
+            route.fulfill(response=res, body=re.sub(r'"day_state":"\w+"', f'"day_state":"{state}"', body))
+        return handle
+
+    def summary(route) -> None:
+        res = route.fetch(url=route.request.url.replace(web_url, api_url))
+        route.fulfill(response=res, json={**res.json(), "change": -4.1, "change_pct": -6.95, "day_state": "floor"})
+
+    def check(text: str, cls: str) -> None:
+        expect(page.locator(f".{cls}:visible", has_text=text).first).to_be_visible()
+        expect(page.locator(".text-neg:visible", has_text=text).or_(page.locator(".text-pos:visible", has_text=text))).to_have_count(0)
+
+    page.request.post(f"{api_url}/api/watchlist", data={"symbol": "DEMO"})
+    page.route(re.compile(r"/danh-muc(\?|$)"), rows_as(-6.95, "floor"))
+    page.route(re.compile(r"/danh-muc/theo-doi(\?|$)"), rows_as(6.9, "ceiling"))
+    page.goto("/thi-truong")
+    for path, text, cls in (("/danh-muc", "-6,95%", "text-floor"), ("/danh-muc/theo-doi", "+6,90%", "text-ceiling")):
+        page.evaluate("p => window.next.router.push(p)", path)
+        check(text, cls)
+    page.route("**/api/stocks/DEMO/summary", summary)
+    page.goto("/co-phieu/DEMO/co-ban")
+    check("(-6,95%)", "text-floor")

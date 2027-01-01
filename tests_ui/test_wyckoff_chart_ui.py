@@ -1,5 +1,5 @@
 """Trang Phương pháp Wyckoff (`/co-phieu/<mã>`, mockup Wyckoff Pro V4): biểu đồ dựng một lần, kịch bản vẽ và ẩn được, điểm
-hỗ trợ cùng căn cứ, công cụ vẽ, danh sách ở cột trái, các hộp thoại; ghi chú, cảnh báo giá, nét vẽ chỉ lưu ở trình duyệt; không tràn ngang
+hỗ trợ cùng căn cứ, công cụ vẽ, danh sách ở cột trái, các hộp thoại; nét vẽ lưu theo tài khoản, cảnh báo giá chỉ lưu ở trình duyệt; không tràn ngang
 (docs/handoff-dashboard.md#trang-phương-pháp-wyckoff)."""
 from __future__ import annotations
 
@@ -58,7 +58,25 @@ def _draw(page: Page, tool: str, *points: tuple[float, float]) -> None:
         page.mouse.click(box["x"] + box["width"] * x, box["y"] + box["height"] * y)
 
 
-DRAWN = "() => { const k = Object.keys(localStorage).find((x) => x.includes(':draw:DEMO:')); return k ? JSON.parse(localStorage.getItem(k)) : []; }"
+DRAWN = "async () => (await (await fetch('/api/analysis/DEMO/drawings?tf=1D')).json()).drawings"
+
+
+def _drawn(page: Page, ok) -> list[dict]:
+    """Nét vẽ đã lưu ở tài khoản, chờ tới khi `ok` (`wait_for_function` coi hàm async là đạt ngay nên không dùng được)."""
+    for _ in range(50):
+        items = page.evaluate(DRAWN)
+        if ok(items):
+            return items
+        page.wait_for_timeout(100)
+    raise AssertionError(f"nét vẽ đã lưu không như mong đợi: {items}")
+
+
+@pytest.fixture(autouse=True)
+def _clean(page: Page, web_url: str):
+    """Nét vẽ lưu theo tài khoản: xóa nét của test trước."""
+    page.goto("/co-phieu/DEMO")
+    page.evaluate(f"""async () => {{ const all = await ({DRAWN})();
+      if (all.length) await fetch('/api/analysis/DEMO/drawings', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ tf: '1D', remove: all.map((x) => x.id) }}) }}); }}""")
 
 
 def _readout(page: Page):
@@ -96,12 +114,13 @@ def test_bieu_do_khong_dung_lai(page: Page) -> None:
 def test_ve_lai_khi_canvas_bi_xoa(page: Page) -> None:
     _open(page)
     # Giả lập trình duyệt thu hồi rồi trả lại bộ nhớ canvas: nội dung mất, sau đó có sự kiện khôi phục
-    page.evaluate("""() => {
+    # Xóa rồi đo trong cùng một lượt chạy, để biểu đồ không kịp tự vẽ lại ở giữa (nét vẽ vừa tải xong từ máy chủ)
+    assert page.evaluate(f"""() => {{
       const c = document.querySelector('[data-chart-box] tr td:nth-child(2) canvas');
       c.width = c.width;
       window.__c = c;
-    }""")
-    assert page.evaluate(INK) == 0
+      return ({INK})();
+    }}""") == 0
     page.evaluate("() => { window.__c.dispatchEvent(new Event('contextrestored')); }")
     page.wait_for_function(f"() => ({INK})() > 100", timeout=3_000)
 
@@ -214,16 +233,162 @@ def test_ve_hoan_tac_va_nho_net_ve(page: Page) -> None:
     _draw(page, "Kẻ đường ngang", (0.3, 0.45))
     _draw(page, "Vẽ đường xu hướng", (0.15, 0.25), (0.5, 0.5))                          # hai lần bấm liền nhau không bị gộp thành bấm đúp
     _draw(page, "Đo biến động", (0.2, 0.6), (0.4, 0.35))
-    page.wait_for_function(f"() => ({DRAWN})().length === 3")
-    assert [x["kind"] for x in page.evaluate(DRAWN)] == ["hline", "slope", "ruler"]
+    assert [x["kind"] for x in _drawn(page, lambda v: len(v) == 3)] == ["hline", "slope", "ruler"]
     assert page.evaluate(SAME) and page.evaluate(INK) > 100
     page.reload()
     expect(page.locator("[data-chart-box] canvas").first).to_be_visible()
     undo = page.get_by_role("button", name="Hoàn tác nét vẽ")
     for left in (2, 1, 0):
         undo.click()
-        page.wait_for_function(f"() => ({DRAWN})().length === {left}")
+        _drawn(page, lambda v: len(v) == left)
     expect(undo).to_be_disabled()
+
+
+def _range(page: Page) -> dict:
+    """Khung Trading Range đã lưu: đúng một nét, góc đầu là phiên trái và giá cao, góc sau là phiên phải và giá thấp."""
+    item = _drawn(page, lambda v: [x["kind"] for x in v] == ["range"])[0]
+    assert item["a"]["t"] < item["b"]["t"] and item["a"]["price"] > item["b"]["price"], item
+    return item
+
+
+def test_ve_chinh_xoa_khung_trading_range(page: Page) -> None:
+    _open(page)
+    chart, remove = page.locator("[data-chart-box]"), page.get_by_role("button", name="Xóa khung Trading Range")
+    cursor = page.get_by_role("button", name="Con trỏ", exact=True)
+    _draw(page, "Vẽ Trading Range", (0.55, 0.55), (0.3, 0.3))                           # góc nào trước cũng được
+    first = _range(page)
+    expect(cursor).to_have_attribute("aria-pressed", "true")                            # vẽ xong về con trỏ, khung đang được chọn
+    expect(remove).to_be_visible()
+    expect(chart).to_have_attribute("aria-label", re.compile(r"1 khung Trading Range bạn vẽ: [\d.,]+ đến [\d.,]+, từ \d\d/\d\d/\d{4}"))
+    box = chart.bounding_box()
+    assert box
+    at = lambda x, y: (box["x"] + box["width"] * x, box["y"] + box["height"] * y)       # noqa: E731
+    # Kéo góc trên bên phải: chỉ hai cạnh đó đổi, biểu đồ đứng yên
+    page.mouse.move(*at(0.55, 0.3))
+    page.mouse.down()
+    page.mouse.move(*at(0.65, 0.2), steps=5)
+    page.mouse.up()
+    _drawn(page, lambda v: v[0]["b"]["t"] > first["b"]["t"])
+    wide = _range(page)
+    assert wide["a"]["t"] == first["a"]["t"] and wide["b"]["price"] == first["b"]["price"] and wide["a"]["price"] > first["a"]["price"], (first, wide)
+    expect(page.get_by_role("button", name="Về khung nhìn ban đầu")).to_have_count(0)
+    # Esc giữa lúc kéo cạnh: khung về chỗ cũ, nhả tay không lưu gì
+    page.mouse.move(*at(0.65, 0.35))
+    page.mouse.down()
+    page.mouse.move(*at(0.8, 0.35), steps=5)
+    page.keyboard.press("Escape")
+    page.mouse.move(*at(0.85, 0.35), steps=3)
+    page.mouse.up()
+    expect(remove).to_have_count(0)
+    assert _range(page) == wide
+    expect(page.get_by_role("button", name="Về khung nhìn ban đầu")).to_have_count(0)    # biểu đồ không trôi theo
+    page.reload()
+    expect(chart.locator("canvas").first).to_be_visible()
+    page.wait_for_function(f"() => ({INK})() > 100")
+    assert _range(page) == wide
+    chart.click(position={"x": box["width"] * 0.32, "y": box["height"] * 0.53})          # bấm vào khung để chọn lại
+    expect(remove).to_be_visible()
+    remove.click()
+    _drawn(page, lambda v: not v)
+    expect(remove).to_have_count(0)
+    expect(chart).to_be_focused()
+    # Kéo thả một lần cũng ra khung; phím Delete xóa khung đang chọn
+    page.get_by_role("button", name="Vẽ Trading Range", exact=True).click()
+    page.mouse.move(*at(0.2, 0.3))
+    page.mouse.down()
+    page.mouse.move(*at(0.45, 0.5), steps=5)
+    page.mouse.up()
+    _range(page)
+    chart.focus()
+    page.keyboard.press("Delete")
+    _drawn(page, lambda v: not v)
+    assert page.evaluate(INK) > 100
+
+
+def test_bat_tat_nhan_khung_trading_range(page: Page) -> None:
+    _open(page)
+    label, chart = page.get_by_role("button", name="Nhãn số liệu của khung"), page.locator("[data-chart-box]")
+    _draw(page, "Vẽ Trading Range", (0.3, 0.3), (0.55, 0.55))
+    expect(label).to_have_attribute("aria-pressed", "true")
+    shown = chart.screenshot()
+    label.click()
+    expect(label).to_have_attribute("aria-pressed", "false")
+    _drawn(page, lambda v: v[0].get("plain") is True)
+    assert chart.screenshot() != shown
+    box = chart.bounding_box()
+    assert box
+    at = lambda x, y: (box["x"] + box["width"] * x, box["y"] + box["height"] * y)       # noqa: E731
+    page.mouse.move(*at(0.55, 0.42))                                                     # kéo cạnh không bật lại nhãn
+    page.mouse.down()
+    page.mouse.move(*at(0.62, 0.42), steps=5)
+    page.mouse.up()
+    assert _range(page)["plain"] is True
+    _draw(page, "Vẽ Trading Range", (0.7, 0.2), (0.85, 0.4))                             # khung sau theo khung gần nhất
+    _drawn(page, lambda v: [x.get("plain") for x in v][1:] == [True])
+    label.click()
+    expect(label).to_have_attribute("aria-pressed", "true")
+    _drawn(page, lambda v: [x.get("plain") for x in v] == [True, None])
+
+
+def test_khung_trading_range_bang_ban_phim(page: Page) -> None:
+    _open(page)
+    chart = page.locator("[data-chart-box]")
+    page.get_by_role("button", name="Vẽ Trading Range", exact=True).click()
+    expect(page.get_by_text("Chọn một góc", exact=False)).to_be_visible()
+    chart.focus()
+    for key in ("PageUp", "Enter"):
+        page.keyboard.press(key)
+    expect(page.get_by_text("Chọn góc đối diện", exact=False)).to_be_visible()
+    for key in ("PageUp", "ArrowLeft", "Enter"):
+        page.keyboard.press(key)
+    _range(page)
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="Xóa khung Trading Range")).to_have_count(0)
+    page.keyboard.press("Enter")                                                        # nến đang chọn nằm trong khung: chọn lại
+    expect(page.get_by_role("button", name="Xóa khung Trading Range")).to_be_visible()
+
+
+def test_gia_san_gia_tran_mau_bang_dien_va_ngoi_sao_canh_san(page: Page, web_url: str, api_url: str) -> None:
+    """Giảm sàn là xanh lơ, tăng trần là tím, không phải đỏ, xanh lá (.claude/rules/money.md)."""
+    def rows(route) -> None:
+        body = route.fetch(url=route.request.url.replace(web_url, api_url)).json()
+        for r, (pct, state) in zip(body["rows"], ((-6.98, "floor"), (6.9, "ceiling"), (-1.83, "down"))):
+            r.update(error=None, price=8.0, day_pct=pct, day_state=state)
+        route.fulfill(json=body)
+
+    page.route(re.compile(r"/api/watchlist/lists/vn30"), rows)
+    _open(page)
+    color = "(e) => getComputedStyle(e).color"
+    token = lambda name: page.evaluate("(n) => { const e = document.createElement('i'); e.style.color = `var(--color-${n})`; document.querySelector('[data-chart-box]').append(e); const c = getComputedStyle(e).color; e.remove(); return c; }", name)  # noqa: E731
+    head = page.get_by_role("region", name="Giá DEMO")
+    side = page.get_by_role("complementary", name="Danh sách mã")
+    side.get_by_label("Chọn danh sách").select_option(label="VN30")
+    for text, name in (("-6,98%", "floor"), ("+6,90%", "ceiling"), ("-1,83%", "neg")):
+        cell = side.get_by_text(text, exact=True)
+        expect(cell).to_be_visible()
+        assert cell.evaluate(color) == token(name), text
+    star, title = head.get_by_role("button", name=re.compile("heo dõi DEMO")).bounding_box(), head.get_by_role("heading", name="DEMO").bounding_box()
+    assert star and title and star["x"] > title["x"] + title["width"]
+    assert abs(star["y"] + star["height"] / 2 - title["y"] - title["height"] / 2) < 3     # cùng hàng với mã và sàn
+
+
+def test_danh_sach_theo_doi_day_khong_day_trang_xuong(page: Page) -> None:
+    def full(route) -> None:
+        if route.request.method == "POST":
+            route.fulfill(status=409, json={"code": "watchlist_full", "detail": "Danh sách theo dõi đã đủ số mã của gói."})
+        else:
+            route.fallback()
+
+    page.route(re.compile(r"/api/watchlist$"), full)
+    _open(page, 390, 844)
+    head, chart = page.get_by_role("region", name="Giá DEMO"), page.locator("[data-chart-box]")
+    before = chart.bounding_box()
+    head.get_by_role("button", name="Theo dõi DEMO", exact=True).click()
+    note = head.get_by_text("Danh sách theo dõi đã đủ số mã của gói.")
+    expect(note).to_be_visible()
+    assert chart.bounding_box() == before
+    head.get_by_role("button", name="Đóng").click()
+    expect(note).to_have_count(0)
 
 
 def test_chon_danh_sach_o_cot_trai(page: Page) -> None:

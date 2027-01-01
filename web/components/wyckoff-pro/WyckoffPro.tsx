@@ -23,7 +23,7 @@ import { useColumns, useRoom } from "@/lib/proLayout";
 import type { Analysis, LtsrPattern, ProScenario, SymbolItem, Timeframe } from "@/lib/types";
 import { useRealtime, type Realtime } from "@/lib/useRealtime";
 import {
-  dataStatus, drawKey, parseDrawings, parseRules, placeLive, readStore, ruleHit, rulesKey, shownQuote, storageOwner, writeStore, type Drawing, type PriceRule,
+  dataStatus, parseRules, placeLive, readStore, ruleHit, rulesKey, shownQuote, storageOwner, writeStore, type PriceRule,
 } from "@/lib/wyckoffPro";
 import { AiDialog } from "./AiDialog";
 import { AlertDialog } from "./AlertDialog";
@@ -43,6 +43,7 @@ import { PlanDialog } from "./PlanDialog";
 import { GlossaryDialog } from "./SmallDialogs";
 import { NotesPanel, NoteToast } from "./NotesPanel";
 import { useChartNotes } from "./useChartNotes";
+import { useDrawings } from "./useDrawings";
 
 type Dialog = "ai" | "frames" | "backtest" | "alert" | "terms" | "basis" | "plan";
 /** Phần đang xem ở màn hẹp */
@@ -52,7 +53,6 @@ const VIEWS: { id: View; label: string; icon: ProIconName }[] = [
 ];
 const PHONE_PX = 700;
 const STACK_PX = 860;   // hẹp hơn: mỗi lúc một phần, thẻ kịch bản ở mục riêng (cùng mốc với Pro.module.css)
-const MAX_DRAWINGS = 50;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** `children`: phần của page.tsx (bảng lỗi, hạn mức xem). Luôn ở cùng một chỗ trong cây để không dựng lại. `loading`: lần vào
@@ -130,7 +130,6 @@ function ProBody({ data: d, rt, pending, compact, stacked, columns, onScan, onCh
   const [symbols, setSymbols] = useState<SymbolItem[]>([]);
   const [who, setWho] = useState<string | null>(null);
   const [, refresh] = useState(0);                                     // vẽ lại sau khi lưu cảnh báo
-  const [sketch, setSketch] = useState<{ page: string; items: Drawing[] } | null>(null);
   const { reanalyze, refreshing } = useReanalyze(d.symbol, d.timeframe);
 
   useEffect(() => { storageOwner().then(setWho, () => {}); }, []);
@@ -195,6 +194,7 @@ function ProBody({ data: d, rt, pending, compact, stacked, columns, onScan, onCh
 
   // Ghi chú trên biểu đồ (#113): viết ở phiên gần nhất, sửa, định vị đều đưa màn hẹp về phần Biểu đồ
   const notes = useChartNotes(d.symbol, compact);
+  const { drawings, save: saveDrawings } = useDrawings(d, notes.say);
   const writeNote = () => { notes.begin(d.bars[d.bars.length - 1].t); onChart(); };
   const showNote = (n: ChartNote) => {
     notes.setShown(true);
@@ -211,14 +211,6 @@ function ProBody({ data: d, rt, pending, compact, stacked, columns, onScan, onCh
   };
   const from = alertFor ?? d.pro.scenarios.find((s) => s.id === d.pro.lead.id) ?? d.pro.scenarios[0];
   const start: PriceRule = { side: from.id, price: from.level };
-  // Nét vẽ: đọc bản đã lưu của mã và khung; trình duyệt không lưu được thì vẫn giữ trong lúc mở trang
-  const stored = useMemo(() => (who ? parseDrawings(readStore(drawKey(who, d.symbol, d.timeframe))) : []), [who, d.symbol, d.timeframe]);
-  const drawings = sketch?.page === page ? sketch.items : stored;
-  const saveDrawings = (items: Drawing[]) => {
-    const kept = items.slice(-MAX_DRAWINGS);
-    setSketch({ page, items: kept });
-    if (who) writeStore(drawKey(who, d.symbol, d.timeframe), kept.length ? JSON.stringify(kept) : null);
-  };
   const status = dataStatus(d, rt.data, rt.stale);
   const sub = [d.symbol, info?.exchange, d.timeframe, fmtDate(d.as_of)].filter(Boolean).join(" · ");
   const notices = d.notices.filter((t) => !(d.symbol === "DEMO" && t.includes("DEMO")));
