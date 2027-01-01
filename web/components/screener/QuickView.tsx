@@ -15,7 +15,7 @@ import { isActive, passes, type Cond, type FilterContext } from "@/lib/screener"
 import { condText, condValue, eventLabel, type TextContext } from "@/lib/screenerText";
 import type { ScanCandles, ScanRow } from "@/lib/types";
 import { CandlePaths, candleShape } from "./Candles";
-import { phaseLine, tone } from "./ResultsTable";
+import { phaseLine, sessionTone, tone } from "./ResultsTable";
 import { STAGE_DOT } from "./stageDot";
 import { useSize } from "./useSize";
 
@@ -160,7 +160,7 @@ function Body({ r, asOf, candles, failed, onRetry, conds, ctx, text, star, onPre
         </div>
         <div className="flex-none pt-0.5 text-right tabular-nums">
           <b className="block text-xl leading-6 font-bold">{fmtPrice(r.close)}</b>
-          <span className={cx("text-[13px]", tone(r.day_pct))}>{fmtPct(r.day_pct)}</span>
+          <span className={cx("text-[13px]", sessionTone(r))}>{fmtPct(r.day_pct)}</span>
           {r.as_of < asOf && <span className="ml-1.5 text-2xs text-event">đến {fmtDateShort(r.as_of)}</span>}
         </div>
         <div className="ml-1 flex flex-none max-wide:-mt-1">

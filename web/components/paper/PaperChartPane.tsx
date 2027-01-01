@@ -11,6 +11,7 @@ import { SymbolSearch, loadSymbols } from "@/components/search/SymbolSearch";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getPaperChart } from "@/lib/api";
+import { dayTone } from "@/lib/dayTone";
 import { fmtBoardPrice, fmtPct2, fmtRate } from "@/lib/format";
 import type { PaperChartData, RealtimeBar, SymbolItem } from "@/lib/types";
 import { useFlash } from "@/lib/useFlash";
@@ -69,12 +70,14 @@ function ChartHead({ symbol, chart, rt, dim, marginAllowed, onSelect, badge }: {
     price = last.c; high = last.h; low = last.l;
     if (prev != null) { change = last.c - prev; pct = prev ? (change / prev) * 100 : null; }
   }
-  const cls = change == null ? "text-fg" : Math.abs(change) < 1e-9 ? "text-ref" : change > 0 ? "text-pos" : "text-neg";
+  // Trần tím, sàn xanh lơ như bảng điện: trong phiên theo giá trực tiếp, ngoài phiên theo phiên cuối do máy chủ tính
+  const cls = change == null ? "text-fg" : dayTone(Math.abs(change) < 1e-9 ? 0 : change, q ? quoteState(q) : chart?.day_state);
+  const edge = cls === "text-ceiling" || cls === "text-floor";   // giá đang ở trần, sàn: Cao, Thấp bằng giá đó cùng màu
   const flash = useFlash(price);
   // Giá tham chiếu của phiên đang hiện: luồng trực tiếp, không có thì giá đóng cửa phiên trước nến cuối (không dùng
   // tham chiếu của phiên kế tiếp trong `chart.quote`, đó là giá đóng cửa của chính nến cuối)
   const ref = q?.ref ?? prev;
-  const vsRef = (x: number | null) => (x == null || ref == null ? "text-fg" : Math.abs(x - ref) < 1e-9 ? "text-ref" : x > ref ? "text-pos" : "text-neg");
+  const vsRef = (x: number | null) => (x == null || ref == null ? "text-fg" : x === price && edge ? cls : Math.abs(x - ref) < 1e-9 ? "text-ref" : x > ref ? "text-pos" : "text-neg");
   const ratio = marginAllowed ? chart?.quote?.margin_ratio_pct ?? 0 : 0;
   const chip = "h-5 flex-none items-center rounded bg-raised px-1.5 text-xs font-medium text-fg-2";
   return (

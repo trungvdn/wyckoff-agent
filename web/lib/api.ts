@@ -25,6 +25,7 @@ import type { TodayData } from "./today";
 import type { FeedbackStatus } from "./types";
 import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, FacebookPending, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
 import type { ChartNote, LocalNote, NewNote, NotePatch } from "./chartNotes";
+import type { Drawing, DrawingChanges } from "./drawings";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MarketBreadth, MarketForeign, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, ListGroup, SymbolList, Watchlist, SavedFilter, ScanCandles, ScanData, ScanHistoryData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperCandles, PaperChartData, PaperCheckInput, PaperCheck, PaperHistory, PaperHistoryPeriod, PaperTradeDetail, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperPortfolio, PaperRebalance, PaperScenario, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, ImpliedGrowth, Thesis, ThesisView, FinancialMode, SymbolItem, PaperAccountOption, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueRace, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRace, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo, MarketProfile, MarketLiveStocks, MarketStructure, ProFrames, AfterEvents } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
@@ -314,6 +315,15 @@ export function collapseChartNotes(symbol: string, collapsed: boolean) {
 
 export function deleteChartNote(symbol: string, id: number) {
   return request<null>(`${base()}/api/analysis/${enc(symbol)}/notes/${id}`, { method: "DELETE" });
+}
+
+/** Nét vẽ của người đang đăng nhập trên biểu đồ một mã, một khung thời gian (wyckoff/chart_drawings.py) */
+export function getChartDrawings(symbol: string, tf: Timeframe) {
+  return request<{ symbol: string; timeframe: Timeframe; drawings: Drawing[] }>(`${base()}/api/analysis/${enc(symbol)}/drawings?tf=${tf}`, { cache: "no-store" });
+}
+
+export function saveChartDrawings(symbol: string, changes: DrawingChanges) {
+  return request<null>(`${base()}/api/analysis/${enc(symbol)}/drawings`, jsonBody("POST", changes));
 }
 
 export function importChartNotes(notes: LocalNote[]) {

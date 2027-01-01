@@ -11,7 +11,7 @@ import { getAfterEvents } from "@/lib/api";
 import { fmtDate, fmtGrowth, fmtInt, fmtPct2, fmtPctInt, fmtPrice } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
 import type { AfterEvents } from "@/lib/types";
-import { signTone } from "@/lib/wyckoffPro";
+import { signTone } from "@/lib/dayTone";
 import { ProDialog } from "./ProDialog";
 import css from "./Pro.module.css";
 

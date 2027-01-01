@@ -8,7 +8,7 @@ import { cx } from "@/components/ui/Card";
 import { getProFrames } from "@/lib/api";
 import { fmtDate, fmtPct2, fmtPrice, fmtVolume } from "@/lib/format";
 import type { ProFrame, ProFrames, Timeframe } from "@/lib/types";
-import { signTone } from "@/lib/wyckoffPro";
+import { dayTone } from "@/lib/dayTone";
 import { ProDialog } from "./ProDialog";
 import css from "./Pro.module.css";
 
@@ -67,7 +67,7 @@ export function FramesDialog({ symbol, tf, onBacktest, onAsk, onClose }: {
         <div className={css.grid3} aria-busy={!data || undefined}>
           {!data ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-[330px]" />) : data.frames.map((f) => (
             <div key={f.tf} className={cx(css.mini, css.frame)} data-current={f.tf === tf || undefined}>
-              <div className={css.between}><b>{f.label}</b><b className={signTone(f.change)}>{fmtPct2(f.change)}</b></div>
+              <div className={css.between}><b>{f.label}</b><b className={dayTone(f.change, f.state)}>{fmtPct2(f.change)}</b></div>
               <div className={css.frameTags}>
                 {f.tf === tf && <span className={cx(css.badge, css.climax)}>Khung đang phân tích</span>}
                 {f.open !== undefined && <span className={css.badge}>{f.open ? "Kỳ chưa kết thúc" : "Kỳ đã đóng"}</span>}

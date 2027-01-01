@@ -14,13 +14,13 @@ import { LevelCell } from "@/components/portfolio/PortfolioView";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
 import { ApiError, addWatch, removeWatch } from "@/lib/api";
+import { dayTone } from "@/lib/dayTone";
 import { fmtDate, fmtInt, fmtPct2, fmtPrice } from "@/lib/format";
 import { SYMBOL_RE, symbolHref } from "@/lib/market";
 import { changeText } from "@/lib/today";
 import type { WatchOk, WatchRow, Watchlist } from "@/lib/types";
 import { WatchNotice, type WatchNoticeValue } from "./WatchButton";
 
-const signColor = (x: number) => (x === 0 ? "text-muted" : x < 0 ? "text-neg" : "text-pos");
 const isOk = (r: WatchRow): r is WatchOk => r.error === null;
 const TH = "border-y border-line px-3 py-2 font-medium whitespace-nowrap";
 const TD = "border-b border-line px-3 py-2.5 align-top";
@@ -96,7 +96,7 @@ function WatchTable({ rows, busy, onRemove }: { rows: WatchRow[]; busy: string |
                 <>
                   <td className={cx(TD, "text-right font-mono whitespace-nowrap tabular-nums")}>
                     <div>{fmtPrice(r.price)}</div>
-                    <div className={signColor(r.day_pct)}>{fmtPct2(r.day_pct)}</div>
+                    <div className={dayTone(r.day_pct, r.day_state)}>{fmtPct2(r.day_pct)}</div>
                   </td>
                   <td colSpan={4} className={TD}><LockedAnalysis symbol={r.symbol} /></td>
                 </>
@@ -104,7 +104,7 @@ function WatchTable({ rows, busy, onRemove }: { rows: WatchRow[]; busy: string |
                 <>
                   <td className={cx(TD, "text-right font-mono whitespace-nowrap tabular-nums")}>
                     <div>{fmtPrice(r.price)}</div>
-                    <div className={signColor(r.day_pct)}>{fmtPct2(r.day_pct)}</div>
+                    <div className={dayTone(r.day_pct, r.day_state)}>{fmtPct2(r.day_pct)}</div>
                   </td>
                   <td className={TD}>
                     <div>{r.stage}</div>
@@ -139,7 +139,7 @@ function WatchCards({ rows, busy, onRemove }: { rows: WatchRow[]; busy: string |
               {r.held && <HeldBadge />}
             </span>
             <div className="flex items-center gap-1">
-              {isOk(r) && <span className="font-mono text-[13px] tabular-nums">{fmtPrice(r.price)} <span className={signColor(r.day_pct)}>{fmtPct2(r.day_pct)}</span></span>}
+              {isOk(r) && <span className="font-mono text-[13px] tabular-nums">{fmtPrice(r.price)} <span className={dayTone(r.day_pct, r.day_state)}>{fmtPct2(r.day_pct)}</span></span>}
               <RemoveButton symbol={r.symbol} busy={busy === r.symbol} onClick={() => onRemove(r.symbol)} />
             </div>
           </div>

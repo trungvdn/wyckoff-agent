@@ -11,6 +11,7 @@ import { shortName } from "@/components/paper/board/boardModel";
 import { Seg, SECONDARY_BTN } from "@/components/ui/Seg";
 import { cx } from "@/components/ui/Card";
 import { getWyckoffBreadth } from "@/lib/api";
+import { dayTone } from "@/lib/dayTone";
 import { fmtDate, fmtInt, fmtPct, fmtPct2, fmtPrice, fmtRate } from "@/lib/format";
 import { DEMO_SYMBOL, planHref, symbolHref } from "@/lib/market";
 import type { CycleZone, OverviewRow, Scope, WyckoffOverview } from "@/lib/overview";
@@ -21,7 +22,6 @@ import { SectorStages } from "./SectorStages";
 import { StageHistory } from "./StageHistory";
 
 const PAGE = 15;
-const tone = (v: number | null) => (v == null ? "text-muted" : v > 0 ? "text-pos" : v < 0 ? "text-neg" : "text-ref");
 /** "pha B" không bị tách xuống dòng */
 const keepPhase = (text: string) => text.replace(/pha (\w)$/, "pha\u00a0$1");
 const zoneTitle = (z: CycleZone) => `${z.name.startsWith("Pha") ? `Accumulation, ${z.name.replace("Pha", "pha")}` : z.name}: ${z.hint.toLowerCase()}`;
@@ -150,7 +150,7 @@ function ZoneList({ zone, scope, rows, locked }: { zone: CycleZone; scope: Scope
                   </span>
                 </td>
                 <td className={td}>{fmtPrice(r.close)}</td>
-                <td className={cx(td, tone(r.day_pct))}>{fmtPct2(r.day_pct)}</td>
+                <td className={cx(td, dayTone(r.day_pct, r.day_state))}>{fmtPct2(r.day_pct)}</td>
                 <td className={cx(td, "max-sm:hidden")}>{fmtPct(r.rs60)}</td>
                 <td className={td}>{fmtPct(r.confirm_pct)}</td>
                 <td className={cx(td, "max-sm:hidden")}>{fmtPct(r.invalidate_pct)}</td>
@@ -224,7 +224,7 @@ function Changes({ data, scope }: { data: WyckoffOverview; scope: Scope }) {
                 <li key={r.symbol} className="relative grid grid-cols-[52px_minmax(0,1fr)_auto] gap-x-2.5 border-b border-grid py-2 text-[13px] transition-colors hover:bg-sunken">
                   <Link href={symbolHref(r.symbol)} className="text-sm font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-attn">{r.symbol}</Link>
                   <span className="min-w-0"><span className="block text-muted"><span className="sr-only">Trước là </span><s>{keepPhase(r.from)}</s></span><span className="block"><span className="sr-only">nay là </span>{keepPhase(r.to)}</span></span>
-                  <span className={cx("tabular-nums", tone(r.day_pct))}>{fmtPct2(r.day_pct)}</span>
+                  <span className={cx("tabular-nums", dayTone(r.day_pct, r.day_state))}>{fmtPct2(r.day_pct)}</span>
                 </li>
               ))}
             </ul>

@@ -49,7 +49,7 @@ Roadmap #43. Trang `/danh-muc/theo-doi`: các mã quan tâm, tách khỏi danh m
 
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
-| GET | `/api/watchlist` | `{rows, count, limit, as_of, notices}`. Mỗi dòng: `symbol`, `added`, `held`, `as_of`, `price`, `prev_close`, `day_pct`, `stage`, `phase`, `below`, `above`, `changes`, `error` |
+| GET | `/api/watchlist` | `{rows, count, limit, as_of, notices}`. Mỗi dòng: `symbol`, `added`, `held`, `as_of`, `price`, `prev_close`, `day_pct`, `day_state` (`ceiling`, `up`, `unchanged`, `down`, `floor`: màu của %, `market_breadth.day_state`), `stage`, `phase`, `below`, `above`, `changes`, `error` |
 | GET | `/api/watchlist/symbols` | `{symbols, limit}`, không phân tích |
 | POST | `/api/watchlist` | `{symbol}`; 201 `{symbol, added}`. 409 nếu mã đã có hoặc danh sách đã đủ (`watchlist_full`); 404 hoặc 502 nếu mã không có dữ liệu (không lưu) |
 | DELETE | `/api/watchlist/{symbol}` | 204; 404 nếu mã không có trong danh sách |

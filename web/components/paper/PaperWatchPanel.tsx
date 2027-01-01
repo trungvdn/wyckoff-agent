@@ -66,7 +66,6 @@ function GroupMark({ g, on }: { g: Group; on: boolean }) {
     : <span aria-hidden="true" className={cx("size-2 shrink-0 rounded-full", TONE[g.tone].dot)} />;
 }
 
-const tone = (x: number | null) => (x == null ? "text-muted" : x > 0 ? "text-pos" : x < 0 ? "text-neg" : "text-ref");
 
 const SPARK_MAX = 100;      // giới hạn số mã một lần của /api/paper/sparks
 
@@ -245,10 +244,10 @@ export const PaperWatchPanel = memo(function PaperWatchPanel({ account, symbol, 
                             <span className="block text-[13px] leading-[18px] font-semibold text-fg">{r.symbol}</span>
                             <span className="block font-mono text-xs leading-4 whitespace-nowrap text-muted tabular-nums">{fmtBoardVolume(r.volume)}</span>
                           </span>
-                          <Spark v={sparks[r.symbol]} cls={tone(r.change_pct)} />
+                          <Spark v={sparks[r.symbol]} cls={cls} />
                           <span className="text-right font-mono tabular-nums">
                             <span className={cx("block text-[13px] leading-[18px] font-semibold", cls)}>{fmtBoardPrice(r.price)}</span>
-                            <span className={cx("block text-xs leading-4", tone(r.change_pct))}>{r.change_pct == null ? "—" : fmtPct2(r.change_pct)}</span>
+                            <span className={cx("block text-xs leading-4", cls)}>{r.change_pct == null ? "—" : fmtPct2(r.change_pct)}</span>
                           </span>
                         </button>
                       </li>

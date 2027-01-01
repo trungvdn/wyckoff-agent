@@ -6,7 +6,8 @@ import { useId, useState, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtPct2, fmtPrice } from "@/lib/format";
 import type { WyckoffPro } from "@/lib/types";
-import { parsePrice, ruleHit, signTone, type PriceRule } from "@/lib/wyckoffPro";
+import { dayTone } from "@/lib/dayTone";
+import { parsePrice, ruleHit, type PriceRule } from "@/lib/wyckoffPro";
 import { ProDialog } from "./ProDialog";
 import { ProIcon } from "./ProIcon";
 import css from "./Pro.module.css";
@@ -58,7 +59,7 @@ export function AlertDialog({ symbol, sub, pro: p, start, rules, onSave, onClose
       <form id={form} onSubmit={submit} autoComplete="off">
         <div className={cx(css.between, "mb-4")}>
           <span>Giá đóng cửa gần nhất</span>
-          <span className="flex items-baseline gap-2"><b className="text-xl text-fg">{fmtPrice(close)}</b><small className={cx("text-xs", signTone(p.quote.pct))}>{fmtPct2(p.quote.pct)}</small></span>
+          <span className="flex items-baseline gap-2"><b className="text-xl text-fg">{fmtPrice(close)}</b><small className={cx("text-xs", dayTone(p.quote.pct, p.quote.state))}>{fmtPct2(p.quote.pct)}</small></span>
         </div>
         <span id={`${id}-op`} className={css.fieldLabel}>Điều kiện kích hoạt</span>
         <div role="group" aria-labelledby={`${id}-op`} className={css.choices}>

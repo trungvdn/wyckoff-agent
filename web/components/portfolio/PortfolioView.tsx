@@ -14,6 +14,7 @@ import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { BAR_BUTTON, ExportLink } from "@/components/forward/ForwardTestView";
 import { PlusIcon } from "@/components/ui/Icons";
 import { EXPORT_HREF } from "@/lib/api";
+import { dayTone } from "@/lib/dayTone";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { ACCOUNT_NOTIFY_HREF, symbolHref } from "@/lib/market";
 import type { ClosedHoldings, HoldingOk, HoldingRow, LevelRef, Portfolio, RuleItem } from "@/lib/types";
@@ -220,7 +221,7 @@ function HoldingsTable({ rows, picked, onPick, onEdit, onCloseHolding, onBuy }: 
                 <>
                   <td className={cx(TD, "text-right font-mono whitespace-nowrap tabular-nums")}>
                     <div>{fmtPrice(r.price)}</div>
-                    <div className={signColor(r.day_pct)}>{fmtPct2(r.day_pct)}</div>
+                    <div className={dayTone(r.day_pct, r.day_state)}>{fmtPct2(r.day_pct)}</div>
                   </td>
                   <td className={cx(TD, "text-right font-mono whitespace-nowrap tabular-nums", signColor(r.pl))}>
                     <div className="font-semibold">{fmtMillion(r.pl, true)}</div>
@@ -283,7 +284,7 @@ function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onA
           </div>
           <div className="flex justify-between gap-2 pr-2 font-mono text-[13px] text-muted tabular-nums">
             <span>{fmtInt(r.quantity)} × {fmtPrice(r.cost)}</span>
-            {isOk(r) && <span>{fmtPrice(r.price)} <span className={signColor(r.day_pct)}>{fmtPct2(r.day_pct)}</span></span>}
+            {isOk(r) && <span>{fmtPrice(r.price)} <span className={dayTone(r.day_pct, r.day_state)}>{fmtPct2(r.day_pct)}</span></span>}
           </div>
           {isOk(r) ? (
             <>

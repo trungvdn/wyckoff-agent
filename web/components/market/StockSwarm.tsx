@@ -13,7 +13,7 @@ import { getWatchedSymbols } from "@/lib/api";
 import { fmtChange, fmtChangePct, fmtClockVN, fmtCompactVnd, fmtDateShort, fmtInt, fmtPrice, fmtSignedInt } from "@/lib/format";
 import type { BreadthState, BreadthStock, MarketBreadth, MarketStructure, PerfWindow } from "@/lib/types";
 import { Band, ChartTip, TipRow } from "./chartKit";
-import { PanelEmpty, PanelError, Segmented, tone, useSize } from "./parts";
+import { PanelEmpty, PanelError, Segmented, STATE_META, tone, useSize } from "./parts";
 import { SymbolButton } from "./QuickView";
 import { useLiveStocks } from "./useLiveStocks";
 import type { Load } from "./useMarketData";
@@ -241,7 +241,7 @@ export function StockSwarm({ breadth, structure, tag, onRetry, view, viewSwitch,
               <ChartTip x={tip.cx + tip.r} y={Math.min(lay.height - 130, lay.mid + tip.cy - 40)} w={W}>
                 <span className="font-semibold text-fg">{tip.x.s}</span>
                 <span className="truncate text-xs text-muted">{tip.x.n}</span>
-                <TipRow label={period === "1" ? "1 phiên" : `${period} phiên`} value={fmtChangePct(tip.v)} className={tone(tip.v)} />
+                <TipRow label={period === "1" ? "1 phiên" : `${period} phiên`} value={fmtChangePct(tip.v)} className={period === "1" ? STATE_META[tip.x.st].text : tone(tip.v)} />
                 <TipRow label="Vốn hóa" value={fmtCompactVnd(tip.x.cap)} />
               </ChartTip>
             )}
@@ -253,7 +253,7 @@ export function StockSwarm({ breadth, structure, tag, onRetry, view, viewSwitch,
                 <SymbolButton symbol={sel.s} className="text-base" />
                 <span className="max-w-[320px] truncate max-sm:w-full">{sel.n}</span>
                 <span>{live ? "Giá hiện tại" : "Giá"} <b className="font-semibold text-fg">{fmtPrice(sel.c)}</b></span>
-                {(["1", "20", "60"] as const).map((k) => <span key={k}>{k} phiên <b className={cx("font-semibold", tone(change(sel, k)))}>{fmtChangePct(change(sel, k))}</b></span>)}
+                {(["1", "20", "60"] as const).map((k) => <span key={k}>{k} phiên <b className={cx("font-semibold", k === "1" ? STATE_META[sel.st].text : tone(change(sel, k)))}>{fmtChangePct(change(sel, k))}</b></span>)}
                 <span>Tác động phiên {day} <b className="font-semibold text-fg">{fmtChange(sel.ctb)} điểm</b></span>
                 <span>GTGD <b className="font-semibold text-fg">{fmtCompactVnd(sel.val)}</b></span>
               </>

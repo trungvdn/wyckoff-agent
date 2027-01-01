@@ -235,7 +235,7 @@ export function IndexContribution({ breadth, scope, onRetry }: { breadth: Load<M
           className="grid min-h-9 w-full cursor-pointer grid-cols-[52px_minmax(0,1fr)_minmax(0,1fr)_64px] items-center gap-0 rounded-md px-1.5 text-left text-[13px] transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-pos max-sm:min-h-11">
           <span className="flex flex-col leading-tight">
             <span className="font-semibold text-fg">{x.s}</span>
-            <span className={cx("text-xs tabular-nums", tone(x.p))}>{fmtChangePct(x.p)}</span>
+            <span className={cx("text-xs tabular-nums", STATE_META[x.st].text)}>{fmtChangePct(x.p)}</span>
           </span>
           <span className="flex h-full items-center justify-end border-r border-line-strong pr-px">{v < 0 && <span className="h-4 rounded-l-sm bg-neg/85" style={{ width: w }} />}</span>
           <span className="flex h-full items-center justify-start pl-px">{v > 0 && <span className="h-4 rounded-r-sm bg-pos/85" style={{ width: w }} />}</span>

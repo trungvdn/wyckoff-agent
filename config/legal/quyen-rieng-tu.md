@@ -1,7 +1,7 @@
 ---
 title: Chính sách quyền riêng tư
-version: 5
-updated: 2026-12-31
+version: 6
+updated: 2027-01-01
 ---
 Chính sách này giải thích Dịch vụ Mamola thu thập dữ liệu cá nhân nào, dùng để làm gì và bạn có những quyền gì, theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
 
@@ -21,6 +21,7 @@ Dịch vụ đang ở giai đoạn dùng thử (Beta). Thông tin đơn vị v�
 | Đầu tư giả lập | Lệnh, lệnh khớp, vị thế, số dư và sổ cái bằng tiền ảo, quy tắc bán, danh mục tự tạo ở bảng giá, lý do vào lệnh bạn ghi | Vận hành tài khoản giả lập, tính lãi lỗ ảo, hiển thị tài sản và lịch sử |
 | Danh sách theo dõi, quy tắc, bộ lọc | Mã cổ phiếu, quy tắc cảnh báo, tên và điều kiện bộ lọc đã lưu | Hiển thị và gửi cảnh báo theo yêu cầu của bạn |
 | Ghi chú trên biểu đồ | Nội dung ghi chú bạn tự viết về mã cổ phiếu, phiên và vị trí ghi chú trên biểu đồ, thời điểm viết | Hiển thị lại cho riêng bạn ở mọi thiết bị; không gửi cho nhà cung cấp AI, bạn xóa được bất cứ lúc nào |
+| Nét vẽ trên biểu đồ | Đường ngang, đường xu hướng, thước đo, khung Trading Range bạn tự vẽ và đoạn chữ bạn viết trên biểu đồ: mã cổ phiếu, khung thời gian, phiên và mức giá, thời điểm vẽ | Hiển thị lại cho riêng bạn ở mọi thiết bị; không gửi cho nhà cung cấp AI, bạn xóa được bất cứ lúc nào |
 | Học tập | Tiến độ bài học, kết quả quiz và bài tập, nhiệm vụ, điểm kinh nghiệm, chuỗi ngày học | Lưu tiến độ, Hành trình đầu tư |
 | Giải đấu | Biệt danh, nhân vật đại diện, thứ hạng, tỷ suất sinh lời ảo, lệnh trong tài khoản giải; khi dự lễ trao giải trực tuyến: có mặt, biểu tượng cảm xúc, lời phát biểu bạn gửi | Xếp hạng, trao giải, tổ chức lễ trao giải |
 | Kênh nhận cảnh báo | Mã cuộc trò chuyện Telegram và tên hiển thị khi bạn liên kết, lựa chọn nhận qua Telegram hay email | Gửi cảnh báo tới đúng nơi bạn chọn; hủy liên kết thì mã cuộc trò chuyện bị xóa |

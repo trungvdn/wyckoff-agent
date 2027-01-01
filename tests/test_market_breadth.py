@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from wyckoff.market_breadth import (SECTORS_PATH, Sector, breadth_view, distribution_days, drop_partial, load_panel, load_sectors,
+from wyckoff.market_breadth import (SECTORS_PATH, Sector, breadth_view, day_state, distribution_days, drop_partial, load_panel, load_sectors,
                                     price_state, read_rows)
 from wyckoff.service import extend_index
 
@@ -32,6 +32,14 @@ def test_price_state_uses_band():
     assert price_state(10.1, 10.0, "HOSE") == "up"
     assert price_state(10.0, 10.0, "HNX") == "unchanged"
     assert price_state(9.9, 10.0, None) == "down"
+
+
+def test_day_state_tinh_nguoc_tu_phan_tram():
+    """Chỉ có giá và % làm tròn vẫn ra đúng trần, sàn; gần sàn chưa phải sàn."""
+    assert [day_state(*x, "HOSE") for x in ((8.0, -6.98), (54.9, -6.95), (17.05, 6.9), (55.0, -6.78), (21.5, -1.83), (22.3, 0.0))] \
+        == ["floor", "floor", "ceiling", "down", "down", "unchanged"]
+    assert day_state(9.0, -10.0, "HNX") == "floor" and day_state(9.3, -7.0, "HNX") == "down" and day_state(8.0, -6.98, None) == "down"
+    assert day_state(None, -1.0, "HOSE") is None and day_state(8.0, None, "HOSE") is None
 
 
 def test_breadth_view_counts_and_contribution():

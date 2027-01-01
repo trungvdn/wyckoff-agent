@@ -68,6 +68,27 @@ def test_route_khoa_theo_hang_va_doc_luot_quet(tmp_path, db_url):
     assert hpg["locked"] is True and hpg["phase"] is None           # chưa xem phân tích hôm nay
 
 
+def test_route_tra_trang_thai_tran_san(tmp_path, db_url):
+    """Giao diện tô màu trần, sàn theo `day_state`, không theo dấu của % (.claude/rules/money.md)."""
+    rows = [{"stage_group": "unclear", "value20": 20.0, **r, "close": c, "day_pct": p} for r, (c, p) in zip(SCAN["rows"], ((8.0, -6.98), (17.05, 6.9)))]
+    c, mailer = make(tmp_path, db_url, analysis_demo_only=False)
+    new_user(c, mailer, "lan@vidu.vn")
+    ScanStore(c.app.state.billing.db, "chung").save_scan(rows, [], started="2026-12-11T15:15", finished="2026-12-11T15:20", universe=30)
+    got = {r["symbol"]: r["day_state"] for r in c.get("/api/watchlist/lists/vn30").json()["rows"]}
+    assert (got["HPG"], got["FPT"], got["VNM"]) == ("floor", "ceiling", None)
+    assert c.get("/api/analysis/DEMO").json()["pro"]["quote"]["state"] in ("ceiling", "up", "unchanged", "down", "floor")
+    frames = c.get("/api/analysis/DEMO/frames").json()["frames"]
+    assert frames[0]["state"] and frames[1]["state"] is None and frames[2]["state"] is None     # tuần, tháng không có biên độ
+    give_plan(c, "lan@vidu.vn")
+    over = {r["symbol"]: r["day_state"] for r in c.get("/api/wyckoff/overview").json()["rows"]}
+    assert (over["HPG"], over["FPT"]) == ("floor", "ceiling")
+    # Nắm giữ, Phân tích cơ bản, biểu đồ Đặt lệnh: cùng một trạng thái của phiên cuối
+    assert c.post("/api/portfolio", json={"symbol": "DEMO", "quantity": 100, "cost": 20, "bought_on": "2024-01-02"}).status_code == 201
+    state = c.get("/api/portfolio").json()["rows"][0]["day_state"]
+    assert state in ("ceiling", "up", "unchanged", "down", "floor")
+    assert c.get("/api/stocks/DEMO/summary").json()["day_state"] == c.get("/api/paper/chart/DEMO").json()["day_state"] == state
+
+
 def test_su_kien_gan_nhat():
     rows = {r["symbol"]: r for r in list_view(SCAN, None, VN30)["rows"]}
     assert rows["HPG"]["last_event"] == {"kind": "SOS", "ago": 2}

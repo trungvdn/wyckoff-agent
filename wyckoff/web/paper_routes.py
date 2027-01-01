@@ -18,6 +18,7 @@ from wyckoff.dnse_trading import to_vnd
 from wyckoff.export_csv import paper_assets_csv, paper_fills_csv, paper_orders_csv, paper_trades_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.indicators.ticks import tick_bands
+from wyckoff.market_breadth import day_state
 from wyckoff.paper.assets import Closes, analytics, nav_points
 from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, finish_row, merge_depth
 from wyckoff.paper.calendar import TZ
@@ -1009,9 +1010,12 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         except QuoteError:
             q = None
         line = [b["c"] for b in rows]
+        pct = round((line[-1] / line[-2] - 1) * 100, 2) if len(line) > 1 and line[-2] else None
+        day = rows[-1]["t"] if rows else None
         return {"symbol": sym, "bars": [{k: b[k] for k in ("t", "o", "h", "l", "c", "v")} for b in rows],
                 "ema": [{"period": n, "values": ema_values(line, n)} for n in EMA_PERIODS],
-                "fills": fills, "pending": pending, "avg_cost": pos.avg_cost_k if pos else None, "quote": q}
+                "fills": fills, "pending": pending, "avg_cost": pos.avg_cost_k if pos else None, "quote": q,
+                "day_state": day_state(line[-1], pct, exchange_of(sym, day)) if rows else None}
 
     @r.get("/api/paper/accounts")
     def paper_accounts() -> dict[str, Any]:

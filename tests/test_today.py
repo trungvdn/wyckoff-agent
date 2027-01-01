@@ -123,6 +123,13 @@ def test_gop_ma_khong_cong_tien_ao_voi_tien_that():
     assert lost["price"] is None and lost["spark"] == []           # mã không có dữ liệu vẫn hiện
 
 
+def test_ma_chi_o_nam_giu_co_mau_tran_san():
+    h = {"symbol": "NVL", "price": 8.0, "day_pct": -6.98, "pl": 1, "pl_pct": 1.0, "rules": [], "exit": td.NO_EXIT, "error": None}
+    state = lambda **k: td.symbol_rows(paper=[], holdings=[{**h, **k}], watch=[], board={}, sparks={}, stage_of=lambda s: (None, False),   # noqa: E731
+                                       price_state=price_state)[0]["state"]
+    assert [state(day_state="floor"), state(day_state="ceiling", day_pct=6.9), state(day_state="down"), state(), state(day_pct=0)] == ["floor", "ceiling", "down", "down", "ref"]
+
+
 # ------------------------------------------------------------------ sắp tới
 
 def test_sap_toi_theo_ngay_bo_viec_da_qua():
