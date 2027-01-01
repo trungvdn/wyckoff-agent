@@ -1,0 +1,166 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Vẽ nhãn Trading Range</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px "Segoe UI",Arial,sans-serif;color:#202124;background:#fff;height:100vh;display:flex;flex-direction:column}
+header{display:flex;gap:10px;align-items:center;padding:8px 16px;border-bottom:1px solid #d5d9de;flex-wrap:wrap}
+button,select,input{font:inherit;padding:5px 10px}button{cursor:pointer}button:disabled,select:disabled{cursor:default}
+#read{margin-left:auto;font-variant-numeric:tabular-nums;text-align:right}
+.body{flex:1;display:flex;min-height:0}main{flex:1;min-width:0;overflow:auto}
+main svg{display:none;width:100%;height:auto;max-height:calc(100vh - 60px);cursor:crosshair;touch-action:none;user-select:none}main svg.on{display:block}
+aside{width:310px;border-left:1px solid #d5d9de;padding:12px 14px;overflow:auto}aside h2{font-size:16px;margin:0 0 8px}
+.tr{border:1px solid #c4c9d0;border-radius:6px;padding:10px;margin:10px 0;cursor:pointer}.tr.sel{border-color:#1a56b0;box-shadow:0 0 0 1px #1a56b0}
+.tr p{margin:0 0 8px;font-variant-numeric:tabular-nums}.tr label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+.tr select,.tr input{width:160px}.tr .del{margin-top:4px}.bad{color:#a5262c}.hint{color:#5f6368;font-size:14px;line-height:1.45}
+.pair{display:flex;gap:8px;margin:10px 0}.pair button{flex:1}.pair button.on{background:#1a56b0;color:#fff;border:1px solid #1a56b0;border-radius:3px}
+.ref{border-left:4px solid var(--c);padding:2px 0 2px 10px;margin:12px 0;font-variant-numeric:tabular-nums}.ref .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.ref label{display:flex;align-items:center;gap:6px;font-weight:600}.ref button{padding:3px 8px;white-space:nowrap}#refs:not(:empty)+h3{margin:16px 0 0;font-size:15px}#refs:empty+h3{display:none}
+</style>
+<header><button id="prev">Ảnh trước</button><select id="pick" aria-label="Chọn ảnh"></select><button id="next">Ảnh sau</button>
+<button id="undo" title="Ctrl+Z">Hoàn tác</button><button id="save">Lưu ra file</button><button id="load">Mở file đã lưu</button>
+<input id="file" type="file" accept=".csv" hidden><span id="state" role="status"></span>
+<output id="read">Kéo chuột trên biểu đồ để vẽ một Trading Range</output></header>
+<div class="body"><main>__CHARTS__</main><aside><h2 id="title"></h2><div id="todo"></div><div id="refs"></div><h3>Bản chốt</h3>
+<div class="pair"><button id="none">Không có TR</button><button id="unsure">Chưa rõ</button></div><div id="list"></div>
+<p class="hint"><span id="how"></span>Kéo từ góc này sang góc kia để vẽ khung. Kéo các đường ngang, dọc của khung để chỉnh. Hai đường nét đứt là mép trong của vùng hỗ trợ và kháng cự.<br>
+Kéo cạnh phải sát phiên cuối thì TR được ghi là còn mở.<br>Giữ Shift để vẽ khung mới ngay trên một đường có sẵn. Delete xóa khung đang chọn, ← → chuyển ảnh.</p></aside></div>
+<script>
+const $=id=>document.getElementById(id),A=[...document.querySelectorAll("main svg")],NAMES=A.map(s=>s.querySelector("text").textContent);
+const NS="http://www.w3.org/2000/svg",L=__LEFT__,R=__RIGHT__,T=__TOP__,B=__BOTTOM__,N=__BARS__,KEY="__KEY__",FILE="__FILE__",HIT=7;
+const COLS="__COLUMNS__".split(";"),ROLES={"chinh":"Chính","boi-canh":"Bối cảnh","dang-hinh-thanh":"Đang hình thành"},SURE={"cao":"Cao","vua":"Vừa","thap":"Thấp"};
+const num=v=>v.toLocaleString("vi-VN",{minimumFractionDigits:1,maximumFractionDigits:1}),ses=k=>String(k).replace("-","−");
+const r1=v=>Math.round(v*10)/10,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+// Mỗi TR: s bắt đầu, m sai số (phiên), e phiên cuối (0 là còn mở), a<=b vùng hỗ trợ, c<=d vùng kháng cự
+let data={},at=0,sel=-1,drag=null,past=[],handle=null,timer=0;
+// Trang phân xử: hai bản nhãn để so, và các ảnh hai bản đã giống nhau thì điền sẵn. Trang vẽ thường: REFS là null
+const REFS=__REFS__,INK={A:"#b45309",B:"#7e22ce"},shown={A:true,B:true};
+let kept=null;try{kept=JSON.parse(localStorage.getItem(KEY))}catch{}
+const img=(i=at)=>data[NAMES[i]]??={res:"",rows:[]};
+const geo=s=>({w:+s.dataset.slot,lo:+s.dataset.lo,hi:+s.dataset.hi,first:1-s.dataset.n});
+const X=(g,k)=>L+(k+N-1)*g.w,Y=(g,p)=>T+(g.hi-p)/(g.hi-g.lo)*(B-T);
+const where=(s,e)=>{const g=geo(s),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse()),y=clamp(p.y,T,B);
+  return{x:p.x,y,k:clamp(Math.ceil((p.x-L)/g.w)-N,g.first,0),p:r1(g.hi-(y-T)/(B-T)*(g.hi-g.lo)),inside:p.x>=L&&p.x<=R&&p.y>=T&&p.y<=B}};
+const start=t=>[Math.max(t.s-t.m,geo(A[at]).first),Math.min(t.s+t.m,t.e)];
+
+function problems(d){const out=[];
+  if(!d.res&&!d.rows.length)out.push("Chưa gán");
+  d.rows.forEach((t,i)=>{if(t.e===0&&!t.role)out.push(`TR ${i+1}: chọn vai trò`);if(!t.sure)out.push(`TR ${i+1}: chọn độ chắc`)});
+  if(d.rows.filter(t=>t.e===0&&t.role==="chinh").length>1)out.push("Chỉ được một TR chính");return out}
+function csv(){const q=v=>/[";\n\r]/.test(v)?`"${v.replace(/"/g,'""')}"`:v,dec=v=>String(v).replace(".",",");
+  const lines=[COLS.join(";")];
+  NAMES.forEach((name,i)=>{const d=data[name]||{res:"",rows:[]},first=geo(A[i]).first;
+    if(!d.rows.length)lines.push([name,d.res,...Array(COLS.length-2).fill("")].join(";"));
+    for(const t of d.rows)lines.push([name,"co",Math.max(t.s-t.m,first),Math.min(t.s+t.m,t.e),t.e===0?"con":t.e,dec(t.a),dec(t.b),dec(t.c),dec(t.d),
+      t.e===0?t.role:"da-ket-thuc",t.sure,q(t.note)].join(";"))});
+  return"\uFEFF"+lines.join("\r\n")+"\r\n"}
+function parse(text){const rows=[];let row=[""],quoted=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(quoted){if(c==='"'){if(text[i+1]==='"'){row[row.length-1]+=c;i++}else quoted=false}else row[row.length-1]+=c}
+    else if(c==='"')quoted=true;else if(c===";")row.push("");else if(c==="\n"){rows.push(row);row=[""]}else if(c!=="\r"&&c!=="\uFEFF")row[row.length-1]+=c}
+  if(row.length>1)rows.push(row);
+  if(rows.shift()?.join(";")!==COLS.join(";"))throw Error("File không đúng mẫu cột.");
+  const out={},n=v=>{const x=parseFloat(v.replace(",","."));if(Number.isNaN(x))throw Error("File có ô không phải số.");return x};
+  for(const [name,res,s0,s1,e,a,b,c,d,role,sure,note]of rows){if(!NAMES.includes(name))throw Error(`File có ảnh lạ: ${name}`);
+    const o=out[name]??={res:"",rows:[]};
+    if(res!=="co"){o.res=res;continue}
+    const m=Math.ceil((n(s1)-n(s0))/2);
+    o.rows.push({s:Math.min(n(s0)+m,n(s1)),m,e:e==="con"?0:n(e),a:n(a),b:n(b),c:n(c),d:n(d),role:role==="da-ket-thuc"?"":role,sure,note:note||""})}
+  return out}
+
+const refs=REFS&&{A:parse(REFS.A),B:parse(REFS.B)};
+data=kept||(REFS?parse(REFS.preset):{});
+function keep(){past.push(JSON.stringify(data));if(past.length>100)past.shift()}
+function stored(){try{localStorage.setItem(KEY,JSON.stringify(data));$("state").textContent="Đã giữ trong trình duyệt, chưa lưu ra file"}catch{$("state").textContent="Trình duyệt không giữ được, hãy lưu ra file"}
+  if(handle){clearTimeout(timer);timer=setTimeout(write,400)}}
+async function write(){try{const w=await handle.createWritable();await w.write(csv());await w.close();$("state").textContent=`Đã lưu vào ${handle.name}, tự lưu khi sửa`}
+  catch{handle=null;$("state").textContent="Không ghi được file, hãy bấm Lưu ra file lại"}}
+$("save").onclick=async()=>{
+  if(window.showSaveFilePicker){if(!handle)try{handle=await showSaveFilePicker({suggestedName:FILE,types:[{description:"CSV",accept:{"text/csv":[".csv"]}}]})}
+    catch(e){if(e.name==="AbortError")return}
+    if(handle)return write()}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv()],{type:"text/csv"}));a.download=FILE;a.click();URL.revokeObjectURL(a.href);
+  $("state").textContent=`Đã tải ${FILE}, chép vào thư mục chứa trang này`};
+$("load").onclick=()=>$("file").click();
+$("file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{const d=parse(await f.text());keep();data=d;sel=-1;stored();draw();$("state").textContent=`Đã mở ${f.name}. Hoàn tác để về bản trước`}catch(x){$("state").textContent=x.message}};
+$("undo").onclick=()=>{if(past.length){data=JSON.parse(past.pop());sel=-1;stored();draw()}};
+
+const el=(tag,o,...kids)=>{const x=Object.assign(document.createElement(tag),o);x.append(...kids);return x};
+function shape(){const s=A[at],g=geo(s);let o=s.querySelector(".draw");if(!o){o=document.createElementNS(NS,"g");o.setAttribute("class","draw");s.append(o)}o.replaceChildren();
+  const add=(tag,a)=>{const x=document.createElementNS(NS,tag);for(const k in a)x.setAttribute(k,a[k]);o.append(x);return x};
+  if(refs)for(const k of"AB")if(shown[k])(refs[k][NAMES[at]]?.rows||[]).forEach((t,i)=>{const x0=X(g,t.s),x1=X(g,t.e+1),end=k==="B";
+    add("rect",{x:x0,y:Y(g,t.d),width:x1-x0,height:Y(g,t.a)-Y(g,t.d),fill:INK[k],"fill-opacity":.06,stroke:INK[k],"stroke-width":1.6,"stroke-dasharray":k==="A"?"9 4":"3 3"});
+    add("text",{x:end?x1-5:x0+5,y:Y(g,t.a)+15,fill:INK[k],"font-weight":600,"text-anchor":end?"end":"start"}).textContent=k+(i+1)});
+  img().rows.forEach((t,i)=>{const x0=X(g,t.s),x1=X(g,t.e+1),on=i===sel,ink=on?"#1a56b0":"#5b6b82",w=on?2:1.3;
+    const band=(p,q)=>add("rect",{x:x0,y:Y(g,q),width:x1-x0,height:Math.max(Y(g,p)-Y(g,q),0),fill:"#1a56b0","fill-opacity":on?.2:.1});
+    add("rect",{x:x0,y:Y(g,t.d),width:x1-x0,height:Y(g,t.a)-Y(g,t.d),fill:"#1a56b0","fill-opacity":.04,stroke:ink,"stroke-width":w});
+    band(t.a,t.b);band(t.c,t.d);
+    for(const p of[t.b,t.c])add("path",{d:`M${x0} ${Y(g,p)}H${x1}`,stroke:ink,"stroke-width":w,"stroke-dasharray":"5 4"});
+    add("text",{x:x0+5,y:Y(g,t.d)-5,fill:ink,"font-weight":600}).textContent=`TR ${i+1}`})}
+function choice(label,options,value,set,disabled){const s=el("select",{disabled});s.add(new Option("Chọn",""));for(const k in options)s.add(new Option(options[k],k));s.value=value;
+  s.onchange=()=>{keep();set(s.value);stored();draw()};return el("label",{textContent:label},s)}
+const SAID={"khong":"Không có TR","khong-ro":"Chưa rõ"},roleOf=t=>t.e<0?"Đã kết thúc":ROLES[t.role]||"Chưa có vai trò";
+function refPanel(){if(!refs)return;$("refs").replaceChildren(...["A","B"].map(k=>{const d=refs[k][NAMES[at]],box=el("div",{className:"ref"});box.style.setProperty("--c",INK[k]);
+  const see=el("input",{type:"checkbox",checked:shown[k],onchange:()=>{shown[k]=see.checked;shape()}});
+  const copy=t=>({...t});
+  box.append(el("div",{className:"row"},el("label",{},see,`Bản ${k}`),el("button",{textContent:`Lấy cả bản ${k}`,onclick:()=>{keep();data[NAMES[at]]={res:d.res,rows:d.rows.map(copy)};sel=-1;stored();draw()}})));
+  if(!d.rows.length)box.append(el("div",{textContent:SAID[d.res]}));
+  d.rows.forEach((t,i)=>box.append(el("div",{className:"row"},el("span",{},el("b",{textContent:k+(i+1)}),` ${ses(t.s)} → ${t.e<0?ses(t.e):"còn mở"}`,el("br"),`${num(t.a)}–${num(t.d)}`,el("br"),`${roleOf(t)}, chắc ${SURE[t.sure].toLowerCase()}`),
+    el("button",{textContent:"Lấy TR này",onclick:()=>{keep();const o=img();o.res="";o.rows.push(copy(t));sel=o.rows.length-1;stored();draw()}}))));
+  return box}))}
+function panel(){refPanel();const d=img();$("title").textContent=NAMES[at];const bad=problems(d);
+  $("todo").replaceChildren(...(bad.length?bad.map(t=>el("div",{className:"bad",textContent:t})):[el("div",{textContent:"Đã gán xong ảnh này"})]));
+  for(const[id,v]of[["none","khong"],["unsure","khong-ro"]]){$(id).disabled=!!d.rows.length;$(id).className=d.res===v?"on":"";$(id).setAttribute("aria-pressed",d.res===v)}
+  $("list").replaceChildren(...d.rows.map((t,i)=>{
+    const ended=t.e<0,[s0,s1]=start(t),m=el("input",{type:"number",min:0,max:20,value:t.m}),note=el("input",{value:t.note,maxLength:300});
+    m.onchange=()=>{keep();t.m=clamp(Math.round(+m.value)||0,0,20);stored();draw()};note.onchange=()=>{keep();t.note=note.value.replace(/[\r\n]+/g," ").trim();stored()};
+    const box=el("div",{className:"tr"+(i===sel?" sel":"")},el("p",{},el("b",{textContent:`TR ${i+1}`}),el("br"),`Phiên ${ses(s0)}…${ses(s1)} → ${ended?ses(t.e):"còn mở"}`,el("br"),
+      `Hỗ trợ ${num(t.a)}–${num(t.b)}`,el("br"),`Kháng cự ${num(t.c)}–${num(t.d)}`),
+      ended?choice("Vai trò",{"x":"Đã kết thúc"},"x",()=>{},true):choice("Vai trò",ROLES,t.role,v=>t.role=v),choice("Độ chắc",SURE,t.sure,v=>t.sure=v),
+      el("label",{textContent:"Bắt đầu ±",title:"Sai số của phiên bắt đầu, tính bằng phiên"},m),el("label",{textContent:"Ghi chú"},note),
+      el("button",{className:"del",textContent:"Xóa TR này",onclick:e=>{e.stopPropagation();remove(i)}}));
+    box.onclick=e=>{if(!e.target.closest("select,input,button")&&sel!==i){sel=i;draw()}};return box}));
+  const done=NAMES.filter(n=>data[n]&&!problems(data[n]).length).length;
+  [...$("pick").options].forEach((o,i)=>o.text=`${NAMES[i]}${data[NAMES[i]]&&!problems(data[NAMES[i]]).length?" ✓":""}`);$("pick").title=`Xong ${done}/${NAMES.length} ảnh`;
+  $("undo").disabled=!past.length;document.title=`${done}/${NAMES.length} ảnh · Vẽ nhãn Trading Range`}
+function draw(){shape();panel()}
+function remove(i){keep();img().rows.splice(i,1);sel=-1;stored();draw()}
+for(const[id,v]of[["none","khong"],["unsure","khong-ro"]])$(id).onclick=()=>{keep();const d=img();d.res=d.res===v?"":v;stored();draw()};
+
+// Đường gần con trỏ nhất trong mọi khung; khung đang chọn được ưu tiên
+function near(s,w){const g=geo(s);let best=null;
+  img().rows.forEach((t,i)=>{const x0=X(g,t.s),x1=X(g,t.e+1),inX=w.x>=x0-HIT&&w.x<=x1+HIT,inY=w.y>=Y(g,t.d)-HIT&&w.y<=Y(g,t.a)+HIT,bonus=i===sel?-3:0;
+    const c=[];if(inY)c.push(["s",Math.abs(w.x-x0)],["e",Math.abs(w.x-x1)]);if(inX)for(const k of"abcd")c.push([k,Math.abs(w.y-Y(g,t[k]))]);
+    for(const[k,d]of c)if(d<=HIT&&(!best||d+bonus<best.d))best={i,k,d:d+bonus}});return best}
+const settle=e=>e>-3?0:e;
+function move(w){const t=img().rows[drag.i],first=geo(A[at]).first;
+  if(drag.k==="new"){t.s=Math.min(drag.w.k,w.k);t.e=settle(Math.max(drag.w.k,w.k));const lo=Math.min(drag.w.p,w.p),hi=Math.max(drag.w.p,w.p),z=r1((hi-lo)*.15);
+    Object.assign(t,{a:lo,b:r1(lo+z),c:r1(hi-z),d:hi})}
+  else if(drag.k==="s")t.s=clamp(w.k,first,t.e-1);
+  else if(drag.k==="e")t.e=settle(Math.max(w.k,t.s+1));
+  else{const lim={a:[0.1,t.b],b:[t.a,r1(t.c-.1)],c:[r1(t.b+.1),t.d],d:[t.c,1e9]}[drag.k];t[drag.k]=clamp(w.p,...lim)}}
+A.forEach((s,i)=>{$("pick").add(new Option(NAMES[i],i));
+  const c=document.createElementNS(NS,"path");c.setAttribute("stroke","#1a56b0");c.setAttribute("stroke-dasharray","4 3");c.setAttribute("fill","none");s.append(c);
+  s.onpointerdown=e=>{if(e.button||drag)return;const w=where(s,e);document.activeElement?.blur();if(!w.inside)return;
+    const hit=e.shiftKey?null:near(s,w),before=JSON.stringify(data);
+    if(hit){sel=hit.i;drag={i:hit.i,k:hit.k,w,x:e.clientX,y:e.clientY,before}}
+    else drag={i:-1,k:"new",w,x:e.clientX,y:e.clientY,before};
+    s.setPointerCapture(e.pointerId);draw()};
+  s.onpointermove=e=>{const w=where(s,e);
+    if(w.inside||drag){const g=geo(s);c.setAttribute("d",`M${L+(w.k+N-.5)*g.w} ${T}V__VOL__M${L} ${w.y}H${R}`);$("read").textContent=`Phiên ${ses(w.k)}  ·  Giá ${num(w.p)}`}
+    if(!drag){const h=w.inside&&!e.shiftKey&&near(s,w);s.style.cursor=h?("se".includes(h.k)?"ew-resize":"ns-resize"):"crosshair";return}
+    if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;
+    drag.moved=true;
+    if(drag.i<0){const d=img();d.res="";d.rows.push({s:0,m:3,e:0,a:0,b:0,c:0,d:0,role:"",sure:"",note:""});sel=drag.i=d.rows.length-1}
+    move(w);shape()};
+  s.onpointerup=s.onpointercancel=e=>{if(!drag)return;const d=drag,t=img().rows[d.i];drag=null;
+    if(!d.moved){if(d.k==="new"){const w=d.w;sel=img().rows.findIndex(r=>w.k>=r.s&&w.k<=r.e&&w.p>=r.a&&w.p<=r.d)}}
+    else if(e.type==="pointercancel"||(d.k==="new"&&(t.e-t.s<4||t.c-t.b<.1))){data=JSON.parse(d.before);sel=-1;$("state").textContent="Khung quá nhỏ nên không giữ lại"}
+    else{past.push(d.before);stored()}
+    draw()}});
+function show(i){A[at].classList.remove("on");at=(i+A.length)%A.length;sel=-1;A[at].classList.add("on");$("pick").value=at;location.hash=NAMES[at];draw()}
+$("pick").onchange=()=>{show(+$("pick").value);$("pick").blur()};$("prev").onclick=()=>show(at-1);$("next").onclick=()=>show(at+1);
+onkeydown=e=>{if(drag||e.target.closest?.("select,input"))return;
+  if(e.key==="ArrowLeft")show(at-1);else if(e.key==="ArrowRight")show(at+1);else if((e.key==="Delete"||e.key==="Backspace")&&sel>=0)remove(sel);
+  else if(e.key==="Escape"){sel=-1;draw()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();$("undo").click()}};
+if(refs)$("how").append("Lấy từng TR hay cả bản A, B, hoặc tự vẽ lại. Bản chốt là các khung xanh.",el("br"));
+show(Math.max(0,NAMES.indexOf(location.hash.slice(1))));
+</script></html>

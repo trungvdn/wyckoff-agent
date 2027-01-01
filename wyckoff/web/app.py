@@ -4887,7 +4887,7 @@ def create_app(settings: Settings | None = None,
         ltsr = entry.ltsr
         if ltsr is not None and s != DEMO_SYMBOL and not access.allows(current_user(), "wyckoff_reading"):
             ltsr = lock_ltsr(ltsr, access.message("wyckoff_reading", None, plans))
-        return {**entry.view, "pro": build_pro(entry.view), "ltsr": ltsr, "momentum": entry.momentum, "volume_marks": entry.volume_marks}
+        return {**entry.view, "pro": {**build_pro(entry.view), "box_exit": entry.box_exit}, "ltsr": ltsr, "momentum": entry.momentum, "volume_marks": entry.volume_marks}
 
     @app.get("/api/analysis/{symbol}/frames")
     def analysis_frames(symbol: str) -> dict[str, Any]:

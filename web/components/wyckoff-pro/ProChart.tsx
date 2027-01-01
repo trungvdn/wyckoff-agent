@@ -15,7 +15,7 @@ import { type Lane, readLanes, saveLanes } from "@/lib/proLayout";
 import { useTheme } from "@/lib/useTheme";
 import { barIndexOf, type DataStatus, type Drawing, type DrawPoint, type LayerKey, type Live, patternMarks, type PatternMark, type ProLayers, VOLUME_MARK_COLOR } from "@/lib/wyckoffPro";
 import {
-  applyData, applyLanes, applyLayers, applyVolume, createProChart, forecastBars, homeBars, laneShareOf, resetPriceScale, resizeChart, resizeLane, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setLaneCursor, setNotes, setNow, setPattern, spanOf,
+  applyData, applyLanes, applyLayers, applyVolume, createProChart, exitText, forecastBars, homeBars, laneShareOf, resetPriceScale, resizeChart, resizeLane, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setLaneCursor, setNotes, setNow, setPattern, spanOf,
   watchCanvas, type ProChartHandle,
 } from "./chartEngine";
 import { ChartNotes, type PaintNotes } from "./ChartNotes";
@@ -28,7 +28,7 @@ import css from "./Pro.module.css";
 import type { ChartNotes as Notes } from "./useChartNotes";
 
 const LAYERS: { id: LayerKey; label: string; icon: ProIconName; hint: string }[] = [
-  { id: "range", label: "Vùng giá", icon: "box", hint: "Vùng giao dịch hiện tại: kháng cự và hỗ trợ" },
+  { id: "range", label: "Vùng giá", icon: "box", hint: "Vùng giao dịch: kháng cự và hỗ trợ. Giá đã thoát thì khung dừng ở phiên thoát" },
   { id: "events", label: "Sự kiện", icon: "flag", hint: "Nhãn SC, AR, ST, Spring, SOW… trên nến" },
   { id: "volume", label: "Khối lượng", icon: "chart", hint: "Cột khối lượng, đường trung bình 20 nến và ký hiệu ở nến có khối lượng đáng chú ý" },
   { id: "pattern", label: "Mẫu hình", icon: "scan", hint: "Mẫu hình LTSR: mốc T, SO, R, ST, C, F và các mức giá" },
@@ -613,6 +613,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   const label = [
     `Biểu đồ nến ${d.symbol}, ${n} nến khung ${d.timeframe === "1W" ? "tuần" : "ngày"}`, d.pro.phase_title,
     rng ? `hỗ trợ ${fmtPrice(rng.support)}, kháng cự ${fmtPrice(rng.resistance)}` : null,
+    d.pro.box_exit ? `${exitText(d.pro.box_exit.direction)} khỏi vùng giao dịch ngày ${fmtDate(d.pro.box_exit.date)}` : null,
     "Phím mũi tên trái phải để xem từng nến, giữ Shift để nhảy tới sự kiện, phím cộng trừ để phóng to thu nhỏ, Enter để đặt điểm khi đang vẽ",
   ].filter(Boolean).join(". ");
 
