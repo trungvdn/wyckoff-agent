@@ -134,7 +134,7 @@ def test_the_tro_choi(browser, web_url, api_url, free_state, size, scheme, row):
         assert page.url.endswith("/tro-choi")
         # Thẻ nhỏ: cao bằng nhau, tên và mô tả một dòng mà không cụt
         expect(small.get_by_role("listitem").filter(has_text="Thám Tử Báo Cáo Tài Chính")).to_contain_text("Kỷ lục 10 điểm · 7 lượt")
-        expect(small.get_by_role("listitem").filter(has_text="Dự Đoán Phiên Mai")).to_contain_text(re.compile(r"(Đang mở|Đã gieo) · Chốt sau \d\d:\d\d:\d\d|Mở phiếu sau \d"))
+        expect(small.get_by_role("listitem").filter(has_text="Dự Đoán Phiên Mai")).to_contain_text(re.compile(r"(Đang mở|Đã gieo) · Chốt sau (\d+ ngày )?\d\d:\d\d:\d\d|Mở phiếu sau \d"))
         cards = small.evaluate("""(ul) => [...ul.children].map((li) => { const c = [...li.querySelectorAll('.line-clamp-1')].map((e) => e.scrollHeight <= e.clientHeight + 1), s = li.lastElementChild.children[2];
           return [li.offsetHeight, c[0], c[1], s.offsetHeight, li.querySelector('h3').textContent]; })""")
         assert len(cards) == 7 and len({(c[0], c[3]) for c in cards}) == 1 and all(c[1] and c[2] for c in cards), cards
