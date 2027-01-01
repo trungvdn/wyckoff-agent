@@ -131,9 +131,10 @@ def test_gia_cu_bi_dieu_chinh_thi_khung_doi_theo(page: Page) -> None:
     expect(page.locator("[data-chart-box]")).to_have_attribute("aria-label", re.compile("1 khung Trading Range bạn vẽ: 20,00 đến 25,00"))
 
 
-def test_doi_tai_khoan_o_tab_khac_khong_gui_nham(page: Page) -> None:
+def test_doi_tai_khoan_o_tab_khac_khong_gui_nham(page: Page, api_url: str) -> None:
     _open(page)
-    page.route("**/api/auth/session", lambda r: r.fulfill(json={**r.fetch().json(), "username": "nguoi-khac"}))
+    session = page.request.get(f"{api_url}/api/auth/session").json()              # `route.fetch()` không qua bước chuyển cổng của conftest
+    page.route("**/api/auth/session", lambda r: r.fulfill(json={**session, "username": "nguoi-khac"}))
     sent: list[str] = []
     page.on("request", lambda r: sent.append(r.url) if r.method == "POST" and API in r.url else None)
     _line(page)
