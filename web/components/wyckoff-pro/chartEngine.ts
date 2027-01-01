@@ -6,7 +6,7 @@ import {
   type AutoscaleInfo, type CandlestickData, type HistogramData, type IChartApi, type ISeriesApi, type Time,
 } from "lightweight-charts";
 import { timeToIso } from "@/components/dashboard/chartTime";
-import { fmtDate, fmtDec1, fmtPct2, fmtPrice, fmtVolume } from "@/lib/format";
+import { fmtDate, fmtDateShort, fmtDec1, fmtPct2, fmtPrice, fmtVolume } from "@/lib/format";
 import type { Lane, LaneShare } from "@/lib/proLayout";
 import type { Analysis, LtsrLevel, LtsrPattern, ProScenario } from "@/lib/types";
 import { boxRange, structurePhases } from "@/lib/structurePhases";
@@ -281,6 +281,9 @@ export function setLaneCursor(c: ProChartHandle, d: Analysis, i: number | null):
   });
 }
 
+/** "Đã thoát lên" / "Đã thoát xuống" cho nhãn của khung vùng giá và câu đọc màn hình. */
+export const exitText = (direction: "up" | "down") => `Đã thoát ${direction === "up" ? "lên" : "xuống"}`;
+
 /** Dải pha, vùng giá, nhãn sự kiện, thẻ giá hai biên trên trục. `shade`: độ đậm nền vùng giá, 0–1. */
 export function applyLayers(c: ProChartHandle, d: Analysis, layers: ProLayers, shade: number): void {
   c.layers = layers;
@@ -298,12 +301,23 @@ export function applyLayers(c: ProChartHandle, d: Analysis, layers: ProLayers, s
     bg: color("surface"),
   });
   const rng = boxRange(d.ranges);
-  c.zone.set(!layers.range || !rng ? null : { i0: rng.i0, i1: rng.i1, support: rng.support, resistance: rng.resistance, fill: color("pro-blue"), shade, top: color("pro-blue"), bottom: color("pro-support") });
-  c.axis.patch({ range: !layers.range || !rng ? [] : [{ price: rng.resistance, rank: 2, color: color("pro-blue") }, { price: rng.support, rank: 2, color: color("pro-support") }] });
+  // Giá đã thoát: khung xám, dừng ở phiên thoát, không còn thẻ giá trên trục
+  const exit = rng ? d.pro.box_exit ?? null : null;
+  c.zone.set(!layers.range || !rng ? null : {
+    i0: rng.i0, i1: exit ? exit.i : rng.i1, support: rng.support, resistance: rng.resistance, shade, exited: exit !== null,
+    fill: color(exit ? "faint" : "pro-blue"), top: color(exit ? "muted" : "pro-blue"), bottom: color(exit ? "muted" : "pro-support"),
+  });
+  c.axis.patch({ range: !layers.range || !rng || exit ? [] : [{ price: rng.resistance, rank: 2, color: color("pro-blue") }, { price: rng.support, rank: 2, color: color("pro-support") }] });
   const tones = { climax: color("pro"), neutral: color("pro-blue"), demand: color("pos"), supply: color("neg") };
   // Sự kiện đang liệt kê ở Bản đồ sự kiện hiện rõ và xếp chỗ trước, các lần trước đó mờ hơn
   const listed = new Set(d.pro.events.map((e) => `${e.kind}|${e.date}`));
-  c.labels.patch({ top: layers.phase ? RIBBON_BOTTOM : 4 });
+  c.labels.patch({
+    top: layers.phase ? RIBBON_BOTTOM : 4,
+    exit: !layers.range || !rng || !exit ? null : {
+      i: exit.i, support: rng.support, resistance: rng.resistance, color: color("fg-2"),
+      texts: [`${exitText(exit.direction)} ${fmtDate(exit.date)}`, `Thoát ${fmtDateShort(exit.date)}`],
+    },
+  });
   c.marks.wyckoff = !layers.events ? [] : d.chart_events.map((e, id) => ({ e, id })).filter(({ e }) => e.status !== "rejected" && d.bars[e.i]).map(({ e, id }) => ({
       id, i: e.i, label: `${e.kind.replace(" nội bộ", "")}${e.status === "confirmed" ? "" : "?"}`,
       above: e.above, current: e.current || listed.has(`${e.kind}|${d.bars[e.i].t}`), color: tones[toneOf(e.kind)],

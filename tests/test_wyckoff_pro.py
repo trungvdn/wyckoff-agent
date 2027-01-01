@@ -64,6 +64,26 @@ def test_su_kien_bo_nhan_bac_bo_moi_nhat_truoc(demo):
     assert "vẫn cần xác nhận" in wp.build_pro(view)["summary"]
 
 
+def test_phien_thoat_cua_khung_dang_ve():
+    from tests.test_range_anchor import FAIL, RETEST, V3, _frame
+
+    result = analyze(_frame(RETEST + FAIL), V3)
+    view = build_view(result, build_payload(result, "AAA"), "AAA", "1D")
+    rng = next(r for r in view["ranges"] if r["drawn"])
+    out = wp.box_exit(result, view)
+    assert out is not None and out["direction"] == "down" and out["date"] == view["bars"][out["i"]]["t"]
+    assert view["bars"][out["i"]]["c"] < rng["support"] and rng["i0"] < out["i"] < len(view["bars"])
+    # Cắt ngay trước phiên xác nhận thoát: khung còn hiệu lực, chưa có phiên thoát
+    known = next(r.end_confirmed_idx for r in result.ranges if r.range_id == rng["id"])
+    before = analyze(_frame(RETEST + FAIL).iloc[:known], V3)
+    assert wp.box_exit(before, build_view(before, build_payload(before, "AAA"), "AAA", "1D")) is None
+
+
+def test_khong_co_khung_thi_khong_co_phien_thoat(demo):
+    view = {**demo["view"], "ranges": [{**r, "drawn": False} for r in demo["view"]["ranges"]]}
+    assert wp.box_exit(demo["result"], view) is None
+
+
 def test_ten_su_kien_noi_bo():
     assert wp.event_name("SOW nội bộ") == ("Dấu hiệu suy yếu trong vùng", "supply") and wp.event_name("SOW")[0] == "Dấu hiệu suy yếu"
 
@@ -241,7 +261,7 @@ def test_api(site):  # noqa: F811 - fixture
     c, mailer = site
     new_user(c, mailer, "lan@vidu.vn", plan="month")
     body = c.get("/api/analysis/AAA").json()
-    assert body["pro"]["quote"]["price"] == body["bars"][-1]["c"]
+    assert body["pro"]["quote"]["price"] == body["bars"][-1]["c"] and "box_exit" in body["pro"]
     assert [f["tf"] for f in c.get("/api/analysis/AAA/frames").json()["frames"]] == ["1D", "1W", "1M"]
     out = c.get("/api/analysis/AAA/after-events?sessions=5").json()
     assert out["scope"] == "symbol" and out["can_watchlist"] is True and out["sessions"] == 5

@@ -150,9 +150,12 @@ export interface ZoneSpec {
   shade: number;
   top: string;
   bottom: string;
+  /** Giá đã thoát ở `i1`: khung đóng lại ở đó */
+  exited: boolean;
 }
 
-/** Vùng giá: nền nhạt trong đoạn vùng giao dịch, hai biên kéo tới trục giá để đọc vị trí của giá hiện tại. */
+/** Vùng giá: nền nhạt trong đoạn vùng giao dịch. Vùng còn hiệu lực thì hai biên kéo tới trục giá để đọc vị trí của giá hiện tại; đã thoát
+ *  thì hai biên dừng ở phiên thoát. */
 export class PriceZone extends Layer<ZoneSpec> {
   constructor() {
     super();
@@ -163,11 +166,14 @@ export class PriceZone extends Layer<ZoneSpec> {
       const from = Math.max(a - step / 2, 0);
       ctx.fillStyle = s.fill;
       ctx.globalAlpha = s.shade;
-      ctx.fillRect(from, top, Math.min(b + step / 2, size.width) - from, bottom - top);
+      const end = Math.min(b + step / 2, size.width);
+      if (end > from) ctx.fillRect(from, top, end - from, bottom - top);
       ctx.globalAlpha = 1;
-      if (from >= size.width) return;
-      line(ctx, from, Math.round(top) + 0.5, size.width, Math.round(top) + 0.5, s.top, [5, 4]);
-      line(ctx, from, Math.round(bottom) + 0.5, size.width, Math.round(bottom) + 0.5, s.bottom, [5, 4]);
+      if (from >= size.width || (s.exited && end <= from)) return;
+      const to = s.exited ? end : size.width, y0 = Math.round(top) + 0.5, y1 = Math.round(bottom) + 0.5;
+      line(ctx, from, y0, to, y0, s.top, [5, 4]);
+      line(ctx, from, y1, to, y1, s.bottom, [5, 4]);
+      if (s.exited && end < size.width) line(ctx, Math.round(end) + 0.5, y0, Math.round(end) + 0.5, y1, s.top);
     })];
   }
 }
@@ -614,6 +620,8 @@ export interface LabelsSpec {
   forecast: ForecastSpec | null;
   /** Giá của các đường ngang người dùng kẻ */
   lines: { prices: number[]; color: string };
+  /** Ngày thoát của khung vùng giá đã đóng; `texts` từ dài tới ngắn */
+  exit: { i: number; support: number; resistance: number; texts: string[]; color: string } | null;
   /** Mép trên cho nhãn: có dải pha thì nằm dưới dải */
   top: number;
   family: string;
@@ -633,7 +641,7 @@ const LEVEL_MIN_WIDTH = 330;  // vùng giá hẹp hơn thì mức xác nhận, b
 
 interface PlacedChip extends Box { e: EventMark; cx: number; from: { x: number; y: number }; up: boolean }
 
-/** Mọi nhãn trên vùng giá, xếp theo thứ tự quan trọng: mức xác nhận và bác bỏ, sự kiện của cấu trúc hiện tại, tên đường minh họa, đường ngang
+/** Mọi nhãn trên vùng giá, xếp theo thứ tự quan trọng: ngày thoát của khung vùng giá, mức xác nhận và bác bỏ, sự kiện của cấu trúc hiện tại, tên đường minh họa, đường ngang
  *  tự kẻ, sự kiện cũ. Nhãn tránh nến và tránh nhau; sự kiện hết chỗ thì còn chấm (vẫn mở được chú thích), nhãn khác hết chỗ thì bỏ vì
  *  thẻ trên trục giá đã ghi mức. Trỏ hoặc chạm vào nhãn sự kiện thì biểu đồ báo `event:<id>` (`hitTest`). */
 export class PaneLabels extends Layer<LabelsSpec> {
@@ -663,6 +671,7 @@ export class PaneLabels extends Layer<LabelsSpec> {
       const main = s.events.filter((e) => e.current), old = s.events.filter((e) => !e.current);
       // Vùng giá thấp: sự kiện của cấu trúc hiện tại xếp trước, vì mức xác nhận, bác bỏ còn có thẻ trên trục
       const low = size.height < LOW_PANE;
+      this.drawExit(ctx, board, s, x, at, step, size.width);
       if (!low) this.drawLevels(ctx, board, s, at, cut, size);
       const chips = this.placeChips(ctx, board, s, main, x, at, size.width, step, false);
       if (low) this.drawLevels(ctx, board, s, at, cut, size);
@@ -671,6 +680,31 @@ export class PaneLabels extends Layer<LabelsSpec> {
       chips.push(...this.placeChips(ctx, board, s, old, x, at, size.width, step, size.width / step > DENSE_BARS));
       this.drawChips(ctx, s, chips);
     })];
+  }
+
+  /** Nhãn ngày thoát cạnh mép phải của khung: bên phải, dưới biên trên; hết chỗ thì trên hoặc dưới khung. */
+  private drawExit(ctx: CanvasRenderingContext2D, board: Board, s: LabelsSpec, x: (i: number) => number | null, at: (price: number) => number, step: number, width: number) {
+    const e = s.exit, b = e && x(e.i);
+    if (!e || b === null || b < 0 || b > width) return;
+    const edge = b + step / 2, top = at(e.resistance), bottom = at(e.support);
+    ctx.font = `600 12px ${s.family}`;
+    ctx.textAlign = "center";
+    for (const text of e.texts) {
+      const w = ctx.measureText(text).width + 14, max = board.area.r - w;
+      const beside = edge + 6 <= max ? [top + 4, top + 28].filter((t) => t + LABEL_H <= Math.max(bottom, top + 4 + LABEL_H)).map((t) => ({ l: edge + 6, t })) : [];
+      const outside = [top - LABEL_H - 4, top - LABEL_H - 24, bottom + 4, bottom + 24].flatMap((t) => around(edge - w / 2, board.area.l, max, 24).slice(0, 5).map((l) => ({ l, t })));
+      const spot = board.place([...beside, ...outside].map(({ l, t }) => ({ l, r: l + w, t, b: t + LABEL_H })));
+      if (!spot) continue;
+      ctx.fillStyle = s.surface;
+      box(ctx, spot.l, spot.t, w, LABEL_H, 4);
+      ctx.strokeStyle = s.border;
+      ctx.beginPath();
+      ctx.roundRect(spot.l + 0.5, spot.t + 0.5, w - 1, LABEL_H - 1, 4);
+      ctx.stroke();
+      ctx.fillStyle = e.color;
+      ctx.fillText(text, spot.l + w / 2, spot.t + LABEL_H / 2 + 0.5);
+      return;
+    }
   }
 
   private drawLevels(ctx: CanvasRenderingContext2D, board: Board, s: LabelsSpec, at: (price: number) => number, cut: number, size: { width: number; height: number }) {
@@ -818,7 +852,7 @@ export class PaneLabels extends Layer<LabelsSpec> {
   }
 }
 
-const BLANK_LABELS: LabelsSpec = { bars: [], events: [], levels: [], forecast: null, lines: { prices: [], color: "" }, top: 4, family: "sans-serif", bg: "", surface: "", border: "" };
+const BLANK_LABELS: LabelsSpec = { exit: null, bars: [], events: [], levels: [], forecast: null, lines: { prices: [], color: "" }, top: 4, family: "sans-serif", bg: "", surface: "", border: "" };
 
 // Chữ trên hai trục
 

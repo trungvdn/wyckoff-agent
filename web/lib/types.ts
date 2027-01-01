@@ -521,6 +521,8 @@ export interface WyckoffPro {
   phase_title: string;
   stage: string;
   range: { support: number; resistance: number; from: string } | null;
+  /** Phiên giá thoát khỏi khung đang vẽ; null khi chưa thoát, không có khi API bản cũ */
+  box_exit?: { i: number; date: string; direction: "up" | "down" } | null;
   place: "below" | "inside" | "above" | null;
   place_label: string;
   down_share: number | null; // % khối lượng thuộc nến giảm trong `down_window` nến gần nhất

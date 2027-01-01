@@ -37,7 +37,7 @@ from wyckoff.stage_breadth import StageTally
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, DataUnavailable, analyze_loaded, cached_symbols, is_index, load_market,
                              load_market_overview, load_ohlcv, prepare_index, run_analysis, update_symbol)
 from wyckoff.web.viewmodel import build_view
-from wyckoff.web.wyckoff_pro import LoggedEvent, event_log
+from wyckoff.web.wyckoff_pro import LoggedEvent, box_exit, event_log
 
 logger = logging.getLogger(__name__)
 TF_LABEL = {"1D": "Ngày", "1W": "Tuần"}
@@ -219,6 +219,7 @@ class Entry:
     ltsr: dict[str, Any] | None = None      # mẫu hình LTSR (wyckoff/ltsr), chỉ khung ngày; None khi không tính được
     momentum: dict[str, Any] | None = None  # RSI, MACD để đối chiếu (wyckoff/momentum.py); None khi không tính được
     volume_marks: dict[str, Any] | None = None  # ký hiệu trên cột khối lượng (wyckoff/volume_marks.py); None khi không tính được
+    box_exit: dict[str, Any] | None = None  # phiên giá thoát khỏi khung đang vẽ (wyckoff_pro.box_exit); None khi chưa thoát
 
 
 def momentum_view(result: Any, symbol: str, tf: str) -> dict[str, Any] | None:
@@ -227,6 +228,15 @@ def momentum_view(result: Any, symbol: str, tf: str) -> dict[str, Any] | None:
         return build_momentum(result.df["close"], tf)
     except Exception:  # noqa: BLE001
         logger.exception("Không tính được RSI, MACD của %s", symbol)
+        return None
+
+
+def box_exit_view(result: Any, view: dict[str, Any], symbol: str) -> dict[str, Any] | None:
+    """Phiên thoát của khung đang vẽ. Lớp chỉ ghi nhận: lỗi ở đây không được làm hỏng phần phân tích."""
+    try:
+        return box_exit(result, view)
+    except Exception:  # noqa: BLE001
+        logger.exception("Không tính được phiên thoát khung của %s", symbol)
         return None
 
 
@@ -418,9 +428,10 @@ class AnalysisStore:
         elif self.cfg.data.offline:
             notices.append(f"Dữ liệu đồng bộ đến phiên {result.df.index[-1]:%d/%m/%Y}; máy chủ không tự cập nhật giá.")
         payload = build_payload(result, symbol, market)
-        return Entry(time.monotonic(), build_view(result, payload, symbol, tf, notices, rs), payload, log=event_log(result),
+        view = build_view(result, payload, symbol, tf, notices, rs)
+        return Entry(time.monotonic(), view, payload, log=event_log(result),
                      ltsr=ltsr_view(result, symbol) if tf == "1D" else None, momentum=momentum_view(result, symbol, tf),
-                     volume_marks=volume_marks_view(result, symbol, tf))
+                     volume_marks=volume_marks_view(result, symbol, tf), box_exit=box_exit_view(result, view, symbol))
 
     def previous_view(self, symbol: str) -> dict[str, Any] | None:
         """View model tính đến phiên liền trước, để so sánh. Lỗi hoặc thiếu nến -> None (không so được)."""

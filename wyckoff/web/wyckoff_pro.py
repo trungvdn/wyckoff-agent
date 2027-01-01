@@ -23,7 +23,7 @@ import numpy as np
 
 from wyckoff.fmt import vn_num
 from wyckoff.paper.calendar import next_trading_day
-from wyckoff.revision import DEVELOPING, POTENTIAL, REJECTED
+from wyckoff.revision import DEVELOPING, POTENTIAL, REJECTED, _first_break
 
 if TYPE_CHECKING:
     from wyckoff.pipeline import AnalysisResult
@@ -121,6 +121,19 @@ def event_kinds(view: dict[str, Any]) -> dict[str, dict[str, str]]:
 def current_range(view: dict[str, Any]) -> dict[str, Any] | None:
     r = next((x for x in view["ranges"] if x["current"]), None)
     return r if r is not None and r["support"] is not None and r["resistance"] is not None and r["resistance"] > r["support"] else None
+
+
+def box_exit(result: AnalysisResult, view: dict[str, Any]) -> dict[str, Any] | None:
+    """Phiên giá thoát khỏi khung đang vẽ (`ranges[].drawn`), cùng mốc mở pha E; None khi không có khung hoặc lần thoát chưa được
+    xác nhận. Biểu đồ dừng khung ở phiên này thay vì kéo hai biên tới trục giá như vùng còn hiệu lực."""
+    drawn = next((r["id"] for r in view["ranges"] if r["drawn"]), None)
+    rng = next((r for r in result.ranges if r.range_id == drawn), None)
+    if rng is None or rng.end_confirmed_idx is None or rng.exit_direction not in ("up", "down"):
+        return None
+    i = result.revision.breaks.get(rng.range_id)
+    if i is None:
+        i = _first_break(result.df["close"].to_numpy(dtype=float), rng, result.cfg)
+    return {"i": int(i), "date": view["bars"][int(i)]["t"], "direction": rng.exit_direction}
 
 
 def place_of(close: float, rng: dict[str, Any] | None) -> str | None:
