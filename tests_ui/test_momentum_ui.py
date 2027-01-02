@@ -79,6 +79,27 @@ def test_dien_thoai_moi_luc_mot_lan(page: Page) -> None:
     assert len(_panes(page)) == 2
 
 
+def test_duong_ema_bat_tat_tung_cap(page: Page) -> None:
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    _open(page)
+    button = page.get_by_role("button", name="EMA", exact=True)
+    button.click()
+    menu = page.get_by_role("group", name="Đường EMA")
+    menu.get_by_role("button", name="EMA 10/20").click()
+    chart = page.locator("[data-ema-key]")
+    expect(chart).to_contain_text("EMA10")
+    expect(chart).to_contain_text("EMA20")
+    expect(chart).not_to_contain_text("EMA50")
+    menu.get_by_role("button", name="EMA 20/50").click()
+    menu.get_by_role("button", name="EMA 10/20").click()
+    expect(chart).to_contain_text("EMA50")
+    expect(chart).not_to_contain_text("EMA10")
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    assert len(_panes(page)) == 2 and errors == []
+
+
 def test_muc_dong_luong_khop_api(page: Page) -> None:
     _open(page)
     m = page.evaluate("async () => (await (await fetch('/api/analysis/DEMO')).json()).momentum")
