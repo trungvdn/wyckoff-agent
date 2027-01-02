@@ -84,15 +84,6 @@ def test_loi_khong_lam_hong_phan_tich():
     assert momentum_view(Broken(), "HPG", "1D") is None
 
 
-def test_ema_khong_look_ahead_va_du_nen_moi_co():
-    close = walk()
-    full = build_momentum(close)["ema"]
-    assert sorted(full) == ["10", "20", "50"]
-    for p, values in full.items():
-        assert values[:int(p) - 1] == [None] * (int(p) - 1) and values[int(p) - 1] is not None
-        assert build_momentum(close.iloc[:80])["ema"][p] == values[:80]
-
-
 def test_api_co_khoi_dong_luong(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url, analysis_demo_only=False)
     new_user(c, mailer, "lan@vidu.vn")
@@ -100,5 +91,10 @@ def test_api_co_khoi_dong_luong(tmp_path, db_url):
     m = d["momentum"]
     assert m["unit"] == "phiên" and all(len(m[k]) == len(d["bars"]) for k in ("rsi", "macd", "signal", "hist"))
     assert m["rsi"][-1] is not None and m["rsi_text"]
+    # Chỉ báo người dùng chọn: cùng số nến, mã sai thì 422
+    r = c.get("/api/analysis/DEMO/indicators?ids=ema-10-20,rsi-14").json()
+    assert r["count"] == len(d["bars"]) == len(r["series"]["ema-10-20"]["fast"]) and r["last"] == d["bars"][-1]["t"]
+    assert r["series"]["rsi-14"]["values"] == m["rsi"]
+    assert c.get("/api/analysis/DEMO/indicators?ids=ema-20-10").status_code == 422
     # Không lọt vào điểm hỗ trợ
     assert {f["key"] for f in d["pro"]["factors"]} == {"place", "trend", "volume", "share"}

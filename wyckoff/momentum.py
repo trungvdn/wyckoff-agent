@@ -15,7 +15,6 @@ import pandas as pd
 from wyckoff.market import MACD_PERIODS, RSI_PERIOD, chart_oscillators
 
 RSI_LOW, RSI_MID, RSI_HIGH = 30, 50, 70
-EMA_PERIODS = (10, 20, 50)          # đường vẽ trên nến: cặp 10/20 và 20/50
 UNIT = {"1D": "phiên", "1W": "tuần"}
 
 
@@ -71,13 +70,8 @@ def _values(s: pd.Series, digits: int) -> list[float | None]:
     return [round(float(x), digits) if np.isfinite(x) else None for x in s]
 
 
-def ema(close: pd.Series, period: int) -> pd.Series:
-    """EMA của giá đóng cửa; chưa đủ `period` nến thì NaN."""
-    return close.ewm(span=period, adjust=False, min_periods=period).mean()
-
-
 def build_momentum(close: pd.Series, timeframe: str = "1D") -> dict[str, Any]:
-    """Các chuỗi RSI, MACD, EMA cùng thứ tự với `bars` của view model (thiếu là None) và một câu mô tả cho mỗi chỉ số ở nến cuối."""
+    """Ba chuỗi cùng thứ tự với `bars` của view model (thiếu là None) và một câu mô tả cho mỗi chỉ số ở nến cuối."""
     unit = UNIT.get(timeframe, "phiên")
     close = close.astype(float)
     rsi = chart_oscillators(close)["rsi"]
@@ -85,6 +79,5 @@ def build_momentum(close: pd.Series, timeframe: str = "1D") -> dict[str, Any]:
     return {
         "unit": unit, "rsi_period": RSI_PERIOD, "macd_periods": list(MACD_PERIODS), "rsi_levels": [RSI_LOW, RSI_HIGH],
         "rsi": _values(rsi, 2), "macd": _values(macd, 3), "signal": _values(signal, 3), "hist": _values(macd - signal, 3),
-        "ema": {str(p): _values(ema(close, p), 2) for p in EMA_PERIODS},
         "rsi_text": rsi_text(rsi, unit), "macd_text": macd_text(macd, signal, unit),
     }

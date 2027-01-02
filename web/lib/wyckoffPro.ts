@@ -7,7 +7,7 @@ import { quoteState } from "./livePrice";
 import type { Analysis, LtsrEvent, LtsrPattern, ProTone, RealtimeBar, RealtimeCandle, VolumeMarkKind } from "./types";
 
 export type Span = { from: number; to: number };
-export type LayerKey = "range" | "events" | "volume" | "phase" | "pattern" | "rsi" | "macd" | "ema1020" | "ema2050";
+export type LayerKey = "range" | "events" | "volume" | "phase" | "pattern";
 export type ProLayers = Record<LayerKey, boolean>;
 export type Phase = "A" | "B" | "C" | "D" | "E";
 export const PHASES: Phase[] = ["A", "B", "C", "D", "E"];

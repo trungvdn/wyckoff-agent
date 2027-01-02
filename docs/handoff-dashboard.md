@@ -388,21 +388,35 @@ Bố cục là một lưới (`Pro.module.css`), từ trên xuống:
 
 1. **Thanh mã** (`QuoteBar`): mã, sàn, ngôi sao theo dõi cùng hàng, tên công ty ở dưới, giá (màu bảng điện: trần tím, sàn xanh lơ, từ `pro.quote.state`, chỉ 1D), Cao / Thấp, Khối lượng, So với TB20, Phiên gần nhất. Cạnh giá là Mua / Bán (#72, chỉ khi bật). Bên phải luôn là một hàng năm nút theo đúng thứ tự **Đa khung**, **Backtest**, **Scanner**, **Ghi chú**, **Tạo cảnh báo**; hẹp thì cả hàng xuống dưới giá, không tách làm hai hàng. Trong phiên hoặc giữa tuần (khung 1W) ô TB20 ghi "Chờ hết phiên", "Chờ hết tuần" vì khối lượng chưa đủ để so. Không có hàng menu riêng của trang.
 2. **Watchlist** (`ProWatchlist`, cột trái): ô chọn danh sách (Theo dõi, VN30, Nắm giữ, Nắm giữ giả lập, danh mục tự tạo, ngành; [watchlist.md](watchlist.md#các-danh-sách-ở-cột-trái)), ô tìm mã, lọc theo pha, nút Quét tín hiệu. Danh sách trống có nút để làm tiếp (Thêm mã đang xem, Xem VN30, Xóa bộ lọc).
-3. **Biểu đồ** (`ProChart`): khung 1D / 1W, bảy lớp Vùng giá, Sự kiện, Khối lượng, Mẫu hình ([LTSR](ltsr.md#hiển-thị), mặc định tắt), Pha, RSI, MACD ([Động lượng](#động-lượng-rsi-macd), mặc định tắt), Trực tiếp (#70, chỉ khi bật), **Tập trung** (phím F, Esc để thoát). Dòng OHLC có trạng thái dữ liệu (Trực tiếp, Mất kết nối, Dữ liệu cuối phiên, Dữ liệu dừng ở ngày nào, Dữ liệu tổng hợp) và nút Phân tích lại. Rê hoặc bấm nhãn sự kiện thì hiện tên, giá, khối lượng và một câu giải thích; [ký hiệu trên cột khối lượng](#ký-hiệu-khối-lượng) cũng vậy.
+3. **Biểu đồ** (`ProChart`): khung 1D / 1W, năm lớp Vùng giá, Sự kiện, Khối lượng, Mẫu hình ([LTSR](ltsr.md#hiển-thị), mặc định tắt), Pha, nút [Chỉ báo](#chỉ-báo-trên-biểu-đồ), Trực tiếp (#70, chỉ khi bật), **Tập trung** (phím F, Esc để thoát). Dòng OHLC có trạng thái dữ liệu (Trực tiếp, Mất kết nối, Dữ liệu cuối phiên, Dữ liệu dừng ở ngày nào, Dữ liệu tổng hợp) và nút Phân tích lại. Rê hoặc bấm nhãn sự kiện thì hiện tên, giá, khối lượng và một câu giải thích; [ký hiệu trên cột khối lượng](#ký-hiệu-khối-lượng) cũng vậy.
 4. **Thanh công cụ vẽ** (`DrawRail`, cạnh trái biểu đồ): xem [Công cụ vẽ](#công-cụ-vẽ).
 5. **Hai thẻ kịch bản** (`ScenarioCards`): điểm hỗ trợ, điều kiện theo giá đóng cửa và khối lượng, dòng "Điểm hỗ trợ theo quy tắc" luôn hiện cạnh thanh điểm, trạng thái (`status`), khoảng cách từ giá đóng cửa tới mốc, ba nút Căn cứ, Ẩn / Vẽ đường, Cảnh báo. Hai thẻ và hai đường nét đứt trong vùng "DỰ ĐOÁN" bên phải nến cuối **mặc định ẩn**; bấm "Hiện hai kịch bản" ở chân biểu đồ mới hiện cả hai, "Ẩn tất cả" thì ẩn lại (30/12/2026). Đổi mã giữ nguyên lựa chọn, tải lại trang thì về ẩn. Màn hẹp: mục Kịch bản của thanh chuyển vẫn hiện thẻ, đường chưa vẽ. Đường này là hình minh họa tới mốc giá, không phải dự báo; dòng chú thích dưới biểu đồ và dòng OHLC khi rê vào vùng đó đều nói vậy.
 6. **Cột phân tích** (`AnalysisPanel`): **Tổng quan** (giai đoạn, vòng điểm của kịch bản ưu tiên, năm pha, thẻ kịch bản ưu tiên kèm Điều kiện còn thiếu, Cán cân cung cầu chia theo màu nến, Dữ liệu đối chiếu, hai sự kiện mới nhất), **3 quy luật** (`diagnosis.laws`, cuối tab là mục [Động lượng](#động-lượng-rsi-macd)), **Mức giá** (khoảng cách từ giá đóng cửa tới kháng cự, hỗ trợ, đỉnh và đáy 20 phiên), **Sự kiện** (đủ bản đồ sự kiện, Thuật ngữ). Nút Hỏi Wyckoff AI ở đáy cột; mở hộp đó mới gọi phần diễn giải. Tab thứ năm **Mẫu hình** (`PatternPanel`) là [mẫu hình LTSR](ltsr.md#hiển-thị), nhận link `?mau-hinh=1`.
 
-### Đường EMA
+### Chỉ báo trên biểu đồ
 
-Nút **EMA** ở góc trên bên trái vùng nến mở hai lựa chọn **EMA 10/20** và **EMA 20/50**, mặc định tắt, bật được cả hai (EMA20 chỉ vẽ một lần). Đường vẽ trên vùng nến, khung 1D và 1W; tên và số của nến dưới con trỏ ghi cạnh nút, nến đang khớp ghi "—". Số là khóa `momentum.ema` của `/api/analysis/{mã}` (EMA giá đóng cửa, đủ N nến mới có; `wyckoff/momentum.py`). Chỉ để đối chiếu như RSI, MACD: không vào pha, sự kiện hay điểm hỗ trợ.
+Nút **Chỉ báo** ở hàng nút biểu đồ (kèm số đang dùng) mở hộp chọn có ô tìm, danh sách Đang dùng (đổi chu kỳ, xóa) và danh sách để thêm. Mặc định không dùng chỉ báo nào; lựa chọn nhớ trên trình duyệt (`wyckoff:pro:indicators`), áp cho mọi mã, khung 1D và 1W.
+
+| Chỉ báo | Chỗ vẽ | Tham số mặc định |
+|---|---|---|
+| EMA cặp nhanh và chậm (nhiều cặp) | Vùng nến, chấm tại phiên hai đường cắt nhau | 10/20 (thêm tiếp: 20/50, 50/200) |
+| SMA (nhiều đường) | Vùng nến | 50 (thêm tiếp: 20, 200) |
+| Dải Bollinger | Vùng nến | 20 phiên, 2 độ lệch chuẩn; đường giữa nét đứt |
+| Volume Profile | Cột ngang theo mức giá ở mép trái vùng nến, đường POC | 120 nến, 24 mức |
+| RSI, MACD | Làn dưới khối lượng | 14 / 12, 26, 9 (% giá) |
+
+Volume Profile là ước tính (khối lượng mỗi nến rải đều trên biên độ cao thấp, cùng hàm với biểu đồ VN-Index), tính trên số nến cuối đã chọn (20–500, 10–60 mức), không đổi theo đoạn đang xem; cột đậm màu xanh là vùng giá trị chứa 70% khối lượng quanh mức nhiều nhất (POC).
+
+Tối đa 8 chỉ báo, chu kỳ 2–250, độ lệch chuẩn 0,5–5. Số do server tính: `GET /api/analysis/{mã}/indicators?tf=&ids=ema-10-20,bb-20-2,macd-12-26-9` (`wyckoff/chart_indicators.py`), cùng thứ tự với `bars`, tính lượt xem như `/api/analysis`. Tên và số của đường trên giá tại nến dưới con trỏ ghi ở góc trên bên trái, đang tải hay lỗi (kèm Thử lại) cũng báo ở đó; nến đang khớp ghi "—". Chỉ để đối chiếu: không vào pha, sự kiện hay điểm hỗ trợ.
+
+Dấu chấm của EMA nằm trên đường chậm tại phiên đường nhanh đổi phía: xanh là cắt lên, đỏ là cắt xuống (`cross` trong phản hồi, server tính, chỉ dùng giá tới phiên đó). Chỉ mô tả, không phải tín hiệu mua bán.
 
 ### Động lượng (RSI, MACD)
 
 Mockup duyệt ngày 30/12/2026 (#112). Khóa `momentum` của `/api/analysis/{mã}` do `wyckoff/momentum.py` tính từ giá đóng cửa, cùng thứ tự với `bars`; null khi không tính được, khi đó hai nút tắt và tab ghi cách thử lại. Lớp chỉ ghi nhận, để đối chiếu: không vào sự kiện, pha, tin cậy, điểm hỗ trợ, backtest, LLM hay `engine_id`.
 
 - **RSI 14** làm mượt kiểu Wilder. **MACD 12, 26, 9** chia cho EMA26 (% giá, như PPO) để so được giữa các mã; đường tín hiệu là EMA9 của chính số đó. Đủ 15 nến mới có RSI, 26 nến có MACD, 34 nến có đường tín hiệu. RSI khởi đầu khác tài liệu gốc (EMA từ phiên đầu thay vì trung bình cộng 14 phiên), lệch tối đa 0,03 điểm từ phiên thứ 250.
-- **Trên biểu đồ:** hai làn dưới khối lượng, thứ tự luôn là Khối lượng, RSI, MACD (`applyLanes`, `LaneFrame`). RSI có dải 30–70, MACD có mốc 0 ở giữa làn. Tên làn hiện số của nến dưới con trỏ; nến đang khớp ghi "—". Kéo mép trên của làn (vạch nhỏ ở giữa, hoặc focus rồi bấm mũi tên lên, xuống) để mở rộng hay thu hẹp; chỗ thêm lấy của vùng nến, làn khác giữ nguyên, vùng nến còn ít nhất 110px, làn ít nhất 44px. Chiều cao nhớ trên trình duyệt (`wyckoff:pro:lanes`, tỷ lệ so với chiều cao vẽ). Điện thoại chỉ bật được một làn mỗi lúc, hai nút nằm cạnh 1D, 1W.
+- **Trên biểu đồ:** hai làn dưới khối lượng, thứ tự luôn là Khối lượng, RSI, MACD (`applyLanes`, `LaneFrame`). RSI có dải 30–70, MACD có mốc 0 ở giữa làn. Tên làn hiện số của nến dưới con trỏ; nến đang khớp ghi "—". Kéo mép trên của làn (vạch nhỏ ở giữa, hoặc focus rồi bấm mũi tên lên, xuống) để mở rộng hay thu hẹp; chỗ thêm lấy của vùng nến, làn khác giữ nguyên, vùng nến còn ít nhất 110px, làn ít nhất 44px. Chiều cao nhớ trên trình duyệt (`wyckoff:pro:lanes`, tỷ lệ so với chiều cao vẽ). Điện thoại chỉ vẽ một làn mỗi lúc (làn thêm sau); nút Chỉ báo nằm cạnh 1D, 1W.
 - **Mục Động lượng** ở cuối tab 3 quy luật: số ở nến đã đóng cuối cùng, một câu mô tả cho mỗi chỉ số (`rsi_text`, `macd_text`), ghi rõ "Chỉ để đối chiếu".
 
 Không cộng vào điểm vì hai chỉ số phần lớn lặp lại điều sự kiện đã nói. Số khám phá ngày 30/12/2026 trên 311 mã, chỉ đo tại phiên sự kiện, không đo giá về sau: RSI trung vị tại SC là 28, tại SOS là 71; khi giá tạo đáy thấp hơn, tỷ lệ có phân kỳ RSI ở Spring là 46% so với 45% ở mọi phiên và 52–58% trên giá xáo trộn, ở ST là 71% so với 69–78% trên giá xáo trộn. Muốn dùng phân kỳ làm tín hiệu thì phải đăng ký giả thuyết riêng ([quy trình](h8-investigation.md)).
@@ -453,7 +467,7 @@ Ghi chú riêng của người dùng (#113), dán ngay trên biểu đồ như t
 | Viết | Công cụ **Ghi chú vào nến** ở thanh vẽ rồi bấm một nến, hoặc nút **Ghi chú** ở thanh mã (phiên gần nhất). Ctrl + Enter để lưu. Esc chỉ đóng khi chưa sửa gì. Lưu lỗi thì nội dung còn nguyên; đổi mã rồi quay lại vẫn còn bản đang viết |
 | Di chuyển | Kéo thanh đầu ghi chú hoặc chấm thu gọn bằng chuột, ngón tay; phím mũi tên đi 8px, kèm Shift đi 40px. Kéo không đổi phiên, muốn đổi thì sửa ngày. Đường nối đứt nét luôn chỉ về nến của phiên đó |
 | Vị trí | Lưu theo số nến lệch và tỷ lệ so với giá đóng cửa của phiên, riêng cho 1D và 1W, nên đi theo nến khi phóng, kéo biểu đồ và không lệch khi giá được điều chỉnh. Nến còn trong khung nhìn thì ghi chú nằm trọn trong vùng giá. Ghi chú chưa kéo tự tránh ghi chú khác |
-| Thu gọn, ẩn | Từng ghi chú thu thành chấm tròn. Nút Ghi chú ở hàng công cụ: Ẩn hết, Mở hết, Thu gọn hết. Điện thoại, kể cả nằm ngang, luôn thu gọn sẵn, mở cái nào chỉ tính cho lần xem đó |
+| Thu gọn, ẩn | Vào trang thì ghi chú trên biểu đồ ẩn sẵn; bấm Hiện ghi chú, viết mới hoặc Định vị thì hiện (không nhớ qua lần tải trang). Từng ghi chú thu thành chấm tròn. Nút Ghi chú ở hàng công cụ: Hiện ghi chú / Ẩn hết, Mở hết, Thu gọn hết. Điện thoại, kể cả nằm ngang, luôn thu gọn sẵn, mở cái nào chỉ tính cho lần xem đó |
 | Tab Ghi chú | Mục lục ở cột phải (máy tính hiện bằng icon để sáu tab vừa một hàng): tìm không dấu theo nội dung hoặc ngày, Định vị, Sửa, Xóa. Đủ trạng thái đang tải, chưa có, lỗi kèm Thử lại |
 | Xóa | Xóa ngay, có Hoàn tác trong 10 giây |
 
@@ -514,7 +528,7 @@ Máy chủ: `wyckoff/chart_notes.py`, bảng `user_chart_notes`; tối đa 2.000
 | ≤ 1099px | Bỏ cột Watchlist, nút đầu hàng công cụ biểu đồ mở hộp chọn mã. Khung 860–1240px: trạng thái dữ liệu bình thường chỉ còn chấm màu. Năm nút xuống dưới giá từ 959px (có Mua / Bán: từ 1180px) |
 | ≤ 859px | Mỗi lúc một phần, chọn ở thanh đáy màn hình: **Biểu đồ**, **Kịch bản**, **Phân tích**, **Watchlist**. Phần đang ẩn vẫn nằm trong trang nên biểu đồ giữ khung nhìn và nét vẽ. Điện thoại (≤ 520px): mọi nút, link, ô chọn, ô nhập của trang và hộp thoại từ 44px |
 | ≤ 760px | Dòng OHLC cao cố định hai dòng để biểu đồ không nhảy khi rê vào vùng Dự đoán; ≤ 700px hai hàng nút của thanh mã chia đều bề ngang |
-| ≤ 520px | Hai thẻ kịch bản xếp dọc; thanh nút của biểu đồ thành hai hàng (khung thời gian cùng RSI, MACD, rồi năm lớp hiển thị); dòng OHLC: giá ở dòng đầu, ngày, khối lượng và chấm trạng thái ở dòng sau; sáu tab của cột phân tích vừa một hàng, tab Ghi chú chỉ còn icon; bảng cuộn ngang bên trong hộp thoại |
+| ≤ 520px | Hai thẻ kịch bản xếp dọc; thanh nút của biểu đồ thành hai hàng (khung thời gian cùng nút Chỉ báo, rồi năm lớp hiển thị); dòng OHLC: giá ở dòng đầu, ngày, khối lượng và chấm trạng thái ở dòng sau; sáu tab của cột phân tích vừa một hàng, tab Ghi chú chỉ còn icon; bảng cuộn ngang bên trong hộp thoại |
 | Màn hình ≤ 639px | Hộp thoại là tấm trượt sát đáy, đầu hộp và hàng nút cố định, chỉ phần giữa cuộn; bàn phím ảo mở thì hộp co theo phần còn thấy (`useSeenArea` ở `ProDialog.tsx`) |
 | Màn hình cao ≤ 480px (điện thoại nằm ngang) | Dải chỉ số trên cùng ẩn đi, thanh mã và năm nút cùng một hàng, đầu hộp thoại thấp lại |
 

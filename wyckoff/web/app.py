@@ -84,6 +84,7 @@ from wyckoff.web.auth import (valid_email, ACTIVATE_TTL, COOKIE_NAME, AuthConfig
                               IdentityError, InviteRequest, SignupError, has_password, normalize_email,
                               INVALID_INVITE, check_signup)
 from wyckoff import email_templates
+from wyckoff.chart_indicators import build_indicators
 from wyckoff import facebook_oauth, google_oauth
 from wyckoff import mfa as mfa_lib
 from wyckoff.web.quick import fundamental_quick, wyckoff_quick
@@ -4956,6 +4957,21 @@ def create_app(settings: Settings | None = None,
         # Biên độ chỉ áp cho một phiên: tuần giảm 7% không phải giá sàn
         q["state"] = day_state_of(s, q["price"], q["pct"], q["date"]) if t == "1D" else None
         return {**entry.view, "pro": {**pro, "box_exit": entry.box_exit}, "ltsr": ltsr, "momentum": entry.momentum, "volume_marks": entry.volume_marks}
+
+    @app.get("/api/analysis/{symbol}/indicators")
+    def analysis_indicators(symbol: str, ids: str = Query(max_length=200), tf: str = Query("1D")) -> dict[str, Any]:
+        """Chỉ báo người dùng chọn trên biểu đồ trang Phương pháp Wyckoff (wyckoff/chart_indicators.py); tính lượt xem như
+        `/api/analysis`. Chuỗi cùng thứ tự với `bars`."""
+        s, t = _symbol(symbol), _tf(tf)
+        require_demo([s])
+        entry = store.get(s, t)
+        bars = entry.view["bars"]
+        try:
+            series = build_indicators(entry.closes, ids, bars)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        claim_analysis([s])
+        return {"last": bars[-1]["t"], "count": len(bars), "series": series}
 
     @app.get("/api/analysis/{symbol}/frames")
     def analysis_frames(symbol: str) -> dict[str, Any]:

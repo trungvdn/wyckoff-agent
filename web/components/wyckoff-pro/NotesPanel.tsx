@@ -75,7 +75,7 @@ export function NotesMenu({ notes, onClose }: { notes: ChartNotes; onClose: () =
   return (
     <div role="group" aria-label="Hiện ghi chú" className={cx(css.popover, css.notesMenu)}>
       {notes.status === "error" && <><p role="alert">Chưa tải được ghi chú.</p><button type="button" onClick={run(notes.reload)}>Thử lại</button></>}
-      <button type="button" aria-pressed={notes.shown} onClick={run(() => notes.setShown(!notes.shown))}>{notes.shown ? "Ẩn hết" : "Hiện lại"}</button>
+      <button type="button" aria-pressed={notes.shown} onClick={run(() => notes.setShown(!notes.shown))}>{notes.shown ? "Ẩn hết" : "Hiện ghi chú"}</button>
       <button type="button" disabled={!count} onClick={run(() => notes.collapseAll(false))}>Mở hết</button>
       <button type="button" disabled={!count} onClick={run(() => notes.collapseAll(true))}>Thu gọn hết</button>
     </div>

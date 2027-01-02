@@ -51,7 +51,7 @@ export function useChartNotes(symbol: string, narrow: boolean) {
   const [failed, setFailed] = useState<{ key: string; text: string } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, NoteDraft | undefined>>({});      // theo mã: đổi mã rồi quay lại vẫn còn bản đang viết
   const [message, setMessage] = useState<NoteMessage | null>(null);
-  const [shown, setShown] = useState(true);
+  const [shown, setShown] = useState(false);                              // ẩn sẵn; viết, mở hoặc định vị ghi chú thì hiện
   const [front, setFront] = useState<number | null>(null);                               // ghi chú vừa chạm vào, nằm trên các ghi chú khác
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());                  // điện thoại: mặc định thu gọn, mở riêng từng cái, không lưu
   const counter = useRef(0);
@@ -146,7 +146,7 @@ export function useChartNotes(symbol: string, narrow: boolean) {
   const move = (n: ChartNote, tf: Timeframe, spot: NoteSpot) => apply(n, { pos: { [tf]: spot } }, "Chưa lưu được chỗ mới của ghi chú. Kiểm tra kết nối rồi kéo lại.");
   const isCollapsed = (n: ChartNote) => (compact ? !opened.has(n.id) : n.collapsed);
   function collapse(n: ChartNote, on: boolean) {
-    if (!on) setFront(n.id);
+    if (!on) { setShown(true); setFront(n.id); }
     if (compact) setOpened((s) => { const next = new Set(s); if (on) next.delete(n.id); else next.add(n.id); return next; });
     else if (n.collapsed !== on) apply(n, { collapsed: on }, "Chưa lưu được trạng thái thu gọn. Kiểm tra kết nối rồi thử lại.");
   }
