@@ -5,6 +5,7 @@
     python scripts/event_explore.py --event ps --cache-dir output/h8/cache
     python scripts/event_explore.py --event ut --cache-dir output/h8/cache          # UT và UTAD
     python scripts/event_explore.py --event sow --cache-dir output/h8/cache         # SOW và LPSY
+    python scripts/event_explore.py --event sowhold --cache-dir output/h8/cache     # SOW chờ hết cửa sổ Spring (`sow_hold_bars`): bật so với tắt
     python scripts/event_explore.py --event structure --cache-dir output/h8/cache   # đếm LPS, nhãn Accumulation, pha D
     python scripts/event_explore.py --event lps --cache-dir output/h8/cache         # LPS xuyên nhẹ, bối cảnh Markdown: bật so với tắt
     python scripts/event_explore.py --event early --cache-dir output/h8/cache       # Spring, UT/UTAD xuyên trước mốc 5 phiên: bật so với tắt
@@ -222,6 +223,29 @@ def sow_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     for e in new_lpsy:
         rows.append({"group": "new_lpsy", "scope": e.details["sow_scope"], "later_rejected": rv.status_of(e) == REJECTED,
                      **_after(close, e.confirmed_idx, float(e.details["resistance_level"]), horizon)})
+    return rows
+
+
+def sowhold_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """SOW thủng support theo `sow_hold_bars` của v3 so với khi tắt. `back15`: close quay lại trên support trong 15 phiên sau xác nhận."""
+    cfg = res.cfg
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, revision=replace(cfg.revision, sow_hold_bars=0)))
+    close, dates = res.df["close"].to_numpy(dtype=float), res.df.index
+    rows: list[dict] = []
+    for version, r in (("new", res), ("old", off)):
+        rv = r.revision
+        sows = [e for e in rv.events if e.kind == EventType.SOW and dates[e.idx] >= START]
+        springs = [(e.range_id, e.idx) for e in rv.events if e.kind == EventType.SPRING and rv.status_of(e) == CONFIRMED]
+        for e in sows:
+            if e.details["scope"] != "breakdown":
+                continue
+            level = float(e.details["level"])
+            rows.append({"group": f"{version}_sow", "delay": e.confirmed_idx - e.idx, "later_rejected": rv.status_of(e) == REJECTED,
+                         "with_spring": rv.status_of(e) != REJECTED and any(rid == e.range_id and i >= e.idx for rid, i in springs),
+                         "back15": _after(close, e.confirmed_idx, level, 15)["lost"], **_after(close, e.confirmed_idx, level, horizon)})
+        drawn = [e.range_id for e in sows if rv.status_of(e) != REJECTED and (version == "old" or e.details["scope"] == "breakdown")]
+        rows += [{"group": f"{version}_range", "labels": drawn.count(rid)} for rid in sorted(set(drawn))]
+        rows += [{"group": f"{version}_lpsy"} for e in rv.events if e.kind == EventType.LPSY and dates[e.idx] >= START]
     return rows
 
 
@@ -879,7 +903,7 @@ def closebound_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
-EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
+EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "sowhold": sowhold_rows, "structure": structure_rows, "lps": lps_rows,
           "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "deeperlow": deeperlow_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows,
           "scvol": scvol_rows, "sclowvol": sclowvol_rows, "armargin": armargin_rows,
           "shallowexit": shallowexit_rows, "deepnegate": deepnegate_rows, "scinrange": scinrange_rows, "closebound": closebound_rows,
@@ -1075,6 +1099,28 @@ def ut_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def sowhold_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(x: pd.Series) -> str:
+        r = x.dropna()
+        return "–" if r.empty else f"{100 * r.mean():+.1f}".replace(".", ",").replace("-", "−")
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Thật / placebo.", "",
+         f"| SOW thủng support | n | Số phiên chờ (trung vị) | Close trên support trong 15 phiên sau xác nhận (%) | ... trong {horizon} phiên (%) | Lợi suất {horizon} phiên (%) | Cùng range về sau có Spring (%) |",
+         "|---|---|---|---|---|---|---|"]
+    for v, name in (("old", "Trước (`sow_hold_bars: 0`)"), ("new", "Sau (v3)")):
+        a, b = (d[d["group"] == f"{v}_sow"] for d in (real, plc))
+        L.append(f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(*(f'{x['delay'].median():.0f}' for x in (a, b)))} | {_pair(_pct(a['back15']), _pct(b['back15']))} "
+                 f"| {_pair(_pct(a['lost']), _pct(b['lost']))} | {_pair(ret(a['ret']), ret(b['ret']))} | {_pair(_pct(a['with_spring']), _pct(b['with_spring']))} |")
+    L.append("")
+    for name, d in (("thật", real), ("placebo", plc)):
+        r = {v: d[d["group"] == f"{v}_range"]["labels"] for v in ("old", "new")}
+        L.append(f"- Dữ liệu {name}: range có hơn một nhãn SOW {_n(int((r['old'] > 1).sum()))}/{_n(len(r['old']))} -> {_n(int((r['new'] > 1).sum()))}/{_n(len(r['new']))}; "
+                 f"LPSY đã xác nhận {_n(int((d['group'] == 'old_lpsy').sum()))} -> {_n(int((d['group'] == 'new_lpsy').sum()))}.")
+    return L
+
+
 def sow_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     cols = ("full", "lost", "ret", "later_rejected", "same_bar_as_new", "state", "scope", "form", "locked", "reason", "delay")
     df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + list(cols))))
@@ -1263,7 +1309,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
-REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
+REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "sowhold": sowhold_report, "structure": structure_report,
            "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "deeperlow": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report, "deepnegate": deepnegate_report, "scinrange": scinrange_report, "closebound": closebound_report, "hybridbound": closebound_report,
            "clusterbound": closebound_report, "psy": psy_report, "redist": redist_report}
 

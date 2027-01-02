@@ -73,7 +73,7 @@ EVENT_TEXT: dict[str, str] = {
     "ST(d)": "Giá kiểm tra lại vùng đỉnh; so khối lượng với lần mua trước.",
     "UT": "Giá vượt biên trên rồi rơi trở lại vùng: phía mua không giữ được.",
     "UTAD": "Lần vượt biên trên thất bại ở cuối vùng phân phối.",
-    "SOW": "Giá phá biên dưới với khối lượng lớn, cho thấy dấu hiệu suy yếu.",
+    "SOW": "Giá phá biên dưới với khối lượng lớn và không lấy lại được biên này trong các phiên sau.",
     "LPSY": "Nhịp hồi yếu sau dấu hiệu suy yếu, giá không lấy lại được vùng phía trên.",
 }
 INNER_TEXT = "Tín hiệu xảy ra bên trong vùng giao dịch, giá chưa phá biên."

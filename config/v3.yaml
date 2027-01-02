@@ -65,5 +65,6 @@ revision:
   phase_d_swing_break: true
   phase_e_first_break: true
   break_retest_max: 0.25
+  sow_hold_bars: 15    # 02/01/2027, docs/event-definitions.md#sow-sign-of-weakness: cú thoát xuống còn có thể là Spring / shakeout trong 15 phiên
   phase_d_fades: true
   psy_events: true

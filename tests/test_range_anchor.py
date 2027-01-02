@@ -67,6 +67,9 @@ def test_qua_cao_thi_khong_neo() -> None:
 
 
 def test_sow_o_cu_pha_dau_tien(res: AnalysisResult) -> None:
+    # Từ 02/01/2027 dashboard đòi đủ 15 phiên dưới hỗ trợ: cú phá có nhịp hồi đóng cửa lại trong range không phải SOW
+    assert BREAK not in [e.idx for e in res.revision.events if e.kind == EventType.SOW]
+    res = analyze(_frame(RETEST + FAIL), replace(V3, revision=replace(V3.revision, sow_hold_bars=0)))
     sow = [e for e in res.revision.events if e.kind == EventType.SOW and e.details["scope"] == "breakdown" and res.revision.status_of(e) == "confirmed"]
     assert [e.idx for e in sow] == [BREAK]
     assert sow[0].confirmed_idx > BREAK + 3                                # chỉ xác nhận sau khi nhịp hồi thất bại, không lùi ngày
