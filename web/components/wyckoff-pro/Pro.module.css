@@ -130,6 +130,8 @@
 .tools > button:hover { background: var(--color-raised); color: var(--color-fg); }
 .tools > button[aria-pressed="true"] { background: var(--color-raised); color: var(--color-fg); }
 .tools > button[aria-pressed="true"] svg { color: var(--color-pro); }
+.tools > button[data-on] { background: var(--color-raised); color: var(--color-fg); }
+.tools > button[data-on] svg { color: var(--color-pro); }
 .tools > .toolIcon { width: 34px; justify-content: center; padding: 0; }
 /* Nút ẩn, hiện hai cột: cột đang ẩn thì nút có chữ và màu vàng để dễ tìm lại */
 .tools > .column { display: none; }
@@ -206,16 +208,28 @@
 .notesMenu button { display: block; width: auto; height: 36px; margin: 0; padding: 0 12px; color: var(--color-fg); font-size: 13px; line-height: inherit; text-align: left; }
 .notesMenu button:hover:enabled { background: var(--color-surface); }
 @media (pointer: coarse) { .notesMenu button { height: 44px; } }
-/* Đường EMA: nút và tên, số các đường ở góc trên trái vùng nến, không chiếm chỗ hàng nút */
-.emaKey { position: absolute; left: 4px; z-index: 3; display: flex; max-width: calc(100% - 72px); flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 12px; pointer-events: none; }
-.emaKey b { font-family: var(--mono); font-weight: 600; }
-.emaKey > button { position: relative; height: 24px; border: 1px solid var(--color-line-strong); border-radius: 6px; background: var(--color-surface); padding: 0 8px; color: var(--color-muted); font-weight: 600; pointer-events: auto; }
-.emaKey > button:hover:enabled, .emaKey > button[data-on] { color: var(--color-fg); }
-.emaKey > button:disabled { cursor: not-allowed; opacity: 0.45; }
-.emaKey > .popover.notesMenu { top: 28px; right: auto; left: 0; pointer-events: auto; }
-@media (pointer: coarse) { .emaKey > button::after { position: absolute; inset: -10px -6px; content: ""; } }
-.notesMenu button[aria-pressed="true"] { color: var(--color-pro); font-weight: 600; }
-.notesMenu button i { display: inline-block; width: 12px; margin-right: 5px; border-top: 2px solid; vertical-align: middle; }
+/* Chỉ báo: tên, số các đường ở góc trên trái vùng nến; hộp chọn */
+.indKey { position: absolute; left: 6px; z-index: 3; display: flex; max-width: calc(100% - 72px); flex-wrap: wrap; gap: 0 10px; font-size: 12px; pointer-events: none; }
+.indKey b { font-family: var(--mono); font-weight: 600; }
+.indKey > span { border-radius: 4px; background: color-mix(in srgb, var(--color-surface) 85%, transparent); padding: 0 2px; }
+.indKey button { color: var(--color-pro); text-decoration: underline; pointer-events: auto; }
+.indList { margin: 4px 0 14px; padding: 0; list-style: none; }
+.indList li { border-top: 1px solid var(--color-line); }
+.indList li:first-child { border-top: 0; }
+.indAdd { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
+.indAdd:hover:enabled { color: var(--color-fg); }
+/* Nút xóa giữ một cột bên phải: các ô chu kỳ xuống dòng trong cột trái, nút không rơi xuống dòng riêng */
+.indRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 6px 0; }
+.indFields { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; }
+.indName { display: flex; min-width: 62px; flex: 1; align-items: center; gap: 7px; color: var(--color-fg); }
+.indName i { width: 14px; border-top: 2px solid; }
+.indRow label { display: flex; align-items: center; gap: 5px; color: var(--color-muted); font-size: 12px; }
+.indRow input { width: 56px; height: 36px; border: 1px solid var(--color-line-strong); border-radius: 6px; background: var(--color-sunken); padding: 0 8px; color: var(--color-fg); font-size: 13px; text-align: right; }
+.indRow input[aria-invalid] { border-color: var(--color-neg); }
+.indRemove { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 6px; color: var(--color-muted); }
+.indRemove:hover { color: var(--color-neg); }
+.indRow p { grid-column: 1 / -1; margin: 0; font-size: 12px; }
+@media (pointer: coarse) { .indRow input { height: 44px; font-size: 16px; } .indRemove { width: 44px; height: 44px; } }
 .notesMenu p { margin: 0; padding: 8px 12px 4px; color: var(--color-neg); font-size: 13px; white-space: nowrap; }
 .noteList { margin: 0; padding: 0; list-style: none; }
 .noteList li { border-top: 1px solid var(--color-line); padding: 12px 0 8px; }
@@ -791,13 +805,13 @@
   .wideLabel { display: none; }
   .shortLabel { display: inline; }
   .count { position: absolute; top: 4px; left: calc(50% + 5px); display: grid; min-width: 17px; height: 17px; place-items: center; border-radius: 9px; background: var(--color-on-pro); padding: 0 4px; color: var(--color-pro-fill); font-size: 11px; font-weight: 700; line-height: 1; }
-  /* Hàng 1: thanh vẽ, khung thời gian, tập trung; hàng 2: năm lớp hiển thị. RSI, MACD ở hàng 1 để mọi nút đủ 44px, không thành hàng thứ ba */
+  /* Hàng 1: thanh vẽ, khung thời gian, tập trung; hàng 2: năm lớp hiển thị. Chỉ báo ở hàng 1 để mọi nút đủ 44px, không thành hàng thứ ba */
   .tools { height: auto; flex-wrap: wrap; gap: 2px 0; overflow: visible; padding: 2px 0 4px; }
   .tools::before { order: 1; flex: 0 0 100%; content: ""; }
   .tools > .layer { order: 2; height: 44px; flex: 1 1 auto; padding: 0; font-size: 12px; }
-  .tools > .layer[data-lane] { order: 0; flex: none; }
+  .tools > .layer[data-lane] { order: 0; flex: none; gap: 4px; padding: 0 6px; }
   .tools > .layer[data-notes] { flex: none; }
-  .tools > .layer[aria-pressed="true"] { color: var(--color-pro); }
+  .tools > .layer[aria-pressed="true"], .tools > .layer[data-on] { color: var(--color-pro); }
   .tools .name { gap: 0; margin: 0; }
   .rail { width: 47px; padding-inline: 1px; }
   .cases { grid-template-columns: 1fr; }

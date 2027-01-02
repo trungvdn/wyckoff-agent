@@ -35,6 +35,12 @@ def _saved(page: Page) -> list[dict]:
     return page.evaluate(f"async () => (await (await fetch('{API}')).json()).notes")
 
 
+def _show(page: Page) -> None:
+    """Ghi chú ẩn sẵn mỗi lần vào trang."""
+    page.get_by_role("button", name=re.compile("^Hiện ghi chú,")).click()
+    page.get_by_role("group", name="Hiện ghi chú").get_by_role("button", name="Hiện ghi chú").click()
+
+
 def _write(page: Page, text: str) -> None:
     page.get_by_label("Nội dung ghi chú DEMO").fill(text)
     page.get_by_role("form", name=re.compile("ghi chú")).get_by_role("button", name="Lưu", exact=True).click()
@@ -82,6 +88,7 @@ def test_viet_tren_nen_keo_di_va_nho_cho(page: Page) -> None:
     assert abs(keyed["x"] - moved["x"] - 40) <= 2
     page.wait_for_timeout(300)
     page.reload()
+    _show(page)
     expect(card).to_be_visible()
     page.wait_for_timeout(500)
     again = _box(card)
@@ -94,6 +101,7 @@ def test_ghi_chu_di_theo_nen_khi_keo_bieu_do(page: Page) -> None:
     _open(page)
     n = _seed(page, {"day": "2023-08-01", "text": "theo nến"})[0]
     page.reload()
+    _show(page)
     card = page.locator(f'[data-note="{n["id"]}"]')
     expect(card).to_be_visible()
     page.wait_for_timeout(400)
@@ -112,11 +120,15 @@ def test_thu_gon_mo_lai_an_hien(page: Page) -> None:
     _seed(page, {"day": "2023-08-01", "text": "một"}, {"day": "2023-09-01", "text": "hai"})
     page.reload()
     cards = page.get_by_role("article", name=re.compile("^Ghi chú"))
+    expect(page.get_by_role("button", name="Hiện ghi chú, 2")).to_be_visible()
+    expect(cards).to_have_count(0)                                               # ẩn sẵn
+    _show(page)
     expect(cards).to_have_count(2)
     page.get_by_role("button", name="Thu gọn ghi chú 01/08/2023").click()
     expect(cards).to_have_count(1)
     page.wait_for_timeout(300)
     page.reload()
+    _show(page)
     dot = page.get_by_role("button", name="Mở ghi chú 01/08/2023")
     expect(dot).to_be_visible()
     _drag(page, dot, 30, -30)
@@ -216,6 +228,7 @@ def test_chuyen_ghi_chu_cu_cua_trinh_duyet(page: Page) -> None:
     key = f"wyckoff:pro:{who}:note:DEMO:2023-09-01"
     page.evaluate("([k]) => { localStorage.setItem(k, 'ghi từ bản cũ'); localStorage.setItem(k.replace(/pro:[^:]+/, 'pro:nguoikhac'), 'của người khác'); }", [key])
     page.reload()
+    _show(page)
     expect(page.get_by_role("group", name="Thông báo ghi chú").get_by_text("Đã chuyển 1 ghi chú cũ")).to_be_visible()
     expect(page.get_by_role("article").get_by_text("ghi từ bản cũ")).to_be_visible()
     assert page.evaluate("(k) => localStorage.getItem(k)", key) is None
@@ -227,6 +240,7 @@ def test_che_do_tap_trung(page: Page) -> None:
     _open(page)
     _seed(page, {"day": "2023-09-05", "text": "giữa tuần"})
     page.reload()
+    _show(page)
     card = page.get_by_role("article", name="Ghi chú 05/09/2023")
     expect(card).to_be_visible()
     page.get_by_role("button", name="Tập trung vào biểu đồ").click()
@@ -242,6 +256,7 @@ def test_dien_thoai_thu_gon_san_cham_de_mo(page: Page, size: tuple[int, int]) ->
     _open(page)
     _seed(page, {"day": "2023-10-02", "text": "trên điện thoại"})
     _open(page, *size)
+    _show(page)
     page.get_by_role("button", name="Mở ghi chú 02/10/2023").click()
     card = page.get_by_role("article", name="Ghi chú 02/10/2023")
     expect(card).to_be_visible()

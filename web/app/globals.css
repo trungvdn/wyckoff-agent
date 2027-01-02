@@ -61,9 +61,12 @@
   --color-pro-blue-soft: #192F4C;
   --color-pro-support: #EDBC68;     /* biên dưới của vùng giao dịch, đường khối lượng trung bình */
   --color-pro-chip: #2D3341;        /* nền nhãn sự kiện trên biểu đồ */
-  --color-ema10: #56D4E8;          /* đường EMA 10 trên biểu đồ Phương pháp Wyckoff */
-  --color-ema20: #FF9F5A;          /* đường EMA 20, dùng chung cho hai cặp */
-  --color-ema50: #C39BFF;          /* đường EMA 50 */
+  --color-ind-1: #56D4E8;          /* đường chỉ báo trên giá (EMA, SMA, Bollinger) ở biểu đồ Phương pháp Wyckoff, sáu màu */
+  --color-ind-2: #FF9F5A;
+  --color-ind-3: #C39BFF;
+  --color-ind-4: #7FB0FF;
+  --color-ind-5: #F08BD0;
+  --color-ind-6: #D9D27A;
   --color-pro-ruler: #C7A3FF;       /* thước đo biến động người dùng vẽ trên biểu đồ */
   --color-pro-scrim: rgb(4 6 10 / 0.8);  /* lớp tối sau hộp thoại, dùng cho cả giao diện sáng */
   --color-pro-phase-a: #87B0E6;
@@ -959,9 +962,12 @@ body:has([data-support-docked]) .support-fab { display: none; }
     --color-pro-blue-soft: #E3EEFC;
     --color-pro-support: #8F5E00;
     --color-pro-chip: #FFFFFF;
-    --color-ema10: #0B7285;
-    --color-ema20: #A84A00;
-    --color-ema50: #7040C8;
+    --color-ind-1: #0B7285;
+    --color-ind-2: #A84A00;
+    --color-ind-3: #7040C8;
+    --color-ind-4: #1F5FC4;
+    --color-ind-5: #A8327E;
+    --color-ind-6: #6E6400;
     --color-pro-ruler: #6A3FC0;
     --color-pro-phase-a: #1D5FBF;
     --color-pro-phase-b: #566274;

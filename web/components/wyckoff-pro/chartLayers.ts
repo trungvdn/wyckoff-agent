@@ -179,6 +179,39 @@ export class PriceZone extends Layer<ZoneSpec> {
   }
 }
 
+export interface ProfileSpec {
+  rows: { low: number; high: number; volume: number }[];
+  /** Nến đầu được tính và mức giá nhiều khối lượng nhất */
+  start: number; poc: number; valueLow: number; valueHigh: number;
+  inside: string; outside: string; line: string;
+}
+
+const PROFILE_SHARE = 0.28;       // cột dài nhất chiếm chừng này bề ngang vùng nến
+
+/** Volume Profile: cột ngang theo mức giá, mọc từ mép trái sang phải, nằm dưới nến; đường POC kẻ từ nến đầu được tính. */
+export class ProfileBars extends Layer<ProfileSpec> {
+  constructor() {
+    super();
+    this.views = [this.view("bottom", (ctx, size, x) => {
+      const s = this.spec!;
+      const most = Math.max(...s.rows.map((r) => r.volume));
+      if (!most) return;
+      for (const r of s.rows) {
+        const top = this.y(r.high), bottom = this.y(r.low);
+        if (top === null || bottom === null) continue;
+        const w = (r.volume / most) * size.width * PROFILE_SHARE;
+        const mid = (r.low + r.high) / 2;
+        ctx.fillStyle = mid >= s.valueLow && mid <= s.valueHigh ? s.inside : s.outside;
+        ctx.globalAlpha = 0.28;
+        ctx.fillRect(0, top + 0.5, w, Math.max(bottom - top - 1, 1));
+      }
+      ctx.globalAlpha = 0.9;
+      const y = this.y(s.poc);
+      if (y !== null) line(ctx, Math.max(x(s.start) ?? 0, 0), Math.round(y) + 0.5, size.width, Math.round(y) + 0.5, s.line, [6, 3]);
+    })];
+  }
+}
+
 /** Dải sáng ở phiên đang chọn từ Bản đồ sự kiện, Kiểm chứng lịch sử. */
 export class FocusBand extends Layer<{ i: number; color: string; top: number }> {
   constructor() {

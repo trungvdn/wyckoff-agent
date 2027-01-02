@@ -219,6 +219,7 @@ class Entry:
     ltsr: dict[str, Any] | None = None      # mẫu hình LTSR (wyckoff/ltsr), chỉ khung ngày; None khi không tính được
     momentum: dict[str, Any] | None = None  # RSI, MACD để đối chiếu (wyckoff/momentum.py); None khi không tính được
     volume_marks: dict[str, Any] | None = None  # ký hiệu trên cột khối lượng (wyckoff/volume_marks.py); None khi không tính được
+    closes: list[float] = field(default_factory=list)   # giá đóng cửa chưa làm tròn, cho chỉ báo người dùng chọn
     box_exit: dict[str, Any] | None = None  # phiên giá thoát khỏi khung đang vẽ (wyckoff_pro.box_exit); None khi chưa thoát
 
 
@@ -431,7 +432,8 @@ class AnalysisStore:
         view = build_view(result, payload, symbol, tf, notices, rs)
         return Entry(time.monotonic(), view, payload, log=event_log(result),
                      ltsr=ltsr_view(result, symbol) if tf == "1D" else None, momentum=momentum_view(result, symbol, tf),
-                     volume_marks=volume_marks_view(result, symbol, tf), box_exit=box_exit_view(result, view, symbol))
+                     volume_marks=volume_marks_view(result, symbol, tf), box_exit=box_exit_view(result, view, symbol),
+                     closes=[float(x) for x in result.df["close"]])
 
     def previous_view(self, symbol: str) -> dict[str, Any] | None:
         """View model tính đến phiên liền trước, để so sánh. Lỗi hoặc thiếu nến -> None (không so được)."""

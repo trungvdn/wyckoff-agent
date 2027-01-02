@@ -391,13 +391,20 @@ export interface VolumeMarks {
 }
 
 /** Các chuỗi cùng thứ tự với `bars`, null là chưa đủ nến. MACD, tín hiệu, chênh lệch theo % giá. */
+/** Chuỗi của một chỉ báo người dùng chọn (wyckoff/chart_indicators.py), khóa là mã như "ema-10-20" */
+export type IndicatorValues = (number | null)[];
+/** Phiên EMA nhanh cắt lên (`up`) hay cắt xuống EMA chậm; `i` là vị trí nến, `price` là mức đường chậm */
+export interface EmaCross { i: number; up: boolean; price: number }
+/** Khối lượng theo mức giá (ước tính), các mức từ thấp lên cao; `start` là vị trí nến đầu được tính, `poc` mức nhiều nhất */
+export interface VolumeProfileData { start: number; sessions: number; rows: { low: number; high: number; volume: number }[]; poc: number; value_low: number; value_high: number }
+export type IndicatorSeries = Record<string,
+  VolumeProfileData | { values: IndicatorValues } | { fast: IndicatorValues; slow: IndicatorValues; cross: EmaCross[] } | { upper: IndicatorValues; mid: IndicatorValues; lower: IndicatorValues } | { macd: IndicatorValues; signal: IndicatorValues; hist: IndicatorValues }>;
+
 export interface Momentum {
   unit: string;
   rsi_period: number;
   macd_periods: [number, number, number];
   rsi_levels: [number, number];
-  /** EMA giá đóng cửa, khóa là số nến ("10", "20", "50") */
-  ema: Record<"10" | "20" | "50", (number | null)[]>;
   rsi: (number | null)[];
   macd: (number | null)[];
   signal: (number | null)[];

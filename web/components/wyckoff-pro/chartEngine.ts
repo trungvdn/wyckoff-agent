@@ -2,17 +2,18 @@
 // trang (`createProChart`); đổi mã, khung, lớp vẽ, giao diện chỉ cập nhật trên biểu đồ đang có. `resizeChart`, `watchCanvas`
 // giữ canvas không bao giờ trống: đổi cỡ thì vẽ ngay, mất bộ nhớ GPU thì vẽ lại.
 import {
-  CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineStyle, createChart,
-  type AutoscaleInfo, type CandlestickData, type HistogramData, type IChartApi, type ISeriesApi, type Time,
+  CandlestickSeries, ColorType, createSeriesMarkers, CrosshairMode, HistogramSeries, LineSeries, LineStyle, createChart,
+  type AutoscaleInfo, type CandlestickData, type HistogramData, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type Time,
 } from "lightweight-charts";
 import { timeToIso } from "@/components/dashboard/chartTime";
 import { fmtDate, fmtDateShort, fmtDec1, fmtInt, fmtPct2, fmtPrice, fmtVolume, fmtWeight } from "@/lib/format";
 import type { Lane, LaneShare } from "@/lib/proLayout";
-import type { Analysis, LtsrLevel, LtsrPattern, ProScenario } from "@/lib/types";
+import type { Analysis, IndicatorSeries, IndicatorValues, LtsrLevel, LtsrPattern, ProScenario } from "@/lib/types";
+import { colorsOf, indicatorId, type Indicator } from "@/lib/chartIndicators";
 import { boxRange, structurePhases } from "@/lib/structurePhases";
 import type { Drawing, DrawKind, DrawPoint } from "@/lib/drawings";
 import { barIndexOf, isPhase, PATTERN_COLOR, patternMarks, phaseColor, toneOf, VOLUME_MARK_COLOR, type Live, type ProLayers, type Span } from "@/lib/wyckoffPro";
-import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LaneFrame, LevelBands, type EventMark, type LabelsSpec, NotesLayer, PaneLabels, PatternLines, PhaseRibbon, PriceZone, RIBBON_BOTTOM, VolumeMarks, VolumeTitle } from "./chartLayers";
+import { AxisLayer, DrawingLayer, FocusBand, ForecastZone, LaneFrame, LevelBands, type EventMark, type LabelsSpec, NotesLayer, PaneLabels, PatternLines, PhaseRibbon, PriceZone, ProfileBars, RIBBON_BOTTOM, VolumeMarks, VolumeTitle } from "./chartLayers";
 
 export const RIGHT_GAP = 3;          // số ô trống bên phải nến cuối khi không vẽ kịch bản
 const FORECAST_SHARE = 0.255;        // vùng Dự đoán chiếm 25,5% bề ngang như mockup
@@ -25,13 +26,13 @@ const LANES_SHARE = 0.5;              // các pane phụ chiếm nhiều nhất 
 const LANE_MIN_PX = 44;                // kéo mép thì làn không thấp hơn chừng này
 const PRICE_MIN_PX = 110;             // và vùng nến không thấp hơn chừng này
 const LANE_TITLE = 0.27;              // phần trên của làn dành cho tên và số
+const RSI_LEVELS = [30, 70];
 const RSI_VIEW = [10, 90];            // khoảng RSI luôn hiện; vượt ra ngoài thì nới theo dữ liệu
 const TIME_AXIS_PX = 28;
 const PRICE_AXIS_PX = 62;             // giữ một bề rộng để đổi mã, đổi khung vùng nến không xê dịch; giá dài hơn (chỉ số) thì tự rộng ra
 const VOLUME_FORMAT = { type: "custom", formatter: fmtVolume, minMove: 1 } as const;
 
-export const EMA_PERIODS = ["10", "20", "50"] as const;
-export type EmaPeriod = (typeof EMA_PERIODS)[number];
+interface LaneData<T> { params: number[]; data: T | null }
 
 export interface ProChartHandle {
   box: HTMLElement;
@@ -45,7 +46,10 @@ export interface ProChartHandle {
   volumeMarks: VolumeMarks | null;
   rsi: { line: ISeriesApi<"Line">; frame: LaneFrame } | null;
   macd: { hist: ISeriesApi<"Histogram">; line: ISeriesApi<"Line">; signal: ISeriesApi<"Line">; frame: LaneFrame } | null;
-  ema: Partial<Record<EmaPeriod, ISeriesApi<"Line">>>;
+  /** Đường trên giá theo mã chỉ báo: SMA một đường, EMA hai đường kèm dấu chấm điểm cắt, Bollinger ba đường */
+  overlays: Map<string, { lines: ISeriesApi<"Line">[]; dots: ISeriesMarkersPluginApi<Time> | null }>;
+  /** Số của hai làn dưới, để ghi tên làn theo nến đang rê */
+  lanes: { rsi?: LaneData<{ values: IndicatorValues }>; macd?: LaneData<{ macd: IndicatorValues; signal: IndicatorValues; hist: IndicatorValues }> };
   /** Nến đã đóng, để trả lại khi tắt giá trực tiếp */
   base: { candles: CandlestickData<Time>[]; volume: HistogramData<Time>[] };
   up: string;
@@ -61,6 +65,7 @@ export interface ProChartHandle {
   axis: AxisLayer;
   ribbon: PhaseRibbon;
   zone: PriceZone;
+  profile: ProfileBars;
   labels: PaneLabels;
   focus: FocusBand;
   bands: LevelBands;
@@ -110,13 +115,13 @@ export function createProChart(box: HTMLElement): ProChartHandle {
   });
   candles.priceScale().applyOptions({ textColor: "transparent" });       // chữ trên trục giá do AxisLayer vẽ; trục vẫn tự tính bề rộng
   const c: ProChartHandle = {
-    box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, volumeMarks: null, rsi: null, macd: null, ema: {}, laneShare: {}, laneHeights: {}, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
-    layers: { range: true, events: true, volume: true, phase: true, pattern: false, rsi: false, macd: false, ema1020: false, ema2050: false },
+    box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, volumeMarks: null, rsi: null, macd: null, overlays: new Map(), lanes: {}, laneShare: {}, laneHeights: {}, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
+    layers: { range: true, events: true, volume: true, phase: true, pattern: false },
     pattern: new PatternLines(), marks: { wyckoff: [], pattern: [] }, levels: { bands: [], pattern: [] },
-    axis: new AxisLayer(), ribbon: new PhaseRibbon(), zone: new PriceZone(), focus: new FocusBand(), bands: new LevelBands(), forecast: new ForecastZone("price"), labels: new PaneLabels(), drawings: new DrawingLayer(), notes: new NotesLayer(),
+    axis: new AxisLayer(), ribbon: new PhaseRibbon(), zone: new PriceZone(), profile: new ProfileBars(), focus: new FocusBand(), bands: new LevelBands(), forecast: new ForecastZone("price"), labels: new PaneLabels(), drawings: new DrawingLayer(), notes: new NotesLayer(),
     forecastVolume: null,
   };
-  for (const p of [c.axis, c.zone, c.focus, c.bands, c.pattern, c.ribbon, c.forecast, c.labels, c.drawings, c.notes]) candles.attachPrimitive(p);
+  for (const p of [c.axis, c.zone, c.profile, c.focus, c.bands, c.pattern, c.ribbon, c.forecast, c.labels, c.drawings, c.notes]) candles.attachPrimitive(p);
   return c;
 }
 
@@ -206,21 +211,64 @@ const QUIET = { priceLineVisible: false, lastValueVisible: false, crosshairMarke
 const RSI_FORMAT = { type: "custom", formatter: fmtDec1, minMove: 0.1 } as const;
 const MACD_FORMAT = { type: "custom", formatter: fmtPct2, minMove: 0.01 } as const;
 
-/** Làn RSI, MACD dưới khối lượng (#112): chỉ để đối chiếu, số lấy nguyên từ `d.momentum`. */
-export function applyLanes(c: ProChartHandle, d: Analysis, rsi: boolean, macd: boolean): void {
-  c.layers = { ...c.layers, rsi, macd };
-  const m = d.momentum, { color } = paletteOf(c);
-  if (c.rsi && (!rsi || !m)) {
+/** Đường trên giá và làn RSI, MACD dưới khối lượng theo lựa chọn ở hộp Chỉ báo: chỉ để đối chiếu, số lấy nguyên từ server.
+ *  Làn được chọn thì có chỗ ngay, số về sau điền vào, để vùng nến không nhảy. */
+export function applyIndicators(c: ProChartHandle, d: Analysis, items: Indicator[], series: IndicatorSeries): void {
+  const { color } = paletteOf(c);
+  const points = (xs: IndicatorValues) => xs.flatMap((value, i) => (value === null || !d.bars[i] ? [] : [{ time: d.bars[i].t as Time, value }]));
+  const price = { type: "custom", formatter: fmtPrice, minMove: 0.01 } as const;
+
+  const wanted = new Map(items.flatMap((x) => (x.kind === "rsi" || x.kind === "macd" || x.kind === "vp" ? [] : [[indicatorId(x), x] as const])));
+  for (const [id, { lines, dots }] of c.overlays) {
+    if (wanted.has(id) && series[id]) continue;
+    dots?.detach();
+    for (const line of lines) c.chart.removeSeries(line);
+    c.overlays.delete(id);
+  }
+  for (const [id, x] of wanted) {
+    const s = series[id];
+    if (!s) continue;
+    const values = "values" in s ? [s.values] : "upper" in s ? [s.upper, s.mid, s.lower] : "fast" in s ? [s.fast, s.slow] : [];
+    let drawn = c.overlays.get(id);
+    if (!drawn) {
+      const lines = values.map(() => c.chart.addSeries(LineSeries, { ...QUIET, lineWidth: 1, priceFormat: price }, 0));
+      c.overlays.set(id, drawn = { lines, dots: "fast" in s ? createSeriesMarkers(lines[1], []) : null });
+    }
+    const colors = colorsOf(x.kind, x.color);
+    drawn.lines.forEach((line, k) => {
+      line.applyOptions({ color: color(`ind-${colors[k] ?? x.color}`), lineStyle: x.kind === "bb" && k === 1 ? LineStyle.Dashed : LineStyle.Solid });
+      line.setData(points(values[k]));
+    });
+    if ("fast" in s) drawn.dots?.setMarkers(s.cross.flatMap((m) => (d.bars[m.i] ? [{
+      time: d.bars[m.i].t as Time, position: "atPriceMiddle" as const, price: m.price, shape: "circle" as const, color: color(m.up ? "pos" : "neg"), size: 1,
+    }] : [])));
+  }
+
+  const vp = items.find((x) => x.kind === "vp");
+  const p = vp ? series[indicatorId(vp)] : undefined;
+  c.profile.set(p && "rows" in p ? {
+    rows: p.rows, start: p.start, poc: p.poc, valueLow: p.value_low, valueHigh: p.value_high,
+    inside: color("pro-blue"), outside: color("muted"), line: color("pro"),
+  } : null);
+
+  const chosen = (kind: "rsi" | "macd") => items.find((x) => x.kind === kind);
+  const rsi = chosen("rsi"), macd = chosen("macd");
+  const oscillator = (x: Indicator | undefined) => (x ? series[indicatorId(x)] : undefined);
+  const r = oscillator(rsi), m = oscillator(macd);
+  c.lanes = {
+    ...(rsi && { rsi: { params: rsi.params, data: r && "values" in r ? r : null } }),
+    ...(macd && { macd: { params: macd.params, data: m && "macd" in m ? m : null } }),
+  };
+  if (c.rsi && !rsi) {
     c.chart.removeSeries(c.rsi.line);
     c.rsi = null;
   }
-  if (c.macd && (!macd || !m)) {
+  if (c.macd && !macd) {
     for (const s of [c.macd.hist, c.macd.line, c.macd.signal]) c.chart.removeSeries(s);
     c.macd = null;
   }
-  const points = (xs: (number | null)[]) => xs.flatMap((value, i) => (value === null ? [] : [{ time: d.bars[i].t as Time, value }]));
   const margins = { scaleMargins: { top: LANE_TITLE, bottom: 0.06 }, textColor: "transparent" };
-  if (rsi && m) {
+  if (rsi) {
     if (!c.rsi) {
       const series = c.chart.addSeries(LineSeries, {
         ...QUIET, lineWidth: 2, priceFormat: RSI_FORMAT,
@@ -235,9 +283,9 @@ export function applyLanes(c: ProChartHandle, d: Analysis, rsi: boolean, macd: b
       series.attachPrimitive(c.rsi.frame);
     }
     c.rsi.line.applyOptions({ color: color("market-osc") });
-    c.rsi.line.setData(points(m.rsi));
+    c.rsi.line.setData(points(c.lanes.rsi?.data?.values ?? []));
   }
-  if (macd && m) {
+  if (macd) {
     if (!c.macd) {
       const pane = c.chart.panes().length;
       // Mốc 0 luôn ở giữa làn
@@ -255,57 +303,34 @@ export function applyLanes(c: ProChartHandle, d: Analysis, rsi: boolean, macd: b
       hist.attachPrimitive(c.macd.frame);
     }
     const up = fade(color("pos"), 0.45), down = fade(color("neg"), 0.45);
-    c.macd.hist.setData(points(m.hist).map((p) => ({ ...p, color: p.value < 0 ? down : up })));
+    const v = c.lanes.macd?.data;
+    c.macd.hist.setData(points(v?.hist ?? []).map((p) => ({ ...p, color: p.value < 0 ? down : up })));
     c.macd.line.applyOptions({ color: color("market-rest-fg") });
-    c.macd.line.setData(points(m.macd));
+    c.macd.line.setData(points(v?.macd ?? []));
     c.macd.signal.applyOptions({ color: color("pro-support") });
-    c.macd.signal.setData(points(m.signal));
+    c.macd.signal.setData(points(v?.signal ?? []));
   }
   setLaneCursor(c, d, null);
   layoutPanes(c);
 }
 
-/** Đường nào đang bật: EMA20 dùng chung cho hai cặp nên chỉ vẽ một lần. */
-export const emaShown = (layers: Pick<ProLayers, "ema1020" | "ema2050">): Record<EmaPeriod, boolean> => (
-  { "10": layers.ema1020, "20": layers.ema1020 || layers.ema2050, "50": layers.ema2050 }
-);
-
-/** Đường EMA trên vùng nến, chỉ để đối chiếu, số lấy nguyên từ `d.momentum`. */
-export function applyEma(c: ProChartHandle, d: Analysis, ema1020: boolean, ema2050: boolean): void {
-  c.layers = { ...c.layers, ema1020, ema2050 };
-  const { color } = paletteOf(c);
-  const shown = emaShown(c.layers);
-  for (const p of EMA_PERIODS) {
-    const values = d.momentum?.ema[p];
-    let line = c.ema[p];
-    if (!shown[p] || !values) {
-      if (line) c.chart.removeSeries(line);
-      delete c.ema[p];
-      continue;
-    }
-    if (!line) line = c.ema[p] = c.chart.addSeries(LineSeries, { ...QUIET, lineWidth: 1, priceFormat: { type: "custom", formatter: fmtPrice, minMove: 0.01 } }, 0);
-    line.applyOptions({ color: color(`ema${p}`) });
-    line.setData(values.flatMap((value, i) => (value === null ? [] : [{ time: d.bars[i].t as Time, value }])));
-  }
-}
-
 /** Số ở tên làn theo nến `i`; null là nến đã đóng cuối cùng. Nến đang khớp chưa có RSI, MACD nên hiện "—". */
 export function setLaneCursor(c: ProChartHandle, d: Analysis, i: number | null): void {
-  const m = d.momentum;
-  if (!m || (!c.rsi && !c.macd)) return;
+  if (!c.rsi && !c.macd) return;
+  const { rsi, macd } = c.lanes;
   const { color, fontFamily, figures, narrow } = paletteOf(c);
   const at = i ?? d.bars.length - 1;
   const look = { line: color("line-strong"), font: fontFamily, axisFont: `500 ${axisSize(narrow)}px ${figures}`, ink: color("muted") };
-  const [low, high] = m.rsi_levels;
+  const [low, high] = RSI_LEVELS;
   c.rsi?.frame.set({
     ...look, dash: [3, 3], band: { from: low, to: high, color: color("market-osc") }, ticks: [low, high].map((value) => ({ value, text: String(value) })),
-    title: [{ text: `RSI ${m.rsi_period}`, color: color("fg-2"), strong: true }, { text: fmtDec1(m.rsi[at]), color: color("market-osc"), strong: true }],
+    title: [{ text: `RSI ${rsi?.params[0]}`, color: color("fg-2"), strong: true }, { text: fmtDec1(rsi?.data?.values[at]), color: color("market-osc"), strong: true }],
   });
   c.macd?.frame.set({
     ...look, dash: [], band: null, ticks: [{ value: 0, text: "0%" }],
     title: [
-      { text: "MACD", color: color("fg-2"), strong: true }, { text: fmtPct2(m.macd[at]), color: color("market-rest-fg"), strong: true },
-      { text: `Tín hiệu ${fmtPct2(m.signal[at])}`, color: color("pro-support") },
+      { text: `MACD ${macd?.params.join(", ")}`, color: color("fg-2"), strong: true }, { text: fmtPct2(macd?.data?.macd[at]), color: color("market-rest-fg"), strong: true },
+      { text: `Tín hiệu ${fmtPct2(macd?.data?.signal[at])}`, color: color("pro-support") },
     ],
   });
 }

@@ -1,5 +1,5 @@
-"""RSI, MACD ở trang Phương pháp Wyckoff (#112, docs/handoff-dashboard.md#động-lượng-rsi-macd): hai làn mặc định tắt, bật tắt độc lập với
-khối lượng, điện thoại mỗi lúc một làn, mục Động lượng khớp API."""
+"""RSI, MACD ở trang Phương pháp Wyckoff (#112, docs/handoff-dashboard.md#động-lượng-rsi-macd): hộp Chỉ báo (#106), hai làn mặc định tắt, bật tắt
+độc lập với khối lượng, đường trên giá, điện thoại mỗi lúc một làn, mục Động lượng khớp API."""
 from __future__ import annotations
 
 import re
@@ -23,6 +23,33 @@ def _layer(page: Page, name: str):
     return page.get_by_role("button", name=name, exact=True)
 
 
+def _button(page: Page):
+    """Nút Chỉ báo ở hàng nút (tên kèm số chỉ báo đang dùng)."""
+    return page.locator("button[data-lane][aria-haspopup=dialog]")
+
+
+def _dialog(page: Page):
+    _button(page).click()
+    return page.get_by_role("dialog", name="Chỉ báo")
+
+
+def _close(page: Page) -> None:
+    page.get_by_role("dialog").get_by_role("button", name="Đóng").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
+
+def _toggle(page: Page, *names: str) -> None:
+    """Thêm chỉ báo chưa dùng, xóa chỉ báo đang dùng (RSI, MACD, Bollinger)."""
+    box = _dialog(page)
+    for name in names:
+        remove = box.get_by_role("button", name=re.compile(f"^Xóa {name} "))
+        if remove.count():
+            remove.click()
+        else:
+            box.get_by_role("button", name=f"Thêm {name}", exact=True).click()
+    _close(page)
+
+
 def _panes(page: Page) -> list[int]:
     """Chiều cao từng pane, từ trên xuống, không tính trục ngày và vạch ngăn."""
     page.wait_for_timeout(200)
@@ -34,13 +61,13 @@ def test_mac_dinh_tat_va_bat_tung_lan(page: Page) -> None:
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     _open(page)
-    for name in ("RSI", "MACD"):
-        expect(_layer(page, name)).to_have_attribute("aria-pressed", "false")
+    expect(_button(page)).to_have_text("Chỉ báo")
     before = _panes(page)
     assert len(before) == 2
-    _layer(page, "MACD").click()
+    _toggle(page, "MACD")
     assert len(_panes(page)) == 3
-    _layer(page, "RSI").click()
+    _toggle(page, "RSI")
+    expect(_button(page)).to_have_text("Chỉ báo2")
     both = _panes(page)
     assert len(both) == 4 and both[0] >= sum(both[1:]) * 0.85 and max(both[1:]) - min(both[1:]) <= 2
     # Tắt rồi bật khối lượng: không để lại pane trống, không gộp pane
@@ -48,8 +75,7 @@ def test_mac_dinh_tat_va_bat_tung_lan(page: Page) -> None:
     assert len(_panes(page)) == 3
     _layer(page, "Khối lượng").click()
     assert len(_panes(page)) == 4
-    for name in ("RSI", "MACD"):
-        _layer(page, name).click()
+    _toggle(page, "RSI", "MACD")
     assert _panes(page) == before
     assert errors == []
 
@@ -57,47 +83,86 @@ def test_mac_dinh_tat_va_bat_tung_lan(page: Page) -> None:
 @pytest.mark.parametrize("width", [1920, 1440, 1366, 1280, 1100, 900, 390, 360])
 def test_hang_nut_khong_tran(page: Page, width: int) -> None:
     _open(page, width)
-    expect(_layer(page, "MACD")).to_be_visible()
+    expect(_button(page)).to_be_visible()
     # Phóng to để nút Về khung nhìn ban đầu cũng hiện: hàng nút ở lúc dài nhất
     page.locator("[data-chart-box]").focus()
     page.keyboard.press("+")
     expect(page.get_by_role("button", name="Về khung nhìn ban đầu")).to_be_visible()
-    out = page.evaluate("""() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent === 'MACD').parentElement, r = b.getBoundingClientRect();
+    out = page.evaluate("""() => { const b = document.querySelector('button[data-lane][aria-haspopup=dialog]').parentElement, r = b.getBoundingClientRect();
         return { over: b.scrollWidth - b.clientWidth, last: Math.max(...[...b.children].map((x) => x.getBoundingClientRect().right)) - r.right,
-                 rows: new Set([...b.children].filter((x) => x.getAttribute('aria-pressed') && x.textContent).map((x) => Math.round(x.getBoundingClientRect().top))).size }; }""")
+                 rows: new Set([...b.children].filter((x) => x.tagName === 'BUTTON' && x.textContent.trim()).map((x) => Math.round(x.getBoundingClientRect().top))).size }; }""")
     assert out["over"] <= 1 and out["last"] <= 1 and out["rows"] == (1 if width > 700 else 2), out
 
 
 def test_dien_thoai_moi_luc_mot_lan(page: Page) -> None:
     _open(page, 390, 844)
-    _layer(page, "RSI").click()
-    _layer(page, "MACD").click()
-    expect(_layer(page, "MACD")).to_have_attribute("aria-pressed", "true")
-    expect(_layer(page, "RSI")).to_have_attribute("aria-pressed", "false")
+    _toggle(page, "RSI")
+    _toggle(page, "MACD")
+    expect(page.get_by_role("separator", name="Chiều cao làn MACD")).to_be_visible()
+    expect(page.get_by_role("separator", name="Chiều cao làn RSI")).to_have_count(0)
     assert len(_panes(page)) == 3
-    _layer(page, "MACD").click()
+    _toggle(page, "MACD", "RSI")
     assert len(_panes(page)) == 2
 
 
-def test_duong_ema_bat_tat_tung_cap(page: Page) -> None:
+def test_duong_tren_gia_them_doi_chu_ky_xoa_va_nho(page: Page) -> None:
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     _open(page)
-    button = page.get_by_role("button", name="EMA", exact=True)
-    button.click()
-    menu = page.get_by_role("group", name="Đường EMA")
-    menu.get_by_role("button", name="EMA 10/20").click()
-    chart = page.locator("[data-ema-key]")
-    expect(chart).to_contain_text("EMA10")
-    expect(chart).to_contain_text("EMA20")
-    expect(chart).not_to_contain_text("EMA50")
-    menu.get_by_role("button", name="EMA 20/50").click()
-    menu.get_by_role("button", name="EMA 10/20").click()
-    expect(chart).to_contain_text("EMA50")
-    expect(chart).not_to_contain_text("EMA10")
-    page.keyboard.press("Escape")
-    expect(menu).to_be_hidden()
-    assert len(_panes(page)) == 2 and errors == []
+    box = _dialog(page)
+    for name in ("EMA", "EMA", "SMA", "BB"):
+        box.get_by_role("button", name=f"Thêm {name}", exact=True).click()
+    expect(box.get_by_role("button", name="Thêm BB", exact=True)).to_be_disabled()
+    field = box.get_by_label("Chậm của EMA 10/20")
+    field.fill("1")
+    field.press("Enter")
+    expect(box.get_by_role("alert")).to_contain_text("Chậm: nhập từ 2 đến 250.")
+    field.fill("8")
+    field.press("Enter")
+    expect(box.get_by_role("alert")).to_contain_text("Chu kỳ nhanh phải nhỏ hơn chu kỳ chậm.")
+    field.fill("34")
+    field.press("Enter")
+    expect(box.get_by_role("button", name="Xóa EMA 10/34")).to_be_visible()
+    box.get_by_role("button", name="Xóa EMA 20/50").click()
+    box.get_by_label("Tìm chỉ báo").fill("bollinger")
+    expect(box.get_by_role("button", name="Thêm EMA", exact=True)).to_have_count(0)
+    _close(page)
+    key = page.locator("[data-indicator-key]")
+    for text in ("EMA 10", "EMA 34", "SMA 50", "BB 20, 2"):
+        expect(key).to_contain_text(text)
+    expect(key).not_to_contain_text("EMA 50")
+    assert len(_panes(page)) == 2
+    page.reload()
+    expect(key).to_contain_text("EMA 34")
+    assert errors == []
+
+
+def test_volume_profile_hien_poc_va_khong_them_lan(page: Page) -> None:
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    _open(page)
+    _toggle(page, "VP")
+    key = page.locator("[data-indicator-key]")
+    for text in ("VP 120 nến (ước tính)", "POC", "Vùng giá trị"):
+        expect(key).to_contain_text(text)
+    assert len(_panes(page)) == 2
+    _toggle(page, "VP")
+    expect(key).to_have_count(0)
+    assert errors == []
+
+
+def test_tai_chi_bao_loi_thi_thu_lai_duoc(page: Page) -> None:
+    page.route("**/api/analysis/DEMO/indicators?*", lambda r: r.fulfill(status=500, json={"detail": "lỗi"}))
+    _open(page)
+    box = _dialog(page)
+    box.get_by_role("button", name="Thêm EMA", exact=True).click()
+    _close(page)
+    key = page.locator("[data-indicator-key]")
+    expect(key).to_contain_text("Chưa tải được chỉ báo")
+    page.unroute("**/api/analysis/DEMO/indicators?*")
+    key.get_by_role("button", name="Thử lại").click()
+    expect(key).to_contain_text("EMA 10")
+    expect(key).not_to_contain_text("Chưa tải được")
 
 
 def test_muc_dong_luong_khop_api(page: Page) -> None:
@@ -122,11 +187,10 @@ def test_khong_tinh_duoc_thi_noi_ro(page: Page) -> None:
     _open(page)
     page.route(re.compile(r"/co-phieu/DEMO\?.*_rsc="), broken)
     page.get_by_role("button", name="Phân tích lại", exact=True).click()
-    for name in ("RSI", "MACD"):
-        expect(_layer(page, name)).to_be_disabled()
-    assert sum(hits) >= 1
+    expect(page.locator("[data-chart-box] canvas").first).to_be_visible()
     page.get_by_role("tab", name="3 quy luật", exact=True).click()
     expect(page.get_by_role("tabpanel")).to_contain_text("Chưa tính được RSI, MACD của mã này")
+    assert sum(hits) >= 1
 
 
 @pytest.fixture
@@ -152,7 +216,7 @@ def test_dien_thoai_thanh_nut_khong_cao_them(page: Page, width: int, lan: None) 
     expect(page.get_by_role("button", name="Giá trực tiếp")).to_be_visible()
     chart = page.locator("[data-chart-box]")
     before = chart.bounding_box()
-    tops = """() => { const q = [...document.querySelectorAll('button')].find((x) => x.textContent === 'MACD').parentElement, b = q.getBoundingClientRect();
+    tops = """() => { const q = document.querySelector('button[data-lane][aria-haspopup=dialog]').parentElement, b = q.getBoundingClientRect();
         const r = [...q.querySelectorAll('button')].map((x) => x.getBoundingClientRect()).filter((x) => x.width);
         return { rows: new Set(r.map((x) => Math.round(x.top))).size, over: Math.max(...r.map((x) => x.right)) - b.right, small: r.filter((x) => x.width < 43.5).length }; }"""
     first = page.evaluate(tops)
@@ -168,7 +232,7 @@ def test_dien_thoai_thanh_nut_khong_cao_them(page: Page, width: int, lan: None) 
 def test_doi_khung_nhin_dat_lai_truc_lan(page: Page) -> None:
     """Kéo trục phải của làn RSI rồi bấm Về khung nhìn ban đầu: tỷ lệ làn trở lại như lúc đầu."""
     _open(page)
-    _layer(page, "RSI").click()
+    _toggle(page, "RSI")
     page.wait_for_timeout(300)
     rows = page.locator("[data-chart-box] table tr")
     box = [b for b in (rows.nth(i).bounding_box() for i in range(rows.count())) if b and b["height"] > 5][2]
@@ -203,8 +267,7 @@ def _drag(page: Page, name: str, dy: int) -> None:
 def test_keo_mep_lan_de_doi_chieu_cao(page: Page) -> None:
     _open(page)
     expect(page.get_by_role("separator", name=re.compile("^Chiều cao làn"))).to_have_count(0)
-    for name in ("RSI", "MACD"):
-        _layer(page, name).click()
+    _toggle(page, "RSI", "MACD")
     price, vol, rsi, macd = _panes(page)
     _drag(page, "RSI", -60)                                       # kéo lên: RSI cao thêm, chỗ lấy của vùng nến
     a = _panes(page)
@@ -227,8 +290,6 @@ def test_keo_mep_lan_de_doi_chieu_cao(page: Page) -> None:
     assert box and abs(box["y"] + box["height"] / 2 - top) <= 3, (box, top)
     page.reload()
     expect(page.locator("[data-chart-box] canvas").first).to_be_visible()
-    for name in ("RSI", "MACD"):
-        _layer(page, name).click()
     assert all(abs(x - y) <= 2 for x, y in zip(_panes(page), c))
     expect(edge).to_have_attribute("aria-valuenow", str(round(c[3] / sum(c) * 100)))
 
@@ -237,8 +298,7 @@ def test_keo_mep_lan_de_doi_chieu_cao(page: Page) -> None:
 def test_ca_trang_vua_mot_khung_man_hinh(page: Page, size: tuple[int, int]) -> None:
     _open(page, *size)
     fits = "document.documentElement.scrollHeight - innerHeight"
-    for name in ("RSI", "MACD"):
-        _layer(page, name).click()
+    _toggle(page, "RSI", "MACD")
     page.wait_for_timeout(300)
     assert page.evaluate(fits) <= 0
     page.get_by_role("button", name="Hiện hai kịch bản").click()
@@ -280,7 +340,7 @@ def test_hang_nut_khong_tran_khi_co_gia_truc_tiep(page: Page, width: int, lan: N
     page.route("**/api/realtime", lambda r: r.fulfill(json={"enabled": True, "market_open": False}))
     _open(page, width, 900, "LAN")
     expect(page.get_by_role("button", name="Giá trực tiếp")).to_be_visible()
-    bar = _layer(page, "MACD").locator("xpath=..")
+    bar = _button(page).locator("xpath=..")
     assert bar.evaluate("(b) => b.scrollWidth - b.clientWidth") <= 0
 
 
