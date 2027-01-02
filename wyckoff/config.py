@@ -442,6 +442,9 @@ class RevisionConfig:
     # SOW (docs/event-definitions.md): ngưỡng nến và dạng chuỗi khóa sàn dùng chung với `distribution` (sow_*)
     sow_follow_through_bars: int = 3  # trong 3 phiên: close dưới low phiên SOW, hoặc giữ dưới mức đã thủng đủ 3 phiên -> xác nhận
     sow_merge_bars: int = 10          # phiên đạt ngưỡng trong 10 phiên sau SOW còn hiệu lực cùng phạm vi thì gộp
+    sow_hold_bars: int = 0            # SOW thủng support: > 0 thì chỉ xác nhận khi đủ N phiên sau phiên thủng không có close nào trên support
+                                      # (hết cửa sổ Spring / shakeout), mỗi lần thoát xuống một SOW; thay follow-through và nhịp chờ của
+                                      # `break_retest_max`; 0 = như cũ (v3: 15, 02/01/2027)
     sow_watch_bars: int = 60          # sau xác nhận, bác bỏ khi close trên giữa range (nội bộ: trên resistance) trong 60 phiên
     # LPSY (docs/event-definitions.md), đối xứng với LPS
     lpsy_internal_weakness: bool = True   # tính cả SOW nội bộ trong range làm nền cho LPSY trên support

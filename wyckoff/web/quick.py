@@ -35,7 +35,7 @@ def _next_in_range(close: float, rng: dict[str, Any], kinds: set[str], lead: str
     if close > hi:
         return {"title": f"Đang trên kháng cự {_p(hi)}.", "text": "Cần giữ được trên mức này, nhiều cú bứt phá rơi lại vào nền."}
     if lead == "supply" and "SOW" not in kinds:
-        return {"title": "Còn thiếu SOW:", "text": f"một phiên đóng cửa dưới {_p(lo)} với khối lượng lớn."}
+        return {"title": "Còn thiếu SOW:", "text": f"một phiên đóng cửa dưới {_p(lo)} với khối lượng lớn, rồi giá không lấy lại được mức này."}
     if lead != "supply" and "SOS" not in kinds:
         return {"title": "Còn thiếu SOS:", "text": f"một phiên đóng cửa trên {_p(hi)} với khối lượng lớn."}
     return {"title": f"Giá còn trong nền {_p(lo)}–{_p(hi)}.", "text": "Chờ phiên đóng cửa ra ngoài vùng này."}

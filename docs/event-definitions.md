@@ -1242,6 +1242,16 @@ SOW là sự kiện giá giảm với biên độ rộng và khối lượng cao
 
 **Nguyên tắc cốt lõi:** một phiên giảm mạnh thủng hỗ trợ mới chỉ là ứng viên. SOW được xác nhận khi giá không lấy lại được vùng vừa thủng ở các phiên sau, không phải bằng độ mạnh của riêng phiên đó.
 
+**Mỗi lần thoát xuống chỉ một SOW, và chỉ gắn nhãn khi đã xác nhận** (người dùng chốt ngày 02/01/2027, chỉ dashboard, khóa `revision.sow_hold_bars`, v3: 15). Cú thoát xuống còn có thể là Spring hoặc shakeout, nên:
+
+- SOW thủng support chỉ được xác nhận khi đủ 15 phiên sau phiên thủng (bằng cửa sổ Spring) không có phiên nào đóng cửa lại trên support. Có một phiên đóng cửa lại trên support thì ứng viên bị bác bỏ.
+- Trong lúc chờ, biểu đồ không vẽ nhãn, kể cả `SOW?`.
+- Mọi phiên giảm mạnh về sau của cùng lần thoát gộp vào SOW đầu tiên còn hiệu lực, không giới hạn số phiên.
+- SOW nội bộ (giá còn trong range) không gắn nhãn trên biểu đồ.
+- SC cùng phiên xác nhận trong lúc SOW còn chờ thì SOW bị loại ngay tại phiên đó, chưa từng được xác nhận.
+
+Đổi lại, nhãn SOW hiện muộn hơn khoảng ba tuần. Ví dụ VIX: 10/07/2026 là SOW nội bộ nên không vẽ; 13/07 là SOW của lần thoát đó, xác nhận 03/08; cú thủng 24/12 tới 31/12 vẫn còn chờ.
+
 ### Hai phạm vi
 
 | Phạm vi | Mô tả |
@@ -1286,11 +1296,12 @@ Ngưỡng nến và dạng chuỗi khóa sàn trong `DistributionConfig` (các t
 | Nến ứng viên | Nến giảm, biên độ > 1,2 ATR, volume > 1,5 lần TB20, close_pos <= 0,3 |
 | Mức đã thủng | Breakdown: close < support − 0,2 ATR. Nội bộ: close dưới đáy swing gần nhất đã biết, chưa thủng support |
 | Dạng chuỗi khóa sàn | Chỉ với breakdown: phiên khóa sàn đầu tiên đạt 2 phiên khóa sàn trong 3 phiên, close dưới support − 0,2 ATR; không xét volume, biên độ |
-| Xác nhận | Trong 3 phiên: close dưới low của phiên ứng viên, hoặc đủ 3 phiên không có close trên mức đã thủng |
-| Bác bỏ ứng viên | Trong 3 phiên có close trên mức đã thủng |
-| Chờ qua nhịp hồi (breakdown, 31/12/2026, chỉ dashboard) | Với `break_retest_max` (0,25): close lấy lại mức đã thủng nhưng đi vào range không quá 25% chiều cao thì chưa bác bỏ; xác nhận khi close dưới low phiên SOW trong 60 phiên. Ngày xác nhận là phiên đó, không lùi ngày. Ví dụ GEL: SOW 26/11/2026 xác nhận 24/12 |
+| Xác nhận (nội bộ; breakdown khi `sow_hold_bars` = 0) | Trong 3 phiên: close dưới low của phiên ứng viên, hoặc đủ 3 phiên không có close trên mức đã thủng |
+| Xác nhận (breakdown, 02/01/2027, chỉ dashboard) | Đủ `sow_hold_bars` (15) phiên sau phiên thủng không có close trên support; ngày xác nhận là phiên thứ 15 |
+| Bác bỏ ứng viên | Trong 3 phiên (breakdown trên dashboard: 15 phiên) có close trên mức đã thủng |
+| Chờ qua nhịp hồi (breakdown, 31/12/2026; từ 02/01/2027 dashboard không còn dùng vì `sow_hold_bars` thay thế) | Với `break_retest_max` (0,25): close lấy lại mức đã thủng nhưng đi vào range không quá 25% chiều cao thì chưa bác bỏ; xác nhận khi close dưới low phiên SOW trong 60 phiên. Ngày xác nhận là phiên đó, không lùi ngày. Ví dụ GEL: SOW 26/11/2026 xác nhận 24/12 |
 | Bác bỏ sau xác nhận | Trong 60 phiên: close trên giữa range (breakdown); close trên resistance (nội bộ) |
-| Gộp | Phiên đạt ngưỡng trong 10 phiên sau một SOW cùng phạm vi của range, khi SOW đó chưa bị bác bỏ, thì gộp vào SOW đó |
+| Gộp | Phiên đạt ngưỡng trong 10 phiên sau một SOW cùng phạm vi của range, khi SOW đó chưa bị bác bỏ, thì gộp vào SOW đó. Breakdown với `sow_hold_bars` > 0: gộp không giới hạn số phiên |
 
 SOW của nhật ký (`detect_sow`, xác nhận ngay trong phiên) trùng phiên với SOW mới thì lấy trạng thái của SOW mới; không trùng thì bị bác bỏ trong lớp đánh giá lại và không vẽ trên biểu đồ.
 
@@ -1316,11 +1327,21 @@ Báo cáo so dữ liệu thật với placebo: số SOW và LPSY cũ và mới t
 - 8% SOW thủng support trùng phiên một SC đã xác nhận. Nhóm này quay lại trên mức đã thủng nhiều hơn và lợi suất cao hơn nhóm còn lại, đúng với cách đọc là cao trào bán, không phải cung kiểm soát. Placebo cho chênh lệch cùng chiều (92,8% so với 71,1%), nên đây là hệ quả của việc SC đã xác nhận (giá đã phản ứng tăng), không phải lợi thế riêng.
 - LPSY mất đi khi bật: thật 9, placebo 14.
 
+**SOW chờ hết cửa sổ Spring (02/01/2027):** `python scripts/event_explore.py --event sowhold --cache-dir output/h8/cache`, 311 mã, sự kiện từ 2018, `config/v3.yaml`, thật / placebo.
+
+| SOW thủng support | n | Số phiên chờ (trung vị) | Close trên support trong 15 phiên sau xác nhận (%) | ... trong 60 phiên (%) | Lợi suất 60 phiên (%) | Cùng range về sau có Spring (%) |
+|---|---|---|---|---|---|---|
+| Trước (`sow_hold_bars: 0`) | 1.534 / 1.675 | 2 / 2 | 38,4 / 46,3 | 65,8 / 71,3 | +3,7 / +4,2 | 3,5 / 1,0 |
+| Sau (v3) | 861 / 863 | 15 / 15 | 22,4 / 25,6 | 49,9 / 53,2 | +4,6 / +3,1 | 0,5 / 0,2 |
+
+- Range có hơn một nhãn SOW: 241 trên 1.244 range có nhãn, nay 0 trên 646 (placebo 211/1.262, nay 0/604). LPSY đã xác nhận giảm từ 210 xuống 143 vì LPSY cần SOW đã xác nhận.
+- Placebo cũng giảm tương tự: nhãn đáng tin hơn là hệ quả của việc chờ lâu hơn, không phải lợi thế dự báo. Lợi suất 60 phiên sau xác nhận vẫn dương, nên SOW không được đọc là tín hiệu giá sẽ giảm tiếp.
+
 ### Phạm vi
 
 Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại: biểu đồ, danh sách sự kiện, nền của LPSY, sự kiện hỗ trợ của Markdown, bằng chứng của nhãn Distribution, mốc pha D của Distribution và sự kiện của cấu trúc hiện tại trong payload (v15).
 
-**SOW nội bộ** (từ 16/11/2026, đối xứng với SOS nội bộ): sự kiện hỗ trợ của Markdown, bằng chứng của nhãn Distribution và mốc pha D của Distribution chỉ dùng SOW thủng support. SOW nội bộ chỉ là nền cho LPSY (khóa `revision.lpsy_internal_weakness`, mặc định bật) và hiện trên biểu đồ, danh sách sự kiện với nhãn riêng "SOW nội bộ". Trước ngày này SOW nội bộ được tính như SOW thủng support ở mọi phần trên. Đo ngày 16/11/2026 trên cache H8 (311 mã, từ 2018, `config/v3.yaml`, so code trước và sau thay đổi): 640 SOW nội bộ (445 đã xác nhận, 195 về sau bị bác bỏ) so với 1.246 SOW thủng support; không range nào đổi nhãn cấu trúc hay mức (2.560 range), pha hồi cứu giống nhau ở 99,93% số phiên, số LPSY không đổi (179).
+**SOW nội bộ** (từ 16/11/2026, đối xứng với SOS nội bộ): sự kiện hỗ trợ của Markdown, bằng chứng của nhãn Distribution và mốc pha D của Distribution chỉ dùng SOW thủng support. SOW nội bộ chỉ là nền cho LPSY (khóa `revision.lpsy_internal_weakness`, mặc định bật) và có trong danh sách sự kiện, bộ lọc cổ phiếu với nhãn riêng "SOW nội bộ"; từ 02/01/2027 không vẽ trên biểu đồ. Trước ngày này SOW nội bộ được tính như SOW thủng support ở mọi phần trên. Đo ngày 16/11/2026 trên cache H8 (311 mã, từ 2018, `config/v3.yaml`, so code trước và sau thay đổi): 640 SOW nội bộ (445 đã xác nhận, 195 về sau bị bác bỏ) so với 1.246 SOW thủng support; không range nào đổi nhãn cấu trúc hay mức (2.560 range), pha hồi cứu giống nhau ở 99,93% số phiên, số LPSY không đổi (179).
 
 Nhật ký phân phối (`detect_sow`), pha theo sơ đồ phân phối của nhật ký, điểm tin cậy và backtest vẫn dùng quy tắc cũ.
 

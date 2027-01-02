@@ -1529,7 +1529,10 @@ def _signs_of_weakness(df: pd.DataFrame, ranges: list[TradingRange], swings: lis
     nhưng chưa thủng support). `details["level"]` là mức đã thủng.
     Ứng viên: nến đạt ngưỡng `distribution.sow_*`, hoặc chuỗi khóa sàn (chỉ breakdown). Xác nhận: trong `sow_follow_through_bars` phiên
     close dưới low phiên SOW, hoặc giữ dưới mức đã thủng đủ số phiên. Bác bỏ ứng viên: close lấy lại mức đã thủng.
-    Sau xác nhận: close trên giữa range (nội bộ: trên resistance) trong `sow_watch_bars` phiên. Gộp như SOS. Chỉ dùng dữ liệu <= t."""
+    Sau xác nhận: close trên giữa range (nội bộ: trên resistance) trong `sow_watch_bars` phiên. Gộp như SOS. Chỉ dùng dữ liệu <= t.
+
+    `sow_hold_bars` > 0 (chỉ breakdown): cú thoát xuống còn có thể là Spring hay shakeout, nên chỉ xác nhận khi đủ số phiên đó không có
+    close nào lấy lại support; mọi phiên giảm mạnh về sau của cùng lần thoát gộp vào SOW đầu tiên còn hiệu lực."""
     rc, dc = cfg.revision, cfg.distribution
     r_ = _rounded(df, cfg.indicators.ratio_decimals)
     vr, cp, sa = (r_[k].to_numpy(dtype=float) for k in ("vol_ratio", "close_pos", "spread_atr"))
@@ -1579,7 +1582,8 @@ def _signs_of_weakness(df: pd.DataFrame, ranges: list[TradingRange], swings: lis
             }
             pending = StatusChange(EventStatus.CANDIDATE, i, dates[i], "nến giảm mạnh thủng " + ("đáy swing trong range" if scope == "internal" else "support") + ", chờ follow-through")
             p = prev.get(scope)
-            if p is not None and (p[1] is None or p[1] > i) and i - max(p[0], waited.get(scope, 0)) < rc.sow_merge_bars:
+            hold = rc.sow_hold_bars if scope == "breakdown" else 0
+            if p is not None and (p[1] is None or p[1] > i) and (hold > 0 or i - max(p[0], waited.get(scope, 0)) < rc.sow_merge_bars):
                 others.append(_candidate(df, EventType.SOW, i, rng.range_id, details, [
                     pending, StatusChange(EventStatus.REVISED, i, dates[i], f"gộp vào SOW {vn_ts(dates[p[0]])}")]))
                 continue
@@ -1589,7 +1593,13 @@ def _signs_of_weakness(df: pd.DataFrame, ranges: list[TradingRange], swings: lis
             # `break_retest_max`: hồi nông về trên support chưa phủ định breakdown (LPSY), chờ tiếp tới khi close dưới low phiên SOW
             allow = level + rc.break_retest_max * (res - sup) if scope == "breakdown" else level
             retested = False
-            for j in range(i + 1, last + 1):
+            if hold > 0:
+                back = next((j for j in range(i + 1, min(i + hold, last) + 1) if c[j] > level + _EPS), None)
+                if back is not None:
+                    ended = back, f"close {vn_num(c[back])} lấy lại mức đã thủng {vn_num(level)} trong {hold} phiên: có thể là Spring hoặc shakeout"
+                elif i + hold <= last:
+                    conf, how = i + hold, f"{hold} phiên không close nào lấy lại mức đã thủng {vn_num(level)}"
+            for j in range(i + 1, last + 1) if hold <= 0 else ():
                 if j > i + n and not (retested and j <= i + rc.sow_watch_bars):
                     break
                 if c[j] > level + _EPS and c[j] <= allow + _EPS:
@@ -1603,7 +1613,7 @@ def _signs_of_weakness(df: pd.DataFrame, ranges: list[TradingRange], swings: lis
                     break
             if conf is None and ended is None and retested and i + rc.sow_watch_bars <= last:
                 ended = i + rc.sow_watch_bars, f"sau {rc.sow_watch_bars} phiên không close dưới low phiên SOW"
-            if conf is None and ended is None and not retested and i + n <= last:
+            if hold <= 0 and conf is None and ended is None and not retested and i + n <= last:
                 conf, how = i + n, f"giữ dưới mức đã thủng {n} phiên"
             if conf is None:
                 hist = [pending] + ([StatusChange(EventStatus.INVALIDATED, ended[0], dates[ended[0]], ended[1])] if ended else [])
@@ -1664,6 +1674,14 @@ def _same_bar_conflicts(
         out.append(replace(e, history=tuple(base) + (StatusChange(EventStatus.INVALIDATED, at, dates[at], why(w)),)))
         hit.add(e.idx)
     return out, hit
+
+
+def _sows_after_sc(sows: list[Event], scs: list[Event]) -> tuple[list[Event], list[Event]]:
+    """`sow_hold_bars`: SC cùng phiên xác nhận trong lúc SOW còn chờ thì SOW chưa từng được xác nhận. Trả về (SOW, ứng viên SOW bị SC loại)."""
+    sc_at = {s.idx: s.confirmed_idx for s in scs if s.confirmed_idx >= 0 and s.invalidated is None}
+    late = [e for e in sows if e.idx in sc_at and sc_at[e.idx] < e.confirmed_idx]
+    return [e for e in sows if e not in late], [
+        replace(e, confirmed_idx=-1, confirmed_date=pd.NaT, history=tuple(h for h in e.history if h.status == EventStatus.CANDIDATE)) for e in late]
 
 
 def _sow_sc_conflicts(df: pd.DataFrame, sows: list[Event], scs: list[Event], standing_only: bool = False) -> tuple[list[Event], set[int]]:
@@ -3626,6 +3644,9 @@ def build_revision(
         scs_raw = _sc_in_range_springs(df, ranges, scs_raw, cfg)
     sow_vs_sc: set[int] = set()
     if cfg.revision.sow_sc_conflict:
+        if cfg.revision.sow_hold_bars > 0:
+            sows_raw, late = _sows_after_sc(sows_raw, scs_raw)
+            sow_others = sorted(sow_others + late, key=lambda e: e.idx)
         sows_raw, sow_vs_sc = _sow_sc_conflicts(df, sows_raw, scs_raw, cfg.revision.break_retest_max > 0)
         sow_others, hit = _sow_sc_conflicts(df, sow_others, scs_raw, cfg.revision.break_retest_max > 0)
         sow_vs_sc |= hit

@@ -60,7 +60,8 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
                   st_spring_conflict=False, sc_in_range_spring=False, acc_breakdown_rejects=False, redistribution=False,
                   phase_alignment=False, phase_c_max_bars=0, phase_d_fades=False, psy_events=False,
                   phase_b_first_reaction=False, phase_c_approach=False,
-                  phase_c_last_test=False, phase_d_swing_break=False, phase_e_first_break=False, break_retest_max=0.0)
+                  phase_c_last_test=False, phase_d_swing_break=False, phase_e_first_break=False, break_retest_max=0.0,
+                  sow_hold_bars=0)
     # Từ 20/11/2026 (#46) v3 lấy giá thẳng từ DNSE: chỉ khóa data.provider khác, engine không đổi
     assert v3.data.provider == "dnse"
     assert replace(v3, ranges=Config().ranges, revision=off, data=replace(v3.data, provider=Config().data.provider)) == Config()
@@ -269,6 +270,17 @@ def test_sow_cung_phien_sc_da_xac_nhan_bi_bac_bo_tai_phien_sc_xac_nhan() -> None
     df, sow, sc = _sow_sc_pair([(EventStatus.CANDIDATE, 40), (EventStatus.CONFIRMED, 42), (EventStatus.INVALIDATED, 55)], sc_conf=48)
     (out,), _ = _sow_sc_conflicts(df, [sow], [sc])
     assert [h.idx for h in out.history] == [40, 42, 48]
+
+
+def test_sow_con_cho_ma_sc_cung_phien_xac_nhan_truoc_thi_chua_tung_xac_nhan() -> None:
+    """`sow_hold_bars` xác nhận SOW muộn hơn SC cùng phiên: SOW bị loại ngay tại phiên SC xác nhận."""
+    from wyckoff.revision import _sow_sc_conflicts, _sows_after_sc
+
+    df, sow, sc = _sow_sc_pair([(EventStatus.CANDIDATE, 40), (EventStatus.CONFIRMED, 55)], sc_conf=48)
+    kept, late = _sows_after_sc([sow], [sc])
+    (out,), hit = _sow_sc_conflicts(df, late, [sc])
+    assert not kept and hit == {40} and out.confirmed_idx == -1
+    assert [(h.status, h.idx) for h in out.history] == [(EventStatus.CANDIDATE, 40), (EventStatus.INVALIDATED, 48)]
 
 
 def test_sow_da_bac_bo_truoc_sc_hoac_khac_phien_giu_nguyen() -> None:
@@ -1895,6 +1907,8 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "sow": (_sow_frame()[0], _cfg()),
         "sow_internal": (_internal_sow_frame()[0], _cfg()),
         "sow_fail": (_sow_frame(after=[20.6, 20.3, 19.2, 18.9, 18.7, 19.5, 20.3, 20.8, 21.3, 21.5], vols={2: 3.0, 3: 2.0})[0], _cfg()),
+        "sow_hold": (_sow_frame()[0], _hold_cfg()),
+        "sow_hold_fail": (_sow_frame(after=[20.6, 20.3, 19.2, 18.9, 18.7, 19.5, 20.3, 20.8, 21.3, 21.5], vols={2: 3.0, 3: 2.0})[0], _hold_cfg()),
         "ps_two": (_ps_frame(down=[14.0, 13.8, 13.5, 13.3, 13.2] + [13.25, 13.6, 13.7, 13.5, 13.2, 13.0, 12.8, 12.6])[0], _cfg()),
         "ar_extend": (_climax_frame(_AR_EXTEND_TAIL)[0], _ar_sow_cfg()),
         "spring_restart": (_frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={len(_DIP_HEAD) + 7: 3.0}), _dip_cfg(True)),
@@ -1950,7 +1964,7 @@ def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol", "sc_raw_volume", "sc_reclaim", "sc_reclaim_fail", "sc_low_vol", "range_shallow_exit", "range_deep_negation"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "sow_hold", "sow_hold_fail", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol", "sc_raw_volume", "sc_reclaim", "sc_reclaim_fail", "sc_low_vol", "range_shallow_exit", "range_deep_negation"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
@@ -2772,6 +2786,43 @@ def test_strong_bars_in_same_breakdown_are_merged() -> None:
     assert merged.history[-1].status == EventStatus.REVISED and "gộp vào SOW" in merged.history[-1].reason
 
 
+def _hold_cfg(bars: int = 6) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, sow_hold_bars=bars))
+
+
+def test_sow_hold_chi_xac_nhan_khi_het_cua_so_spring() -> None:
+    """`sow_hold_bars`: cú thoát xuống còn có thể là Spring, chỉ xác nhận khi đủ số phiên không close nào lấy lại support."""
+    from wyckoff.agent.payload import build_payload
+    from wyckoff.web.viewmodel import build_view
+
+    df, n = _sow_frame()
+    for cut, status in ((n + 8, EventStatus.CANDIDATE), (n + 9, EventStatus.CONFIRMED)):      # phiên thủng n + 2, đủ 6 phiên ở n + 8
+        res = analyze(df.iloc[:cut], _hold_cfg())
+        (sow,) = _weak(res, EventType.SOW)
+        assert sow.idx == n + 2 and sow.history[-1].status == status
+        drawn = [e["i"] for e in build_view(res, build_payload(res, "X"), "X", "1D")["chart_events"] if e["kind"].startswith("SOW")]
+        assert drawn == ([n + 2] if status == EventStatus.CONFIRMED else [])
+    assert sow.confirmed_idx == n + 8 and "không close nào lấy lại" in sow.history[-1].reason
+
+
+def test_sow_hold_gia_lay_lai_support_thi_khong_phai_sow() -> None:
+    """Rũ bỏ: đóng cửa dưới low phiên thủng (quy tắc cũ đã xác nhận) rồi lấy lại support trước khi hết cửa sổ."""
+    after = [20.6, 20.3, 19.2, 18.9, 18.7, 19.5, 20.3, 20.8, 21.3, 21.5]
+    df, n = _sow_frame(after=after, vols={2: 3.0, 3: 2.0})
+    assert [e.confirmed_idx for e in _weak(analyze(df, _cfg()), EventType.SOW)] == [n + 3]
+    (sow,) = _weak(analyze(df, _hold_cfg()), EventType.SOW)
+    assert sow.confirmed_idx == -1 and sow.history[-1].idx == n + 6 and "Spring hoặc shakeout" in sow.history[-1].reason
+
+
+def test_sow_hold_moi_lan_thoat_chi_mot_sow() -> None:
+    """Phiên giảm mạnh về sau của cùng lần thoát gộp vào SOW đầu tiên, kể cả khi đã quá `sow_merge_bars`."""
+    df, n = _sow_frame(after=[20.6, 20.3, 19.2, 18.9, 17.8, 17.6, 17.5, 17.4, 17.3, 17.2], vols={2: 3.0, 4: 3.0})
+    cfg = _hold_cfg()
+    res = analyze(df, replace(cfg, revision=replace(cfg.revision, sow_merge_bars=1)))
+    assert [e.idx for e in res.revision.events if e.kind == EventType.SOW] == [n + 2]
+
+
 def test_lpsy_rejected_when_rally_goes_well_above_old_support() -> None:
     """Hồi lên vượt support cũ hơn 3%: cầu còn đủ mạnh, không phải LPSY."""
     after = _SOW_AFTER[:10] + [19.75, 20.2, 20.7, 20.9, 20.9]
@@ -2824,7 +2875,7 @@ def test_internal_sow_is_shown_separately_and_is_not_distribution_evidence() -> 
         assert not any(s.startswith("SOW") for s in v.supporting)
     assert not any(s.startswith("SOW") for h in res.revision.hypotheses for s in h.supporting)
     view = build_view(res, build_payload(res, "X"), "X", "1D")
-    assert [e["kind"] for e in view["chart_events"] if e["i"] == sow.idx] == ["SOW nội bộ"]
+    assert not [e for e in view["chart_events"] if e["i"] == sow.idx]      # giá chưa thoát range: không gắn nhãn SOW trên biểu đồ
     (item,) = [e for e in view["events"] if e["kind"] == "SOW nội bộ"]
     assert "chưa thủng hỗ trợ" in item["text"]
 

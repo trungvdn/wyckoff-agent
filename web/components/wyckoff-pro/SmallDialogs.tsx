@@ -14,7 +14,7 @@ const TERMS: [string, string][] = [
   ["Test", "Lần kiểm tra lại sau Spring, khối lượng cạn cho biết phía bán yếu đi."],
   ["SOS · Sign of Strength", "Giá vượt biên trên với khối lượng lớn. LPS là nhịp lùi về ngay sau đó."],
   ["UT, UTAD · Upthrust", "Giá vượt biên trên rồi rơi trở lại vùng: phía mua không giữ được."],
-  ["SOW · Sign of Weakness", "Giá phá biên dưới với khối lượng lớn. LPSY là nhịp hồi yếu ngay sau đó."],
+  ["SOW · Sign of Weakness", "Giá phá biên dưới với khối lượng lớn và 15 phiên sau không lấy lại được biên này; trước đó cú phá còn có thể là Spring. LPSY là nhịp hồi yếu ngay sau đó."],
   ["Pha A–E", "A dừng xu hướng cũ, B xây nền, C thử lần cuối, D rời khỏi vùng, E chạy xu hướng mới."],
   ["Dấu hỏi, ví dụ SC?", "Tín hiệu còn chờ xác nhận, có thể bị bác bỏ khi có thêm phiên mới."],
 ];

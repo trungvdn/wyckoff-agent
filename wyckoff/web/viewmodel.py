@@ -323,6 +323,12 @@ def _internal(kind: str, details: dict[str, Any]) -> tuple[str, str] | None:
     return _INTERNAL.get(kind) if details.get("scope") == "internal" else None
 
 
+def _unlabeled_sow(e: Any, status: str) -> bool:
+    """SOW không gắn nhãn trên biểu đồ: SOW nội bộ (giá chưa thoát range) và cú thoát xuống còn chờ xác nhận, vì nó còn có thể
+    là Spring hay shakeout. SOW nội bộ vẫn là nền của LPSY và vẫn có trong danh sách sự kiện."""
+    return e.kind == EventType.SOW and (e.details.get("scope") == "internal" or status == POTENTIAL)
+
+
 def _display_kind(kind: str, details: dict[str, Any]) -> str:
     internal = _internal(kind, details)
     return internal[0] if internal else kind
@@ -375,12 +381,12 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     # SC, PS, AR, ST trùng phiên với nhật ký chỉ vẽ một lần.
     shown = {(c["kind"], c["i"]) for c in chart_events}
     for e in rv.events:
-        if (e.kind.value, e.idx) not in shown:
+        if (e.kind.value, e.idx) not in shown and not _unlabeled_sow(e, rv.status_of(e)):
             shown.add((e.kind.value, e.idx))
             chart_events.append(_chart_event(e, REVISED_ABOVE, e.range_id == cur_rid, rv.status_of(e)))
     # Ứng viên PS xuất hiện ở mọi nhịp giảm: chỉ vẽ PS đã xác nhận
     for e in [x for x in result.candidates if x.kind != EventType.SPRING] + [x for x in rv.candidates if x.kind != EventType.PS]:
-        if rv.status_of(e) == POTENTIAL and (e.kind.value, e.idx) not in shown:
+        if rv.status_of(e) == POTENTIAL and (e.kind.value, e.idx) not in shown and not _unlabeled_sow(e, POTENTIAL):
             shown.add((e.kind.value, e.idx))
             chart_events.append(_chart_event(e, REVISED_ABOVE, e.range_id == cur_rid, POTENTIAL))
     d = current_distribution_structure(result)
