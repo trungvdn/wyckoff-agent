@@ -30,6 +30,9 @@ const TIME_AXIS_PX = 28;
 const PRICE_AXIS_PX = 62;             // giữ một bề rộng để đổi mã, đổi khung vùng nến không xê dịch; giá dài hơn (chỉ số) thì tự rộng ra
 const VOLUME_FORMAT = { type: "custom", formatter: fmtVolume, minMove: 1 } as const;
 
+export const EMA_PERIODS = ["10", "20", "50"] as const;
+export type EmaPeriod = (typeof EMA_PERIODS)[number];
+
 export interface ProChartHandle {
   box: HTMLElement;
   /** Bề ngang khung ở lần vẽ gần nhất: khung đang ẩn (màn hẹp mở phần khác) thì đo được 0px */
@@ -42,6 +45,7 @@ export interface ProChartHandle {
   volumeMarks: VolumeMarks | null;
   rsi: { line: ISeriesApi<"Line">; frame: LaneFrame } | null;
   macd: { hist: ISeriesApi<"Histogram">; line: ISeriesApi<"Line">; signal: ISeriesApi<"Line">; frame: LaneFrame } | null;
+  ema: Partial<Record<EmaPeriod, ISeriesApi<"Line">>>;
   /** Nến đã đóng, để trả lại khi tắt giá trực tiếp */
   base: { candles: CandlestickData<Time>[]; volume: HistogramData<Time>[] };
   up: string;
@@ -106,8 +110,8 @@ export function createProChart(box: HTMLElement): ProChartHandle {
   });
   candles.priceScale().applyOptions({ textColor: "transparent" });       // chữ trên trục giá do AxisLayer vẽ; trục vẫn tự tính bề rộng
   const c: ProChartHandle = {
-    box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, volumeMarks: null, rsi: null, macd: null, laneShare: {}, laneHeights: {}, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
-    layers: { range: true, events: true, volume: true, phase: true, pattern: false, rsi: false, macd: false },
+    box, width: box.clientWidth, chart, candles, volume: null, volumeMa: null, volumeTitle: null, volumeMarks: null, rsi: null, macd: null, ema: {}, laneShare: {}, laneHeights: {}, base: { candles: [], volume: [] }, up: "", down: "", liveColor: "", hollow: "", applied: false,
+    layers: { range: true, events: true, volume: true, phase: true, pattern: false, rsi: false, macd: false, ema1020: false, ema2050: false },
     pattern: new PatternLines(), marks: { wyckoff: [], pattern: [] }, levels: { bands: [], pattern: [] },
     axis: new AxisLayer(), ribbon: new PhaseRibbon(), zone: new PriceZone(), focus: new FocusBand(), bands: new LevelBands(), forecast: new ForecastZone("price"), labels: new PaneLabels(), drawings: new DrawingLayer(), notes: new NotesLayer(),
     forecastVolume: null,
@@ -259,6 +263,30 @@ export function applyLanes(c: ProChartHandle, d: Analysis, rsi: boolean, macd: b
   }
   setLaneCursor(c, d, null);
   layoutPanes(c);
+}
+
+/** Đường nào đang bật: EMA20 dùng chung cho hai cặp nên chỉ vẽ một lần. */
+export const emaShown = (layers: Pick<ProLayers, "ema1020" | "ema2050">): Record<EmaPeriod, boolean> => (
+  { "10": layers.ema1020, "20": layers.ema1020 || layers.ema2050, "50": layers.ema2050 }
+);
+
+/** Đường EMA trên vùng nến, chỉ để đối chiếu, số lấy nguyên từ `d.momentum`. */
+export function applyEma(c: ProChartHandle, d: Analysis, ema1020: boolean, ema2050: boolean): void {
+  c.layers = { ...c.layers, ema1020, ema2050 };
+  const { color } = paletteOf(c);
+  const shown = emaShown(c.layers);
+  for (const p of EMA_PERIODS) {
+    const values = d.momentum?.ema[p];
+    let line = c.ema[p];
+    if (!shown[p] || !values) {
+      if (line) c.chart.removeSeries(line);
+      delete c.ema[p];
+      continue;
+    }
+    if (!line) line = c.ema[p] = c.chart.addSeries(LineSeries, { ...QUIET, lineWidth: 1, priceFormat: { type: "custom", formatter: fmtPrice, minMove: 0.01 } }, 0);
+    line.applyOptions({ color: color(`ema${p}`) });
+    line.setData(values.flatMap((value, i) => (value === null ? [] : [{ time: d.bars[i].t as Time, value }])));
+  }
 }
 
 /** Số ở tên làn theo nến `i`; null là nến đã đóng cuối cùng. Nến đang khớp chưa có RSI, MACD nên hiện "—". */

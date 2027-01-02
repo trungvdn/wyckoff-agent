@@ -393,6 +393,10 @@ Bố cục là một lưới (`Pro.module.css`), từ trên xuống:
 5. **Hai thẻ kịch bản** (`ScenarioCards`): điểm hỗ trợ, điều kiện theo giá đóng cửa và khối lượng, dòng "Điểm hỗ trợ theo quy tắc" luôn hiện cạnh thanh điểm, trạng thái (`status`), khoảng cách từ giá đóng cửa tới mốc, ba nút Căn cứ, Ẩn / Vẽ đường, Cảnh báo. Hai thẻ và hai đường nét đứt trong vùng "DỰ ĐOÁN" bên phải nến cuối **mặc định ẩn**; bấm "Hiện hai kịch bản" ở chân biểu đồ mới hiện cả hai, "Ẩn tất cả" thì ẩn lại (30/12/2026). Đổi mã giữ nguyên lựa chọn, tải lại trang thì về ẩn. Màn hẹp: mục Kịch bản của thanh chuyển vẫn hiện thẻ, đường chưa vẽ. Đường này là hình minh họa tới mốc giá, không phải dự báo; dòng chú thích dưới biểu đồ và dòng OHLC khi rê vào vùng đó đều nói vậy.
 6. **Cột phân tích** (`AnalysisPanel`): **Tổng quan** (giai đoạn, vòng điểm của kịch bản ưu tiên, năm pha, thẻ kịch bản ưu tiên kèm Điều kiện còn thiếu, Cán cân cung cầu chia theo màu nến, Dữ liệu đối chiếu, hai sự kiện mới nhất), **3 quy luật** (`diagnosis.laws`, cuối tab là mục [Động lượng](#động-lượng-rsi-macd)), **Mức giá** (khoảng cách từ giá đóng cửa tới kháng cự, hỗ trợ, đỉnh và đáy 20 phiên), **Sự kiện** (đủ bản đồ sự kiện, Thuật ngữ). Nút Hỏi Wyckoff AI ở đáy cột; mở hộp đó mới gọi phần diễn giải. Tab thứ năm **Mẫu hình** (`PatternPanel`) là [mẫu hình LTSR](ltsr.md#hiển-thị), nhận link `?mau-hinh=1`.
 
+### Đường EMA
+
+Nút **EMA** ở góc trên bên trái vùng nến mở hai lựa chọn **EMA 10/20** và **EMA 20/50**, mặc định tắt, bật được cả hai (EMA20 chỉ vẽ một lần). Đường vẽ trên vùng nến, khung 1D và 1W; tên và số của nến dưới con trỏ ghi cạnh nút, nến đang khớp ghi "—". Số là khóa `momentum.ema` của `/api/analysis/{mã}` (EMA giá đóng cửa, đủ N nến mới có; `wyckoff/momentum.py`). Chỉ để đối chiếu như RSI, MACD: không vào pha, sự kiện hay điểm hỗ trợ.
+
 ### Động lượng (RSI, MACD)
 
 Mockup duyệt ngày 30/12/2026 (#112). Khóa `momentum` của `/api/analysis/{mã}` do `wyckoff/momentum.py` tính từ giá đóng cửa, cùng thứ tự với `bars`; null khi không tính được, khi đó hai nút tắt và tab ghi cách thử lại. Lớp chỉ ghi nhận, để đối chiếu: không vào sự kiện, pha, tin cậy, điểm hỗ trợ, backtest, LLM hay `engine_id`.

@@ -16,13 +16,14 @@ import { type Lane, readLanes, saveLanes } from "@/lib/proLayout";
 import { useTheme } from "@/lib/useTheme";
 import { barIndexOf, type DataStatus, type LayerKey, type Live, patternMarks, type PatternMark, type ProLayers, VOLUME_MARK_COLOR } from "@/lib/wyckoffPro";
 import {
-  applyData, applyLanes, applyLayers, applyVolume, createProChart, exitText, forecastBars, homeBars, laneShareOf, resetPriceScale, resizeChart, resizeLane, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setLaneCursor, setNotes, setNow, setPattern, spanOf,
+  applyData, applyEma, applyLanes, applyLayers, applyVolume, createProChart, exitText, forecastBars, homeBars, laneShareOf, resetPriceScale, resizeChart, resizeLane, RIGHT_GAP, setBands, setDrawings, setFocus, setForecast, setLaneCursor, setNotes, setNow, setPattern, spanOf,
   watchCanvas, type ProChartHandle,
 } from "./chartEngine";
 import { ChartNotes, type PaintNotes } from "./ChartNotes";
 import { ChartTexts, TextTools, type PlaceTexts } from "./ChartTexts";
 import { RIBBON_BOTTOM } from "./chartLayers";
 import { createCursorStore, type CursorStore } from "./chartStore";
+import { EmaKey } from "./EmaKey";
 import { DrawRail, toolLabel, type Tool } from "./DrawRail";
 import { NotesMenu } from "./NotesPanel";
 import { ProIcon, type ProIconName } from "./ProIcon";
@@ -198,8 +199,10 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   const [shade, setShade] = useState(SHADE.start);
   const [shadeOpen, setShadeOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);      // lựa chọn hiện ghi chú
+  const [emaOpen, setEmaOpen] = useState(false);
+  const emaBtnRef = useRef<HTMLButtonElement>(null);
   const [atHome, setAtHome] = useState(true);
-  const [own, setLayers] = useState<Omit<ProLayers, "pattern">>({ range: true, events: true, volume: true, phase: true, rsi: false, macd: false });
+  const [own, setLayers] = useState<Omit<ProLayers, "pattern">>({ range: true, events: true, volume: true, phase: true, rsi: false, macd: false, ema1020: false, ema2050: false });
   const patternDrawn = patternOn && pattern !== null;
   const layers = useMemo<ProLayers>(() => ({
     ...own, pattern: patternDrawn, rsi: own.rsi && d.momentum !== null, macd: own.macd && d.momentum !== null && !(compact && own.rsi),
@@ -442,6 +445,11 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     if (c) applyVolume(c, d, layers.volume);
   }, [d, theme, layers.volume]);
 
+  useEffect(() => {
+    const c = chartRef.current;
+    if (c) applyEma(c, d, layers.ema1020, layers.ema2050);
+  }, [d, theme, layers.ema1020, layers.ema2050]);
+
   // Làn RSI, MACD; tên làn hiện số của nến dưới con trỏ
   useEffect(() => {
     const c = chartRef.current;
@@ -550,6 +558,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
   }, [id]);
   const noteCount = notes.status === "ready" ? `${fmtInt(notes.list.length)} ghi chú` : notes.status === "error" ? "chưa tải được" : "đang tải";
   const closeNotes = useCallback(() => { setNotesOpen(false); notesBtnRef.current?.focus(); }, []);
+  const closeEma = useCallback(() => { setEmaOpen(false); emaBtnRef.current?.focus(); }, []);
   // F: bật, tắt chế độ tập trung. Esc: đóng ô độ đậm, bỏ công cụ vẽ, rồi mới thoát tập trung
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -559,6 +568,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
         tips.set(null);
         if (shadeOpen) closeShade();
         else if (notesOpen) closeNotes();
+        else if (emaOpen) closeEma();
         else if (tool !== "cross") { setTool("cross"); setBegun(null); }
         else if (textOn) {
           boxRef.current?.focus({ preventScroll: true });
@@ -574,7 +584,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [expanded, onExpanded, shadeOpen, closeShade, notesOpen, closeNotes, tool, tips, selected, clearRange, textOn, clearText]);
+  }, [expanded, onExpanded, shadeOpen, closeShade, notesOpen, closeNotes, emaOpen, closeEma, tool, tips, selected, clearRange, textOn, clearText]);
   // Tập trung: phần trang nằm dưới lớp phủ không cuộn, không nhận focus (`inert`); hộp thoại mở từ thẻ kịch bản thì vẫn dùng được
   useEffect(() => {
     if (!expanded) return;
@@ -701,7 +711,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
           </button>
         )}
         <button ref={notesBtnRef} type="button" data-notes className={css.layer} aria-expanded={notesOpen} aria-label={`Hiện ghi chú, ${noteCount}`}
-          title={notes.status === "error" ? "Chưa tải được ghi chú" : notes.shown ? "Mở, thu gọn hoặc ẩn các ghi chú trên biểu đồ" : "Ghi chú đang ẩn"} onClick={() => { setShadeOpen(false); setNotesOpen(!notesOpen); }}>
+          title={notes.status === "error" ? "Chưa tải được ghi chú" : notes.shown ? "Mở, thu gọn hoặc ẩn các ghi chú trên biểu đồ" : "Ghi chú đang ẩn"} onClick={() => { setShadeOpen(false); setEmaOpen(false); setNotesOpen(!notesOpen); }}>
           <ProIcon name="note" /><span aria-hidden="true" className={cx("min-w-2 tabular-nums", notes.status === "error" && "text-neg")}>{notes.status === "ready" ? fmtInt(notes.list.length) : notes.status === "error" ? "!" : ""}</span>
         </button>
         <button ref={focusBtnRef} type="button" className={css.focusBtn} aria-pressed={expanded} aria-label={expanded ? "Thoát chế độ tập trung" : "Tập trung vào biểu đồ"} title={expanded ? "Thoát chế độ tập trung (Esc)" : "Tập trung vào biểu đồ (F)"} onClick={() => onExpanded(!expanded)}>
@@ -713,7 +723,7 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
       </div>
       <div className={css.workarea}>
         {rail && (
-          <DrawRail id={`${id}-rail`} tool={tool} onTool={pickTool} shadeOpen={shadeOpen} onShade={() => { setNotesOpen(false); setShadeOpen(!shadeOpen); }} zones={zones} onZones={() => setZones(!zones)}
+          <DrawRail id={`${id}-rail`} tool={tool} onTool={pickTool} shadeOpen={shadeOpen} onShade={() => { setNotesOpen(false); setEmaOpen(false); setShadeOpen(!shadeOpen); }} zones={zones} onZones={() => setZones(!zones)}
             canUndo={start !== null || drawings.length > 0} onUndo={undo} onFold={() => { railBtnRef.current?.focus(); setRail(false); setShadeOpen(false); pickTool("cross"); }} />
         )}
         <div className={css.canvas}>
@@ -736,6 +746,8 @@ export function ProChart({ data: d, live, realtime, status, refresh, scenarios, 
               <div ref={textToolsRef} role="group" aria-label="Chữ đang chọn" data-text-tools className={css.rangeTools}><TextTools key={texts.selected.id} texts={texts} onRemoved={toChart} /></div>
             )}
             {(["rsi", "macd"] as const).map((k) => layers[k] && <LaneEdge key={k} lane={k} chart={chartRef} />)}
+            <EmaKey d={d} layers={layers} store={store} at={focusIndex >= 0 ? focusIndex : live ? live.index : n - 1} top={layers.phase ? RIBBON_BOTTOM + 2 : 4}
+              open={emaOpen} buttonRef={emaBtnRef} onOpen={() => { setShadeOpen(false); setNotesOpen(false); setEmaOpen(!emaOpen); }} onToggle={toggleLayer} />
             <EventTip d={d} marks={marks} volumeOn={layers.volume} store={tips} />
             <ChartTexts data={d} texts={texts} chart={chartRef} toolsRef={textToolsRef} paint={placeTextsRef} idle={tool === "cross"} top={layers.phase ? RIBBON_BOTTOM : 0} />
             <ChartNotes data={d} notes={notes} chart={chartRef} paint={paintRef} />

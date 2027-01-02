@@ -396,6 +396,8 @@ export interface Momentum {
   rsi_period: number;
   macd_periods: [number, number, number];
   rsi_levels: [number, number];
+  /** EMA giá đóng cửa, khóa là số nến ("10", "20", "50") */
+  ema: Record<"10" | "20" | "50", (number | null)[]>;
   rsi: (number | null)[];
   macd: (number | null)[];
   signal: (number | null)[];

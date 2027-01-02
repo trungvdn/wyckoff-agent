@@ -206,6 +206,16 @@
 .notesMenu button { display: block; width: auto; height: 36px; margin: 0; padding: 0 12px; color: var(--color-fg); font-size: 13px; line-height: inherit; text-align: left; }
 .notesMenu button:hover:enabled { background: var(--color-surface); }
 @media (pointer: coarse) { .notesMenu button { height: 44px; } }
+/* Đường EMA: nút và tên, số các đường ở góc trên trái vùng nến, không chiếm chỗ hàng nút */
+.emaKey { position: absolute; left: 4px; z-index: 3; display: flex; max-width: calc(100% - 72px); flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 12px; pointer-events: none; }
+.emaKey b { font-family: var(--mono); font-weight: 600; }
+.emaKey > button { position: relative; height: 24px; border: 1px solid var(--color-line-strong); border-radius: 6px; background: var(--color-surface); padding: 0 8px; color: var(--color-muted); font-weight: 600; pointer-events: auto; }
+.emaKey > button:hover:enabled, .emaKey > button[data-on] { color: var(--color-fg); }
+.emaKey > button:disabled { cursor: not-allowed; opacity: 0.45; }
+.emaKey > .popover.notesMenu { top: 28px; right: auto; left: 0; pointer-events: auto; }
+@media (pointer: coarse) { .emaKey > button::after { position: absolute; inset: -10px -6px; content: ""; } }
+.notesMenu button[aria-pressed="true"] { color: var(--color-pro); font-weight: 600; }
+.notesMenu button i { display: inline-block; width: 12px; margin-right: 5px; border-top: 2px solid; vertical-align: middle; }
 .notesMenu p { margin: 0; padding: 8px 12px 4px; color: var(--color-neg); font-size: 13px; white-space: nowrap; }
 .noteList { margin: 0; padding: 0; list-style: none; }
 .noteList li { border-top: 1px solid var(--color-line); padding: 12px 0 8px; }

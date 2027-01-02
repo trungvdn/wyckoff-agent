@@ -84,6 +84,15 @@ def test_loi_khong_lam_hong_phan_tich():
     assert momentum_view(Broken(), "HPG", "1D") is None
 
 
+def test_ema_khong_look_ahead_va_du_nen_moi_co():
+    close = walk()
+    full = build_momentum(close)["ema"]
+    assert sorted(full) == ["10", "20", "50"]
+    for p, values in full.items():
+        assert values[:int(p) - 1] == [None] * (int(p) - 1) and values[int(p) - 1] is not None
+        assert build_momentum(close.iloc[:80])["ema"][p] == values[:80]
+
+
 def test_api_co_khoi_dong_luong(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url, analysis_demo_only=False)
     new_user(c, mailer, "lan@vidu.vn")
